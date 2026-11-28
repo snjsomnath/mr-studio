@@ -7,6 +7,7 @@ pub mod bridge;
 mod calibration;
 pub mod data;
 pub mod diagnostics;
+mod drawings;
 mod engine_bridge;
 pub mod field;
 pub mod health;
@@ -818,6 +819,7 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/data/model/locate", get(model::locate))
         .route("/api/data/sounds", get(list_sounds).post(save_sound))
         .route("/api/data/media", get(list_media).post(save_media))
+        .route("/api/data/drawing", post(drawings::save))
         .route("/api/data/field", get(data_field))
         .route("/api/field", get(field_list))
         .route("/api/field/{file}", get(field_file))

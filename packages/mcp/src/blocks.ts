@@ -171,7 +171,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'svg-panel', group: 'visual', name: 'Drawing panel (SVG)',
     description: "An SVG from the table folder on a TV or controller panel (#673): data-bind writes a live value in, data-bind-<attr> moves a shape, data-fill/data-stroke take a theme colour by rule, data-rotate/data-opacity/data-show follow expressions, its own CSS or SMIL animation plays (play prop pauses it), and shapes with data-action or data-param=\"id=value\" are buttons on touch screens. Checked against the safe list: no script, handlers, links out, images, filters, glows or blur, at most 200 kB.",
-    usage: "put the .svg under data/media/, then a panel { widget: 'svg', props: { path: 'media/dial.svg' } }; list_site_files shows a drawing's problems (docs/contracts/dashboard.md, Drawings)",
+    usage: "put the .svg under data/media/ (or use the editor's + in the Drawing panel), then a panel { widget: 'svg', props: { path: 'data/media/dial.svg' } }; list_site_files shows a drawing's problems (docs/contracts/dashboard.md, Drawings)",
     detect: 'export function svgProblems',
   },
   {

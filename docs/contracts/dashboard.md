@@ -289,7 +289,7 @@ the table's ribbon.
 
 ### Drawings (#673)
 
-The `svg` widget shows an SVG from the table folder (`media/dial.svg`) inside the panel, so the
+The `svg` widget shows an SVG from the table folder (`data/media/dial.svg`) inside the panel, so the
 theme's `var(--mrs-*)` colours work in it. What it does is written on its own elements:
 
 | Attribute | |
@@ -314,6 +314,13 @@ handler, `<image>`, `<foreignObject>` or any element not on that list, a link or
 leaves the file, `@import`, `<!DOCTYPE>`, filters, `drop-shadow` or blur, or weigh more than
 200 kB. A drawing that breaks a rule is not cleaned: it is not shown, and the panel says why. The
 MCP's file list reports the same problems (`svgProblems` in `@mrstudio/sdk`).
+
+**Adding one** (#763). In the editor's Controller pages, a Drawing panel's file is chosen from the
+table's drawings (`data/media/*.svg`), and the **+** beside it adds one: the file is checked
+against the safe list first, a refused file says why, and the rest is copied to `data/media/`
+(`POST /api/data/drawing?name=`, from this computer only) and chosen. The **+** beside a point
+look's marks does the same for a pictogram, into `data/media/icons/` (`&icon=true`). Plan
+drawings keep Add media's importer (#193).
 
 ### Charts from a description (#675)
 
