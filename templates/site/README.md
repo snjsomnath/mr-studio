@@ -48,7 +48,14 @@ On the studio computer (MR Studio 0.59 or later), Home's **Get a table from a gi
 this repository's address and keeps the table in its tables folder. When you push a new
 version, the table's card there says **Update from the repository (N new)**. The studio
 computer only follows: a table changed there is not updated over, and nothing updates while it
-is on the screens. Signing in is git's own (Git Credential Manager, an SSH key, or a read-only
+is on the screens.
+
+On the computer where you make the table (MR Studio 0.70 or later), get it the same way. After
+you change it in the app, its card says **Publish to the repository**: it lists the changed
+files, asks for a few words on what changed and sends them, leaving calibration and the app's
+history behind. It never mixes versions: when the repository has something newer it asks you to
+update first, and when both changed it lets you keep yours as a separate table or take the
+repository's. Make a table on one computer; the others press Update. Signing in is git's own (Git Credential Manager, an SSH key, or a read-only
 deploy token in the address), and Git LFS must be installed there for LFS files.
 
 Without git, use **Share** (top right in the editor) to email the table as one `.mrstable` file,

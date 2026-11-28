@@ -59,6 +59,8 @@
     "allow-table-from-git",
     "allow-table-git-state",
     "allow-table-git-update",
+    "allow-table-git-publish",
+    "allow-table-git-take-theirs",
     "allow-recording-import",
     "allow-recording-export",
     "allow-recording-export-checks",

@@ -42,3 +42,34 @@ pub(crate) async fn table_git_update(app: AppHandle, shell: State<'_, Shell>, pa
     }
     Ok(taken)
 }
+
+/// Publish to the repository (#776): what changed here goes to the repository with the
+/// author's note. Answers how many files went. Refused as `newer:N` when the repository has
+/// something newer and as `nothing` when nothing changed; Home acts on those two.
+#[tauri::command]
+pub(crate) async fn table_git_publish(app: AppHandle, path: PathBuf, note: String) -> Result<usize, String> {
+    let path = sites::canonical(path);
+    let table = path.clone();
+    let sent = tokio::task::spawn_blocking(move || git_tables::publish(&table, &note)).await.map_err(text)?.map_err(|e| e.words())?;
+    tracing::info!("published {sent} changed file(s) of {} to its repository", path.display());
+    app.state::<Shell>().operator.note(format!("Published {sent} changed file(s) to the repository."));
+    Ok(sent)
+}
+
+/// Take the repository's version, when both the repository and this computer have changes.
+/// Home makes a Duplicate first when the author keeps theirs too. Never while on the screens.
+#[tauri::command]
+pub(crate) async fn table_git_take_theirs(app: AppHandle, shell: State<'_, Shell>, path: PathBuf) -> Result<u32, String> {
+    let path = sites::canonical(path);
+    let running = shell.running.lock().clone().filter(|r| r.site == path);
+    if running.is_some() && is_presenting(&app) {
+        return Err("This table is on the screens. Stop presenting, then try again.".into());
+    }
+    let table = path.clone();
+    let taken = tokio::task::spawn_blocking(move || git_tables::take_theirs(&table)).await.map_err(text)??;
+    if let Some(running) = running {
+        table::launch(&app, path.clone(), running.lan).await.map_err(text)?;
+        app.state::<Shell>().operator.note(format!("'{}' is now the repository's version.", running.name));
+    }
+    Ok(taken)
+}

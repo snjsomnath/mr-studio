@@ -221,6 +221,8 @@ dialog.use-dialog { width: 520px; }
 .use-choices button[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: var(--accent-soft); }
 .use-choices b { font-size: 14px; }
 .use-choices span { color: var(--muted); font-size: 12px; }
+.tables button.git-publish + button.git-update { margin-top: -3px; }
+dialog .publish-files { margin: 4px 0 10px; padding-left: 18px; max-height: 160px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
 
 /* Recordings past their keep-until date (#530): a decision for each, nothing deleted by itself. */
 .recordings-due { max-width: 980px; margin: 0 0 14px; padding: 10px 12px; border-radius: 6px; background: #fffaeb; border: 1px solid #fedf89; }
