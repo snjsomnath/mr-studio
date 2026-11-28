@@ -56,6 +56,9 @@ export interface Table {
    * building itself from its streets, buildings and trees (the default, #697), the layers fading
    * in one after another, or the zoom in from the city around it (#446). */
   intro?: Intro | null;
+  /** The music the opening plays on the table's speakers (#784): the grand reveal (the default),
+   * a startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`. */
+  intro_sound?: IntroSound | null;
 }
 
 /** A side of the projected image. */
@@ -89,6 +92,9 @@ export type GlowColours = 'edges' | 'one';
 
 /** The projected table's opening (present.md, Opening). */
 export type Intro = 'build' | 'fade' | 'zoom';
+
+/** The opening's music (present.md, Opening), made live on the table, timed to the build. */
+export type IntroSound = 'reveal' | 'bloom' | 'sunrise';
 
 export interface SceneSpec {
   cell_m: number;

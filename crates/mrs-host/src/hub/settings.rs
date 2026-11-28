@@ -310,6 +310,18 @@ impl Hub {
                             };
                             changed.push("opening");
                         }
+                        // The opening's music (#784): reveal (the default, also for null), bloom or sunrise.
+                        "intro_sound" => {
+                            t.intro_sound = if value.is_null() {
+                                None
+                            } else {
+                                Some(
+                                    serde_json::from_value(value.clone())
+                                        .map_err(|_| "the opening music is reveal, bloom or sunrise".to_string())?,
+                                )
+                            };
+                            changed.push("opening music");
+                        }
                         other => return Err(format!("'{other}' is not a table setting here; the size and tiles change with the place")),
                     }
                 }
@@ -663,6 +675,9 @@ mod tests {
         assert!(dev("site.table", json!({ "table": { "intro": "spin" } })).is_err());
         dev("site.table", json!({ "table": { "intro": null } })).unwrap();
         assert_eq!(hub.site().table.unwrap().intro, None);
+        dev("site.table", json!({ "table": { "intro_sound": "bloom" } })).unwrap();
+        assert_eq!(hub.site().table.unwrap().intro_sound, Some(mrs_site::IntroSound::Bloom));
+        assert!(dev("site.table", json!({ "table": { "intro_sound": "fanfare" } })).is_err());
     }
 
     #[test]

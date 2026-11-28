@@ -1200,6 +1200,7 @@ mod tests {
             ribbons: Default::default(),
             glow: None,
             intro: None,
+            intro_sound: None,
         });
         let area = rect(-5.0, -5.0, 110.0, 80.0);
         // Only the front (bottom) is auto; 15 cm free below, so it gets the full 9 cm.

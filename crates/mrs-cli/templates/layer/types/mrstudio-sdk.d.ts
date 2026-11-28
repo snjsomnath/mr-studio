@@ -905,6 +905,8 @@ declare module "@mrstudio/sdk/types" {
             };
             /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
             intro?: 'build' | 'fade' | 'zoom';
+            /** The opening's music on the table's speakers (#784): the grand reveal (the default), a startup-style bloom, or a sunrise of two chords. */
+            intro_sound?: 'reveal' | 'bloom' | 'sunrise';
         } | null;
         basemap: {
             background: string;
