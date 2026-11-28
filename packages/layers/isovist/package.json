@@ -1,6 +1,6 @@
 {
   "name": "@mrstudio/layer-isovist",
-  "version": "0.67.0",
+  "version": "0.68.0",
   "license": "SEE LICENSE IN ../../../LICENSE",
   "private": true,
   "type": "module",

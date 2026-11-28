@@ -4,6 +4,26 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.68.0 (2026-11-28)
+
+### New
+
+#### Artistic controller pages (#679)
+
+A controller page can now look like a poster: a picture from the Media tab behind it, panels with no card or title sitting straight on it, and a new **Decoration** widget for rings, arcs, dots, waves, stripes, circles and lines in the theme's colours. The picture is kept soft enough that the numbers always read, at most as strong as the theme allows. Set it in **Controller pages… › Artwork behind**, and tick **No card** on a panel.
+
+![A controller page with artwork behind it, frameless numbers, and decorative rings, dots and waves](docs/screenshots/679-artistic-pages.png)
+
+#### A setup that looks like MR Studio (#695)
+
+The Windows setup has MR Studio's light look: a picture of the table on the Welcome page, a different one on the Finish page, and while the files copy, a slideshow of what the table can do (sun and shadow, wind, cool paths, trams and buses, rain, places), made from real table pictures. It is sharp at 100, 150 and 200 % screen scaling. The setup no longer shows its list of copied files.
+
+On the Mac, the .dmg window has the same look, with an arrow from the app to Applications.
+
+![The Windows setup on a Windows machine: Welcome, the slideshow while installing, the finished progress page and Finish](docs/screenshots/695-windows-setup.png)
+
+![The Welcome and Finish pictures, a slide from the setup's slideshow, and the Mac dmg window](docs/screenshots/695-installer-art.png)
+
 ## 0.67.0 (2026-11-28)
 
 ### New
