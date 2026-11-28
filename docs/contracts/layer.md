@@ -686,6 +686,28 @@ sites/lindholmen/layers/energy-flows/
   and the layer reports that it is not running.
 - A `.mrstable` export carries the packages with their `dist/`, without `node_modules`.
 
+### Plain JavaScript, with no build (#680)
+
+A package may be plain JavaScript instead, for a computer with no Node (the managed studio PC):
+
+```
+sites/lindholmen/layers/rings/
+  layer.json        as above
+  index.js          an ES module, loaded as it is; it may import .js files beside it ('./draw.js')
+  locales/sv.json
+```
+
+- `mrstudio layer new rings --plain --site <site>` (MCP `create_layer` with `plain: true`) writes one. There is
+  nothing to build: edit `index.js` and reload the table.
+- The SDK is `globalThis.MRStudio.sdk`, the same functions `@mrstudio/sdk` exports:
+  `const { withAlpha, defineWidget } = globalThis.MRStudio.sdk;`. A bare import (`'@mrstudio/sdk'`, an npm
+  package) cannot load in the browser, and `check_layer` says so.
+- The module default-exports the layer: `export default { table(ctx) { … }, panel(ctx, el) { … } }`. It may leave
+  out `manifest`; layer.json is the manifest.
+- The host serves it as `module` when there is no `dist/index.js` (a built module wins). The app asks before it
+  runs, as for built code: the question's fingerprint covers `index.js` and the scripts beside it (#506).
+- Bundling TypeScript inside the app, so typed packages also build with no Node, is #768.
+
 The rules for layers above apply to site layers too. Anything a site layer needs from the core that the SDK does
 not offer is a development request (MCP `draft_development_request`, kind `sdk-runtime`), not a copy of core code.
 

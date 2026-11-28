@@ -77,7 +77,9 @@ export async function loadSiteModules(manifests: readonly LayerManifest[]): Prom
     wanted.map(async (manifest) => {
       try {
         const imported = (await import(/* @vite-ignore */ manifest.module!)) as { default?: LayerModule };
-        const layer = imported.default;
+        const exported = imported.default as (LayerModule & { manifest?: LayerManifest }) | undefined;
+        // A plain package's hand-written module (#680) may leave its manifest out: layer.json is it.
+        const layer = exported && typeof exported === 'object' && !exported.manifest ? { ...exported, manifest } : exported;
         if (!layer?.manifest?.id) throw new Error('it does not default-export a layer (defineLayer)');
         if (layer.manifest.id !== manifest.id) throw new Error(`its code is for '${layer.manifest.id}'`);
         if (layer.manifest.api !== LAYER_API) throw new Error(`it was built for layer api ${layer.manifest.api}, this app runs ${LAYER_API}`);

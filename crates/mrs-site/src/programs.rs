@@ -46,7 +46,7 @@ impl Programs {
             );
             if let Some(folder) = site.resolve(&run.cwd) {
                 let venv = run.venv.as_ref().map(|v| folder.join(v));
-                add_folder(&mut hash, &folder, venv.as_deref());
+                add_files(&mut hash, &folder, venv.as_deref(), false);
             }
         }
         let mut folders: Vec<PathBuf> =
@@ -58,13 +58,19 @@ impl Programs {
         folders.dedup();
         let mut layers = Vec::new();
         for folder in folders {
-            let code = folder.join("dist");
-            if !code.join("index.js").is_file() {
+            // Built code in dist/, else a plain package's hand-written index.js (#680) and the
+            // scripts beside it that it may import.
+            let built = folder.join("dist");
+            let (code, scripts_only) = if built.join("index.js").is_file() {
+                (built, false)
+            } else if folder.join("index.js").is_file() {
+                (folder.clone(), true)
+            } else {
                 continue;
-            }
+            };
             let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             hash.update(name.as_bytes());
-            add_folder(&mut hash, &code, None);
+            add_files(&mut hash, &code, None, scripts_only);
             layers.push(name);
         }
         let mut programs = Self { services, layers, fingerprint: String::new() };
@@ -84,7 +90,8 @@ impl Programs {
 
 /// Adds every file under `folder` to the fingerprint, by path and content, in a fixed order.
 /// What a run leaves behind is left out: the venv, caches and folders that start with a dot.
-fn add_folder(hash: &mut Sha256, folder: &Path, venv: Option<&Path>) {
+/// With `scripts_only`, only JavaScript files count: a plain layer package's code, not its data.
+fn add_files(hash: &mut Sha256, folder: &Path, venv: Option<&Path>, scripts_only: bool) {
     let mut files = Vec::new();
     let mut waiting = vec![folder.to_path_buf()];
     while let Some(dir) = waiting.pop() {
@@ -98,7 +105,11 @@ fn add_folder(hash: &mut Sha256, folder: &Path, venv: Option<&Path>) {
                 if !left_behind {
                     waiting.push(path);
                 }
-            } else if kind.is_file() && !name.ends_with(".pyc") && !name.ends_with(".log") {
+            } else if kind.is_file()
+                && !name.ends_with(".pyc")
+                && !name.ends_with(".log")
+                && (!scripts_only || name.ends_with(".js") || name.ends_with(".mjs"))
+            {
                 files.push(path);
             }
         }
@@ -188,7 +199,19 @@ mod tests {
         let renamed = Programs::of(&dir).fingerprint;
         assert_ne!(renamed, edited);
         std::fs::write(dir.join("layers/rings/dist/index.js"), "export default { a: 1 }").unwrap();
-        assert_ne!(Programs::of(&dir).fingerprint, renamed);
+        let rebuilt = Programs::of(&dir).fingerprint;
+        assert_ne!(rebuilt, renamed);
+
+        // A plain package's hand-written module (#680) is code too, with what it imports.
+        std::fs::create_dir_all(dir.join("layers/plain")).unwrap();
+        std::fs::write(dir.join("layers/plain/index.js"), "import './draw.js'; export default {}").unwrap();
+        let plain = Programs::of(&dir);
+        assert!(plain.lines().iter().any(|l| l == "Layer code: plain"));
+        std::fs::write(dir.join("layers/plain/draw.js"), "export const a = 1").unwrap();
+        let imported = Programs::of(&dir).fingerprint;
+        assert_ne!(imported, plain.fingerprint);
+        std::fs::write(dir.join("layers/plain/layer.json"), "{}").unwrap();
+        assert_eq!(Programs::of(&dir).fingerprint, imported, "its manifest is not code");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -19,6 +19,15 @@ const TEMPLATE: [(&str, &str); 8] = [
     ("tsconfig.json", include_str!("../templates/layer/tsconfig.json")),
 ];
 
+/// A plain package (#680): hand-written JavaScript that MR Studio loads as it is, with no build and no Node.
+const PLAIN_TEMPLATE: [(&str, &str); 5] = [
+    ("layer.json", include_str!("../templates/layer/layer.json")),
+    ("index.js", include_str!("../templates/layer-plain/index.js")),
+    ("locales/sv.json", include_str!("../templates/layer/locales/sv.json")),
+    ("README.md", include_str!("../templates/layer-plain/README.md")),
+    (".gitignore", include_str!("../templates/layer/gitignore")),
+];
+
 /// The display name a layer id stands for: `energy-flows` is "Energy flows".
 fn name_for(id: &str) -> String {
     let words = id.replace('-', " ");
@@ -26,8 +35,8 @@ fn name_for(id: &str) -> String {
     chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
 }
 
-/// Writes `<site>/layers/<id>/` from the template. Returns the folder.
-pub fn new(site: &Path, id: &str, name: Option<&str>) -> anyhow::Result<PathBuf> {
+/// Writes `<site>/layers/<id>/` from the template, or the plain one. Returns the folder.
+pub fn new(site: &Path, id: &str, name: Option<&str>, plain: bool) -> anyhow::Result<PathBuf> {
     if !mrs_site::is_instance_id(id) {
         bail!("'{id}' must be lowercase letters, digits and dashes, like energy-flows");
     }
@@ -42,13 +51,16 @@ pub fn new(site: &Path, id: &str, name: Option<&str>) -> anyhow::Result<PathBuf>
     // The name goes into JSON files, so it is written as JSON would write it, without the quotes.
     let quoted = serde_json::to_string(&name)?;
     let json_name = &quoted[1..quoted.len() - 1];
-    for (file, text) in TEMPLATE {
+    let files: &[(&str, &str)] = if plain { &PLAIN_TEMPLATE } else { &TEMPLATE };
+    for &(file, text) in files {
         let path = dir.join(file);
         std::fs::create_dir_all(path.parent().unwrap())?;
         let filled = text.replace("__ID__", id).replace("__NAME__", if file.ends_with(".json") { json_name } else { &name });
         std::fs::write(&path, filled).with_context(|| format!("writing {}", path.display()))?;
     }
-    write_sdk_types(&dir)?;
+    if !plain {
+        write_sdk_types(&dir)?;
+    }
     Ok(dir)
 }
 
@@ -181,7 +193,7 @@ mod tests {
         let site_dir = tmp.join("site");
         std::fs::create_dir_all(&site_dir).unwrap();
         std::fs::copy(repo.join("sites/sample/site.json"), site_dir.join("site.json")).unwrap();
-        let dir = new(&site_dir, "energy-flows", None).unwrap();
+        let dir = new(&site_dir, "energy-flows", None, false).unwrap();
         let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("layer.json")).unwrap()).unwrap();
         assert_eq!(manifest["id"], "energy-flows");
         assert_eq!(manifest["name"], "Energy flows");
@@ -205,8 +217,14 @@ mod tests {
         std::fs::write(dir.join("layer.json"), newer.to_string()).unwrap();
         requires_this_app(&dir).unwrap();
         assert_eq!(read()["requires"]["app"], ">=999.1");
-        assert!(new(&site_dir, "energy-flows", None).is_err(), "an existing package is never overwritten");
-        assert!(new(&site_dir, "Bad Name", None).is_err());
+        assert!(new(&site_dir, "energy-flows", None, false).is_err(), "an existing package is never overwritten");
+        assert!(new(&site_dir, "Bad Name", None, false).is_err());
+        // A plain package (#680): index.js the host loads as it is, nothing to build.
+        let plain = new(&site_dir, "rings", None, true).unwrap();
+        assert!(plain.join("index.js").is_file() && !plain.join("build.mjs").exists() && !plain.join("src").exists());
+        assert_eq!(mrs_host::layers::layer_module(&plain), Some("index.js"));
+        assert!(!std::fs::read_to_string(plain.join("index.js")).unwrap().contains("__"), "the template is filled in");
+        assert!(packages(&site_dir, None).unwrap().iter().all(|d| d != &plain), "a plain package is not built");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
