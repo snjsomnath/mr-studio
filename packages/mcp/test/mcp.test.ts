@@ -780,6 +780,17 @@ describe('for layer developers (#284)', () => {
       assert.equal(made.structured.use, './layers/energy-flows');
       assert.equal((await call(client, 'create_layer', { site: '.', id: 'energy-flows' })).isError, true, 'it exists already');
       assert.equal((await call(client, 'check_layer', { site: '.', id: 'energy-flows' })).structured.ok_to_build, true);
+      // Plain JavaScript (#680): index.js, nothing to build, and only files beside it imported.
+      const plain = await call(client, 'create_layer', { site: '.', id: 'plain-rings', plain: true });
+      assert.equal(plain.isError, false, plain.text);
+      assert.ok(plain.structured.files.includes('index.js') && !plain.structured.files.includes('build.mjs'));
+      const checked = await call(client, 'check_layer', { site: '.', id: 'plain-rings' });
+      assert.equal(checked.structured.ok_to_build, true, JSON.stringify(checked.structured.issues));
+      assert.ok(!checked.structured.issues.some((i: { rule: string }) => i.rule === 'build'), 'nothing to build');
+      const code = join(site, 'layers', 'plain-rings', 'index.js');
+      writeFileSync(code, `import { withAlpha } from '@mrstudio/sdk';\n${readFileSync(code, 'utf8')}`);
+      const bare = await call(client, 'check_layer', { site: '.', id: 'plain-rings' });
+      assert.ok(bare.structured.issues.some((i: { rule: string }) => i.rule === 'plain-imports'));
     } finally {
       await client.close();
       rmSync(site, { recursive: true, force: true });

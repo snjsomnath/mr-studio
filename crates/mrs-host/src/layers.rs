@@ -738,6 +738,14 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
 pub const SITE_LAYERS: &str = "layers";
 /// Where a site layer's built code is, inside its package. `mrstudio layer build` writes it.
 pub const SITE_LAYER_MODULE: &str = "dist/index.js";
+/// A plain package's hand-written ES module (#680): no build step and no Node. It reads the SDK
+/// from `globalThis.MRStudio.sdk`. A built `dist/index.js` wins when both are there.
+pub const PLAIN_LAYER_MODULE: &str = "index.js";
+
+/// The module a site layer package runs, relative to its folder: built, else plain, else none.
+pub fn layer_module(dir: &Path) -> Option<&'static str> {
+    [SITE_LAYER_MODULE, PLAIN_LAYER_MODULE].into_iter().find(|m| dir.join(m).is_file())
+}
 
 /// `./layers/x` and `layers/x/` name the same folder.
 fn same_path(a: &str, b: &str) -> bool {
@@ -749,11 +757,11 @@ fn same_path(a: &str, b: &str) -> bool {
 /// `/site` route, with the file's time so a rebuilt layer is not served from a browser's cache.
 /// None when the package has not been built: its manifest still loads, and it draws nothing.
 pub fn module_url(source: &str, dir: &Path) -> Option<String> {
-    let file = dir.join(SITE_LAYER_MODULE);
-    let modified = std::fs::metadata(&file).ok()?.modified().ok()?;
+    let module = layer_module(dir)?;
+    let modified = std::fs::metadata(dir.join(module)).ok()?.modified().ok()?;
     let stamp = modified.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let path = source.trim_start_matches("./").trim_end_matches('/');
-    Some(format!("/site/{path}/{SITE_LAYER_MODULE}?v={stamp}"))
+    Some(format!("/site/{path}/{module}?v={stamp}"))
 }
 
 /// The catalogue entry for a custom layer saved in the site.
@@ -1010,6 +1018,9 @@ mod tests {
         std::fs::create_dir_all(built.join("dist")).unwrap();
         std::fs::write(built.join(SITE_LAYER_MODULE), "export default {}").unwrap();
         package("unbuilt", json!({ "api": 1, "id": "unbuilt", "name": "Unbuilt" }));
+        // A plain package (#680): a hand-written index.js, no build.
+        let plain = package("plain", json!({ "api": 1, "id": "plain", "name": "Plain" }));
+        std::fs::write(plain.join(PLAIN_LAYER_MODULE), "export default {}").unwrap();
         // Broken and not in the scene: left out of the palette, the table still opens.
         package("broken", json!({ "api": 9, "id": "broken" }));
         // The sample site, looked for in another folder: only its layers come from there.
@@ -1020,6 +1031,8 @@ mod tests {
         assert_eq!(rings.source, "./layers/rings");
         let module = rings.manifest["module"].as_str().unwrap();
         assert!(module.starts_with("/site/layers/rings/dist/index.js?v="), "{module}");
+        let plain = catalog.iter().find(|d| d.id == "plain").unwrap();
+        assert!(plain.manifest["module"].as_str().unwrap().starts_with("/site/layers/plain/index.js?v="));
         let unbuilt = catalog.iter().find(|d| d.id == "unbuilt").unwrap();
         assert!(unbuilt.manifest.get("module").is_none());
         assert!(!catalog.iter().any(|d| d.id == "broken"));

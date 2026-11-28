@@ -232,7 +232,7 @@ enum DataCommand {
 
 #[derive(Subcommand)]
 enum LayerCommand {
-    /// Create `<site>/layers/<id>/`: layer.json, src/index.ts, Swedish words and a build script.
+    /// Create `<site>/layers/<id>/`: layer.json, src/index.ts, Swedish words and a build script (or, with --plain, index.js).
     New {
         /// The layer's id, for example energy-flows.
         id: String,
@@ -241,6 +241,9 @@ enum LayerCommand {
         /// Its name on buttons and in the palette. Default: from the id.
         #[arg(long)]
         name: Option<String>,
+        /// Plain JavaScript in index.js, loaded as it is: no build step and no Node (#680).
+        #[arg(long)]
+        plain: bool,
     },
     /// Bundle each site layer's src/index.ts into dist/index.js (needs Node 20+ on this computer).
     Build {
@@ -330,9 +333,13 @@ async fn main() -> anyhow::Result<()> {
             let settings = app_settings_path()?;
             licence::run(action, settings.parent().context("the app's settings folder")?)
         }
-        Command::Layer { action: LayerCommand::New { id, site, name } } => {
-            let dir = layer::new(&site, &id, name.as_deref())?;
-            println!("Made {}. Build it with `mrstudio layer build {id} --site {}`.", dir.display(), site.display());
+        Command::Layer { action: LayerCommand::New { id, site, name, plain } } => {
+            let dir = layer::new(&site, &id, name.as_deref(), plain)?;
+            if plain {
+                println!("Made {}. Edit index.js and reload the table: there is nothing to build.", dir.display());
+            } else {
+                println!("Made {}. Build it with `mrstudio layer build {id} --site {}`.", dir.display(), site.display());
+            }
             Ok(())
         }
         Command::Layer { action: LayerCommand::Build { id, site, watch } } => layer::build(&site, id.as_deref(), watch),

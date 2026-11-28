@@ -1201,20 +1201,29 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Start a site code layer',
       description:
-        "Create a layer with its own code inside a site, for what recipes and existing layers cannot do (check find_capabilities and save_custom_layer first). Runs `mrstudio layer new`: <site>/layers/<id>/ with layer.json, src/index.ts (table(), a primary action, a stat panel bound to ctx.publish and a custom panel), locales/sv.json, build.mjs and a README. It runs in the installed app without changing the core. Then edit the files, check_layer, build_layer, add_layer with use './layers/<id>', and preview_layer. Needs the mrstudio command line.",
+        "Create a layer with its own code inside a site, for what recipes and existing layers cannot do (check find_capabilities and save_custom_layer first). Runs `mrstudio layer new`: <site>/layers/<id>/ with layer.json, src/index.ts (table(), a primary action, a stat panel bound to ctx.publish and a custom panel), locales/sv.json, build.mjs and a README. With plain: true, index.js in plain JavaScript instead, which needs no build and no Node anywhere. It runs in the installed app without changing the core. Then edit the files, check_layer, build_layer, add_layer with use './layers/<id>', and preview_layer. Needs the mrstudio command line.",
       inputSchema: {
         site: z.string(),
         id: z.string().describe('Lowercase letters, digits and dashes: energy-flows'),
         name: z.string().optional().describe('Its name on buttons and in the palette'),
+        plain: z.boolean().optional().describe('Plain JavaScript in index.js, loaded as it is: no build step and no Node on any computer (#680). The SDK is globalThis.MRStudio.sdk. Best for a table whose computers have no Node, such as a managed studio PC.'),
       },
     },
-    async ({ site, id, name }) => {
+    async ({ site, id, name, plain }) => {
       const cli = findCli(catalog);
       if (!cli) return noCli();
-      const run = await runCli(cli, ['layer', 'new', id, '--site', at(site), ...(name ? ['--name', name] : [])]);
+      const run = await runCli(cli, ['layer', 'new', id, '--site', at(site), ...(name ? ['--name', name] : []), ...(plain ? ['--plain'] : [])]);
       if (!run.ok) return fail(run.output.split('\n').pop() || 'mrstudio layer new failed.', undefined, { code: 'create_failed', next: [] });
       const dir = layerDir(site, id);
-      const files = ['layer.json', 'src/index.ts', 'locales/sv.json', 'build.mjs', 'README.md'].filter((f) => existsSync(join(dir, f)));
+      const files = ['layer.json', 'index.js', 'src/index.ts', 'locales/sv.json', 'build.mjs', 'README.md'].filter((f) => existsSync(join(dir, f)));
+      if (plain) {
+        return reply(`Made layers/${id} as plain JavaScript. Edit index.js and layer.json, then check_layer; there is nothing to build. Add it to the scene with use "./layers/${id}".`, {
+          path: relative(project, dir).replace(/\\/g, '/'),
+          files,
+          use: `./layers/${id}`,
+          next: ['sdk_reference for the API (as globalThis.MRStudio.sdk)', `check_layer { id: "${id}" }`, `add_layer { use: "./layers/${id}" }`, `preview_layer { id: "${id}" }`],
+        });
+      }
       return reply(`Made layers/${id}. Edit src/index.ts and layer.json, then check_layer and build_layer; add it to the scene with use "./layers/${id}".`, {
         path: relative(project, dir).replace(/\\/g, '/'),
         files,

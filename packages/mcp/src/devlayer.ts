@@ -155,7 +155,10 @@ export function checkLayerPackage(dir: string, site: { manifest: Partial<SiteMan
   if (manifest.api !== api) add('error', 'api', `layer.json says api ${manifest.api}; this core runs layer api ${api}, so the app would refuse it`, 'layer.json');
   if (manifest.id !== id) add('error', 'id', `layer.json id is '${manifest.id}' but the folder is '${id}'; they must match`, 'layer.json');
   if (!manifest.name) add('error', 'name', 'layer.json has no name', 'layer.json');
-  const srcText = walk(join(dir, 'src'), /\.(ts|tsx|js|mjs)$/).map((f) => readFileSync(f, 'utf8')).join('\n');
+  // A plain package (#680): a hand-written index.js beside layer.json, loaded as it is.
+  const plain = existsSync(join(dir, 'index.js')) && !existsSync(join(dir, 'src'));
+  const codeFiles = (): string[] => (plain ? walk(dir, /\.(js|mjs)$/).filter((f) => !/[\\/](node_modules|dist|types|locales)[\\/]/.test(relative(dir, f).replace(/^/, '/'))) : walk(join(dir, 'src'), /\.(ts|tsx|js|mjs)$/));
+  const srcText = codeFiles().map((f) => readFileSync(f, 'utf8')).join('\n');
   const declaresWidget = (type: string) => new RegExp(`type:\\s*['"\`]${type}['"\`]`).test(srcText) && /defineWidget/.test(srcText);
   const controls = Array.isArray(manifest.controls) ? manifest.controls : [];
   const tools = Array.isArray(manifest.tools) ? manifest.tools : [];
@@ -213,7 +216,7 @@ export function checkLayerPackage(dir: string, site: { manifest: Partial<SiteMan
   if (missing.length && Object.keys(sv).length) add('error', 'translations', `not in locales/sv.json: ${missing.map((w) => `"${w}"`).join(', ')}`, 'locales/sv.json');
 
   // The code.
-  const src = walk(join(dir, 'src'), /\.(ts|tsx|js|mjs)$/);
+  const src = codeFiles();
   // A layer can be layer.json alone when its controller stage is a map or panels (#374): nothing to build.
   const declarative = Boolean(stageMap || stagePanels.length) && !src.length;
   if (!src.length && !declarative) add('error', 'code', 'no src/index.ts', 'src/index.ts');
@@ -233,7 +236,9 @@ export function checkLayerPackage(dir: string, site: { manifest: Partial<SiteMan
       if (surface) add('error', 'no-direct-messaging', `talks to surfaces or the host directly (${surface[0].trim()}); use ctx.publish, ctx.sendTool, ctx.service or ctx.data so every view agrees`, name, i + 1);
       const from = /\bfrom\s+['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/.exec(text);
       const spec = from?.[1] ?? from?.[2];
-      if (spec && !spec.startsWith('.') && spec !== '@mrstudio/sdk' && !/^(node:)?(path|fs|url)$/.test(spec)) {
+      if (plain && spec && !spec.startsWith('.')) {
+        add('error', 'plain-imports', `imports '${spec}'; plain JavaScript is loaded as it is, so it imports only files beside it ('./draw.js'), and the SDK is globalThis.MRStudio.sdk`, name, i + 1);
+      } else if (spec && !spec.startsWith('.') && spec !== '@mrstudio/sdk' && !/^(node:)?(path|fs|url)$/.test(spec)) {
         if (/packages\/|@mrstudio\/(runtime|dashboard|layers)/.test(spec)) add('error', 'sdk-only', `imports '${spec}'; a site layer may use only '@mrstudio/sdk' from the core`, name, i + 1);
         else add('warning', 'dependencies', `imports '${spec}', which is bundled into dist/index.js; keep the layer small`, name, i + 1);
       }
@@ -251,8 +256,8 @@ export function checkLayerPackage(dir: string, site: { manifest: Partial<SiteMan
 
   // The build.
   const dist = join(dir, 'dist', 'index.js');
-  if (declarative) {
-    // layer.json alone: nothing to build.
+  if (declarative || plain) {
+    // layer.json alone, or plain JavaScript (#680): nothing to build.
   } else if (!existsSync(dist)) add('warning', 'build', 'not built yet: dist/index.js is missing, so the table lists the layer but draws nothing; run build_layer', 'dist/index.js');
   else {
     const built = statSync(dist).mtimeMs;
