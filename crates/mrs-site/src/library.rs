@@ -92,6 +92,7 @@ pub fn list(site: &Site) -> Vec<Item> {
     let mut files: Vec<Item> = crate::media::list(dir)
         .into_iter()
         .chain(crate::sound::list(dir))
+        .chain(crate::media::drawings(dir))
         .filter(|p| !named.contains(p))
         .map(|p| item(dir, kind_of(&p, None), None, p))
         .collect();

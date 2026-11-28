@@ -50,6 +50,56 @@ pub fn save(site_dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String>
     Ok(relative)
 }
 
+/// The site's SVG drawings and pictograms (#763): `data/media/*.svg` and
+/// `data/media/icons/*.svg`, sorted. Not in `list`, which is pictures and video for slides.
+pub fn drawings(site_dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for folder in [MEDIA_DIR.to_string(), format!("{MEDIA_DIR}/icons")] {
+        let Ok(entries) = std::fs::read_dir(site_dir.join(&folder)) else { continue };
+        out.extend(
+            entries
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+                .filter_map(|e| e.file_name().to_str().map(str::to_string))
+                .filter(|n| n.to_ascii_lowercase().ends_with(".svg"))
+                .map(|n| format!("{folder}/{n}")),
+        );
+    }
+    out.sort();
+    out
+}
+
+/// The most a drawing or pictogram may weigh; the same as the panels' safe list (#673).
+pub const MAX_DRAWING_BYTES: usize = 200_000;
+
+/// Saves an SVG drawing for a Drawing panel under `data/media/`, or a pictogram under
+/// `data/media/icons/` (#763), and returns its path relative to the site folder. The editor
+/// checks it against the drawings' safe list first, and every page checks it again before it
+/// draws it; this refuses what is plainly not a drawing.
+pub fn save_drawing(site_dir: &Path, name: &str, bytes: &[u8], icon: bool) -> Result<String, String> {
+    if bytes.len() > MAX_DRAWING_BYTES {
+        return Err(format!("This drawing is {} kB; a drawing may be {} kB.", bytes.len() / 1000, MAX_DRAWING_BYTES / 1000));
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| "This file is not an SVG drawing (it is not text).".to_string())?;
+    let lower = text.to_ascii_lowercase();
+    if !lower.contains("<svg") {
+        return Err("This file is not an SVG drawing.".into());
+    }
+    if lower.contains("<script") || lower.contains("<foreignobject") {
+        return Err("This drawing has a script or embedded page in it, which MR Studio does not show.".into());
+    }
+    let folder = if icon { format!("{MEDIA_DIR}/icons") } else { MEDIA_DIR.to_string() };
+    let file = file_name(name, "svg").replacen("sound.", if icon { "pictogram." } else { "drawing." }, 1);
+    let file = free_name(&site_dir.join(&folder), &file, bytes);
+    let relative = format!("{folder}/{file}");
+    let path = site_dir.join(&relative);
+    std::fs::create_dir_all(path.parent().expect("inside data/")).map_err(|e| e.to_string())?;
+    let partial = path.with_extension("svg.part");
+    std::fs::write(&partial, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&partial, &path).map_err(|e| e.to_string())?;
+    Ok(relative)
+}
+
 /// The name `file` is saved under in `folder` (#512): its own while that is free or already
 /// holds exactly these bytes, else the next free one (`street-2.jpg`). A picture a slide
 /// shows is never replaced by another that happens to have its name.
@@ -89,6 +139,24 @@ pub fn list(site_dir: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drawings_and_pictograms_go_to_their_folders() {
+        let dir = std::env::temp_dir().join(format!("mrs-drawings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="4"/></svg>"#;
+        assert_eq!(save_drawing(&dir, "Bänk.svg", svg, true).unwrap(), "data/media/icons/bank.svg");
+        assert_eq!(save_drawing(&dir, "Dial.svg", svg, false).unwrap(), "data/media/dial.svg");
+        assert_eq!(save_drawing(&dir, "Dial.svg", svg, false).unwrap(), "data/media/dial.svg", "the same file again is the same file");
+        assert!(dir.join("data/media/icons/bank.svg").is_file());
+        assert!(save_drawing(&dir, "x.svg", b"<html></html>", false).unwrap_err().contains("not an SVG"));
+        assert!(save_drawing(&dir, "x.svg", b"<svg><script>alert(1)</script></svg>", false).is_err());
+        assert!(save_drawing(&dir, "x.svg", &vec![b' '; MAX_DRAWING_BYTES + 1], false).unwrap_err().contains("kB"));
+        // Not a picture for slides: the media list stays pictures and video.
+        assert!(list(&dir).is_empty());
+        assert_eq!(drawings(&dir), ["data/media/dial.svg", "data/media/icons/bank.svg"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn knows_pictures_and_video_by_their_first_bytes() {

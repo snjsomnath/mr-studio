@@ -535,6 +535,58 @@ test.describe('editor', () => {
     await dialog.getByRole('button', { name: 'Close' }).click();
   });
 
+  test('a + beside the point marks adds a pictogram, and a + in the Drawing panel adds a drawing, both checked first (#763)', async ({ studio }) => {
+    const fs = require('node:fs');
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mrs-763-'));
+    const write = (name, text) => (fs.writeFileSync(path.join(dir, name), text), path.join(dir, name));
+    const bench = write('Bench.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 10h18v3H3zM5 13v6h2v-6zM17 13v6h2v-6zM4 6h16v3H4z"/></svg>');
+    const dial = write('Dial.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120"><path d="M20 110a80 80 0 0 1 160 0" fill="none" stroke="var(--mrs-accent)" stroke-width="14"/><text x="100" y="100" text-anchor="middle" data-bind="shared.share">0</text></svg>');
+    const glow = write('Glow.svg', '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4" style="filter: blur(3px)"/><script>alert(1)</script></svg>');
+    const remote = await studio.join('dev');
+    await remote.request('custom.save', {
+      id: 'stops',
+      recipe: { name: 'Stops', data: [{ id: 'data', dataset: 'transit' }], look: [{ id: 'look', block: 'points', data: 'data', props: { shape: 'circle' } }] },
+    });
+    await remote.request('scene.add', { use: 'custom:stops', button: { name: 'Stops', side: 'left' } });
+    remote.close();
+    const { page } = await editorAt(studio, '#layer=stops');
+    const marks = page.locator('.lb-swatches[aria-label="Mark"]');
+    await marks.waitFor();
+
+    const choose = async (button, file) => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()]);
+      await chooser.setFiles(file);
+    };
+    // A refused file says why and is not copied.
+    await choose(marks.locator('.ed-add-drawing'), glow);
+    await page.locator('.lb-refused:not([hidden])', { hasText: 'Glow.svg cannot be used' }).waitFor();
+    assert.ok(!fs.existsSync(path.join(studio.site, 'data/media/icons')), 'nothing was copied');
+    // A good one is kept in the icons folder and picked as the mark.
+    await choose(marks.locator('.ed-add-drawing'), bench);
+    await until(() => fs.existsSync(path.join(studio.site, 'data/media/icons/bench.svg')), 'the pictogram kept');
+    await page.locator('.lb-swatches[aria-label="Pictogram"] img[src$="icons/bench.svg"]').waitFor();
+    assert.equal(await page.locator('.lb-swatches[aria-label="Pictogram"] button[aria-pressed="true"]').getAttribute('aria-label'), 'bench');
+    await studio.shot(page.locator('.ed-inspector'), 'editor/763-pictogram-plus');
+
+    // The Drawing panel's file: chosen from the table's drawings, with a + that adds one.
+    await page.locator('.ed-tab[data-tab="design"]').click();
+    await page.locator('.ed-ribbon [data-command="dialog.pages"]').click();
+    const dialog = page.locator('dialog.ed-dialog.is-pages');
+    await dialog.locator('[data-command="pages.add"]').click();
+    await dialog.locator('.pe-add select').selectOption('svg');
+    await dialog.locator('[data-command="pages.panel"]').click();
+    await dialog.locator('.pe-panel[data-panel="svg"]').click();
+    const file = dialog.locator('.pe-prop[data-prop="path"]');
+    await choose(file.locator('.ed-add-drawing'), glow);
+    await file.locator('.lb-refused:not([hidden])').waitFor();
+    await choose(file.locator('.ed-add-drawing'), dial);
+    await until(() => studio.saved().tv?.pages?.[0]?.panels?.find((p) => p.widget === 'svg')?.props?.path === 'data/media/dial.svg', 'the drawing chosen');
+    assert.equal(await file.locator('select').inputValue(), 'data/media/dial.svg');
+    // Pictograms are not offered as panel drawings.
+    assert.equal(await file.locator('option[value$="bench.svg"]').count(), 0);
+    await studio.shot(dialog, 'editor/763-drawing-plus');
+  });
+
   test('the controller carries no operator text (#50)', async ({ studio }) => {
     const tv = await studio.open('/tv', { width: 1600, height: 900 });
     await tv.locator('body').waitFor();
