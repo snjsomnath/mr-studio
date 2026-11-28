@@ -83,6 +83,11 @@ fn plain(said: &str) -> String {
             .into()
     } else if lower.contains("not found") || lower.contains("does not exist") {
         "There is no repository at that address, or this computer may not read it.".into()
+    } else if ["fetch-pack", "index-pack", "early eof", "unexpected disconnect", "connection reset", "rpc failed", "remote end hung up"]
+        .iter()
+        .any(|cut| lower.contains(cut))
+    {
+        "The download was cut off partway, usually a network hiccup. Try again.".into()
     } else if lower.contains("could not resolve host") || lower.contains("unable to access") {
         "The repository could not be reached. Check the network.".into()
     } else {
@@ -406,6 +411,8 @@ mod tests {
         assert!(refused.contains("site.json"), "{refused}");
 
         assert!(clone(dir.join("nothing.git").to_str().unwrap(), &dir.join("sites")).is_err());
+        assert!(plain("fatal: fetch-pack: invalid index-pack output").contains("Try again"));
+        assert!(plain("error: RPC failed; curl 18 transfer closed\nfatal: early EOF").contains("cut off"));
         assert_eq!(shown("https://oauth2:secret@git.chalmers.se/group/table.git"), "git.chalmers.se/group/table");
         assert_eq!(folder_for("git@github.com:me/lindholmen.git").as_deref(), Some("lindholmen"));
         assert_eq!(folder_for(r"C:\Users\me\chalmers-table.git").as_deref(), Some("chalmers-table"));
