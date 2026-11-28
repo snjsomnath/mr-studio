@@ -11,6 +11,8 @@ use super::*;
 thread_local! {
     /// Set while the playback replays the log, so those requests pass the read-only gate.
     static REPLAYING: Cell<bool> = const { Cell::new(false) };
+    /// The time in the recording of the line being replayed, in ms since its start (#523).
+    pub(super) static REPLAY_AT: Cell<Option<u64>> = const { Cell::new(None) };
 }
 
 /// What the pages are told about the recording being played (#526): the controller shows a
@@ -113,6 +115,16 @@ impl Hub {
         Ok(())
     }
 
+    /// The host's time now, ms since 1970 (#523). Live it is the computer's clock. Playing a
+    /// recording it is the recording's: when it started plus where playback is (or the line being
+    /// replayed), so play heads and anything stamped with the time come back as they were.
+    pub(super) fn clock_now(&self) -> f64 {
+        let Some(playback) = self.playback.try_lock() else { return host_millis() };
+        let Some(playback) = playback.as_ref() else { return host_millis() };
+        let t = REPLAY_AT.with(Cell::get).unwrap_or(playback.at);
+        (playback.catalogue.started + t) as f64
+    }
+
     /// The recording being played, for the pages' banner.
     pub fn playback(&self) -> Option<PlaybackInfo> {
         self.playback.lock().as_ref().map(Playback::info)
@@ -163,6 +175,8 @@ impl Hub {
                     "at": playback.at,
                     "events": events,
                     "notes": read_notes(&playback.folder),
+                    // The pictures kept while it was recorded (#523): `/api/playback/picture/{file}`.
+                    "pictures": super::feeds::pictures(&playback.folder),
                 }))
             }
             "playback.note" => {
@@ -200,6 +214,7 @@ impl Hub {
             let mut next = applied;
             while next < lines.len() && lines[next]["t"].as_u64().unwrap_or(0) <= t {
                 let event = &lines[next];
+                REPLAY_AT.with(|r| r.set(event["t"].as_u64()));
                 if event["k"] == "join" || event["k"] == "leave" {
                     self.replay_seat(event);
                 }
@@ -214,12 +229,17 @@ impl Hub {
             Ok((n, next))
         };
         REPLAYING.with(|r| r.set(false));
+        REPLAY_AT.with(|r| r.set(None));
         let (n, applied) = result?;
-        if let Some(playback) = self.playback.lock().as_mut() {
+        let started = {
+            let mut playback = self.playback.lock();
+            let playback = playback.as_mut().ok_or("the recording could not be opened")?;
             playback.at = t;
             playback.applied = applied;
-        }
-        self.emit("playback.at", json!({ "at": t }));
+            playback.catalogue.started
+        };
+        // `time` is the recording's clock at `t`, ms since 1970: the pages take it as the host's.
+        self.emit("playback.at", json!({ "at": t, "time": started + t }));
         Ok(n)
     }
 }
@@ -415,6 +435,11 @@ mod tests {
         assert_eq!(state(&played), (json!(true), json!(9.5), json!(false)), "at the chapter");
         seek(length);
         assert_eq!(state(&played).1.as_f64(), Some(17.0));
+        // #523: the host's time in playback is the recording's, so play heads come back as they were.
+        let started = events["recording"]["started"].as_f64().unwrap();
+        assert_eq!(played.welcome(0)["time"].as_f64(), Some(started + length as f64), "the recording's clock");
+        let live_time = live.welcome(0)["time"].as_f64().unwrap();
+        assert!(live_time >= started + length as f64, "live, it is the computer's clock");
 
         // #527: notes are the organiser's, kept beside the recording, never in its log.
         let note = |p: Value| played.request(Role::Dev, 0, "playback.note", &p).unwrap()["notes"].clone();

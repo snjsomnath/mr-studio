@@ -398,6 +398,9 @@ pub struct SessionInfo {
     /// The controller page a guide pinned (#677), by its id in `tv.pages`. None lets the pages
     /// follow the table; the idle reset and Home clear it.
     pub page: Option<String>,
+    /// The seed of every layer's `ctx.random` this session (#523). A recording keeps it, so
+    /// what layers scatter by chance starts the same when it is played back.
+    pub seed: u32,
     /// Whether the table and the controller show their frame meter (#262): frames per second,
     /// the worst frame, and what each layer costs. Off when a session starts.
     pub performance: bool,
@@ -595,6 +598,8 @@ pub struct Hub {
     /// The controller's ribbon choice (#231); None is Auto.
     ribbon: RwLock<Option<String>>,
     page: RwLock<Option<String>>,
+    /// The session's random seed (#523); a playback takes the recording's.
+    seed: RwLock<u32>,
     /// The code the guide's phone joins with (#98). Only the operator's screens are told it.
     guide_code: String,
     options: SessionOptions,
@@ -679,6 +684,7 @@ impl Hub {
         let code = format!("{:04}", random_u64() % 10_000);
         let join_url = join_base.map(|base| format!("{}/phone?c={code}", base.trim_end_matches('/')));
         let language = offered(&site.manifest.branding)[0].clone();
+        let seed = (random_u64() & 0xffff_ffff) as u32;
         let session = SessionInfo {
             id: format!("{:016x}", random_u64()),
             code,
@@ -688,6 +694,7 @@ impl Hub {
             sound: true,
             ribbon: None,
             page: None,
+            seed,
             performance: false,
             phones_paused: false,
             tables: 0,
@@ -717,6 +724,7 @@ impl Hub {
             drawing: Mutex::new(Vec::new()),
             ribbon: RwLock::new(None),
             page: RwLock::new(None),
+            seed: RwLock::new(seed),
             guide_code,
             options,
             catalog: RwLock::new(Arc::new(catalog)),

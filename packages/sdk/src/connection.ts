@@ -138,6 +138,9 @@ export class Connection {
             }
             case 'ev':
               if (this.tracers.size) this.traced({ kind: 'event', method: message.m, payload: message.p, at: now() });
+              // In playback the host's time is the recording's (#523): play heads, the sun and
+              // anything that reads hostNow() show the moment being played, not today.
+              if (message.m === 'playback.at' && typeof message.p?.time === 'number') this.offset = message.p.time - Date.now();
               this.emit(message.m, message.p);
               break;
           }

@@ -95,18 +95,25 @@ test.describe('recorded sessions', () => {
     remote.close();
   });
 
-  test('a recording plays back read only, with its events, chapters and notes (#526, #527)', async ({ studio }) => {
+  test('a recording plays back read only, with its events, chapters, notes and pictures (#526, #527, #523)', async ({ studio }) => {
     const { press } = await controller(studio);
+    // The projected table keeps a picture when the recording starts and at each chapter (#523).
+    const projected = await studio.open('/table?intro=0', { width: 1200, height: 720 });
     const remote = await studio.join('dev');
     const started = await remote.request('recording.start', { name: 'Benches workshop', contact: 'Chalmers ACE, studio@example.org' });
+    const folder = path.join(studio.recordings, started.recording.id);
+    const pictures = () => (fs.existsSync(path.join(folder, 'pictures.jsonl')) ? fs.readFileSync(path.join(folder, 'pictures.jsonl'), 'utf8').trim().split('\n') : []);
+    await until(() => pictures().length === 1, 'the first picture of the table');
     await press('Sunlight', true);
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 2500));
     await remote.request('recording.chapter', { title: 'Wind' });
+    await until(() => pictures().length === 2, 'a picture at the chapter');
     await press('Sunlight', false);
     await press('Wind', true);
     await new Promise((r) => setTimeout(r, 1500));
     await remote.request('recording.stop');
     remote.close();
+    await projected.close();
 
     const base = await studio.play(path.join(studio.recordings, started.recording.id));
     const room = await studio.open(`${base}/playback`, { width: 1600, height: 900 });
@@ -139,6 +146,10 @@ test.describe('recorded sessions', () => {
     await room.locator('.pb-note-mark').waitFor();
     const notes = JSON.parse(fs.readFileSync(path.join(studio.recordings, started.recording.id, 'notes.json'), 'utf8'));
     assert.equal(notes[0].text, 'They chose the square here');
+    // The kept picture of that moment, in a corner of the table.
+    await room.locator('.pb-kept img').waitFor();
+    assert.match(await room.locator('.pb-kept figcaption').textContent(), /^Kept picture, /);
+    assert.ok(await room.locator('.pb-kept img').evaluate((img) => img.complete && img.naturalWidth === 480));
     await studio.shot(room, 'recording/526-playback-room');
 
     // Filters: only the controller's layer presses.

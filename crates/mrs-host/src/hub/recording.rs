@@ -33,6 +33,9 @@ pub const MAX_RECORDING: Duration = Duration::from_secs(8 * 60 * 60);
 /// How often a checkpoint of the session state is written while requests come in (#524).
 pub const CHECKPOINT_EVERY: Duration = Duration::from_secs(60);
 
+/// How often the table keeps a picture of itself while recording (#523); also at each chapter.
+pub const PICTURE_EVERY: Duration = Duration::from_secs(30);
+
 /// How long a recording is kept before Home asks what to do with it (#530): one year.
 pub const KEEP_DAYS: u64 = 365;
 
@@ -159,6 +162,8 @@ pub(super) struct Recording {
     failed: Option<String>,
     /// Bytes of outside answers kept so far (#523).
     pub(super) feed_bytes: u64,
+    /// When the last picture of each view was kept, in ms from the start (#523).
+    pub(super) last_picture: std::collections::HashMap<String, u64>,
 }
 
 impl Recording {
@@ -388,6 +393,9 @@ impl Hub {
         }
         *self.ribbon.write() = session["ribbon"].as_str().map(str::to_string);
         *self.page.write() = session["page"].as_str().map(str::to_string);
+        if let Some(seed) = session["seed"].as_u64() {
+            *self.seed.write() = seed as u32;
+        }
         self.emit("state.scene", json!({ "scene": inner.order(), "layers": inner.layers() }));
         drop(inner);
         if state.get("participants").is_some() {
@@ -605,6 +613,7 @@ impl Hub {
             catalogue,
             failed: None,
             feed_bytes: 0,
+            last_picture: std::collections::HashMap::new(),
         };
         let info = new.info();
         *recording = Some(new);
@@ -707,6 +716,7 @@ pub fn replay(hub: &Hub, log: &str, until: Option<u64>) -> usize {
         if until.is_some_and(|until| event["t"].as_u64().unwrap_or(0) > until) {
             break;
         }
+        super::playback::REPLAY_AT.with(|r| r.set(event["t"].as_u64()));
         if event["k"] == "join" || event["k"] == "leave" {
             hub.replay_seat(&event);
             continue;
@@ -718,6 +728,7 @@ pub fn replay(hub: &Hub, log: &str, until: Option<u64>) -> usize {
         let _ = hub.request(role, event["surface"].as_u64().unwrap_or(0), method, &event["p"]);
         replayed += 1;
     }
+    super::playback::REPLAY_AT.with(|r| r.set(None));
     replayed
 }
 
@@ -976,6 +987,26 @@ mod tests {
     }
 
     #[test]
+    fn pictures_are_kept_every_half_minute_and_at_chapters() {
+        // #523: the host decides which pictures it keeps, so two tables never double them.
+        let dir = scratch_dir("pictures");
+        let mut hub = scratch_hub("pictures");
+        hub.options.recordings_dir = Some(dir.clone());
+        assert!(hub.picture_to_keep("table", false).is_none(), "nothing is kept while nothing records");
+        hub.request(Role::Tv, 1, "recording.start", &json!({ "contact": C })).unwrap();
+        let (folder, t) = hub.picture_to_keep("table", false).expect("the first one is always kept");
+        assert!(hub.picture_to_keep("table", false).is_none(), "the next is due in 30 seconds");
+        assert!(hub.picture_to_keep("table", true).is_none(), "a chapter right after one is not kept twice");
+        assert!(hub.picture_to_keep("controller", false).is_some(), "each view has its own");
+        super::super::feeds::keep_picture(&folder, t, "table", &[0xFF, 0xD8, 0xFF, 0]).unwrap();
+        let kept = super::super::feeds::pictures(&folder);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0]["file"], format!("{t}-table.jpg"));
+        assert!(folder.join("pictures").join(format!("{t}-table.jpg")).is_file());
+        hub.request(Role::Tv, 1, "recording.stop", &json!({})).unwrap();
+    }
+
+    #[test]
     fn a_participant_can_be_taken_out_and_research_exports_are_anonymous() {
         // #530: Remove this participant, keep longer with a reason, and the research export.
         let dir = scratch_dir("privacy");
@@ -1003,6 +1034,8 @@ mod tests {
             ["slot"]
             .as_u64()
             .unwrap();
+        // A picture kept after they joined could show what they did, so it goes with them (#523).
+        super::super::feeds::keep_picture(&folder, 9_000_000, "table", &[0xFF, 0xD8, 0xFF, 0]).unwrap();
         let research = folder.with_extension("zip");
         super::super::research_export(&folder, &research, super::super::ResearchExport::default()).unwrap();
         let removed = super::super::remove_participant(&folder, slot_a).unwrap();
@@ -1012,6 +1045,8 @@ mod tests {
         assert!(!all.contains("Ada Lovelace"), "their name is gone even though names were kept");
         assert!(!all.contains(&format!("\"slot\":{slot_a},")), "nothing of theirs is left");
         let catalogue: Catalogue = serde_json::from_str(&std::fs::read_to_string(folder.join("recording.json")).unwrap()).unwrap();
+        assert!(!folder.join("pictures/9000000-table.jpg").exists());
+        assert!(super::super::feeds::pictures(&folder).is_empty());
         assert_eq!(catalogue.removals.len(), 1);
         assert_eq!(catalogue.phones, 1);
         // Playback still works from what is left.

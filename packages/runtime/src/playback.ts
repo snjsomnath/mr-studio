@@ -14,7 +14,9 @@ type Info = {
   at: number;
   events: Event[];
   notes: Note[];
+  pictures?: Picture[];
 };
+type Picture = { t: number; view: string; file: string };
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
 const KINDS: [string, string][] = [
@@ -83,6 +85,19 @@ export async function playbackRoom(app: HTMLElement, store: Store, connection: C
   table.title = 'The table';
   tableBox.style.aspectRatio = `${site.extent.width_m} / ${site.extent.height_m}`;
   tableBox.append(table, el('figcaption', '', 'Table'));
+  // The pictures kept while it was recorded (#523): the nearest one before this moment, in a
+  // corner, and over the whole table while a layer that cannot be replayed is on.
+  const kept = (info.pictures ?? []).filter((p) => p.view === 'table').sort((a, b) => a.t - b.t);
+  const keptBox = el('figure', 'pb-kept');
+  const keptImg = el('img');
+  keptImg.alt = 'The table as it was, kept while it was recorded';
+  const keptCaption = el('figcaption');
+  const keptNotice = el('p', 'pb-kept-notice');
+  keptBox.append(keptImg, keptCaption, keptNotice);
+  keptBox.hidden = true;
+  keptBox.title = 'Click to make it bigger or smaller';
+  keptBox.addEventListener('click', () => keptBox.classList.toggle('is-big'));
+  tableBox.append(keptBox);
   const side = el('div', 'pb-side');
   const tvBox = el('figure', 'pb-tv');
   const tv = el('iframe');
@@ -211,6 +226,7 @@ export async function playbackRoom(app: HTMLElement, store: Store, connection: C
     head.style.left = `${(at / Math.max(1, length)) * 100}%`;
     time.textContent = `${clock(at)} / ${clock(length)}`;
     for (const item of items.children) item.classList.toggle('is-past', Number((item as HTMLElement).dataset.t) <= at);
+    drawKept();
     if (push) {
       wanted = at;
       void send();
@@ -249,6 +265,29 @@ export async function playbackRoom(app: HTMLElement, store: Store, connection: C
     } else return;
     e.preventDefault();
   });
+
+  // ---- Kept pictures (#523) ----------------------------------------------------------------
+  // A layer whose manifest says `replay: false` (live video, a camera, a sim that runs on its
+  // own) cannot be played the same again: while one is on, its picture stands in for it.
+  const notReplayed = () =>
+    Object.entries(store.state.layers)
+      .filter(([, state]) => state.active)
+      .map(([id]) => store.manifest(id))
+      .filter((m) => m?.replay === false)
+      .map((m) => m!.name ?? m!.id);
+  function drawKept() {
+    const picture = [...kept].reverse().find((p) => p.t <= at) ?? kept[0];
+    keptBox.hidden = !picture;
+    if (!picture) return;
+    const src = `/api/playback/picture/${encodeURIComponent(picture.file)}`;
+    if (keptImg.getAttribute('src') !== src) keptImg.src = src;
+    keptCaption.textContent = `Kept picture, ${clock(picture.t)}`;
+    const names = notReplayed();
+    keptBox.classList.toggle('is-standing-in', names.length > 0);
+    keptNotice.hidden = names.length === 0;
+    keptNotice.textContent = names.length ? `${names.join(', ')} cannot be replayed the same. This picture shows what the table looked like.` : '';
+  }
+  store.onLayer(() => drawKept());
 
   // ---- Events, ticks, chapters and notes ---------------------------------------------------
   const visible = () =>

@@ -380,6 +380,7 @@ interface TableContext<P> {
   readonly items: readonly LayerItem[]; // the layers inside this one now, { id, use, active }, live (#623)
   readonly view: LayerView;             // a picture for this layer's own controller: send(canvas) here, watch(cb) in its hero (#351)
   readonly clock: TablePlayHead;        // the shared play head (#373): set(value, rate) here, now() on every view (see Play head)
+  random(): number;                     // 0 to 1, like Math.random, but the same series in every view and in a recording's playback (#523)
   onFrame(cb: (dt: number) => void): void;   // every animation frame while the layer is on
   onCleanup(cb: () => void): void;      // extra teardown
 }
@@ -392,6 +393,19 @@ interface LayerSteps {
 
 
 // PanelContext has site, params, setParams, shared, clock (read only), onCleanup and `panel`, the id of the custom panel being drawn.
+
+### The same every time (#523)
+
+A layer that scatters things at random (wind particles, a crowd, sparkles) uses `ctx.random()`
+instead of `Math.random()`. It is seeded from the session's `seed` and the layer's id, so the
+table, the controller and a recording's playback start from the same series, and a played back
+session starts as it did. `Date.now()` in a layer is the host's time, and in playback the
+recording's own time, so a layer that shows the time of day or the next tram shows the moment
+being played.
+
+A layer that cannot be played the same again (a live camera, a video that is not in the
+table, a simulation that runs on its own) says `"replay": false` in its `layer.json`. While it
+is on, the playback room shows the table's kept picture over the replay, and says why.
 
 ### Play head
 
