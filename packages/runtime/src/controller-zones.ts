@@ -1,0 +1,657 @@
+/**
+ * The parts of the controller screen around a layer (#542, from controls.ts): the About page,
+ * the step strip, the legend, busy, entity, sound and guest zones, full screen and the play head.
+ */
+import { entityOverrides, entityValues, isVisible } from '@mrstudio/sdk';
+import type { Connection, Control, EntityFeature, EntitySet, LayerManifest, LegendRow, LayerState, PanelContext, PanelHandlers, TvAbout } from '@mrstudio/sdk';
+import { icon } from './editor/icons.ts';
+import { LANGUAGE_NAMES, say, t } from './i18n.ts';
+import type { Language } from './i18n.ts';
+import { entitySender, baseContext, paramSender } from './layer-manager.ts';
+import { loadEntities } from './entities.ts';
+import { entityLog } from './entity-log.ts';
+import { layerModule } from './registry.ts';
+import { customHero, hasCustomHero } from './custom-hero.ts';
+import type { Store } from './store.ts';
+import { el, visibleControls, widget } from './control-widgets.ts';
+import type { Widget } from './control-widgets.ts';
+
+export interface Card {
+  /** On the controller screen: the open layer's part of the centre. */
+  body?: HTMLElement;
+  element: HTMLElement;
+  sync(state: LayerState): void;
+  dispose(): void;
+}
+
+/**
+ * The controller. On a phone and on the developer page it is one card per layer with
+ * an on/off switch and the controls generated from its manifest. On the controller
+ * screen beside the table (`right` is given) each layer is a button on the left or the
+ * right side; pressing one opens that layer and closes the others, and the open layer's
+ * words and controls are in the centre. The map's ambient layers have no button.
+ * The layer's panels are on the dashboard canvas.
+ */
+/**
+ * Full screen from the controller (#198). In the app the table's window goes in or out of
+ * full screen; in a browser, as on the Chalmers demo, the controller's own page does.
+ */
+export function fullScreen(): void {
+  if ((window as { __MRS_SHELL__?: boolean }).__MRS_SHELL__) {
+    // The app's shell takes the address and stays on this page.
+    window.location.href = '/__shell/fullscreen';
+    return;
+  }
+  // Safari before 16.4 and WKWebView spell it with a prefix, or have none at all (#420).
+  const page = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
+  const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  if (document.fullscreenElement ?? page.webkitFullscreenElement) {
+    if (document.exitFullscreen) void document.exitFullscreen().catch(() => {});
+    else page.webkitExitFullscreen?.();
+  } else if (root.requestFullscreen) void root.requestFullscreen().catch(() => {});
+  else root.webkitRequestFullscreen?.();
+}
+
+/** Whether this page can go full screen: in the app's shell, or a browser that offers it (#420). */
+export function canFullScreen(): boolean {
+  if ((window as { __MRS_SHELL__?: boolean }).__MRS_SHELL__) return true;
+  const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  return typeof root.requestFullscreen === 'function' || typeof root.webkitRequestFullscreen === 'function';
+}
+
+/**
+ * The language switch (#80): the languages' codes side by side, flag-free, the current one pressed.
+ * Each says its own name to a screen reader.
+ */
+export function languageSwitch(languages: Language[], now: Language, pick: (language: Language) => void): HTMLElement {
+  const group = el('div', 'language-switch');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', t('Language'));
+  for (const code of languages) {
+    const press = el('button', 'language-option', code.toUpperCase());
+    press.type = 'button';
+    press.lang = code;
+    press.title = LANGUAGE_NAMES[code];
+    press.setAttribute('aria-label', LANGUAGE_NAMES[code]);
+    press.setAttribute('aria-pressed', String(code === now));
+    press.addEventListener('click', () => code !== now && pick(code));
+    group.append(press);
+  }
+  return group;
+}
+
+/** The About page on the controller screen: the site's words and its credits. */
+export function aboutPage(about: TvAbout, fallback: string, siteLogo: string | null): HTMLElement {
+  const page = el('section', 'layer-card layer-open about-page');
+  page.hidden = true;
+  // The logos of the people behind the table, as the Chalmers demo has them (#198).
+  const logos = (about.logos ?? (siteLogo ? [{ path: siteLogo }] : [])).filter((l) => l && typeof l.path === 'string' && l.path);
+  if (logos.length > 0) {
+    const row = el('div', 'about-logos');
+    for (const logo of logos) {
+      const image = el('img', 'about-logo');
+      image.src = `/site/${logo.path.replace(/^\/+/, '')}`;
+      image.alt = logo.name ?? '';
+      image.addEventListener('error', () => image.remove());
+      row.append(image);
+    }
+    page.append(row);
+  }
+  page.append(el('h2', 'layer-open-name', about.title ? t(about.title) : fallback));
+  if (about.text) page.append(el('p', 'layer-about', t(about.text)));
+  const credits = (about.credits ?? []).filter((c) => c && typeof c.name === 'string');
+  if (credits.length > 0) {
+    const list = el('dl', 'about-credits');
+    for (const credit of credits) {
+      const item = el('div', 'about-credit');
+      item.append(el('dt', undefined, credit.role ? t(credit.role) : ''), el('dd', undefined, credit.name));
+      if (credit.note) item.append(el('dd', 'about-note', t(credit.note)));
+      list.append(item);
+    }
+    page.append(list);
+  }
+  // The maps and data on the table now, in the words their services ask for (#37).
+  page.append(el('p', 'about-map'));
+  return page;
+}
+
+/**
+ * ◀ ▶, play and the info strip for a layer with steps (docs/contracts/present.md, Steps):
+ * a slideshow's current step (counter, title, one line, source) and the sub-steps of the
+ * layer on show, which Next reveals one at a time. Hidden for a layer without steps.
+ */
+export function stepStrip(id: string, store: Store, connection: Connection): { element: HTMLElement; sync(state: LayerState): void } {
+  const strip = el('div', 'step-strip');
+  strip.hidden = true;
+  const nav = el('div', 'step-nav');
+  const button = (label: string, name: string, run: () => void) => {
+    const press = el('button', 'step-button');
+    press.type = 'button';
+    press.title = label;
+    press.setAttribute('aria-label', label);
+    press.append(icon(name, 26));
+    press.addEventListener('click', run);
+    nav.append(press);
+    return press;
+  };
+  const step = (to: string) => void connection.request('layer.step', { layer: id, to }).catch(() => {});
+  const previous = button(t('Previous step'), 'previous', () => step('previous'));
+  const play = button(t('Play the steps'), 'play', () => {
+    const playing = store.state.layers[id]?.step?.playing ?? false;
+    void connection.request('layer.play', { layer: id, playing: !playing }).catch(() => {});
+  });
+  const next = button(t('Next step'), 'next', () => step('next'));
+  play.classList.add('is-play');
+  const words = el('div', 'step-words');
+  const count = el('div', 'step-count');
+  const title = el('h3', 'step-title');
+  const line = el('p', 'step-line');
+  const source = el('p', 'step-source');
+  words.append(count, title, line, source);
+  const subs = el('ol', 'step-subs');
+  strip.append(nav, words, subs);
+  let playing: boolean | undefined;
+  return {
+    element: strip,
+    sync(state) {
+      const at = state.step;
+      strip.hidden = !at || at.count === 0;
+      if (!at || at.count === 0) return;
+      const sequence = Boolean(store.manifest(state.layer)?.sequence);
+      // The layer the slideshow shows now, for its name and its sub-steps' names.
+      const shown = sequence ? shownBy(store, id) : undefined;
+      const shownState = shown ? store.state.layers[shown] : undefined;
+      const shownName = shownState ? (shownState.button?.name ? t(shownState.button.name) : (store.manifest(shownState.layer)?.name ?? '')) : '';
+      // A step's words come from the site (a slide's title) or from the layer (its own steps).
+      const words = store.manifest((sequence ? shownState?.layer : state.layer) ?? state.layer);
+      count.textContent = sequence ? t('{n} of {count}', { n: Math.min(at.index + 1, at.count), count: at.count }) : t('{n} of {count} shown', { n: at.index, count: at.count });
+      title.textContent = at.title ? say(at.title, words) : shownName;
+      title.hidden = !title.textContent;
+      line.textContent = say(at.description ?? '', words);
+      line.hidden = !line.textContent;
+      source.textContent = at.source ? t('Source: {source}', { source: at.source }) : '';
+      source.hidden = !at.source;
+      // Sub-steps: the slideshow mirrors the shown layer's; any other layer has its own.
+      const sub = sequence ? at.sub : { index: at.index, count: at.count };
+      const names = (sequence ? shownState?.step?.titles : at.titles) ?? [];
+      subs.hidden = !sub || sub.count === 0 || (sequence === false && names.length === 0);
+      if (sub && sub.count > 0) {
+        const items = Array.from({ length: sub.count }, (_, i) => {
+          const item = el('li', 'step-sub', names[i] ? say(names[i]!, store.manifest((shownState ?? state).layer)) : String(i + 1));
+          item.classList.toggle('is-shown', i < sub.index);
+          item.classList.toggle('is-current', i === sub.index - 1);
+          return item;
+        });
+        subs.replaceChildren(...items);
+      }
+      previous.disabled = sequence ? at.index === 0 && (at.sub?.index ?? 0) === 0 && state.steps?.loop === false : at.index === 0;
+      next.disabled = !sequence && at.index >= at.count;
+      if (playing !== at.playing) {
+        playing = at.playing;
+        play.replaceChildren(icon(at.playing ? 'pause' : 'play', 26));
+        play.title = at.playing ? t('Pause the steps') : t('Play the steps');
+        play.setAttribute('aria-label', play.title);
+        play.setAttribute('aria-pressed', String(at.playing));
+      }
+    },
+  };
+}
+
+/** The layer a slideshow shows now, or undefined. */
+function shownBy(store: Store, sequence: string): string | undefined {
+  return store.state.scene.find((other) => store.state.layers[other]?.shown_by === sequence);
+}
+
+/**
+ * An item a visitor steers, such as a Magnifier's glass or a Reveal line, inside an open layer
+ * (#658): its hero and controls show under the layer's, as the Lindholmen artwork had its glass.
+ */
+function steeredItem(store: Store, parent: string): string | undefined {
+  return store.state.scene.find((other) => {
+    const item = store.state.layers[other];
+    return item?.parent === parent && item.active && Boolean(store.manifest(item.layer)?.reveals);
+  });
+}
+
+/** A layer's legend rows: what it published (`ctx.legend`), otherwise its layer.json's. */
+function legendRows(store: Store, id: string): LegendRow[] {
+  const state = store.state.layers[id];
+  if (!state) return [];
+  const published = (state.shared as { legend?: unknown } | undefined)?.legend;
+  const rows = Array.isArray(published) && published.length > 0 ? (published as LegendRow[]) : (store.manifest(state.layer)?.legend ?? []);
+  return rows.filter((row) => row && typeof row.label === 'string');
+}
+
+/** What an item is called on the controller: its button's name, else its layer's. */
+function itemName(store: Store, id: string): string {
+  const state = store.state.layers[id];
+  return String(state?.button?.name || (state ? store.manifest(state.layer)?.name : '') || '');
+}
+
+/**
+ * The legend zone of the stage (#76): big swatches for what is on the table. The rows come
+ * from what the layer published (`ctx.legend`, or a `legend` list in `shared`), otherwise from
+ * layer.json. A slideshow shows the legend of the layer on show. Rows named by the sub-steps
+ * follow the reveal: those still to come are faint, and the one just revealed is marked.
+ */
+export function legendZone(id: string, store: Store): { element: HTMLElement; sync(state: LayerState): boolean } {
+  const zone = el('ul', 'stage-legend');
+  zone.setAttribute('aria-label', t('Legend'));
+  zone.hidden = true;
+  let drawn = '';
+  // In `auto` a legend that would make the centre scroll gets small swatches in columns (#660),
+  // so a 46" controller shows the whole layer at once.
+  // Once small it stays small until the rows or the screen change, so it does not flicker.
+  const fit = (again: boolean) => {
+    if (zone.dataset.mode !== 'auto') {
+      zone.classList.toggle('is-compact', zone.dataset.mode === 'compact');
+      return;
+    }
+    if (again) zone.classList.remove('is-compact');
+    const box = zone.closest<HTMLElement>('.open-layers');
+    if (!box || zone.hidden || zone.classList.contains('is-compact')) return;
+    if (box.scrollHeight > box.clientHeight + 1) zone.classList.add('is-compact');
+  };
+  // Tells the editor when the open layer's controls still scroll (#660), so the author can pick a
+  // smaller legend or fewer rows. The controller in the editor is laid out like the TV.
+  let told = '';
+  const tell = () => {
+    const box = zone.closest<HTMLElement>('.open-layers');
+    if (!box || box.clientHeight === 0 || window.parent === window) return;
+    const report = { type: 'mrs-legend-fit', layer: id, scrolls: !zone.hidden && box.scrollHeight > box.clientHeight + 1, mode: zone.dataset.mode ?? 'auto' };
+    const key = JSON.stringify(report);
+    if (key === told) return;
+    told = key;
+    window.parent.postMessage(report, location.origin);
+  };
+  let fitting = 0;
+  let again = false;
+  const queueFit = (fresh = false) => {
+    again ||= fresh;
+    clearTimeout(fitting);
+    fitting = window.setTimeout(() => {
+      fit(again);
+      again = false;
+      tell();
+    }, 0);
+  };
+  window.addEventListener('resize', () => queueFit(true));
+  return {
+    element: zone,
+    sync(state) {
+      const source = (store.manifest(state.layer)?.sequence ? shownBy(store, id) : undefined) ?? id;
+      const from = source ? store.state.layers[source] : undefined;
+      const shared = (from?.shared ?? {}) as { legend?: unknown; legend_highlight?: unknown; legend_shown?: unknown };
+      const own = source ? legendRows(store, source) : [];
+      // A layer of items with no legend of its own (an X-ray glass, a Reveal line, #637) shows its
+      // items' legends, each under the item's name when more than one has rows.
+      const items = own.length > 0 || !source ? [] : store.state.scene.filter((other) => store.state.layers[other]?.parent === source);
+      const parts = items.map((item) => ({ name: itemName(store, item), rows: legendRows(store, item) })).filter((part) => part.rows.length > 0);
+      const rows =
+        own.length > 0 || parts.length === 0
+          ? own
+          : parts.flatMap(({ name, rows }) => rows.map((row) => (parts.length > 1 && name ? { ...row, id: `${name}/${row.id ?? row.label}`, group: row.group ? `${name}: ${row.group}` : name } : row)));
+      const key = (row: LegendRow) => row.id ?? row.label;
+      // The reveal: sub-steps named like the rows say which rows are on the table yet.
+      const titles = from?.step?.titles ?? [];
+      const revealed = from?.step && titles.length > 0 ? Math.min(from.step.index, titles.length) : 0;
+      const partial = revealed > 0 && revealed < titles.length;
+      const listed = Array.isArray(shared.legend_shown) ? new Set((shared.legend_shown as string[]).map(String)) : undefined;
+      const current = typeof shared.legend_highlight === 'string' ? shared.legend_highlight : revealed > 0 ? titles[revealed - 1] : undefined;
+      const look = rows.map((row) => {
+        const index = titles.indexOf(row.label);
+        const waiting = listed ? !listed.has(key(row)) : partial && index >= revealed;
+        return { row, waiting, current: current !== undefined && (key(row) === current || row.label === current) };
+      });
+      // The table's choice for this layer (#660): the shown layer's own, else the open one's.
+      const mode = from?.button?.legend ?? state.button?.legend ?? 'auto';
+      zone.hidden = rows.length === 0 || mode === 'off';
+      zone.dataset.mode = mode;
+      // When the rows name the sub-steps, the legend shows the reveal and the strip's row of names steps aside.
+      const follows = rows.some((row) => titles.includes(row.label));
+      const next = JSON.stringify([look, mode]);
+      // The centre may have grown since (a hero drew, a panel opened): check again, without starting over.
+      queueFit(next !== drawn);
+      if (next === drawn) return follows;
+      drawn = next;
+      // Rows of one scale sit under its heading (#622): two ramps read as two legends.
+      let group: string | undefined;
+      zone.replaceChildren(
+        ...look.flatMap(({ row, waiting, current: now }) => {
+          const heading = row.group && row.group !== group ? el('li', 'legend-group', say(row.group, from ? store.manifest(from.layer) : undefined)) : null;
+          group = row.group;
+          const item = el('li', 'legend-row');
+          item.classList.toggle('is-waiting', waiting);
+          item.classList.toggle('is-current', now);
+          const swatch = el('i', 'legend-swatch');
+          swatch.dataset.shape = row.shape ?? 'fill';
+          if (row.color) swatch.style.setProperty('--swatch', row.color);
+          item.append(swatch, el('span', 'legend-label', say(row.label, from ? store.manifest(from.layer) : undefined)));
+          return heading ? [heading, item] : [item];
+        }),
+      );
+      return follows;
+    },
+  };
+}
+
+/**
+ * What a layer is waiting for (#278): `busy: { label, progress }` published while a service
+ * works, shown under the layer's name with a bar, so no layer draws its own spinner.
+ */
+export function busyZone(store: Store): { element: HTMLElement; sync(state: LayerState): void } {
+  const zone = el('div', 'stage-busy');
+  zone.setAttribute('role', 'status');
+  zone.hidden = true;
+  const label = el('span', 'stage-busy-label');
+  const bar = el('span', 'stage-busy-bar');
+  const fill = el('i');
+  bar.append(fill);
+  zone.append(label, bar);
+  return {
+    element: zone,
+    sync(state) {
+      const busy = state.shared?.busy as { label?: unknown; progress?: unknown } | null | undefined;
+      const on = Boolean(busy && typeof busy.label === 'string');
+      zone.hidden = !on;
+      if (!on) return;
+      label.textContent = say(String(busy!.label), store.manifest(state.layer));
+      const progress = typeof busy!.progress === 'number' ? Math.max(0, Math.min(1, busy!.progress)) : undefined;
+      bar.classList.toggle('is-open', progress === undefined);
+      fill.style.width = progress === undefined ? '' : `${Math.round(progress * 100)}%`;
+    },
+  };
+}
+
+/**
+ * The entity inspector (#279): for each of a layer's entity sets, the picked entity's name and
+ * its own controls, a list to pick one without the table, Back to default, and "Apply to all
+ * of <group>" when the set has a group. Picks and values go through the host, so the table, the
+ * editor and every controller agree. No layer code takes part.
+ */
+export function entityZone(id: string, manifest: LayerManifest, store: Store, connection: Connection): { element: HTMLElement; sync(state: LayerState): void } {
+  const zone = el('div', 'stage-entities');
+  const sets = manifest.entities ?? [];
+  zone.hidden = sets.length === 0;
+  const setEntity = entitySender(connection, id);
+  const parts = sets.map((set) => entitySetPart(id, set, manifest, store, connection, setEntity));
+  zone.append(...parts.map((part) => part.element));
+  return {
+    element: zone,
+    sync(state) {
+      for (const part of parts) part.sync(state);
+    },
+  };
+}
+
+function entitySetPart(
+  id: string,
+  set: EntitySet,
+  manifest: LayerManifest,
+  store: Store,
+  connection: Connection,
+  setEntity: (set: string, ids: string | string[], values: Record<string, unknown> | null) => void,
+): { element: HTMLElement; sync(state: LayerState): void } {
+  const part = el('section', 'entity-set');
+  part.dataset.set = set.id;
+  const kind = say(set.name ?? 'Item', manifest);
+  const head = el('header', 'entity-head');
+  const words = el('div', 'entity-words');
+  const kicker = el('span', 'entity-kicker', kind);
+  const name = el('h3', 'entity-name');
+  const hint = el('p', 'entity-hint', t('Tap one on the table, or choose it from the list.'));
+  words.append(kicker, name, hint);
+  const list = el('select', 'entity-list');
+  list.setAttribute('aria-label', t('Choose a {thing}', { thing: kind.toLowerCase() }));
+  head.append(words, list);
+  const controls = el('div', 'controls entity-controls');
+  const actions = el('div', 'entity-actions');
+  const reset = el('button', 'entity-button', t('Back to default'));
+  reset.type = 'button';
+  const all = el('button', 'entity-button');
+  all.type = 'button';
+  const count = el('span', 'entity-count');
+  actions.append(reset, all, count);
+  // Tap to read (#38): the picked one's facts, read only.
+  const facts = el('dl', 'entity-facts');
+  facts.hidden = true;
+  // A log of layers under the picked one (#602): a well's soil and rock, from the top down.
+  const log = set.log ? entityLog(store.state.site, set.log) : null;
+  part.append(head, facts, ...(log ? [log.element] : []), controls, actions);
+  if ((set.controls ?? []).length === 0) actions.hidden = true;
+
+  let features: EntityFeature[] = [];
+  let picked: string | null = null;
+  const widgets = (set.controls ?? []).map((control) =>
+    widget(
+      { ...control, label: say(control.label, manifest) } as Control,
+      (value) => picked !== null && setEntity(set.id, picked, { [control.id]: value }),
+      () => {},
+    ),
+  );
+  controls.append(...widgets.map((w) => w.row));
+  list.addEventListener('change', () => {
+    void connection.request('layer.select', { layer: id, set: set.id, id: list.value || null }).catch(() => {});
+  });
+  reset.addEventListener('click', () => picked !== null && setEntity(set.id, picked, null));
+  all.addEventListener('click', () => {
+    const feature = features.find((f) => f.id === picked);
+    if (!feature?.group) return;
+    const ids = features.filter((f) => f.group === feature.group).map((f) => f.id);
+    setEntity(set.id, ids, entityValues(set, store.layer(id).params, feature.id));
+  });
+
+  let listed = '';
+  const sync = (state: LayerState) => {
+    const selection = state.selection?.set === set.id ? state.selection.id : null;
+    picked = selection;
+    const feature = features.find((f) => f.id === selection);
+    const changed = Object.keys(entityOverrides(state.params, set.id));
+    const key = JSON.stringify([features.length, changed]);
+    if (key !== listed) {
+      listed = key;
+      const marked = new Set(changed);
+      const choose = el('option', undefined, t('Choose…'));
+      choose.value = '';
+      const options = [...features]
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+        .map((f) => {
+          const option = el('option', undefined, marked.has(f.id) ? `${f.label} •` : f.label);
+          option.value = f.id;
+          return option;
+        });
+      list.replaceChildren(choose, ...options);
+    }
+    list.value = selection ?? '';
+    part.classList.toggle('is-picked', selection !== null);
+    name.textContent = feature?.label ?? selection ?? '';
+    name.hidden = selection === null;
+    hint.hidden = selection !== null;
+    const rows = feature?.facts ?? [];
+    facts.hidden = rows.length === 0;
+    facts.replaceChildren(...rows.flatMap(([term, value]) => [el('dt', undefined, say(term, manifest)), el('dd', undefined, value)]));
+    log?.show(selection);
+    controls.hidden = selection === null;
+    const values = selection !== null ? entityValues(set, state.params, selection) : {};
+    for (const w of widgets) {
+      w.row.hidden = !isVisible(w.control, values);
+      w.sync(values[w.control.id], values);
+    }
+    reset.hidden = selection === null || !changed.includes(selection);
+    all.hidden = selection === null || !feature?.group;
+    if (feature?.group) all.textContent = t('Apply to all of {group}', { group: feature.group });
+    count.textContent = changed.length > 0 ? t('{count} changed', { count: changed.length }) : '';
+  };
+  void loadEntities(store.state.site, set).then((list) => {
+    features = list;
+    sync(store.layer(id));
+  });
+  return { element: part, sync };
+}
+
+/** A sound a layer published for the controller (#150). */
+interface SoundRow {
+  id: string;
+  label: string;
+  colour: string;
+  at: [number, number];
+  playing: boolean;
+}
+
+/**
+ * Sound cards (#150): one card per sound a layer published (`shared.sounds`), in the point's
+ * colour, lit while it plays. Tapping a card plays that sound on the table, through the layer's
+ * `sound` tool at the point. A slideshow shows the cards of the layer on show.
+ */
+export function soundZone(id: string, store: Store, connection: Connection): { element: HTMLElement; sync(state: LayerState): void } {
+  const zone = el('div', 'stage-sounds');
+  zone.setAttribute('aria-label', t('Sounds'));
+  zone.hidden = true;
+  let drawn = '';
+  return {
+    element: zone,
+    sync(state) {
+      const source = (store.manifest(state.layer)?.sequence ? shownBy(store, id) : undefined) ?? id;
+      const from = store.state.layers[source];
+      const list = (from?.shared as { sounds?: unknown } | undefined)?.sounds;
+      const rows = Array.isArray(list) ? (list as SoundRow[]).filter((row) => row && typeof row.label === 'string' && Array.isArray(row.at)) : [];
+      zone.hidden = rows.length === 0;
+      const next = JSON.stringify([source, rows]);
+      if (next === drawn) return;
+      drawn = next;
+      zone.replaceChildren(
+        ...rows.slice(0, 12).map((row) => {
+          const card = el('button', 'sound-card') as HTMLButtonElement;
+          card.type = 'button';
+          card.classList.toggle('is-playing', Boolean(row.playing));
+          card.style.setProperty('--sound', row.colour || 'var(--accent)');
+          card.setAttribute('aria-pressed', String(Boolean(row.playing)));
+          const dot = el('i', 'sound-dot');
+          const words = el('span', 'sound-words');
+          words.append(el('b', undefined, row.label), el('small', undefined, row.playing ? t('Playing') : t('Tap to play')));
+          card.append(dot, words);
+          card.addEventListener('click', () => {
+            void connection.request('tool.input', { layer: source, tool: 'sound', geometry: { type: 'Point', coordinates: row.at } }).catch(() => {});
+          });
+          return card;
+        }),
+      );
+    },
+  };
+}
+
+/**
+ * The layer a slideshow is showing, as the controller has it when opened from its own button (#552):
+ * its hero (the Magnifier's navigator, the reveal line's pad, Sunlight's sky) and its primary and
+ * secondary controls, under the step strip. Rebuilt when the step shows another layer.
+ */
+export function guestZone(id: string, store: Store, connection: Connection): { element: HTMLElement; sync(state: LayerState): void; dispose(): void } {
+  const zone = el('div', 'stage-guest');
+  zone.hidden = true;
+  let guest: { id: string; sync(): void; dispose(): void } | undefined;
+  const build = (shown: string): NonNullable<typeof guest> | undefined => {
+    const state = store.state.layers[shown];
+    const manifest = state ? store.manifest(state.layer) : undefined;
+    if (!state || !manifest || manifest.hidesAtRest || manifest.category === 'media') return undefined;
+    const cleanups: (() => void)[] = [];
+    const parts: HTMLElement[] = [];
+    let heroHandlers: PanelHandlers | void = undefined;
+    const module = layerModule(manifest.id);
+    const heroOf =
+      module?.hero ??
+      (!module && hasCustomHero(manifest.custom) ? (ctx: PanelContext, place: HTMLElement) => customHero(ctx, place, () => store.manifest(manifest.id)?.custom) : undefined);
+    if (heroOf) {
+      const hero = el('div', 'layer-hero');
+      const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, shown)), {
+        panel: 'hero',
+        onCleanup: (cleanup: () => void) => cleanups.push(cleanup),
+      });
+      try {
+        heroHandlers = heroOf(ctx, hero);
+        parts.push(hero);
+      } catch (error) {
+        console.error(`[${shown}] hero`, error);
+      }
+    }
+    const send = paramSender(connection, shown, { store });
+    const widgets = visibleControls(manifest.controls)
+      .filter((control) => (control.tier ?? 'secondary') !== 'more')
+      .map((control) =>
+        widget(
+          control,
+          (value) => send({ [control.id]: value }),
+          (words) => void connection.request('layer.action', { layer: shown, action: control.id, ...(words ? { words } : {}) }).catch(() => {}),
+        ),
+      );
+    const primary = el('div', 'controls controls-primary');
+    const rest = el('div', 'controls');
+    primary.append(...widgets.filter((w) => w.control.tier === 'primary').map((w) => w.row));
+    rest.append(...widgets.filter((w) => w.control.tier !== 'primary').map((w) => w.row));
+    for (const group of [primary, rest]) if (group.childElementCount > 0) parts.push(group);
+    if (parts.length === 0) return undefined;
+    zone.replaceChildren(...parts);
+    const update = () => {
+      const now = store.state.layers[shown];
+      if (!now) return;
+      for (const w of widgets) {
+        w.row.hidden = !isVisible(w.control, now.params) || Boolean(now.hide?.includes(w.control.id));
+        w.sync(clockParam(store, shown, w.control, now.params), now.params, now.shared);
+      }
+      try {
+        heroHandlers?.update?.();
+      } catch (error) {
+        console.error(`[${shown}] hero`, error);
+      }
+    };
+    const stopClock = store.onClock((layer) => {
+      if (layer !== shown) return;
+      followClock(store, shown, widgets);
+      try {
+        heroHandlers?.update?.();
+      } catch (error) {
+        console.error(`[${shown}] hero`, error);
+      }
+    });
+    return {
+      id: shown,
+      sync: update,
+      dispose: () => {
+        stopClock();
+        for (const cleanup of cleanups) cleanup();
+        zone.replaceChildren();
+      },
+    };
+  };
+  return {
+    element: zone,
+    sync(state) {
+      const shown = !state.active ? undefined : store.manifest(state.layer)?.sequence ? shownBy(store, id) : steeredItem(store, id);
+      if (guest?.id !== shown) {
+        guest?.dispose();
+        guest = shown ? build(shown) : undefined;
+      }
+      zone.hidden = !guest;
+      // A steered item's glass stands in for the layer's own picture, so the glass gets the room (#658).
+      zone.toggleAttribute('data-steered', Boolean(guest && !store.manifest(state.layer)?.sequence));
+      guest?.sync();
+    },
+    dispose() {
+      guest?.dispose();
+      guest = undefined;
+    },
+  };
+}
+
+/** A control's value to show: for the layer's time control, the play head while it runs (#373). */
+export function clockParam(store: Store, id: string, control: Control, params: Record<string, unknown>): unknown {
+  return control.clock === 'hour' || control.clock === 'progress' ? store.paramsNow(id)[control.id] : params[control.id];
+}
+
+/** Moves a layer's time slider to the play head (#373). A slider under a finger stays where it is. */
+export function followClock(store: Store, id: string, widgets: Widget[]): void {
+  const state = store.state.layers[id];
+  if (!state) return;
+  for (const w of widgets) {
+    if (w.control.clock === 'hour' || w.control.clock === 'progress') w.sync(clockParam(store, id, w.control, state.params), state.params, state.shared);
+  }
+}

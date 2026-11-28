@@ -54,6 +54,10 @@
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "11.0",
+      "infoPlist": "Info.plist",
+      "files": {
+        "Resources/mrstable.icns": "icons/mrstable.icns"
+      },
       "dmg": {
         "background": "installer/dmg-background.png",
         "windowSize": {

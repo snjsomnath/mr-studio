@@ -2,11 +2,12 @@
 ;
 ; Tauri includes this file near the top of its installer.nsi: after MUI2.nsh, before any page.
 ; tauri.conf.json sets the Welcome picture (sidebar.bmp) and the header picture (header.bmp).
-; This file adds two things the config can't:
+; This file adds three things the config can't:
 ;   1. While the files copy, a slideshow of what MR Studio does plays where the details list was.
 ;      It is an AVI in the Windows animation control (SysAnimate32), which plays on its own thread,
 ;      so no NSIS code runs during the install (NSIS has no safe timer there).
 ;   2. The Finish page gets its own picture (finish.bmp) instead of repeating the Welcome one.
+;   3. .mrstable files show their own document icon (#700).
 ; Pictures and slides are made by scripts/installer-art.mjs. Edit that, not the files here.
 
 !include LogicLib.nsh
@@ -73,4 +74,17 @@ FunctionEnd
 !macro NSIS_HOOK_POSTINSTALL
   ; The Finish page reads its picture from this file when it opens.
   File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${MRS_ART}\finish.bmp"
+  ; .mrstable files get their own document icon (#700) instead of the app's. Tauri's file
+  ; association names the class after the association's name in tauri.conf.json ("MR Studio
+  ; table") and points its DefaultIcon at the app; this points it at the page icon instead.
+  ; The icon is made by scripts/document-icon.mjs.
+  File "/oname=$INSTDIR\mrstable.ico" "${MRS_ART}\..\icons\mrstable.ico"
+  WriteRegStr SHCTX "Software\Classes\MR Studio table\DefaultIcon" "" "$\"$INSTDIR\mrstable.ico$\""
+  ; SHCNE_ASSOCCHANGED: Explorer redraws the files with the new icon at once.
+  System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ; Before the uninstaller removes the (then empty) install folder.
+  Delete "$INSTDIR\mrstable.ico"
 !macroend

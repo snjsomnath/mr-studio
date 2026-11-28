@@ -130,7 +130,7 @@ pub(crate) async fn save_as(app: &AppHandle) -> anyhow::Result<()> {
         settings.write(&shell.settings_path())?;
     }
     // The editor reloads on the copy, whose name is in its title.
-    open_site(app.clone(), app.state::<Shell>(), target, None).await.map_err(|e| anyhow::anyhow!(e))
+    open_in_editor(app, &target, false).await.map_err(|e| anyhow::anyhow!(e))
 }
 
 /// Export table… (#85): one `.mrstable` file of the open table, to take to another computer.

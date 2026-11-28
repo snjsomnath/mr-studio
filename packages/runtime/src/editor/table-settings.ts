@@ -250,6 +250,107 @@ export function placeSettings(host: TableSettingsHost): HTMLElement[] {
   return [about, physical];
 }
 
+/** Like field(), for a box of several controls: a div, so a click in it reaches no control by itself. */
+function group(label: string, content: HTMLElement, hint?: string): HTMLElement {
+  const row = el('div', 'ed-field ed-field-group');
+  row.append(el('span', undefined, label), content);
+  if (!hint) return row;
+  const wrap = el('div', 'ed-field-wrap');
+  wrap.append(row, el('p', 'ed-hint', hint));
+  return wrap;
+}
+
+/** A credit of the table: who did what on it (#755). */
+type Credit = { role?: string; name: string; note?: string };
+
+/**
+ * The table's own credits (#755): its About page on the controller (`tv.about`: a title, a few
+ * lines and the people who made it), and the data credits the table's sources ask for, which
+ * come from its data and are shown here to read. They travel with the table and are shown only
+ * on its controller, never in the app's About window. A layer's own credit line is in its
+ * Format pane (button.credit).
+ */
+function creditSettings(store: Store, tv: (patch: object) => void): HTMLElement {
+  const section = el('section', 'ed-section');
+  const about = { ...(store.state.site.tv?.about ?? {}) };
+  const people: Credit[] = (about.credits ?? []).filter((c) => c && typeof c.name === 'string').map((c) => ({ ...c }));
+  const save = () => {
+    const credits = people.filter((c) => c.name.trim()).map((c) => ({ ...(c.role?.trim() ? { role: c.role.trim() } : {}), name: c.name.trim(), ...(c.note?.trim() ? { note: c.note.trim() } : {}) }));
+    const next = { ...about, credits: credits.length > 0 ? credits : undefined };
+    if (!next.credits) delete next.credits;
+    // Without a title, words or people there is no About page, and no Credits button.
+    const empty = !next.title && !next.text && !next.credits && !(next.logos && next.logos.length > 0);
+    tv({ about: empty ? null : next });
+  };
+  const title = setting('controller.about', 'dialog:welcome', text(about.title, 80, 'About this table', (value) => {
+    if (value) about.title = value;
+    else delete about.title;
+    save();
+  }));
+  const words = el('textarea');
+  Object.assign(words, { rows: 3, maxLength: 1200, placeholder: 'A few lines on what the table is and who it is for.', value: about.text ?? '' });
+  words.addEventListener('change', () => {
+    const value = words.value.trim();
+    if (value) about.text = value;
+    else delete about.text;
+    save();
+  });
+  setting('controller.about', 'dialog:welcome', words);
+
+  const list = setting('controller.credits', 'dialog:welcome', el('div', 'ed-credits'));
+  const draw = () => {
+    list.replaceChildren();
+    people.forEach((person, index) => {
+      const row = el('div', 'ed-credit');
+      const box = (key: 'role' | 'name' | 'note', placeholder: string, maxLength: number) => {
+        const input = el('input');
+        Object.assign(input, { type: 'text', maxLength, placeholder, value: person[key] ?? '' });
+        input.ariaLabel = placeholder;
+        input.addEventListener('change', () => {
+          person[key] = input.value;
+          save();
+        });
+        return input;
+      };
+      const remove = el('button', 'ed-icon-button');
+      Object.assign(remove, { type: 'button', title: 'Remove this credit' });
+      remove.ariaLabel = 'Remove this credit';
+      remove.append(icon('trash'));
+      remove.addEventListener('click', () => {
+        people.splice(index, 1);
+        save();
+        draw();
+      });
+      row.append(box('role', 'Role, such as Design', 60), box('name', 'Name', 120), box('note', 'Note (optional)', 160), remove);
+      list.append(row);
+    });
+    const add = el('button', 'ed-button');
+    add.type = 'button';
+    add.append(icon('plus'), document.createTextNode('Add a credit'));
+    add.addEventListener('click', () => {
+      people.push({ role: '', name: '' });
+      draw();
+      list.querySelector<HTMLInputElement>('.ed-credit:last-of-type input:nth-child(2)')?.focus();
+    });
+    list.append(add);
+  };
+  draw();
+
+  const data = el('div', 'ed-credit-data');
+  const lines = (store.state.site.attributions ?? []).filter((line) => line.trim());
+  if (lines.length > 0) for (const line of lines) data.append(el('p', undefined, line));
+  else data.append(el('p', 'ed-hint', 'None yet. Data added from OpenStreetMap or another source brings its own credit.'));
+
+  section.append(
+    el('h3', undefined, 'Credits'),
+    field('About page title', title),
+    field('About the table', words, 'Shown on the controller’s Credits page, with the people below.'),
+    group('People', list, 'Who authored, designed and gathered the data for this table. They travel with the table file and show only on its controller. A layer’s own credit, such as an artwork’s artist, goes in that layer’s Format pane.'),
+    group('Data credits', data, 'From the table’s data and its licences, as their sources ask. They are on the Credits page too.'),
+  );
+  return section;
+}
+
 /** Welcome and languages: what the controller says when nobody is using the table, and in which languages. */
 export function welcomeSettings(host: TableSettingsHost): HTMLElement[] {
   const { store, send } = host;
@@ -317,5 +418,5 @@ export function welcomeSettings(host: TableSettingsHost): HTMLElement[] {
     field('Visitors read', languages, 'With two languages, SV and EN buttons appear on the controller and the phones. The layers bring their own Swedish; the words this table adds are below.'),
     words,
   );
-  return [look, speech];
+  return [look, creditSettings(store, tv), speech];
 }

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Merged into the app's Info.plist by Tauri; a key here replaces the generated one. It declares
+  the two file types MR Studio owns, as tauri.conf.json's fileAssociations do, plus what Tauri
+  can't say: each type's own document icon (#700). The .icns files are copied into the app's
+  Resources by bundle.macOS.files. Keep the names, extensions and roles in step with
+  fileAssociations, which Windows and Linux still read.
+-->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MR Studio table</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>mrstable</string></array>
+      <key>CFBundleTypeMIMETypes</key>
+      <array><string>application/x-mrstable</string></array>
+      <key>CFBundleTypeIconFile</key>
+      <string>mrstable.icns</string>
+      <key>LSItemContentTypes</key>
+      <array><string>app.mrstudio.table</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MR Studio licence</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>mrslicence</string></array>
+      <key>CFBundleTypeMIMETypes</key>
+      <array><string>application/x-mrslicence</string></array>
+      <key>LSItemContentTypes</key>
+      <array><string>app.mrstudio.licence</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>app.mrstudio.table</string>
+      <key>UTTypeDescription</key>
+      <string>MR Studio table</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeIconFile</key>
+      <string>mrstable.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>mrstable</string></array>
+        <key>public.mime-type</key>
+        <array><string>application/x-mrstable</string></array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>app.mrstudio.licence</string>
+      <key>UTTypeDescription</key>
+      <string>MR Studio licence</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>mrslicence</string></array>
+        <key>public.mime-type</key>
+        <array><string>application/x-mrslicence</string></array>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>
