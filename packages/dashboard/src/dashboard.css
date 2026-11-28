@@ -1205,3 +1205,11 @@
     transition: none;
   }
 }
+.mrs-chart rect.mrs-picked {
+  stroke: var(--mrs-text);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.mrs-chart .mrs-chart-dot.mrs-picked {
+  outline: 2px solid var(--mrs-text);
+}

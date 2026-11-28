@@ -171,7 +171,7 @@ export function validatePanel(spec: PanelSpec, registry: WidgetRegistry, path = 
   }
   if (spec.link !== undefined) {
     if (typeof spec.link !== 'string' || !/^[a-z0-9_-]+$/i.test(spec.link)) issues.push({ path: `${path}.link`, rule: 'schema', message: "names one of the layer's entity sets, such as \"buildings\"" });
-    else if (!widget.links) issues.push({ path: `${path}.link`, rule: 'schema', message: `${widget.name} does not link with the table; bars, list and donut do` });
+    else if (!widget.links) issues.push({ path: `${path}.link`, rule: 'schema', message: `${widget.name} does not link with the table; bars, list, donut and chart do` });
   }
   // A tone is a theme slot or an expression that works one out; showIf is an expression (#672).
   if (spec.tone !== undefined) {

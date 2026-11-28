@@ -578,7 +578,7 @@ declare module "@mrstudio/sdk/types" {
         /**
          * Links the panel with the table (#676): the id of one of the layer's entity sets. Tapping a bar,
          * row or part whose `id` is an entity picks it on the table; a pick on the table or another panel
-         * lights up its bar here. Only widgets that list things link (bars, list, donut).
+         * lights up its bar here. Only widgets that list things link (bars, list, donut, chart).
          */
         link?: string;
     }

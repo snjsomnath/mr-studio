@@ -541,6 +541,7 @@ test('a panel links with the table through an entity set (#676)', async () => {
   assert.deepEqual(validatePanel(bars, registry), []);
   assert.deepEqual(validatePanel({ ...bars, widget: 'list', size: 'wide' }, registry), []);
   assert.deepEqual(validatePanel({ ...bars, widget: 'donut', size: 'wide' }, registry), []);
+  assert.ok(registry.get('chart')!.links, 'a chart links by its rows');
   assert.ok(validatePanel({ ...bars, widget: 'stat', size: 'tile', props: { value: 3 } }, registry).some((i) => i.path.endsWith('.link') && i.message.includes('does not link')));
   assert.ok(validatePanel({ ...bars, link: 'two words' } as PanelSpec, registry).some((i) => i.path.endsWith('.link')));
   // Literal bars may name their entity.

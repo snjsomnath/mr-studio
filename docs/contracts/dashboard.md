@@ -64,7 +64,7 @@ card that says nothing, such as Sketch's Marks before anyone has drawn.
 
 ### Panels linked with the table (#676)
 
-A layer's bars, list or donut panel may set `"link"` to one of the layer's entity sets (layer.md, Entities).
+A layer's bars, list, donut or chart panel may set `"link"` to one of the layer's entity sets (layer.md, Entities).
 Each item whose `id` is an entity's key then stands for it:
 
 ```jsonc
@@ -83,7 +83,8 @@ Each item whose `id` is an entity's key then stands for it:
   (or `pick.set`) reads the pick in any expression or binding.
 
 There is one pick per layer, kept by the host, so the TV, the controller and the table always agree. A layer made only
-of `layer.json` (entities and panels, no code) is picked and marked on the table too. Literal items may carry an `id`.
+of `layer.json` (entities and panels, no code) is picked and marked on the table too. Literal items may carry an `id`. A chart's bars and
+points stand for the entity in their row's `id`, else their `x` value.
 
 ## Where panels come from
 
