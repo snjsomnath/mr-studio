@@ -581,7 +581,8 @@ test.describe('editor', () => {
     await file.locator('.lb-refused:not([hidden])').waitFor();
     await choose(file.locator('.ed-add-drawing'), dial);
     await until(() => studio.saved().tv?.pages?.[0]?.panels?.find((p) => p.widget === 'svg')?.props?.path === 'data/media/dial.svg', 'the drawing chosen');
-    assert.equal(await file.locator('select').inputValue(), 'data/media/dial.svg');
+    // The inspector is drawn again after the save, and its list of drawings fills in when the library answers.
+    await until(async () => (await file.locator('select').inputValue()) === 'data/media/dial.svg', 'the drawing shown as chosen');
     // Pictograms are not offered as panel drawings.
     assert.equal(await file.locator('option[value$="bench.svg"]').count(), 0);
     await studio.shot(dialog, 'editor/763-drawing-plus');
