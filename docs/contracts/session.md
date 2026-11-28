@@ -414,7 +414,7 @@ Events:
 
 ### The session changing
 
-`table.intro {}` is sent to every surface after `layers.reset` (#446). The projected table (`/table`) plays its opening on it, the one `table.intro` in site.json picks: the layers at rest fading in one after another (`"fade"`, the default) or the zoom in from the surroundings (`"zoom"`); see present.md, Opening. The table also plays it once when it starts; switching layers never does. `/table?intro=0` leaves it out, for scripted screenshots.
+`table.intro {}` is sent to every surface after `layers.reset` (#446). The projected table (`/table`) plays its opening on it, the one `table.intro` in site.json picks: the place building itself (`"build"`, the default), the layers at rest fading in one after another (`"fade"`) or the zoom in from the surroundings (`"zoom"`); see present.md, Opening. The table also plays it once when it starts; switching layers never does. `/table?intro=0` leaves it out, for scripted screenshots. The idle reset sends it too (#604), after `table.curtain { ms }` (#775): the screens close a dark curtain over `ms` milliseconds (700), and the host puts the table back once it has closed. The controller and joined phones follow the opening's timing from these two events (present.md, Opening).
 
 `session.changed {session}` is sent to every surface when the session's details change after the welcome, such as the join address when the host links to or loses a phone relay (#89). Surfaces showing the QR code redraw it.
 

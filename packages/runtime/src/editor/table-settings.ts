@@ -262,12 +262,23 @@ export function placeSettings(host: TableSettingsHost): HTMLElement[] {
   listen.type = 'button';
   listen.title = 'Play the opening music on this computer';
   listen.addEventListener('click', () => {
-    void import('../ui-sounds.ts').then(({ playOpening, openingSoundOf, uiVolume }) =>
-      playOpening(openingSoundOf({ intro_sound: sound.value }), Math.max(0.35, uiVolume(store.state.site.display as { sounds?: number } | null))),
+    void Promise.all([import('../ui-sounds.ts'), import('../opening-time.ts')]).then(([{ playOpening, openingSoundOf, uiVolume }, { openingLength }]) =>
+      playOpening(openingSoundOf({ intro_sound: sound.value }), Math.max(0.35, uiVolume(store.state.site.display as { sounds?: number } | null)), openingLength({ intro_length: length.value })),
     );
   });
   music.append(setting('table.intro_sound', 'dialog:place', sound), listen);
+  // How long the opening lasts (#775); the music keeps time with it, and Listen plays it at this length.
+  const length = el('select');
+  length.ariaLabel = 'Opening length';
+  for (const [v, text] of [
+    ['short', 'Short (about 6 seconds)'],
+    ['normal', 'Normal (about 10 seconds)'],
+    ['long', 'Long (about 15 seconds)'],
+  ]) length.append(Object.assign(el('option'), { value: v, textContent: text }));
+  length.value = t.intro_length ?? 'normal';
+  length.addEventListener('change', () => table({ table: { intro_length: length.value === 'normal' ? null : length.value } }));
   physical.append(group('Opening music', music, 'What the table’s speakers play as it opens: a long swell and rising harp that bloom into a full chord as the place is revealed, one warm chord struck at once like a computer starting, or a hushed chord that opens into a bright one. It is made live, timed to the opening, at the volume of the interface sounds, and only while the controller’s sound is on.'));
+  physical.append(field('Opening length', setting('table.intro_length', 'dialog:place', length), 'How long the opening lasts, from the dark table to the place at rest: the build, then the sun crossing the table once until the shadows settle at the time it is now. The music keeps time with it. Short suits a table that restarts often, long a grand start in front of an audience.'));
   return [about, physical];
 }
 

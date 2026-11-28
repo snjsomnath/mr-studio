@@ -10,6 +10,9 @@
       if (/\/(edit|new|help)\/?$/.test(location.pathname)) {
         document.querySelector('meta[name="color-scheme"]').content = 'light';
         document.documentElement.style.background = '#f6f7f9';
+      } else if (/\/table\/?$/.test(location.pathname)) {
+        // The projected table is black from its first frame: Present never flashes white (#775).
+        document.documentElement.style.background = '#000';
       }
     </script>
     <title>MR Studio</title>

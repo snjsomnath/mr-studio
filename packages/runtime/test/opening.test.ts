@@ -25,3 +25,38 @@ test('the reveal\'s wave of light runs as the dark lifts and is gone before the 
   assert.ok(wave(0.95) > 1, 'gone before the end');
   assert.deepEqual(planOpening([11, 57], { streets: [], buildings: [], trees: [] }).centre, [11, 57]);
 });
+
+test('the opening lasts as long as the table asks, and the other screens know when it reveals (#775)', async () => {
+  const { openingLength, openingMoments, OPENING_LENGTHS, SWEEP_SHARE } = await import('../src/opening-time.ts');
+  assert.equal(openingLength(null), OPENING_LENGTHS.normal);
+  assert.equal(openingLength({ intro_length: 'long' }), OPENING_LENGTHS.long);
+  assert.equal(openingLength({ intro_length: 'forever' }), OPENING_LENGTHS.normal, 'an unknown length is normal');
+  const short = openingMoments({ intro_length: 'short' });
+  assert.equal(short.reveal, OPENING_LENGTHS.short * PHASES.lift[0], 'the screens light up as the dark lifts');
+  assert.equal(short.end, OPENING_LENGTHS.short * (1 + SWEEP_SHARE), 'then the sun sweeps');
+  assert.ok(openingMoments({ intro: 'fade' }, false).reveal < short.reveal);
+  assert.deepEqual(openingMoments({ intro: 'zoom' }, true), openingMoments({ intro: 'fade' }), 'reduced motion fades');
+});
+
+test('the sun crosses the day once and its shadows settle at the time it is now (#775)', async () => {
+  const { sunSweep, sweepAt } = await import('../src/opening.ts');
+  // Gothenburg, 28 November 2026 at 14:00 local (13:00 UTC).
+  const now = Date.UTC(2026, 10, 28, 13);
+  const sweep = sunSweep([11.97, 57.7], now)!;
+  assert.ok(sweep.morning < now && now < sweep.evening, 'the sun is up');
+  const east = sweepAt(sweep, 0.05).sun.azimuth;
+  const west = sweepAt(sweep, 0.6).sun.azimuth;
+  assert.ok(east < 180 && west > 180, 'from the south east to the south west');
+  const settled = sweepAt(sweep, 0.9).sun;
+  assert.ok(Math.abs(settled.azimuth - sweepAt({ ...sweep, morning: now, evening: now }, 0.5).sun.azimuth) < 0.5, 'it ends where the sun is now');
+  assert.equal(sweepAt(sweep, 1).strength, 0, 'and hands over to the table at rest');
+  assert.ok(sweepAt(sweep, 0.4).strength > 0.5);
+  // Midwinter at the North Cape: no sun, no sweep.
+  assert.equal(sunSweep([25.78, 71.17], Date.UTC(2026, 11, 21, 11)), null);
+});
+
+test('buildings keep their height for their shadow, or the scene default', () => {
+  const square = { type: 'Polygon', coordinates: [[[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001], [0, 0]]] };
+  const plan = planOpening([0, 0], { streets: [], buildings: [square, square], trees: [], heights: [30, undefined] });
+  assert.deepEqual(plan.buildings.map((b) => b.height), [30, 12]);
+});

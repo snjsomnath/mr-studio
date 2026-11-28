@@ -47,6 +47,23 @@ pub struct Table {
     /// a startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intro_sound: Option<IntroSound>,
+    /// How long the opening lasts (#775): short, normal (the default) or long. The music keeps
+    /// time with it, so its big moment still lands as the dark lifts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro_length: Option<IntroLength>,
+}
+
+/// The opening's length (present.md, Opening): the build, then the sun's sweep.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum IntroLength {
+    /// A 4.5 s build: for a table that restarts often.
+    Short,
+    /// A 7.5 s build, long enough for the music to rise before the reveal.
+    #[default]
+    Normal,
+    /// An 11 s build: for a grand start in front of an audience.
+    Long,
 }
 
 /// The opening's music (present.md, Opening), made live on the table, timed to the build.

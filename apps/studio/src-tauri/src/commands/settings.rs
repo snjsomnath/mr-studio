@@ -171,7 +171,7 @@ pub(crate) async fn present(app: AppHandle, shell: State<'_, Shell>, windows: Op
 #[tauri::command]
 pub(crate) async fn stop_presenting(app: AppHandle) -> Result<(), String> {
     app.state::<Shell>().operator.note("Stopped presenting.");
-    close_surfaces(&app).map_err(text)?;
+    close_surfaces_softly(&app).await.map_err(text)?;
     // A newer version of the table waited for the show to stop (#401).
     apply_waiting(&app, false).await;
     Ok(())

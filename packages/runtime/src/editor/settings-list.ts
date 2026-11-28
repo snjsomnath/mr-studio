@@ -54,6 +54,7 @@ export const SETTINGS = {
   'table.glow': { label: 'Ambient glow around the model', owner: 'table', home: 'dialog:place' },
   'table.intro': { label: 'How the table opens', owner: 'table', home: 'dialog:place' },
   'table.intro_sound': { label: 'Opening music', owner: 'table', home: 'dialog:place' },
+  'table.intro_length': { label: 'Opening length', owner: 'table', home: 'dialog:place' },
   'controller.title': { label: 'Controller title', owner: 'table', home: 'dialog:welcome' },
   'controller.welcome': { label: 'Welcome line', owner: 'table', home: 'dialog:welcome' },
   'controller.logo': { label: 'Logo', owner: 'table', home: 'dialog:welcome' },

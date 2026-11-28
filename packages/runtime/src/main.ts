@@ -296,6 +296,10 @@ async function main() {
     // The map library is large; phones and the TV never load it.
     const { TableView } = await import('./table.ts');
     const view = new TableView(surface, site, role === 'table');
+    // The projected table stays under its curtain until its opening starts (#775), so the map
+    // never shows for a moment before it is built.
+    const opens = role === 'table' && new URLSearchParams(location.search).get('intro') !== '0';
+    if (opens) void view.closeCurtain();
     await view.ready;
     view.setQuality(site.display?.quality ?? 'good');
     store.onDisplay((quality) => view.setQuality(quality));
@@ -317,23 +321,46 @@ async function main() {
     // Reset plays it again. `?intro=0` leaves it out, for scripted screenshots.
     // A tap for a layer button and a chime when the table opens (#703), on the table's speakers only.
     const sounds = role === 'table' ? (await import('./ui-sounds.ts')).tableSounds(store) : null;
-    if (role === 'table' && new URLSearchParams(location.search).get('intro') !== '0') {
+    if (opens) {
       // The signature build (#697) is the default: from the table's own streets, buildings and
-      // trees. A table without them, or a room asking for less motion, fades instead.
-      const { loadOpening, hasShape, DEFAULT_LENGTH_MS } = await import('./opening.ts');
+      // trees, then the sun's sweep (#775). A table without them, or a room asking for less
+      // motion, fades instead.
+      const { loadOpening, hasShape, sunSweep } = await import('./opening.ts');
+      const { openingLength, CURTAIN_MS } = await import('./opening-time.ts');
       const built = loadOpening(store.state.site);
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-      const opening = () => {
-        sounds?.opened();
+      let replay = false;
+      let latest = 0;
+      const opening = async () => {
+        const run = ++latest;
+        // A replay closes the curtain over the table first (#775), unless the host has already
+        // closed it, as the idle reset does; the first opening starts under it.
+        if (replay) await view.closeCurtain(CURTAIN_MS);
+        replay = true;
+        if (run !== latest) return;
         const table = store.state.site.table;
-        if (table?.intro === 'zoom') return view.playIntro();
+        const length = openingLength(table);
         const { layers, scene } = store.state;
         const resting = stackOrder(store, scene).filter((id) => layers[id]?.active);
-        if (table?.intro === 'fade' || calm) return view.playFade(resting);
-        void built.then((plan) => (hasShape(plan) ? view.playBuild(resting, plan, DEFAULT_LENGTH_MS) : view.playFade(resting)));
+        if (table?.intro === 'zoom') {
+          sounds?.opened(length);
+          return view.playIntro();
+        }
+        if (table?.intro === 'fade' || calm) {
+          sounds?.opened(length);
+          return view.playFade(resting);
+        }
+        const plan = await built;
+        if (run !== latest) return;
+        // The music starts with the build, so its big moment lands as the dark lifts.
+        sounds?.opened(length);
+        if (hasShape(plan)) view.playBuild(resting, plan, length, sunSweep(plan.centre, Date.now()));
+        else view.playFade(resting);
       };
-      opening();
-      connection.on('table.intro', opening);
+      void opening();
+      connection.on('table.intro', () => void opening());
+      // The idle reset closes the curtain before it puts the table back (#775).
+      connection.on('table.curtain', (p: { ms?: number } | undefined) => void view.closeCurtain(typeof p?.ms === 'number' ? p.ms : CURTAIN_MS));
     }
     // The ribbons in the projector's blank space around the model (#78). The projected table draws
     // them where the free space is; the editor and dev keep room beside the map and preview them there.
@@ -489,6 +516,15 @@ async function main() {
         }
       }
     }
+    // In step with the table's opening (#775): the controller's buttons come in with the
+    // reveal, from the first opening when Present starts, and a joined phone pulses once.
+    if (role === 'tv' && !editing) {
+      const { controllerFollows } = await import('./opening-follow.ts');
+      controllerFollows(store, connection, firstOpening());
+    } else if (phone) {
+      const { phoneFollows } = await import('./opening-follow.ts');
+      phoneFollows(store, connection);
+    }
     // The dashed core buttons (Reset, About) sit at the foot of the rail the buttons start on.
     if (second) (site.tv?.rail === 'right' ? second : side).append(controller.actions());
     app.append(side);
@@ -500,5 +536,31 @@ async function main() {
     }
   }
 }
+
+/**
+ * Whether this page plays the first opening with the table: in the app when Present opens it,
+ * not when it reloads during the show (a TV reloads on a settings change), nor with `?intro=0`.
+ */
+function firstOpening(): boolean {
+  if (!(window as { __MRS_SHELL__?: boolean }).__MRS_SHELL__ || new URLSearchParams(location.search).get('intro') === '0') return false;
+  try {
+    if (sessionStorage.getItem('mrs-opened')) return false;
+    sessionStorage.setItem('mrs-opened', '1');
+  } catch {
+    // Without storage, every load plays it.
+  }
+  return true;
+}
+
+/**
+ * The curtain at the end of Present (#775): the app asks every screen to fade to dark before it
+ * closes them, so the projector goes out softly rather than cutting to the desktop.
+ */
+(window as { __mrsCurtain?: (ms: number) => void }).__mrsCurtain = (ms: number) => {
+  const curtain = document.createElement('div');
+  Object.assign(curtain.style, { position: 'fixed', inset: '0', zIndex: '2147483647', pointerEvents: 'none', background: '#000' });
+  document.body.append(curtain);
+  curtain.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
+};
 
 void main();
