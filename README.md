@@ -109,7 +109,7 @@ As of 2026-11-27 (0.53.0). What changed release by release is in [CHANGELOG.md](
 | Desktop app: Home, editor window, fullscreen per display, unattended running (watchdog, nightly restart, start at login), operator mode, read-only open, What's new | Working on Linux and on macOS (Apple M4 Pro); the first run on the Windows studio PC is still to do |
 | Releases: a version per merge to main, notes with screenshots, installers for Windows and macOS | Working; the installers are not code-signed |
 | MCP server for building sites with an LLM | Working; CI runs it on Linux, Windows and macOS |
-| Lindholmen and Universeum tables | Built as tables of their own (`.mrstable`), outside this repository; the Chalmers campus has its own repository too (`mr-studio-site-chalmers`, #740); only the sample is in `sites/` |
+| Lindholmen and Universeum tables | Built as tables of their own, outside this repository: the Chalmers campus (`mr-studio-site-chalmers` on GitHub, #740) and Lindholmen (`mr-studio-site-lindholmen` on Chalmers GitLab, #570) have private repositories, Universeum is a `.mrstable`; only the sample is in `sites/` |
 | Python services gateway (ECOM) | Not started; ECOM is left for later |
 
 ## Licence
