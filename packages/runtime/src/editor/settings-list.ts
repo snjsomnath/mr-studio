@@ -65,6 +65,7 @@ export const SETTINGS = {
   'controller.pages': { label: 'Hand-made controller pages', owner: 'table', home: 'dialog:pages' },
   'controller.rotate': { label: 'Time each controller page shows', owner: 'table', home: 'dialog:pages' },
   'controller.follows': { label: 'When a controller page comes up', owner: 'table', home: 'dialog:pages' },
+  'controller.artwork': { label: 'Artwork behind a controller page', owner: 'table', home: 'dialog:pages' },
   'controller.theme': { label: 'Controller theme', owner: 'table', home: 'ribbon:design' },
   'controller.buttons': { label: 'Button style', owner: 'table', home: 'ribbon:design' },
   'table.palette': { label: 'Palette', owner: 'table', home: 'dialog:palette' },

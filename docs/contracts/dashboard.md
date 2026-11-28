@@ -141,6 +141,29 @@ id, or null to follow the table again; see session.md). A pin beats every rule, 
 up**, and the page list shows what each page follows. A rule naming a layer that is not on the
 table is a warning on the controller, and that page takes no turns.
 
+### Artistic pages (#679)
+
+A page can read like a poster rather than a grid of cards. Three pieces, each optional:
+
+- **Artwork behind the page.** `"artwork": { "picture": "data/media/<file>", "fit": "cover", "opacity": 0.15 }`
+  on a page, or `tv.artwork` for every page that has none of its own (in automatic mode too). `fit`
+  is `cover` (the default) or `contain`. The picture is blended over the page background, never
+  over the panels' text. Its strength is capped per theme: `artworkLimit(theme)` is the most opacity
+  at which every text token still passes its contrast check against the background blended with
+  pure white and pure black, so a busy picture can never make the numbers unreadable. Asking for
+  more shows a warning and draws at the cap (0.17 with the default dark theme).
+- **Panels with no card.** `"frame": "none"` on a panel drops its box and its title, so the widget
+  sits straight on the page and its artwork. The title is still required and is read out by screen
+  readers (`aria-label`).
+- **Decorative shapes.** The `decor` widget draws `circle`, `rings`, `arc`, `dots`, `waves`,
+  `stripes` or `line` in a theme tone (`accent`, `good`, `warn`, `bad`, `muted`, `data-1` to
+  `data-6`), at a `strength` from 0.1 to 1, kept square unless `stretch` is true. It reads no values
+  and costs 0 reads, so it never eats the page's density budget, but it still counts as a panel.
+
+The editor sets these in **Controller pages…**: **Artwork behind** picks a picture from the Media
+tab, and **No card, straight on the page** is a tick on each panel. Decoration is a widget in the
+Add panel list.
+
 ## Rules
 
 | Rule | Check |

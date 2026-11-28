@@ -3,6 +3,8 @@
 
 import type { PanelControls, PanelLayer, PanelLink, PanelSpec } from '@mrstudio/sdk';
 
+import { applyArtwork } from './artwork.ts';
+import type { PageArtwork } from './artwork.ts';
 import { panelIsEmpty, panelShown, panelTone, resolveProps } from './bind.ts';
 import type { BindSource } from './bind.ts';
 import { pack } from './pack.ts';
@@ -110,6 +112,11 @@ function visible(input: PanelInput, source: BindSource, widget: WidgetDefinition
  * nothing moves.
  */
 export function stylePanel(el: HTMLElement, spec: PanelSpec, source: BindSource): void {
+  // Frameless (#679): no card and no title, the widget straight on the page.
+  el.classList.toggle('mrs-frameless', spec.frame === 'none');
+  // Its hidden title still names it for a screen reader.
+  if (spec.frame === 'none' && spec.title) el.setAttribute('aria-label', spec.title);
+  else el.removeAttribute('aria-label');
   const tone = panelTone(spec, source);
   if (tone) el.dataset.tone = tone;
   else delete el.dataset.tone;
@@ -140,6 +147,9 @@ export class DashboardView {
   private current = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
   private rotateS: number;
+  /** Artwork behind each site page by its place in `tv.pages`, and behind every page (#679). */
+  private artwork: { pages: (PageArtwork | undefined)[]; all?: PageArtwork } = { pages: [] };
+  private theme: Record<string, unknown> | null | undefined;
   /** The site pages that may show (#677), by their place in `tv.pages`; null lets every page take turns. */
   private only: number[] | null = null;
   /** How many grid rows the canvas has room for. Six, unless the canvas is short. */
@@ -216,6 +226,7 @@ export class DashboardView {
   }
 
   setTheme(theme: Record<string, unknown> | null | undefined): void {
+    this.theme = theme;
     const { variables, issues } = themeVariables(theme);
     for (const [name, value] of Object.entries(variables)) {
       if (LOOK_ATTRIBUTES[name]) this.root.dataset[LOOK_ATTRIBUTES[name]!] = value;
@@ -301,6 +312,7 @@ export class DashboardView {
     // is open, #342), there is nothing to say.
     this.empty.hidden = this.pages.length > 0 || shown.length > 0 || !this.empty.textContent;
     this.root.classList.toggle('mrs-no-room', shown.length > 0 && this.pages.length === 0);
+    this.paintArtwork();
     this.turn(Math.min(this.current, Math.max(0, this.pages.length - 1)));
     this.report();
     this.checkSoon();
@@ -382,6 +394,21 @@ export class DashboardView {
       console.error(`[${key}] panel failed to clean up`, error);
     }
     mounted.el.remove();
+  }
+
+  /** Artwork behind the pages (#679): per site page, by its place in `tv.pages`, else `all`. */
+  setArtwork(pages: readonly (PageArtwork | undefined)[], all?: PageArtwork): void {
+    this.artwork = { pages: [...pages], all };
+    this.paintArtwork();
+  }
+
+  private paintArtwork(): void {
+    this.pages.forEach((page, index) => {
+      const el = this.pagesEl.children[index] as HTMLElement | undefined;
+      if (!el) return;
+      const site = page.panels.find((placed) => placed.item.page !== undefined)?.item.page;
+      applyArtwork(el, (site !== undefined ? this.artwork.pages[site] : undefined) ?? this.artwork.all, this.theme);
+    });
   }
 
   /**

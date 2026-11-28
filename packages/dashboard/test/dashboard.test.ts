@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import type { EntityFeature, PanelSpec, Position } from '@mrstudio/sdk';
 
 import { clip, formatValue, mainProp, panelIsEmpty, panelShown, panelTone, resolveProps } from '../src/bind.ts';
+import { artworkLimit } from '../src/artwork.ts';
 import { pack } from '../src/pack.ts';
 import { GRID, SCREEN, SIZES, TEXT } from '../src/rules.ts';
 import { contrast, STYLE_TOKENS, themeVariables, validateTheme } from '../src/theme.ts';
@@ -99,6 +100,21 @@ test('a page that follows the table names a layer, and maybe a step from 1 (#677
   assert.deepEqual(rules({ layer: 'tour', when: 'now' }), ['pages.p.follows.when']);
 });
 
+test('an artistic page: frameless panels, decorations at no reads, and artwork the text still reads over (#679)', () => {
+  const page = (extra: Record<string, unknown>, panels: PanelSpec[] = []) => validatePage({ id: 'p', panels, ...extra }, registry).map((issue) => `${issue.path} ${issue.rule}`);
+  const ring: PanelSpec = { id: 'r', widget: 'decor', size: 'block', title: 'Rings', frame: 'none', at: { col: 7, row: 1 }, props: { shape: 'rings', tone: 'data-2' } };
+  assert.deepEqual(page({}, [ring, stat({ id: 's', frame: 'none', at: { col: 1, row: 1 } })]), []);
+  assert.equal(panelReads(ring, registry.get('decor')!), 0);
+  assert.deepEqual(page({}, [{ ...ring, frame: 'glass' } as unknown as PanelSpec]), ['pages.p.r.frame schema']);
+  assert.deepEqual(page({ artwork: { picture: 'media/pattern.svg' } }), []);
+  assert.deepEqual(page({ artwork: { picture: 'https://example.com/a.png' } }), ['pages.p.artwork.picture schema']);
+  // The default dark theme's text reads over artwork up to a point; a whiter background needs less.
+  const limit = artworkLimit();
+  assert.ok(limit > 0.1 && limit < 0.4, String(limit));
+  assert.deepEqual(page({ artwork: { picture: 'media/a.jpg', opacity: 0.9 } }), ['pages.p.artwork.opacity text']);
+  assert.ok(artworkLimit({ 'color.background': '#f4f5f7', 'color.panel': '#ffffff', 'color.text': '#111318', 'color.muted': '#4a5160' }) >= 0);
+});
+
 test('the automatic layout pages instead of squeezing', () => {
   const item = (id: string, size: PanelSpec['size'], reads = 2, priority = 0) => ({ item: id, size, reads, priority });
   const one = pack([item('a', 'tile'), item('b', 'tile'), item('clock', 'band')]);
@@ -188,7 +204,7 @@ test('a site can restyle but not break the rules', () => {
 
 test('the registry is plain data an editor can read', () => {
   const described = registry.describe();
-  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'chart', 'custom']);
+  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'chart', 'decor', 'custom']);
   assert.deepEqual(JSON.parse(JSON.stringify(described)), described);
   for (const widget of described) for (const prop of Object.values(widget.props)) assert.ok(prop.label, `${widget.type} props need labels`);
 });

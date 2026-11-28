@@ -5,6 +5,7 @@
 import { compileExpression, dataQueryProblems, isDataQuery, isExpressionValue } from '@mrstudio/sdk';
 import type { Binding, PanelSize, PanelSpec } from '@mrstudio/sdk';
 
+import { validateArtwork } from './artwork.ts';
 import type { PropSpec, WidgetDefinition, WidgetRegistry } from './registry.ts';
 import { chartProblems } from './widgets/chart.ts';
 import { DATA_SLOTS, GRID, PANEL_SIZES, PANEL_TONES, RIBBON, SCREEN, SIZES, TEXT } from './rules.ts';
@@ -167,12 +168,13 @@ export function validatePanel(spec: PanelSpec, registry: WidgetRegistry, path = 
   else if ([...spec.title].length > TEXT.title) issues.push({ path: `${path}.title`, rule: 'text', message: `is ${[...spec.title].length} characters, the limit is ${TEXT.title}` });
 
   for (const key of Object.keys(spec)) {
-    if (!['id', 'widget', 'size', 'title', 'props', 'visibleWhen', 'hideWhenEmpty', 'tone', 'showIf', 'priority', 'at', 'layer', 'ribbon', 'link'].includes(key)) issues.push({ path: `${path}.${key}`, rule: 'schema', message: 'is not a panel field' });
+    if (!['id', 'widget', 'size', 'title', 'props', 'visibleWhen', 'hideWhenEmpty', 'tone', 'showIf', 'priority', 'at', 'layer', 'ribbon', 'link', 'frame'].includes(key)) issues.push({ path: `${path}.${key}`, rule: 'schema', message: 'is not a panel field' });
   }
   if (spec.link !== undefined) {
     if (typeof spec.link !== 'string' || !/^[a-z0-9_-]+$/i.test(spec.link)) issues.push({ path: `${path}.link`, rule: 'schema', message: "names one of the layer's entity sets, such as \"buildings\"" });
     else if (!widget.links) issues.push({ path: `${path}.link`, rule: 'schema', message: `${widget.name} does not link with the table; bars, list, donut and chart do` });
   }
+  if (spec.frame !== undefined && spec.frame !== 'card' && spec.frame !== 'none') issues.push({ path: `${path}.frame`, rule: 'schema', message: 'is card (the default) or none: no card and no title (#679)' });
   // A tone is a theme slot or an expression that works one out; showIf is an expression (#672).
   if (spec.tone !== undefined) {
     if (isExpressionValue(spec.tone)) for (const problem of compileExpression(spec.tone.expr).problems) issues.push({ path: `${path}.tone`, rule: 'schema', message: problem });
@@ -233,9 +235,10 @@ export function validateRibbon(panels: PanelSpec[], registry: WidgetRegistry): I
 }
 
 /** Checks a hand-made page: every panel placed, inside the grid, not overlapping, within the screen's budget. */
-export function validatePage(page: { id: string; panels: PanelSpec[]; follows?: unknown }, registry: WidgetRegistry): Issue[] {
+export function validatePage(page: { id: string; panels: PanelSpec[]; follows?: unknown; artwork?: unknown }, registry: WidgetRegistry): Issue[] {
   const root = `pages.${page.id}`;
   const issues: Issue[] = [];
+  if (page.artwork !== undefined) issues.push(...validateArtwork(page.artwork, `${root}.artwork`));
   // When the page comes up by itself (#677): a layer instance, and maybe one of its steps.
   if (page.follows !== undefined) {
     const rule = page.follows as Record<string, unknown> | null;

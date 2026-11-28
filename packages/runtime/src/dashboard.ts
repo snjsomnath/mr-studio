@@ -1,4 +1,4 @@
-import { controlProblems, DashboardView, LOOK_ATTRIBUTES, panelIsEmpty, panelLink, resolveProps, stylePanel, themeVariables, validateLayerPanels, validatePage, validatePanel } from '@mrstudio/dashboard';
+import { controlProblems, DashboardView, validateArtwork, LOOK_ATTRIBUTES, panelIsEmpty, panelLink, resolveProps, stylePanel, themeVariables, validateLayerPanels, validatePage, validatePanel } from '@mrstudio/dashboard';
 import type { PanelInput, PanelOverflow, WidgetDefinition, WidgetHandle } from '@mrstudio/dashboard';
 import type { Connection, LayerManifest, PanelContext, PanelControls, PanelLayer, PanelSpec, StageLayout } from '@mrstudio/sdk';
 
@@ -37,6 +37,7 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
   const view = new DashboardView(root, { registry, dev, rotateS: tv.rotate_s, empty: t('Turn a layer on to see it here'), onOverflow: tellPanelFit('dashboard') });
   view.setTheme(tv.theme);
   store.onTv((next) => view.setTheme(next?.theme));
+  if (tv.artwork !== undefined) for (const issue of validateArtwork(tv.artwork, 'tv.artwork', tv.theme)) console.warn(`[tv] ${issue.path} ${issue.message}`);
 
   const report = (owner: string, issues: { path: string; message: string }[]) => {
     for (const issue of issues) console.warn(`[${owner}] ${issue.path} ${issue.message}`);
@@ -51,6 +52,8 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
       for (const spec of page.panels ?? []) inputs.push(input(spec.layer, spec, `${page.id}/${spec.id}`, index));
     });
     view.setPanels(inputs);
+    // Artwork behind the pages (#679).
+    view.setArtwork(tv.pages.map((page) => page.artwork), tv.artwork);
     // Pages that follow the table (#677), and the page a guide pinned.
     const pages = tv.pages;
     for (const page of pages) {
@@ -92,6 +95,7 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
     };
     fromScene();
     store.onScene(fromScene);
+    view.setArtwork([], tv.artwork);
   }
 
   // "Turn a layer on" only while none is open: an open layer without panels (a custom layer, #342)
