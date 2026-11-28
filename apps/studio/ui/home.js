@@ -137,6 +137,7 @@ async function load(fresh) {
   // A newer version of a table waits for the show to stop (#401).
   $('waiting').hidden = !state.waiting;
   $('waiting-text').textContent = state.waiting ? `“${state.waiting}”: a new version waits for the show to stop. Stop presenting and it goes in, or update now.` : '';
+  gitCards = [];
   $('tables').replaceChildren(
     ...state.sites.map((site) => {
       const example = site.source === 'built in';
@@ -211,40 +212,8 @@ async function load(fresh) {
         .catch(() => {});
       // A table that follows a git repository (#570) says where from, and offers new versions.
       if (!example && !site.problem) {
-        invoke('table_git_state', { path: site.path })
-          .then((git) => {
-            if (!git) return;
-            const from = el('small', { className: 'path git-from', title: git.problem ?? '' }, `From ${git.remote}${git.problem ? ' · could not reach it' : ''}`);
-            open.querySelector('.text')?.append(from);
-            const changed = git.changed_here.length > 0 || git.ahead > 0;
-            const buttons = [];
-            // Publish (#776): what changed here goes back to the repository.
-            if (changed) {
-              const publish = el('button', { type: 'button', className: 'git-update git-publish', title: 'Send what changed on this computer to the repository' }, 'Publish to the repository');
-              publish.addEventListener('click', () => (git.behind ? chooseKeep(site, git) : publishTable(site, git)));
-              buttons.push(publish);
-            }
-            if (git.behind) {
-              const update = el('button', { type: 'button', className: 'git-update', title: 'Take the newest version from the repository' }, `Update from the repository (${git.behind} new)`);
-              update.addEventListener('click', async () => {
-                // Changed here too: never mixed, the author chooses what to keep.
-                if (changed) return chooseKeep(site, git);
-                update.disabled = true;
-                showError();
-                try {
-                  await invoke('table_git_update', { path: site.path });
-                  showNotice(`“${site.name}” is now the repository's newest version.`);
-                  await load();
-                } catch (e) {
-                  showError(e);
-                  update.disabled = false;
-                }
-              });
-              buttons.push(update);
-            }
-            open.after(...buttons);
-          })
-          .catch(() => {});
+        gitCards.push({ site, open });
+        showGit(site, open, actions);
       }
       return row;
     }),
@@ -579,6 +548,73 @@ $('recordings-open').addEventListener('click', async () => {
   }
 });
 
+// ---- Tables kept in a git repository (#570, #776) --------------------------------------------
+
+/** The cards of tables that follow a repository, checked again when Home comes back to the front. */
+/** @type {{ site: any, open: HTMLElement }[]} */
+let gitCards = [];
+let gitChecked = 0;
+
+/** Asks the table's repository what is new, and shows Publish and Update on its card. */
+function showGit(site, open, actions) {
+  gitChecked = Date.now();
+  invoke('table_git_state', { path: site.path })
+    .then((git) => {
+      // Drawn again on each check: the old line and buttons go first.
+      open.querySelector('.git-from')?.remove();
+      for (const old of open.parentElement?.querySelectorAll('.git-update') ?? []) old.remove();
+      if (!git) return;
+      // Check now, from the card's ⋯ menu, for when you know something was just published.
+      if (actions && !actions.some(([label]) => label === 'Check the repository now')) {
+        actions.splice(actions.length - 1, 0, ['Check the repository now', () => showGit(site, open)]);
+      }
+      const from = el('small', { className: 'path git-from', title: git.problem ?? '' }, `From ${git.remote}${git.problem ? ' · could not reach it' : ''}`);
+      open.querySelector('.text')?.append(from);
+      const changed = git.changed_here.length > 0 || git.ahead > 0;
+      const buttons = [];
+      // Publish (#776): what changed here goes back to the repository.
+      if (changed) {
+        const publish = el('button', { type: 'button', className: 'git-update git-publish', title: 'Send what changed on this computer to the repository' }, 'Publish to the repository');
+        publish.addEventListener('click', () => (git.behind ? chooseKeep(site, git) : publishTable(site, git)));
+        buttons.push(publish);
+      }
+      if (git.behind) {
+        const update = el('button', { type: 'button', className: 'git-update', title: 'Take the newest version from the repository' }, `Update from the repository (${git.behind} new)`);
+        update.addEventListener('click', async () => {
+          // Changed here too: never mixed, the author chooses what to keep.
+          if (changed) return chooseKeep(site, git);
+          update.disabled = true;
+          showError();
+          try {
+            await invoke('table_git_update', { path: site.path });
+            showNotice(`“${site.name}” is now the repository's newest version.`);
+            await load();
+          } catch (e) {
+            showError(e);
+            update.disabled = false;
+            update.textContent = 'Try again: update from the repository';
+          }
+        });
+        buttons.push(update);
+      }
+      open.after(...buttons);
+    })
+    .catch(() => {});
+}
+
+/** A version pushed while Home is open shows without a restart: checked again when Home comes to
+ * the front (at most every 20 s) and every five minutes while it is shown. The page's own focus
+ * event may not fire in the Mac's web view when you switch back to the app, so the window's is used too. */
+function recheckGit(force) {
+  if (!gitCards.length || (!force && Date.now() - gitChecked < 20_000)) return;
+  for (const { site, open } of gitCards) if (open.isConnected) showGit(site, open);
+}
+// Any MR Studio window coming to the front means you may have switched back from a terminal or a browser.
+window.__TAURI__.event.listen('tauri://focus', () => recheckGit()).catch(() => {});
+window.addEventListener('focus', () => recheckGit());
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && recheckGit());
+setInterval(() => document.visibilityState === 'visible' && recheckGit(true), 5 * 60_000);
+
 /** Publish to the repository (#776): a short note, then git's own commit and push. */
 function publishTable(site, git) {
   const dialog = $('publish-dialog');
@@ -592,6 +628,7 @@ function publishTable(site, git) {
   note.closest('label').hidden = !files.length;
   showError(undefined, 'publish-error');
   $('publish-progress').hidden = true;
+  $('publish-confirm').textContent = 'Publish';
   $('publish-cancel').onclick = () => dialog.close();
   $('publish-confirm').onclick = async () => {
     if (files.length && !note.value.trim()) return showError('Write a few words on what changed, so others know.', 'publish-error');
@@ -610,6 +647,7 @@ function publishTable(site, git) {
         return chooseKeep(site, { ...git, behind: Number(said.slice(6)) || 1 });
       }
       showError(said === 'nothing' ? 'Nothing changed here since the last version, so there is nothing to publish.' : e, 'publish-error');
+      if (said !== 'nothing') $('publish-confirm').textContent = 'Try again';
     } finally {
       $('publish-progress').hidden = true;
       $('publish-confirm').toggleAttribute('disabled', false);
@@ -654,6 +692,7 @@ $('git-get').addEventListener('click', () => {
   const dialog = $('git-dialog');
   showError(undefined, 'git-error');
   $('git-progress').hidden = true;
+  $('git-confirm').textContent = 'Get the table';
   $('git-cancel').onclick = () => dialog.close();
   $('git-confirm').onclick = async () => {
     const remote = /** @type {HTMLInputElement} */ ($('git-remote')).value;
@@ -667,6 +706,7 @@ $('git-get').addEventListener('click', () => {
       showNotice(`Got “${got.name}” from its repository.`);
     } catch (e) {
       showError(e, 'git-error');
+      $('git-confirm').textContent = 'Try again';
     } finally {
       $('git-progress').hidden = true;
       $('git-confirm').toggleAttribute('disabled', false);
