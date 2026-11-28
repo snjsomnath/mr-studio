@@ -771,6 +771,8 @@ declare module "@mrstudio/sdk/types" {
          * lights up its bar here. Only widgets that list things link (bars, list, donut, chart).
          */
         link?: string;
+        /** `none` (#679): no card and no title, the widget straight on the page, for an artistic page. */
+        frame?: 'card' | 'none';
     }
     /** `tv` in site.json. */
     /**
@@ -785,6 +787,15 @@ declare module "@mrstudio/sdk/types" {
         panels: PanelSpec[];
         /** When the page comes up by itself (#677). Pages without it take turns while no rule matches. */
         follows?: PageFollow;
+        /** A picture or SVG behind the page's grid (#679), soft enough that the numbers still read. */
+        artwork?: TvArtwork;
+    }
+    /** Artwork behind a controller page (#679): a file of the table folder. */
+    export interface TvArtwork {
+        picture: string;
+        fit?: 'cover' | 'contain';
+        /** 0 to 1, default 0.15; held down to what the theme's text allows. */
+        opacity?: number;
     }
     /**
      * What a page follows on the table (#677): a layer instance while it is on, or with `step` one step
@@ -803,6 +814,8 @@ declare module "@mrstudio/sdk/types" {
         theme?: Record<string, string>;
         /** Hand-made pages. Without them the active layers' panels are laid out automatically. */
         pages?: TvPage[];
+        /** Artwork behind every page that has none of its own (#679). */
+        artwork?: TvArtwork;
         /** Seconds each page stays up when there is more than one. Default 12; pages that follow the table stay while they match (#677). */
         rotate_s?: number;
         /** How the controller's layer buttons look: `icons` (a square icon with a short name under it, the default) or `labelled` (icon and name side by side, in a wider rail). */
