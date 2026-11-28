@@ -133,6 +133,39 @@
   overflow-wrap: anywhere;
 }
 
+/* The table's credits (#755): one row per person, and the data credits to read. */
+.ed-field-group {
+  align-items: start;
+}
+.ed-field-group > span {
+  padding-top: 5px;
+}
+.ed-credits {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ed-credit {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr) 28px;
+  gap: 6px;
+  align-items: center;
+}
+.ed-credit .ed-icon-button {
+  width: 28px;
+  height: 28px;
+  color: var(--ed-text-2);
+  cursor: pointer;
+}
+.ed-credits > .ed-button {
+  justify-self: start;
+}
+.ed-credit-data p {
+  margin: 0 0 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 /* ---- Setup tabs: Name and place, At rest, Design (#311, #312, #313) ---- */
 
 /* The tab's step of the guide takes the inspector's place, beside the map. */
@@ -278,4 +311,33 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* A drawing placed on the map (#710): words and a fit button, the numbers folded away. */
+.control-placed {
+  align-items: start;
+}
+.ed-placed {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ed-placed-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ed-placed .ed-hint {
+  margin: 0;
+}
+.ed-placed-numbers summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ed-text-2);
+}
+.ed-placed-numbers input {
+  width: 100%;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
 }

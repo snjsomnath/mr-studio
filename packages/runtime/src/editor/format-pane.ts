@@ -202,6 +202,8 @@ export function settings(ed: Editor, id: string, manifest: LayerManifest, title 
       { exact: true },
     ),
   );
+  // A drawing's corners are placed with its frame on the map (#301), not typed (#710).
+  for (const w of widgets) if (manifest.id === 'plan' && w.control.id === 'corners') placedOnMap(w, (value) => send({ corners: value }));
   // Each control has a screen: switched off, the controller and phones leave the control out. It stays here.
   const offered = !isAmbient(manifest) && !item;
   const defaults = new Map(visibleControls(manifest.controls).flatMap((c) => ('default' in c ? [[c.id, c.default as unknown]] : [])));
@@ -378,6 +380,38 @@ export function settings(ed: Editor, id: string, manifest: LayerManifest, title 
     }
   });
   return section;
+}
+
+/**
+ * The Masterplan's "Place by its corners" (#710): what the placing is in words, a button that
+ * fits the drawing back in the table, and the longitude/latitude numbers folded away behind
+ * "Coordinates". The drawing is placed by dragging its frame on the map.
+ */
+function placedOnMap(w: Widget, send: (value: string) => void): void {
+  const input = w.row.querySelector<HTMLInputElement>('input');
+  const label = w.row.querySelector('.control-label');
+  if (!input || !label) return;
+  w.row.classList.add('control-placed');
+  const said = el('span', 'ed-placed-said');
+  const fit = button('ed-help-link', 'Fit in the table', 'reset', 14);
+  fit.title = 'Put the drawing back inside the table at its own proportions';
+  fit.addEventListener('click', () => send(''));
+  const numbers = el('details', 'ed-placed-numbers');
+  numbers.append(el('summary', undefined, 'Coordinates'), input);
+  input.placeholder = 'lon,lat; lon,lat; lon,lat';
+  input.title = 'Longitude,latitude of the drawing’s top left; top right; bottom left';
+  const box = el('div', 'ed-placed');
+  const line = el('div', 'ed-placed-line');
+  line.append(said, fit);
+  box.append(line, el('p', 'ed-hint', 'Drag its frame on the map to move, scale or turn it.'), numbers);
+  w.row.replaceChildren(label, box);
+  const sync = w.sync;
+  w.sync = (value, params) => {
+    sync(value, params);
+    const placed = typeof value === 'string' && value.trim() !== '';
+    said.textContent = placed ? 'Placed by hand on the map' : 'Fitted in the table';
+    fit.hidden = !placed;
+  };
 }
 
 /** A control's value in words, for a tooltip: "12:00", "5 m/s", "Ribbons", "on". */

@@ -28,6 +28,7 @@ mod notify;
 mod operator;
 mod operator_mode;
 mod programs;
+mod recent_menu;
 mod screens;
 mod sites;
 mod sketch;
@@ -189,6 +190,11 @@ fn main() -> anyhow::Result<()> {
         // A second start (a double click too many) brings up the Home page of the first.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             let app = app.clone();
+            // A recent table chosen from the Windows jump list (#701).
+            if let Some(path) = recent_menu::asked_for(&args) {
+                recent_menu::open(&app, path);
+                return;
+            }
             // Windows and Linux hand a double-clicked table file to a second start.
             let file = args.iter().skip(1).map(PathBuf::from).find(|p| is_table_file(p));
             let licence_file = args.iter().skip(1).map(PathBuf::from).find(|p| licence::is_licence_file(p));
@@ -357,6 +363,8 @@ fn main() -> anyhow::Result<()> {
             if cfg!(target_os = "macos") {
                 app.set_menu(file_menu::app_menu(app.handle())?)?;
             }
+            // The recent tables in the Dock menu and the jump list (#701).
+            recent_menu::refresh(app.handle());
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move { startup(handle).await });
             if !app.state::<Shell>().settings().skip_update_check {

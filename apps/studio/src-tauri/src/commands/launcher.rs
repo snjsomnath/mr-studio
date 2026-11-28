@@ -214,7 +214,9 @@ pub(crate) async fn delete_table(app: AppHandle, shell: State<'_, Shell>, path: 
     if settings.site.as_ref().is_some_and(|p| sites::canonical(p.clone()) == path) {
         settings.site = None;
     }
-    settings.write(&shell.settings_path()).map_err(text)
+    settings.write(&shell.settings_path()).map_err(text)?;
+    recent_menu::refresh(&app);
+    Ok(())
 }
 
 /// Shows each display's number on it for a few seconds.
@@ -288,6 +290,7 @@ pub(crate) async fn start(app: AppHandle, shell: State<'_, Shell>, request: Star
     let mut settings = shell.settings();
     settings.opened(&site);
     settings.write(&shell.settings_path()).map_err(text)?;
+    recent_menu::refresh(&app);
     if app.get_webview_window(EDITOR).is_some() {
         open_editor(&app, "edit").map_err(text)?;
     }
@@ -319,15 +322,22 @@ pub(crate) fn chosen_displays(app: &AppHandle, windows: &[Assigned]) -> Result<D
 /// displays until Present. `welcome` is for a table that was just created: the editor
 /// continues the new-table wizard.
 #[tauri::command]
-pub(crate) async fn open_site(app: AppHandle, shell: State<'_, Shell>, path: PathBuf, welcome: Option<bool>) -> Result<(), String> {
+pub(crate) async fn open_site(app: AppHandle, path: PathBuf, welcome: Option<bool>) -> Result<(), String> {
+    open_in_editor(&app, &path, welcome == Some(true)).await
+}
+
+/// What Open on a Home card does, and a recent table chosen from the Dock or the jump list (#701).
+pub(crate) async fn open_in_editor(app: &AppHandle, path: &Path, welcome: bool) -> Result<(), String> {
+    let shell = app.state::<Shell>();
     let mut settings = shell.settings();
-    let path = ensure_running(&app, &path, settings.lan).await.map_err(text)?;
+    let path = ensure_running(app, path, settings.lan).await.map_err(text)?;
     // What the licence would say about this table; it only logs (#726).
     licence::note_opened(&shell, &path);
     settings.opened(&path);
     settings.write(&shell.settings_path()).map_err(text)?;
-    open_editor(&app, if welcome == Some(true) { "edit?welcome=1" } else { "edit" }).map_err(text)?;
-    close_shell_pages(&app);
+    recent_menu::refresh(app);
+    open_editor(app, if welcome { "edit?welcome=1" } else { "edit" }).map_err(text)?;
+    close_shell_pages(app);
     Ok(())
 }
 

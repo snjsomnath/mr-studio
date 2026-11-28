@@ -24,6 +24,11 @@ pub(crate) async fn startup(app: AppHandle) {
     // A newer version that waited for a show that ended with the app (#401) is applied first.
     apply_waiting(&app, false).await;
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // A recent table chosen from the Windows jump list (#701) opens in the editor, as from Home.
+    if let Some(path) = recent_menu::asked_for(&args) {
+        recent_menu::open(&app, path);
+        return;
+    }
     let setup = args.iter().any(|a| a == "--setup");
     let explicit = args.iter().find(|a| !a.starts_with('-')).cloned().or_else(|| std::env::var("MRS_SITE").ok()).map(PathBuf::from);
     let settings = shell.settings();
