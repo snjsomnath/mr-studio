@@ -8,4 +8,6 @@ The Windows setup has MR Studio's light look: a picture of the table on the Welc
 
 On the Mac, the .dmg window has the same look, with an arrow from the app to Applications.
 
+![The Windows setup on a Windows machine: Welcome, the slideshow while installing, the finished progress page and Finish](docs/screenshots/695-windows-setup.png)
+
 ![The Welcome and Finish pictures, a slide from the setup's slideshow, and the Mac dmg window](docs/screenshots/695-installer-art.png)
