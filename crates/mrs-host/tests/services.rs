@@ -258,7 +258,7 @@ async fn a_recording_keeps_what_a_service_answered_and_its_playback_gives_it_bac
     let base = format!("http://{}", host.addr);
     until(&base, "up").await;
     let hub = &host.state.hub;
-    let started = hub.request(mrs_host::Role::Dev, 0, "recording.start", &json!({ "consent": false })).unwrap();
+    let started = hub.request(mrs_host::Role::Dev, 0, "recording.start", &json!({ "contact": "Test organiser" })).unwrap();
     let id = started["recording"]["id"].as_str().unwrap().to_string();
     let live: Value = reqwest::get(format!("{base}/api/services/adder/call/now?x=1")).await.unwrap().json().await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;

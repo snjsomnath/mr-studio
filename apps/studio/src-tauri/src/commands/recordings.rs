@@ -112,6 +112,7 @@ pub(crate) async fn recording_export(
     shell: State<'_, Shell>,
     id: String,
     media: bool,
+    field_media: Option<bool>,
 ) -> Result<Option<mrs_site::session_file::SessionExported>, String> {
     let folder = mrs_host::recording_folder(&mrs_host::default_recordings_dir(), &id)?;
     let catalogue = read_catalogue(&folder)?;
@@ -143,10 +144,17 @@ pub(crate) async fn recording_export(
         app: env!("CARGO_PKG_VERSION").into(),
         ..Default::default()
     };
-    let exported = tokio::task::spawn_blocking(move || mrs_site::session_file::export(&folder, &table, &out, about, media))
-        .await
-        .map_err(text)?
-        .map_err(text)?;
+    // The field walk's photos and sounds stay behind unless the organiser keeps them (#530).
+    let keep_field = field_media.unwrap_or(false);
+    let exported = tokio::task::spawn_blocking(move || {
+        let scratch = std::env::temp_dir().join(format!("mrs-export-{}", std::process::id()));
+        let log = if keep_field { None } else { Some(mrs_host::log_without_media(&folder, &scratch)?) };
+        let done = mrs_site::session_file::export_with_log(&folder, &table, &out, about, media, log.as_deref()).map_err(text);
+        let _ = std::fs::remove_dir_all(&scratch);
+        done
+    })
+    .await
+    .map_err(text)??;
     tracing::info!("exported recording {id} to {} ({} bytes)", exported.path.display(), exported.bytes);
     Ok(Some(exported))
 }
@@ -176,4 +184,74 @@ pub(crate) async fn recording_import(app: AppHandle, path: Option<PathBuf>) -> R
         .map_err(|e| format!("This recorded session could not be opened: {e}"))?;
     tracing::info!("opened recorded session '{}' into {}", opened.about.name, opened.dir.display());
     read_catalogue(&opened.dir).map(Some)
+}
+
+/// What the export dialog warns about before a recording leaves this computer (#530): how many
+/// field walk spots (photos and sounds) it holds, and the table's files not to be shared.
+#[tauri::command]
+pub(crate) async fn recording_export_checks(shell: State<'_, Shell>, id: String) -> Result<serde_json::Value, String> {
+    let folder = mrs_host::recording_folder(&mrs_host::default_recordings_dir(), &id)?;
+    let catalogue = read_catalogue(&folder)?;
+    let table = recording_table(&shell, &folder, &catalogue).ok();
+    let checks = match table {
+        Some(table) => mrs_host::export_checks(&folder, &table)?,
+        None => serde_json::json!({ "media": 0, "restricted": [] }),
+    };
+    Ok(checks)
+}
+
+/// The phones in a recording, by seat, for Remove a participant (#530).
+#[tauri::command]
+pub(crate) async fn recording_seats(id: String) -> Result<Vec<serde_json::Value>, String> {
+    let folder = mrs_host::recording_folder(&mrs_host::default_recordings_dir(), &id)?;
+    mrs_host::recording_seats(&folder)
+}
+
+/// Remove a participant (#530): everything one seat sent goes from the recording for good.
+#[tauri::command]
+pub(crate) async fn recording_remove_seat(id: String, slot: u64) -> Result<usize, String> {
+    let folder = mrs_host::recording_folder(&mrs_host::default_recordings_dir(), &id)?;
+    let removed = tokio::task::spawn_blocking(move || mrs_host::remove_participant(&folder, slot)).await.map_err(text)??;
+    tracing::info!("removed a participant from recording {id} ({removed} items)");
+    Ok(removed)
+}
+
+/// Keep one more year (#530), with the reason saved in the recording.
+#[tauri::command]
+pub(crate) async fn recording_keep_longer(id: String, reason: String) -> Result<mrs_host::Catalogue, String> {
+    let folder = mrs_host::recording_folder(&mrs_host::default_recordings_dir(), &id)?;
+    mrs_host::keep_recording_longer(&folder, &reason)
+}
+
+/// Export for research (#530): an anonymised zip of the events as CSV and JSON. Answers the
+/// file written, or nothing when cancelled.
+#[tauri::command]
+pub(crate) async fn recording_research_export(app: AppHandle, id: String, words: bool, spots: bool) -> Result<Option<PathBuf>, String> {
+    let folder = mrs_host::recording_folder(&mrs_host::default_recordings_dir(), &id)?;
+    let catalogue = read_catalogue(&folder)?;
+    let name = mrs_site::package::folder_name(&catalogue.name);
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Export for research")
+        .set_file_name(format!("{name} research.zip"))
+        .add_filter("Zip archive", &["zip"]);
+    if let Ok(documents) = app.path().document_dir() {
+        dialog = dialog.set_directory(documents);
+    }
+    dialog.save_file(move |path| {
+        let _ = send.send(path);
+    });
+    let Some(out) = receive.await.ok().flatten() else { return Ok(None) };
+    let mut out = out.into_path().map_err(|_| "The chosen place is not a folder on this computer.".to_string())?;
+    if out.extension().is_none_or(|e| e != "zip") {
+        out.set_extension("zip");
+    }
+    let written = out.clone();
+    tokio::task::spawn_blocking(move || mrs_host::research_export(&folder, &out, mrs_host::ResearchExport { words, spots }))
+        .await
+        .map_err(text)??;
+    tracing::info!("exported recording {id} for research");
+    Ok(Some(written))
 }

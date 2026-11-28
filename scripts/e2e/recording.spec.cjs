@@ -16,6 +16,7 @@ test.describe('recorded sessions', () => {
     await panel.getByRole('button', { name: 'Record this session…' }).click();
     assert.match(await panel.getByLabel('Name', { exact: true }).inputValue(), /\d{4}-\d{2}-\d{2}$/, 'the name starts as the table and today');
     await panel.getByLabel('Facilitator').fill('Sanjay');
+    await panel.getByLabel('Responsible and contact').fill('Chalmers ACE, studio@example.org');
     await panel.getByLabel('Purpose').fill('Where the new benches go');
     const keepNames = panel.getByLabel('Keep the names people type on their phones');
     assert.equal(await keepNames.isChecked(), false, 'names are left out unless kept (#530)');
@@ -63,12 +64,14 @@ test.describe('recorded sessions', () => {
     const { phone: joins } = await phoneJoined(studio);
     const { phone: watches } = await phoneJoined(studio);
     const remote = await studio.join('dev');
-    const started = await remote.request('recording.start', { notice: 'Workshop for the new square, Lindholmen' });
+    const started = await remote.request('recording.start', { notice: 'Workshop for the new square, Lindholmen', contact: 'Chalmers ACE, studio@example.org' });
     const notice = joins.locator('.recording-notice');
     await notice.getByText('This session is being recorded').waitFor();
     await notice.getByText('Workshop for the new square, Lindholmen').waitFor();
+    await notice.getByText('Responsible and contact: Chalmers ACE, studio@example.org').waitFor();
+    await notice.getByText('kept for one year').waitFor();
     await studio.shot(joins, 'recording/530-phone-notice');
-    await notice.getByRole('button', { name: 'Join' }).click();
+    await notice.getByRole('button', { name: 'I agree, join' }).click();
     await notice.waitFor({ state: 'hidden' });
     // A reload of the same phone is not asked again.
     await joins.reload();
@@ -95,7 +98,7 @@ test.describe('recorded sessions', () => {
   test('a recording plays back read only, with its events, chapters and notes (#526, #527)', async ({ studio }) => {
     const { press } = await controller(studio);
     const remote = await studio.join('dev');
-    const started = await remote.request('recording.start', { name: 'Benches workshop', consent: false });
+    const started = await remote.request('recording.start', { name: 'Benches workshop', contact: 'Chalmers ACE, studio@example.org' });
     await press('Sunlight', true);
     await new Promise((r) => setTimeout(r, 600));
     await remote.request('recording.chapter', { title: 'Wind' });

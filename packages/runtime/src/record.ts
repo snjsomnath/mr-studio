@@ -111,17 +111,19 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
     keepNames.type = 'checkbox';
     const keep = el('label', 'record-check');
     keep.append(keepNames, el('span', '', 'Keep the names people type on their phones'));
-    // #530: phones see a notice and pick Join or Just watch before anything from them is kept.
-    const askPhones = el('input');
-    askPhones.type = 'checkbox';
-    askPhones.checked = true;
-    const askRow = el('label', 'record-check');
-    askRow.append(askPhones, el('span', '', 'Ask phones before recording them'));
+    // #530: who is responsible and how to reach them, on every phone's notice. Required.
+    const contact = input('', 'Your name or organisation, and an email or phone number');
+    contact.required = true;
     const notice = area('', 'Your own words for the phones’ notice (optional)');
     const go = button('Start recording', 'action is-primary');
     const cancel = button('Cancel');
     cancel.addEventListener('click', idle);
     go.addEventListener('click', async () => {
+      if (!contact.value.trim()) {
+        contact.focus();
+        contact.reportValidity();
+        return;
+      }
       go.disabled = true;
       const answer = await ask('recording.start', {
         name: name.value,
@@ -130,7 +132,7 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
         purpose: purpose.value,
         notes: notes.value,
         keep_names: keepNames.checked,
-        consent: askPhones.checked,
+        contact: contact.value,
         notice: notice.value,
       });
       go.disabled = false;
@@ -146,7 +148,12 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
       field('Context notes', notes),
       keep,
       el('p', 'record-hint', 'Without names, the recording knows each phone only by its animal and colour.'),
-      askRow,
+      field('Responsible and contact', contact),
+      el(
+        'p',
+        'record-hint',
+        'Every phone is asked before anything from it is kept, and sees this contact. Recordings are kept for one year. Your study may also need ethical approval: that is for you to check.',
+      ),
       field('Notice for phones', notice),
       row,
     );

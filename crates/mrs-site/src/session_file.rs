@@ -78,7 +78,20 @@ fn is_picture(name: &str) -> bool {
 
 /// Packs the recording in `recording` and the table in `table` into `out`. `about` is filled in
 /// by the caller except for `format`, `exported`, `media` and `left_out`.
-pub fn export(recording: &Path, table: &Path, out: &Path, mut about: SessionAbout, media: bool) -> Result<SessionExported, PackageError> {
+pub fn export(recording: &Path, table: &Path, out: &Path, about: SessionAbout, media: bool) -> Result<SessionExported, PackageError> {
+    export_with_log(recording, table, out, about, media, None)
+}
+
+/// As `export`, with `log` in place of the recording's own `log.jsonl`: a copy without the
+/// field walk's photos and sounds, when the organiser leaves them out (#530).
+pub fn export_with_log(
+    recording: &Path,
+    table: &Path,
+    out: &Path,
+    mut about: SessionAbout,
+    media: bool,
+    log: Option<&Path>,
+) -> Result<SessionExported, PackageError> {
     if !recording.join("recording.json").is_file() {
         return Err(refused("that folder is not a recording (it has no recording.json)"));
     }
@@ -91,6 +104,13 @@ pub fn export(recording: &Path, table: &Path, out: &Path, mut about: SessionAbou
     // An opened recording keeps its table copy inside; it goes in once, under table/, below.
     // So does the header an opened recording keeps from its file: a new one is written.
     files.retain(|(name, _)| !name.starts_with(&format!("{TABLE}/")) && name != ABOUT);
+    if let Some(log) = log {
+        for (name, path) in files.iter_mut() {
+            if name == "log.jsonl" {
+                *path = log.to_path_buf();
+            }
+        }
+    }
     let mut table_part = Vec::new();
     table_files(table, &format!("{TABLE}/"), &mut table_part, &mut secrets)?;
     let mut left_out = Vec::new();
