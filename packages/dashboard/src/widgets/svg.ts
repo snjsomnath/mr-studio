@@ -140,9 +140,9 @@ export const svg = defineWidget({
   description:
     'An SVG from the table folder. Its shapes can follow live values (data-bind, data-fill, data-rotate, data-opacity, data-show), its own animation plays, and shapes with data-action or data-param act as buttons.',
   sizes: ['tile', 'wide', 'tall', 'block', 'hero'],
-  example: { path: 'media/dial.svg' },
+  example: { path: 'data/media/dial.svg' },
   props: {
-    path: { kind: 'text', max: 200, label: 'Drawing in the table folder (media/….svg)', required: true, bindable: true },
+    path: { kind: 'text', max: 200, label: 'Drawing in the table folder (data/media/….svg)', required: true, bindable: true },
     play: { kind: 'boolean', label: 'Animation plays', bindable: true, default: true },
     caption: { kind: 'text', max: TEXT.caption, label: 'Caption', bindable: true },
   },

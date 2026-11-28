@@ -1196,3 +1196,19 @@
 .ed-phone-screen .field-sheet-card {
   max-height: 100%;
 }
+
+/* The Drawing panel's file, with a "+" that adds one (#763). */
+.pe-drawing {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pe-drawing select {
+  flex: 1;
+  min-width: 0;
+}
+.pe-drawing .ed-add-drawing {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+}

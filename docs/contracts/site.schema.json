@@ -214,6 +214,17 @@
               "type": "null"
             }
           ]
+        },
+        "intro_sound": {
+          "description": "The music the opening plays on the table's speakers (#784): the grand reveal (the default),\na startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntroSound"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -363,6 +374,26 @@
           "description": "The map starts zoomed out over the city around the table and slowly zooms in (#446).",
           "type": "string",
           "const": "zoom"
+        }
+      ]
+    },
+    "IntroSound": {
+      "description": "The opening's music (present.md, Opening), made live on the table, timed to the build.",
+      "oneOf": [
+        {
+          "description": "A low swell and a rising harp run, then the full chord, a soft low boom and falling bells as the dark lifts.",
+          "type": "string",
+          "const": "reveal"
+        },
+        {
+          "description": "One warm chord struck at once, mellowing while the place builds, like a computer starting.",
+          "type": "string",
+          "const": "bloom"
+        },
+        {
+          "description": "A hushed chord breathes in under the build and opens into the home chord as the dark lifts.",
+          "type": "string",
+          "const": "sunrise"
         }
       ]
     },

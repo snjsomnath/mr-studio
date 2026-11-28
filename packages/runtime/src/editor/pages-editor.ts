@@ -18,6 +18,8 @@ import { freeId, moved, newPanel, pageBudget, resized } from './pages-model.ts';
 import type { Page } from './pages-model.ts';
 import { setting } from './settings-list.ts';
 import { siteMedia } from './slides.ts';
+import { addDrawingButton } from './drawing-add.ts';
+import { mediaItems } from '../media.ts';
 import type { TableSettingsHost } from './table-settings.ts';
 
 /** What each size is called in the editor. */
@@ -466,6 +468,34 @@ function propField(spec: PanelSpec, key: string, prop: PropSpec, paths: readonly
     if (prop.max !== undefined) n.max = String(prop.max);
     n.addEventListener('change', () => set(n.value === '' ? undefined : Number(n.value)));
     input = n;
+  } else if (spec.widget === 'svg' && key === 'path') {
+    // The Drawing panel's file (#763): the table's drawings, and a "+" that adds one, checked.
+    const row = el('div', 'pe-drawing');
+    const pick = el('select');
+    const refused = el('p', 'lb-hint lb-refused');
+    refused.hidden = true;
+    let filling = 0;
+    const fill = (chosen: string) => {
+      const mine = ++filling;
+      // Until the library answers, the chosen file is the one option, so the list shows it at once.
+      pick.replaceChildren(new Option('Choose a drawing', ''), ...(chosen ? [new Option(chosen.replace(/^data\/media\//, ''), chosen, false, true)] : []));
+      void mediaItems().then((items) => {
+        if (mine !== filling) return;
+        pick.replaceChildren(new Option('Choose a drawing', ''));
+        const files = items.filter((i) => i.kind === 'drawing' && /^data\/media\/[^/]+\.svg$/i.test(i.path)).map((i) => i.path);
+        if (chosen && !files.includes(chosen)) files.unshift(chosen);
+        for (const f of files) pick.append(new Option(f.replace(/^data\/media\//, ''), f, false, f === chosen));
+      });
+    };
+    fill(typeof value === 'string' ? value : '');
+    pick.addEventListener('change', () => set(pick.value || undefined));
+    const plus = addDrawingButton(false, 'Add a drawing from an SVG file', refused, (path) => {
+      set(path);
+      fill(path);
+    });
+    row.append(pick, plus);
+    wrap.append(refused);
+    input = row;
   } else if (prop.kind === 'text' || prop.kind === 'value' || prop.kind === 'colormap') {
     const t = el('input');
     Object.assign(t, { type: 'text', value: value === undefined || typeof value === 'object' ? '' : String(value) });

@@ -3,6 +3,7 @@ import { CATEGORY_SCHEMES, LOOK_DEFAULTS, profileColumns, ICONS, isIconFile, POI
 import type { GeometryKind, Paint, RecipeBlock, Size } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { mediaItems } from '../media.ts';
+import { addDrawingButton } from './drawing-add.ts';
 import { icon } from './icons.ts';
 import { middleInput, stopsInput } from './number-inputs.ts';
 import { KIND_ICON, KIND_LABEL, PRESETS, SHAPE_LABEL, SHAPE_SVG, button, colourPicker, field, formatValue, niceStep, round3, segmented, slider, swatches, toggle } from './builder.ts';
@@ -97,10 +98,23 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
         });
       };
       drawIcons();
-      nodes.push(field('Mark', swatches(POINT_SHAPES.map((name) => ({ value: name, title: SHAPE_LABEL[name]!, svg: SHAPE_SVG[name]! })), props.shape ?? 'circle', (v) => {
+      const marks = swatches(POINT_SHAPES.map((name) => ({ value: name, title: SHAPE_LABEL[name]!, svg: SHAPE_SVG[name]! })), props.shape ?? 'circle', (v) => {
         set('shape', v);
         drawIcons();
-      }, 'Mark')), iconRow);
+      }, 'Mark');
+      // A pictogram of the table's own (#763): checked, kept in data/media/icons/ and picked.
+      const refused = el('p', 'lb-hint lb-refused');
+      refused.hidden = true;
+      const plus = addDrawingButton(true, 'Add a pictogram from an SVG file', refused, (path) => {
+        props.shape = 'icon';
+        props.icon = path;
+        save();
+        for (const b of marks.querySelectorAll('.lb-swatch')) b.setAttribute('aria-pressed', String(b.getAttribute('aria-label') === SHAPE_LABEL.icon));
+        drawIcons();
+      });
+      plus.classList.add('lb-swatch');
+      marks.append(plus);
+      nodes.push(field('Mark', marks), refused, iconRow);
       nodes.push(sizeField('Radius', props.radius_mm as Size, 1, 12, 0.5, (v) => set('radius_mm', v), columns));
       nodes.push(field('Glow', slider(props.glow ?? 0, 0, 1, 0.05, '', (v) => set('glow', v))));
       nodes.push(field('White centre', toggle(Boolean(props.core), (v) => set('core', v), 'White centre')));

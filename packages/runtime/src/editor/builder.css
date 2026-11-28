@@ -754,3 +754,16 @@
 .lb-tap[hidden] {
   display: none;
 }
+
+/* Add a drawing where it is used (#763): a "+" beside the marks, and in a Drawing panel's file choice. */
+.ed .ed-add-drawing {
+  border: 1px dashed var(--ed-line);
+  background: transparent;
+  color: var(--ed-accent);
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.ed .ed-add-drawing:hover { border-style: solid; }
+.ed .lb-refused { color: #b42318; }

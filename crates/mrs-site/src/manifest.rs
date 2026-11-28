@@ -43,6 +43,23 @@ pub struct Table {
     /// in one after another, or the zoom in from the city around it (#446).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intro: Option<Intro>,
+    /// The music the opening plays on the table's speakers (#784): the grand reveal (the default),
+    /// a startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro_sound: Option<IntroSound>,
+}
+
+/// The opening's music (present.md, Opening), made live on the table, timed to the build.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum IntroSound {
+    /// A low swell and a rising harp run, then the full chord, a soft low boom and falling bells as the dark lifts.
+    #[default]
+    Reveal,
+    /// One warm chord struck at once, mellowing while the place builds, like a computer starting.
+    Bloom,
+    /// A hushed chord breathes in under the build and opens into the home chord as the dark lifts.
+    Sunrise,
 }
 
 /// The projected table's opening (present.md, Opening).
