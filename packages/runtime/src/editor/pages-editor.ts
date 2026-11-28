@@ -474,9 +474,14 @@ function propField(spec: PanelSpec, key: string, prop: PropSpec, paths: readonly
     const pick = el('select');
     const refused = el('p', 'lb-hint lb-refused');
     refused.hidden = true;
+    let filling = 0;
     const fill = (chosen: string) => {
-      pick.replaceChildren(new Option('Choose a drawing', ''));
+      const mine = ++filling;
+      // Until the library answers, the chosen file is the one option, so the list shows it at once.
+      pick.replaceChildren(new Option('Choose a drawing', ''), ...(chosen ? [new Option(chosen.replace(/^data\/media\//, ''), chosen, false, true)] : []));
       void mediaItems().then((items) => {
+        if (mine !== filling) return;
+        pick.replaceChildren(new Option('Choose a drawing', ''));
         const files = items.filter((i) => i.kind === 'drawing' && /^data\/media\/[^/]+\.svg$/i.test(i.path)).map((i) => i.path);
         if (chosen && !files.includes(chosen)) files.unshift(chosen);
         for (const f of files) pick.append(new Option(f.replace(/^data\/media\//, ''), f, false, f === chosen));
