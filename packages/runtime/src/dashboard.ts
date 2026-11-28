@@ -1,4 +1,4 @@
-import { controlProblems, DashboardView, LOOK_ATTRIBUTES, resolveProps, themeVariables, validateLayerPanels, validatePage, validatePanel } from '@mrstudio/dashboard';
+import { controlProblems, DashboardView, LOOK_ATTRIBUTES, panelIsEmpty, panelLink, resolveProps, stylePanel, themeVariables, validateLayerPanels, validatePage, validatePanel } from '@mrstudio/dashboard';
 import type { PanelInput, PanelOverflow, WidgetDefinition, WidgetHandle } from '@mrstudio/dashboard';
 import type { Connection, LayerManifest, PanelContext, PanelControls, PanelLayer, PanelSpec, StageLayout } from '@mrstudio/sdk';
 
@@ -6,6 +6,7 @@ import { say, t } from './i18n.ts';
 import { baseContext, isAtRest, paramSender } from './layer-manager.ts';
 import { layerModule, widgets, withTeamWidgets } from './registry.ts';
 import type { Store } from './store.ts';
+import { onPanelRows, panelRows } from './panel-data.ts';
 
 /** The controller's word to the editor that panels spill out of their boxes (#681). */
 export interface PanelFit {
@@ -62,6 +63,9 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
         if (!checked.has(manifest.id)) {
           report(manifest.id, validateLayerPanels(panels, registry));
           for (const problem of controlProblems(panels, controlIds(manifest))) console.warn(`[${manifest.id}] ${problem}`);
+          for (const spec of panels) {
+            if (spec.link !== undefined && !manifest.entities?.some((set) => set.id === spec.link)) console.warn(`[${manifest.id}] panels.${spec.id}.link: '${spec.link}' is not one of the layer's entity sets`);
+          }
         }
         checked.add(manifest.id);
         for (const spec of panels) {
@@ -93,22 +97,18 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
   // Many changes can land in one frame (a slider being dragged); one sync covers them. A running
   // play head (#373) moves panels bound to the layer's time between the table's updates.
   let queued = false;
-  store.onClock(() => {
+  store.onClock(() => queue());
+  const queue = () => {
     if (queued) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
       view.sync();
     });
-  });
-  store.onLayer(() => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      view.sync();
-    });
-  });
+  };
+  store.onLayer(queue);
+  // A dataset a panel reduces has been read (#670).
+  onPanelRows(queue);
   return view;
 }
 
@@ -128,10 +128,12 @@ export function mountStage(el: HTMLElement, store: Store, connection: Connection
   for (const problem of controlProblems(panels, controlIds(manifest))) console.warn(`[${id}] stage ${problem}`);
   view.setPanels(panels.map((spec) => panelInput(store, connection, id, spec, `${id}/stage/${spec.id}`, placed ? 0 : undefined)));
   const stopTheme = store.onTv((tv) => view.setTheme(tv?.theme));
+  const stopRows = onPanelRows(() => view.sync());
   return {
     sync: () => view.sync(),
     dispose: () => {
       stopTheme();
+      stopRows();
       tellPanelFit(`stage:${id}`)([]);
       view.destroy();
     },
@@ -187,7 +189,7 @@ function mountMapStage(el: HTMLElement, store: Store, connection: Connection, id
     panel.append(inner);
     into.append(panel);
     try {
-      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, custom: input.custom, controls: input.controls, layer: input.layer, say: input.say }) });
+      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(spec, input.layer), say: input.say }) });
     } catch (error) {
       console.error(`[${input.key}] stage panel failed to mount`, error);
       panel.remove();
@@ -205,8 +207,9 @@ function mountMapStage(el: HTMLElement, store: Store, connection: Connection, id
     for (const { input, widget, handle, el: panel } of mounted) {
       const source = input.source();
       const when = input.spec.visibleWhen;
-      panel.hidden = when ? !Object.entries(when).every(([k, v]) => (Array.isArray(v) ? v.includes(source.params[k]) : source.params[k] === v)) : false;
+      panel.hidden = (when ? !Object.entries(when).every(([k, v]) => (Array.isArray(v) ? v.includes(source.params[k]) : source.params[k] === v)) : false) || panelIsEmpty(widget, input.spec, source);
       if (panel.hidden) continue;
+      stylePanel(panel, input.spec, source);
       try {
         handle.update(resolveProps(widget, input.spec.props, input.spec.size, source));
       } catch (error) {
@@ -216,10 +219,12 @@ function mountMapStage(el: HTMLElement, store: Store, connection: Connection, id
     strip.hidden = !mounted.some((m) => m.el.parentElement === strip && !m.el.hidden);
   };
   sync();
+  const stopRows = onPanelRows(sync);
   return {
     sync,
     dispose: () => {
       stopTheme();
+      stopRows();
       for (const { input, handle } of mounted.splice(0)) {
         try {
           handle.destroy?.();
@@ -254,6 +259,10 @@ export function panelInput(store: Store, connection: Connection, layer: string |
       // The words a layer publishes (a caption, a status) in the visitors' language (#80).
       shared: sayShared(state()?.shared ?? {}, store.manifest(state()?.layer ?? '')),
       site: store.state.site as unknown as Record<string, unknown>,
+      // A table dataset, for panels that reduce one (#670).
+      rows: (name) => panelRows(name, store.state.site.data as Record<string, unknown> | undefined),
+      // The entity picked now, on the table or a linked panel (#676): `pick.id` in bindings.
+      pick: state()?.selection ?? null,
     }),
     // A panel that reads a layer is only up while that layer is on. A slideshow made of layers
     // has nothing of its own to show: the controller's step strip speaks for it (#43).

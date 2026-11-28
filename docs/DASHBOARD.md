@@ -93,7 +93,7 @@ Panels on a second page are still full size.
 - **On the TV.** The canvas checks every panel before mounting it. A panel that breaks a rule is not shown; in dev mode the reason is listed on the canvas, on the TV it goes to the console.
 - **In the page.** Grid tracks never grow, panels clip their content, there is no scrolling, and widgets only use the type tokens. Even a `custom` panel cannot push its neighbours.
 - **On screen (#681).** After each change the canvas measures the panels on show and reports any whose content spills out of its box: in the console and `issues` (rule `overflow`), outlined in dev mode, in the Developer window's Problems, and in the editor's status bar while the live controller shows it.
-- **In CI, in every engine (#681).** `pnpm --filter @mrstudio/dashboard fit` draws every core widget at every size it takes, with its example props and with the worst the rules allow (`worstCasePanel`: every text at its limit in long Swedish words, lists as long as the size takes), on a 1080p and a 720p screen, on the TV's full canvas and on the controller's shorter one under a layer's hero (#715), and fails on any spill. It runs in Chromium, and in WebKit and Edge in the engine smoke jobs.
+- **In CI, in every engine (#681).** `pnpm --filter @mrstudio/dashboard fit` draws every core widget at every size it takes, with its example props and with the worst the rules allow (`worstCasePanel`: every text at its limit in long Swedish words, lists as long as the size takes), on a 1080p and a 720p screen, on the TV's full canvas and on the controller's shorter one under a layer's hero (#715), also at the largest controller size (150%, #682), and fails on any spill. It runs in Chromium, and in WebKit and Edge in the engine smoke jobs.
 - **In a future editor.** The same functions decide whether a drop is allowed and what the budget meter shows.
 
 ## Widgets
@@ -116,7 +116,9 @@ A widget is a kind of panel content. Each has a schema for its props, the sizes 
 | `series` | Up to three lines over time on one scale, optional marker for now | wide, block, hero, strip | 1 per line, +1 for the scale |
 | `ramp` | The colour key of the field on the table and what its ends mean | tile, band | 2 |
 | `timeline` | A span of hours, the part played, daylight shaded, a marker on now | band | 2 |
-| `text` | One or two sentences | tile, wide | 2 |
+| `text` | One or two sentences, with up to four live values written in: `{{name}}` is a value, `**words**` are bold (#671). A tile holds 64 characters, a wide box 128, counting each value at its longest | tile (2 values), wide (4 values) | 2, +1 per two values |
+| `svg` | A drawing from the table folder whose shapes follow live values, with its own animation and shapes that act as buttons (#673) | tile, wide, tall, block, hero | 2, +1 for a caption |
+| `chart` | A chart from a JSON description: bars (stacked by a colour field), lines, areas, points, rules, arcs and heat cells, up to three marks on shared scales (#675) | wide, tall, block, hero, strip | 1 for the scale, +1 per mark, or +3 when a colour field splits it |
 | `custom` | Whatever the layer's own code draws | all | Declared by the layer, 1 to 10 |
 
 Things that are deliberately missing: tables, pie charts, a second y-axis, free HTML and icons-as-data.
@@ -182,6 +184,8 @@ A layer lists its panels in `layer.json`. It does not place them, and it needs n
 
 - `{ "bind": "params.x" }` reads one of the layer's controls. `{ "bind": "shared.x" }` reads a value the layer's table code published with `ctx.publish`. `{ "bind": "site.x" }` reads the site.
 - `visibleWhen` works as it does for controls.
+- `"hideWhenEmpty": true` leaves a panel out while its main value is missing, empty, 0 or an empty list (#752).
+- `tone` colours a panel from the theme by rule (`good`, `warn`, `bad`, `accent`, `muted`, `data-1`..`data-6`, or `{ "expr": … }`), and `showIf` holds it back while an expression is false, keeping its cell (#672).
 - `priority` decides who gets the first page when several layers are on.
 - The layer computes and words its values in its table code and publishes them. Panels only display.
 

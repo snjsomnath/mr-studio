@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import type { EntityFeature, PanelSpec, Position } from '@mrstudio/sdk';
 
-import { clip, formatValue, resolveProps } from '../src/bind.ts';
+import { clip, formatValue, mainProp, panelIsEmpty, panelShown, panelTone, resolveProps } from '../src/bind.ts';
 import { pack } from '../src/pack.ts';
 import { GRID, SCREEN, SIZES, TEXT } from '../src/rules.ts';
 import { contrast, STYLE_TOKENS, themeVariables, validateTheme } from '../src/theme.ts';
@@ -12,6 +12,10 @@ import { controlProblems, panelReads, validateLayerPanels, validatePage, validat
 import { defineWidget } from '../src/registry.ts';
 import { colourFeatures, rampColour, valueOf } from '../src/widgets/map.ts';
 import { coreWidgets, donutParts, entityAt, gaugeArc, gaugeShare, mediaUrl } from '../src/widgets/index.ts';
+import { parseTemplate, writeValue } from '../src/widgets/text.ts';
+import { chartProblems, chartReads, chartRows } from '../src/widgets/chart.ts';
+import type { ChartSpec } from '../src/widgets/chart.ts';
+import { parseParam, SVG_BOUND_ATTRIBUTES, toneColour } from '../src/widgets/svg.ts';
 
 const json = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const registry = coreWidgets();
@@ -175,7 +179,7 @@ test('a site can restyle but not break the rules', () => {
 
 test('the registry is plain data an editor can read', () => {
   const described = registry.describe();
-  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'custom']);
+  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'chart', 'custom']);
   assert.deepEqual(JSON.parse(JSON.stringify(described)), described);
   for (const widget of described) for (const prop of Object.values(widget.props)) assert.ok(prop.label, `${widget.type} props need labels`);
 });
@@ -384,4 +388,179 @@ test('a bindable prop may be worked out by an expression (#669)', () => {
   assert.ok(bad.some((i) => i.path.endsWith('.unit') && i.message.includes('only props that can be bound')));
   // A faulty expression shows nothing rather than breaking the panel.
   assert.equal(resolveProps(stat, { value: { expr: ['/', 1, 0] } }, 'tile', { params: {}, shared: {}, site: {} }).value, undefined);
+});
+
+test('a panel may read a table dataset and reduce it (#670)', () => {
+  const registry = coreWidgets();
+  const rows = [
+    { building: 'Library', year: 2030, kwh: 200 },
+    { building: 'School', year: 2030, kwh: 120 },
+    { building: 'School', year: 2020, kwh: 90 },
+  ];
+  let asked = 0;
+  const source = { params: { year: 2030 }, shared: {}, site: {}, rows: (name: string) => (asked++, name === 'energy' ? rows : undefined) };
+  const total: PanelSpec = { id: 'total', widget: 'stat', size: 'tile', title: 'Energy', props: { value: { data: 'energy', sum: 'kwh', where: ['==', ['get', 'year'], ['bind', 'params.year']] }, unit: 'kWh' } };
+  assert.deepEqual(validatePanel(total, registry), []);
+  assert.equal(resolveProps(registry.get('stat')!, total.props, 'tile', source).value, 320);
+  // Asked again with nothing changed, the result is kept.
+  resolveProps(registry.get('stat')!, total.props, 'tile', source);
+  assert.equal(resolveProps(registry.get('stat')!, total.props, 'tile', { ...source, params: { year: 2020 } }).value, 90);
+
+  const bars: PanelSpec = { id: 'by', widget: 'bars', size: 'wide', title: 'By building', props: { items: { data: 'energy', sum: 'kwh', group_by: 'building' }, unit: 'kWh' } };
+  assert.deepEqual(validatePanel(bars, registry), []);
+  assert.deepEqual(resolveProps(registry.get('bars')!, bars.props, 'wide', source).items, [
+    { label: 'School', value: 210, id: 'School' },
+    { label: 'Library', value: 200, id: 'Library' },
+  ]);
+  // Counted as full for the budget, like a bound list.
+  assert.equal(panelReads(bars, registry.get('bars')!), 4);
+  // Nothing while the dataset loads.
+  assert.equal(resolveProps(registry.get('stat')!, { value: { data: 'other', sum: 'kwh' } }, 'tile', source).value, undefined);
+
+  const bad = validatePanel({ ...bars, props: { items: { data: 'energy', sum: 'kwh' }, unit: { data: 'energy', count: true } } }, registry);
+  assert.ok(bad.some((i) => i.path.endsWith('.items') && i.message.includes('needs group_by')));
+  assert.ok(bad.some((i) => i.path.endsWith('.unit') && i.message.includes('only props that can be bound')));
+  assert.ok(asked >= 2);
+});
+
+test('a panel with hideWhenEmpty is left out while its main value is empty (#752)', () => {
+  const registry = coreWidgets();
+  const stat = registry.get('stat')!;
+  const spec: PanelSpec = { id: 'marks', widget: 'stat', size: 'tile', title: 'Marks', hideWhenEmpty: true, props: { value: { bind: 'shared.count' }, caption: 'From the phones' } };
+  assert.deepEqual(validatePanel(spec, registry), []);
+  assert.equal(mainProp(stat), 'value');
+  const source = (count: unknown) => ({ params: {}, shared: { count }, site: {} });
+  assert.equal(panelIsEmpty(stat, spec, source(undefined)), true);
+  assert.equal(panelIsEmpty(stat, spec, source(0)), true);
+  assert.equal(panelIsEmpty(stat, spec, source(3)), false);
+  assert.equal(panelIsEmpty(stat, { ...spec, hideWhenEmpty: false }, source(0)), false);
+  const bars = registry.get('bars')!;
+  assert.equal(mainProp(bars), 'items');
+  assert.equal(panelIsEmpty(bars, { size: 'wide', hideWhenEmpty: true, props: { items: { bind: 'shared.rows' } } }, { params: {}, shared: { rows: [] }, site: {} }), true);
+  assert.ok(validatePanel({ ...spec, hideWhenEmpty: 'yes' as unknown as boolean }, registry).some((i) => i.path.endsWith('hideWhenEmpty')));
+});
+
+test('a text box writes live values into its words (#671)', () => {
+  const registry = coreWidgets();
+  const widget = registry.get('text')!;
+  assert.deepEqual(parseTemplate('**{{kwh}}** today, {{ delta }} more'), [{ slot: 'kwh', bold: true }, { text: ' today, ' }, { slot: 'delta' }, { text: ' more' }]);
+  const spec: PanelSpec = {
+    id: 'energy-note',
+    widget: 'text',
+    size: 'tile',
+    title: 'Today',
+    props: { body: '{{kwh}} today, {{delta}} more than last year', values: [{ name: 'kwh', value: { bind: 'shared.kwh' }, unit: 'kWh' }, { name: 'delta', value: { bind: 'shared.delta' }, format: 'percent' }] },
+  };
+  assert.deepEqual(validatePanel(spec, registry), []);
+  const props = resolveProps(widget, spec.props, 'tile', { params: {}, shared: { kwh: 1234.4, delta: 0.12 }, site: {} });
+  assert.equal(writeValue(props.values[0]), '1,234\u00a0kWh');
+  assert.equal(writeValue(props.values[1]), '12\u00a0%');
+  assert.equal(writeValue({ name: 'x' }), '–');
+  // A slot with no value, a value never used, and three values in a tile are all refused.
+  const bad = validatePanel({ ...spec, props: { body: '{{kwh}} and {{oops}}', values: [{ name: 'kwh', value: 1 }, { name: 'spare', value: 2 }, { name: 'third', value: 3 }] } }, registry).map((i) => i.message).join(' | ');
+  assert.match(bad, /\{\{oops\}\} is not one of its values/);
+  assert.match(bad, /'spare' is not used/);
+  // Too many words once the values are in: refused, not shrunk.
+  const long = validatePanel({ ...spec, props: { body: `${'word '.repeat(23)}{{kwh}}`, values: [{ name: 'kwh', value: 1 }] } }, registry);
+  assert.ok(long.some((i) => /text box holds/.test(i.message)));
+  // Two values fit a tile's budget, four need a wide box.
+  const four = { body: '{{a}} {{b}} {{c}} {{d}}', values: ['a', 'b', 'c', 'd'].map((name) => ({ name, value: 1 })) };
+  assert.ok(validatePanel({ ...spec, props: four }, registry).some((i) => i.rule === 'budget'));
+  assert.deepEqual(validatePanel({ ...spec, size: 'wide', props: four }, registry), []);
+});
+
+test('a panel takes a tone by threshold and shows only while showIf holds (#672)', () => {
+  const registry = coreWidgets();
+  const spec: PanelSpec = {
+    id: 'load',
+    widget: 'stat',
+    size: 'tile',
+    title: 'Grid load',
+    tone: { expr: ['step', ['bind', 'shared.load'], 'good', 0.8, 'warn', 1, 'bad'] },
+    showIf: { expr: ['>', ['bind', 'shared.load'], 0] },
+    props: { value: { bind: 'shared.load' } },
+  };
+  assert.deepEqual(validatePanel(spec, registry), []);
+  const at = (load: unknown) => ({ params: {}, shared: { load }, site: {} });
+  assert.equal(panelTone(spec, at(0.5)), 'good');
+  assert.equal(panelTone(spec, at(0.9)), 'warn');
+  assert.equal(panelTone(spec, at(1.2)), 'bad');
+  assert.equal(panelTone({ tone: 'warn' }, at(0)), 'warn');
+  // Only theme slots: a raw colour worked out by an expression draws no tone at all.
+  assert.equal(panelTone({ tone: { expr: '#ff0000' } }, at(0)), undefined);
+  assert.equal(panelShown(spec, at(0.5)), true);
+  assert.equal(panelShown(spec, at(0)), false);
+  assert.equal(panelShown({}, at(0)), true);
+  const problems = validatePanel({ ...spec, tone: '#ff0000', showIf: true as never }, registry).map((i) => i.path);
+  assert.deepEqual(problems, ['panels.load.tone', 'panels.load.showIf']);
+  // A panel held back by showIf still counts towards the budget: its cell is kept.
+  assert.equal(panelReads(spec, registry.get('stat')!), panelReads({ ...spec, showIf: undefined }, registry.get('stat')!));
+});
+
+test('a drawing panel: clickable params, tone colours and the safe attributes (#673)', () => {
+  const registry = coreWidgets();
+  assert.ok(registry.get('svg'));
+  assert.deepEqual(validatePanel({ id: 'dial', widget: 'svg', size: 'block', title: 'Roofs', props: { path: 'media/dial.svg', play: { bind: 'params.play' } } }, registry), []);
+  assert.deepEqual(parseParam('scenario=2030'), { id: 'scenario', value: 2030 });
+  assert.deepEqual(parseParam('show_words=true'), { id: 'show_words', value: true });
+  assert.deepEqual(parseParam('mode=instant'), { id: 'mode', value: 'instant' });
+  assert.equal(parseParam('=x'), null);
+  assert.equal(parseParam('a b=c'), null);
+  assert.equal(toneColour('good'), 'var(--mrs-good)');
+  assert.equal(toneColour('data-3'), 'var(--mrs-data-3)');
+  assert.equal(toneColour('#ff0000'), undefined);
+  assert.ok(!SVG_BOUND_ATTRIBUTES.has('href'));
+});
+
+test('a chart is described in JSON, checked against the subset, and costs what it draws (#675)', () => {
+  const registry = coreWidgets();
+  const rows = [{ hour: '06', kwh: 12, source: 'Solar' }, { hour: '06', kwh: 30, source: 'Grid' }, { hour: '09', kwh: 48, source: 'Solar' }];
+  const bars = { mark: 'bar', encoding: { x: { field: 'hour', type: 'ordinal' }, y: { field: 'kwh', type: 'quantitative' }, color: { field: 'source' } } };
+  assert.deepEqual(validatePanel({ id: 'c', widget: 'chart', size: 'block', title: 'Power', props: { spec: bars, rows } }, registry), []);
+  assert.deepEqual(validatePanel({ id: 'c', widget: 'chart', size: 'wide', title: 'Power', props: { spec: bars, rows: { bind: 'shared.rows' } } }, registry), []);
+  // The subset only: no raw colours, fonts or unknown marks.
+  assert.match(chartProblems({ mark: 'pie', encoding: {} }).join(' | '), /mark 'pie'/);
+  assert.match(chartProblems({ mark: 'bar', encoding: { x: { field: 'a', type: 'nominal' }, y: { field: 'b' }, color: { value: '#f00' } } }).join(' | '), /never a raw colour/);
+  assert.match(chartProblems({ mark: 'bar', encoding: { x: { field: 'a', fontSize: 30 }, y: { field: 'b' } } }).join(' | '), /fontSize is not allowed/);
+  assert.match(chartProblems({ mark: 'line', encoding: { x: { field: 'a' } } }).join(' | '), /needs x and y/);
+  assert.match(chartProblems({ layer: [bars, bars, bars, bars] }).join(' | '), /at most 3/);
+  assert.deepEqual(chartProblems({ mark: 'arc', encoding: { theta: { field: 'kwh', aggregate: 'sum' }, color: { field: 'source' } } }), []);
+  // What it costs: the scale, and each mark once per series (up to three).
+  assert.equal(chartReads(bars as ChartSpec), 4);
+  assert.equal(chartReads({ layer: [bars, { mark: 'rule', encoding: { y: { field: 't' } } }] } as ChartSpec), 5);
+  // Aggregating groups the rows by the other channels.
+  assert.deepEqual(chartRows(rows, { mark: 'arc', encoding: { theta: { field: 'kwh', aggregate: 'sum' }, color: { field: 'source' } } }), [{ source: 'Solar', kwh: 60 }, { source: 'Grid', kwh: 30 }]);
+  // Rows keep plain values only.
+  const resolved = resolveProps(registry.get('chart')!, { spec: bars, rows: [{ a: 1, b: { nested: true }, c: 'x' }, 'not a row'] }, 'block', { params: {}, shared: {}, site: {} });
+  assert.deepEqual(resolved.rows, [{ a: 1, c: 'x' }]);
+});
+
+test('a panel links with the table through an entity set (#676)', async () => {
+  const registry = coreWidgets();
+  const bars: PanelSpec = { id: 'by', widget: 'bars', size: 'wide', title: 'By building', link: 'buildings', props: { items: { data: 'energy', sum: 'kwh', group_by: 'id', label_by: 'name' } } };
+  assert.deepEqual(validatePanel(bars, registry), []);
+  assert.deepEqual(validatePanel({ ...bars, widget: 'list', size: 'wide' }, registry), []);
+  assert.deepEqual(validatePanel({ ...bars, widget: 'donut', size: 'wide' }, registry), []);
+  assert.ok(registry.get('chart')!.links, 'a chart links by its rows');
+  assert.ok(validatePanel({ ...bars, widget: 'stat', size: 'tile', props: { value: 3 } }, registry).some((i) => i.path.endsWith('.link') && i.message.includes('does not link')));
+  assert.ok(validatePanel({ ...bars, link: 'two words' } as PanelSpec, registry).some((i) => i.path.endsWith('.link')));
+  // Literal bars may name their entity.
+  assert.deepEqual(validatePanel({ ...bars, props: { items: [{ label: 'Library', value: 3, id: 'b1' }] } }, registry), []);
+  // pick.id is a live value bindings and expressions may read.
+  const picked: PanelSpec = { id: 'p', widget: 'stat', size: 'tile', title: 'Picked', props: { value: { data: 'energy', sum: 'kwh', follow_pick: 'id' } } };
+  assert.deepEqual(validatePanel(picked, registry), []);
+  assert.deepEqual(validatePanel({ ...picked, props: { value: { bind: 'pick.id' } } }, registry), []);
+  const rows = [{ id: 'b1', name: 'Library', kwh: 200 }, { id: 'b2', name: 'School', kwh: 50 }];
+  const source = { params: {}, shared: {}, site: {}, rows: () => rows, pick: { set: 'buildings', id: 'b2' } };
+  assert.equal(resolveProps(registry.get('stat')!, picked.props, 'tile', source).value, 50);
+  assert.equal(resolveProps(registry.get('stat')!, picked.props, 'tile', { ...source, pick: null }).value, 250);
+  const { panelLink } = await import('../src/view.ts');
+  let asked: [string, string | null] | undefined;
+  const layer = { touch: true, selection: { set: 'buildings', id: 'b1' }, select: (set: string, id: string | null) => (asked = [set, id]) } as never;
+  const link = panelLink(bars, layer)!;
+  assert.equal(link.picked(), 'b1');
+  link.pick('b2');
+  assert.deepEqual(asked, ['buildings', 'b2']);
+  assert.equal(panelLink({ link: 'other' }, layer)!.picked(), null);
+  assert.equal(panelLink({}, layer), undefined);
 });

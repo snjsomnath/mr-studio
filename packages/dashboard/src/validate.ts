@@ -2,11 +2,13 @@
 // same checks run in tests, on the TV before a panel is shown, and in an editor
 // before a drop is accepted.
 
-import { compileExpression, isExpressionValue } from '@mrstudio/sdk';
+import { compileExpression, dataQueryProblems, isDataQuery, isExpressionValue } from '@mrstudio/sdk';
 import type { Binding, PanelSize, PanelSpec } from '@mrstudio/sdk';
 
 import type { PropSpec, WidgetDefinition, WidgetRegistry } from './registry.ts';
-import { DATA_SLOTS, GRID, PANEL_SIZES, RIBBON, SCREEN, SIZES, TEXT } from './rules.ts';
+import { chartProblems } from './widgets/chart.ts';
+import { DATA_SLOTS, GRID, PANEL_SIZES, PANEL_TONES, RIBBON, SCREEN, SIZES, TEXT } from './rules.ts';
+import { templateProblems, worstText } from './widgets/text.ts';
 
 export interface Issue {
   /** Where: `panels.time.props.caption`. */
@@ -16,7 +18,7 @@ export interface Issue {
   message: string;
 }
 
-const BIND_PATH = /^(params|shared|site)\.[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+const BIND_PATH = /^((params|shared|site)\.[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*|pick\.(id|set))$/;
 
 export function isBinding(value: unknown): value is Binding {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && typeof (value as Binding).bind === 'string';
@@ -34,6 +36,15 @@ function checkProp(path: string, spec: PropSpec, value: unknown, limit: number |
     if (!spec.bindable) fail('binding', 'cannot be worked out by an expression (only props that can be bound)');
     for (const problem of compileExpression(value.expr).problems) fail('binding', problem);
     for (const read of compileExpression(value.expr).reads.values) if (!BIND_PATH.test(read)) fail('binding', `'${read}' is not params.<id>, shared.<key> or site.<field>`);
+    return;
+  }
+  if (isDataQuery(value)) {
+    // A table dataset reduced to a number, or grouped into a list (#670).
+    if (!spec.bindable && spec.kind !== 'list') fail('binding', 'cannot be read from a dataset (only props that can be bound)');
+    const { problems, reads } = dataQueryProblems(value);
+    for (const problem of problems) fail('binding', problem);
+    for (const path of reads) if (!BIND_PATH.test(path)) fail('binding', `'${path}' is not params.<id>, shared.<key> or site.<field>`);
+    if (spec.kind === 'list' && value.group_by === undefined) fail('binding', 'a list from a dataset needs group_by: one item per group');
     return;
   }
   if (isBinding(value)) {
@@ -80,6 +91,13 @@ function checkProp(path: string, spec: PropSpec, value: unknown, limit: number |
       else if (by!.categories !== undefined && (typeof by!.categories !== 'object' || by!.categories === null || Array.isArray(by!.categories))) fail('schema', 'categories must map values to colours');
       break;
     }
+    case 'rows':
+      if (!Array.isArray(value) || value.some((row) => typeof row !== 'object' || row === null || Array.isArray(row))) fail('schema', 'must be a list of rows, each an object of plain values');
+      else if (value.length > spec.max) fail('budget', `has ${value.length} rows, the limit is ${spec.max}`);
+      break;
+    case 'chart':
+      for (const problem of chartProblems(value)) fail('schema', problem);
+      break;
     case 'geojson': {
       const type = (value as { type?: unknown } | null)?.type;
       if (typeof type !== 'string') fail('schema', 'must be GeoJSON: a FeatureCollection, a Feature or a geometry');
@@ -124,7 +142,7 @@ function checkProps(path: string, specs: Record<string, PropSpec>, props: unknow
 export function panelReads(spec: PanelSpec, widget: WidgetDefinition): number {
   const props: Record<string, unknown> = { ...spec.props };
   for (const [key, prop] of Object.entries(widget.props)) {
-    if (prop.kind === 'list' && isBinding(props[key])) props[key] = new Array(listLimit(widget, key, prop, spec.size)).fill({});
+    if (prop.kind === 'list' && (isBinding(props[key]) || isDataQuery(props[key]))) props[key] = new Array(listLimit(widget, key, prop, spec.size)).fill({});
   }
   return widget.reads(props, spec.size);
 }
@@ -149,13 +167,31 @@ export function validatePanel(spec: PanelSpec, registry: WidgetRegistry, path = 
   else if ([...spec.title].length > TEXT.title) issues.push({ path: `${path}.title`, rule: 'text', message: `is ${[...spec.title].length} characters, the limit is ${TEXT.title}` });
 
   for (const key of Object.keys(spec)) {
-    if (!['id', 'widget', 'size', 'title', 'props', 'visibleWhen', 'priority', 'at', 'layer', 'ribbon'].includes(key)) issues.push({ path: `${path}.${key}`, rule: 'schema', message: 'is not a panel field' });
+    if (!['id', 'widget', 'size', 'title', 'props', 'visibleWhen', 'hideWhenEmpty', 'tone', 'showIf', 'priority', 'at', 'layer', 'ribbon', 'link'].includes(key)) issues.push({ path: `${path}.${key}`, rule: 'schema', message: 'is not a panel field' });
   }
+  if (spec.link !== undefined) {
+    if (typeof spec.link !== 'string' || !/^[a-z0-9_-]+$/i.test(spec.link)) issues.push({ path: `${path}.link`, rule: 'schema', message: "names one of the layer's entity sets, such as \"buildings\"" });
+    else if (!widget.links) issues.push({ path: `${path}.link`, rule: 'schema', message: `${widget.name} does not link with the table; bars, list, donut and chart do` });
+  }
+  // A tone is a theme slot or an expression that works one out; showIf is an expression (#672).
+  if (spec.tone !== undefined) {
+    if (isExpressionValue(spec.tone)) for (const problem of compileExpression(spec.tone.expr).problems) issues.push({ path: `${path}.tone`, rule: 'schema', message: problem });
+    else if (typeof spec.tone !== 'string' || !(PANEL_TONES as readonly string[]).includes(spec.tone)) issues.push({ path: `${path}.tone`, rule: 'schema', message: `is one of ${PANEL_TONES.join(', ')}, or { "expr": … } that works one out; never a raw colour` });
+  }
+  if (spec.showIf !== undefined) {
+    if (!isExpressionValue(spec.showIf)) issues.push({ path: `${path}.showIf`, rule: 'schema', message: 'is { "expr": … }, such as { "expr": [">", ["bind", "shared.kw"], 0] }' });
+    else for (const problem of compileExpression(spec.showIf.expr).problems) issues.push({ path: `${path}.showIf`, rule: 'schema', message: problem });
+  }
+  if (spec.hideWhenEmpty !== undefined && typeof spec.hideWhenEmpty !== 'boolean') issues.push({ path: `${path}.hideWhenEmpty`, rule: 'schema', message: 'must be true or false' });
   const before = issues.length;
   checkProps(`${path}.props`, widget.props, spec.props ?? {}, issues, (prop) => {
     const p = widget.props[prop];
     return p?.kind === 'list' ? listLimit(widget, prop, p, spec.size) : undefined;
   });
+  // A text box's words and its values go together (#671).
+  if (issues.length === before && widget.type === 'text' && !isBinding(spec.props?.body)) {
+    for (const message of templateProblems(spec.props?.body, spec.props?.values, spec.size, isBinding(spec.props?.values))) issues.push({ path: `${path}.props.body`, rule: 'text', message });
+  }
   // The budget is only meaningful once the props are well-formed.
   if (issues.length === before) {
     const reads = panelReads(spec, widget);
@@ -327,6 +363,8 @@ export function worstCasePanel(widget: WidgetDefinition, size: PanelSize, exampl
     if (example[key] && typeof example[key] === 'object' && 'bind' in (example[key] as object)) continue;
     props[key] = worstValue(prop, example[key], widget.listMax?.(key, size));
   }
+  // A text box's words and values go together (#671): its worst case is a full box of both.
+  if (widget.type === 'text' && !isBinding(example.body)) Object.assign(props, worstText(Array.isArray(example.values) ? (example.values as Record<string, unknown>[]) : [], size, longText));
   const spec = examplePanel(widget, size, props);
   spec.title = longText(TEXT.title);
   return spec;

@@ -82,6 +82,58 @@ declare module "@mrstudio/sdk/voices" {
         private start;
     }
 }
+declare module "@mrstudio/sdk/expression" {
+    /** An expression: a literal, or `[operator, ...arguments]`. */
+    export type Expression = number | string | boolean | null | readonly [string, ...unknown[]];
+    /** What an expression reads: the feature or row it is about, and the layer's live values. */
+    export interface ExpressionScope {
+        /** The feature's properties or the row: `["get", "kwh"]`. Dotted names reach inside (`ecom.kwh`). */
+        item?: Readonly<Record<string, unknown>>;
+        /** The live values: `["bind", "shared.import_kw"]`, `params.year`, `site.name`. */
+        vars?: Readonly<{
+            params?: Record<string, unknown>;
+            shared?: Record<string, unknown>;
+            site?: Record<string, unknown>;
+            pick?: {
+                set: string;
+                id: string;
+            } | null;
+        }>;
+    }
+    /** A panel prop or look setting worked out by an expression: `{ "expr": [...] }`. */
+    export interface ExpressionValue {
+        expr: Expression;
+    }
+    /** How deep an expression may nest, and how many parts it may have, so it is always cheap. */
+    export const EXPRESSION_LIMITS: {
+        readonly depth: 24;
+        readonly nodes: 500;
+    };
+    /** The operators, with one line on each, for the docs, the editor and the MCP. */
+    export const EXPRESSION_OPERATORS: Readonly<Record<string, string>>;
+    /** A compiled expression: evaluate it as often as needed. It never throws. */
+    export interface CompiledExpression {
+        evaluate(scope?: ExpressionScope): unknown;
+        /** What is wrong with it; empty when it is fine. A faulty expression evaluates to null. */
+        problems: string[];
+        /** The feature properties it reads with `get` or `has`, and the live values it reads with `bind`. */
+        reads: {
+            properties: string[];
+            values: string[];
+        };
+    }
+    /**
+     * Checks and compiles an expression. A faulty one comes back with its problems and evaluates to
+     * null, so a mistake shows as an empty value and a message, never as a broken table.
+     */
+    export function compileExpression(expr: unknown): CompiledExpression;
+    /** Whether a value is `{ "expr": ... }`. */
+    export function isExpressionValue(value: unknown): value is ExpressionValue;
+    /** Compiles once per distinct expression, so evaluating per frame or per feature costs nothing more. */
+    export function expression(expr: unknown): CompiledExpression;
+    /** Evaluates an expression once: for a value read now and then, not per feature. */
+    export function evaluateExpression(expr: unknown, scope?: ExpressionScope): unknown;
+}
 declare module "@mrstudio/sdk/types" {
     export const PROTOCOL = 1;
     export const LAYER_API = 1;
@@ -496,6 +548,19 @@ declare module "@mrstudio/sdk/types" {
         props?: Record<string, unknown>;
         /** Show only while the layer's params have these values. A list means any of those values. */
         visibleWhen?: Record<string, unknown>;
+        /** Leave the panel out while its main value (its first required bindable prop) is empty, missing or zero (#752). */
+        hideWhenEmpty?: boolean;
+        /**
+         * The panel's colour from the theme (#672): `good`, `warn`, `bad`, `accent`, `muted` or `data-1`
+         * to `data-6`, or `{ "expr": … }` that works one out, such as `["step", value, "good", 0.8, "warn"]`.
+         * Never a raw colour.
+         */
+        tone?: string | import("@mrstudio/sdk/expression").ExpressionValue;
+        /**
+         * Shown only while this expression is true (#672), such as `{ "expr": [">", ["bind", "shared.kw"], 0] }`.
+         * A hidden panel keeps its place, so nothing on the canvas moves.
+         */
+        showIf?: import("@mrstudio/sdk/expression").ExpressionValue;
         /** Higher is placed first by the automatic layout. Default 0. */
         priority?: number;
         /** Fixed position on the grid, 1-based. Only in a site's pages; layers never choose positions. */
@@ -510,6 +575,12 @@ declare module "@mrstudio/sdk/types" {
          * Only small sizes (`chip`, `tile`, `wide`); rules in docs/contracts/present.md, Ribbon.
          */
         ribbon?: boolean;
+        /**
+         * Links the panel with the table (#676): the id of one of the layer's entity sets. Tapping a bar,
+         * row or part whose `id` is an entity picks it on the table; a pick on the table or another panel
+         * lights up its bar here. Only widgets that list things link (bars, list, donut, chart).
+         */
+        link?: string;
     }
     /** `tv` in site.json. */
     /**
@@ -1915,6 +1986,15 @@ declare module "@mrstudio/sdk/widgets" {
     /** How a map colours its features by data (#374): see `ColourBy`. */
      | {
         kind: 'colourBy';
+    }
+    /** Rows of plain values (numbers, text, yes/no), such as a chart's data (#675). `max` is the most it reads. */
+     | {
+        kind: 'rows';
+        max: number;
+    }
+    /** A chart description (#675): marks and encodings, checked by the chart widget's rules. */
+     | {
+        kind: 'chart';
     }) & {
         /** Shown in the editor. */
         label: string;
@@ -1952,6 +2032,20 @@ declare module "@mrstudio/sdk/widgets" {
          * can't be touched.
          */
         layer?: PanelLayer;
+        /**
+         * The values the panel's bindings read now (#673): the layer's params and published values and
+         * the site. For widgets whose own content is bound, such as a drawing's `data-bind`.
+         */
+        source?: () => {
+            params: Record<string, unknown>;
+            shared: Record<string, unknown>;
+            site: Record<string, unknown>;
+        };
+        /**
+         * The panel's link with the table (#676), when it sets `link`: the entity set, which one is
+         * picked now, and a way to pick one (null: none). Absent when the panel has no link.
+         */
+        link?: PanelLink;
         /** For `custom` only: hands the element to the layer's `panel` function. */
         custom?: (el: HTMLElement) => {
             update?(): void;
@@ -1961,6 +2055,17 @@ declare module "@mrstudio/sdk/widgets" {
          * then the runtime's; `{name}` is filled from `vars`. Absent outside the runtime: say the text as it is.
          */
         say?: (text: string, vars?: Record<string, string | number>) => string;
+    }
+    /** A panel's link with the table (#676). */
+    export interface PanelLink {
+        /** The entity set the panel's items stand for. */
+        readonly set: string;
+        /** False where the panel can't be touched (the table's ribbon): it shows the pick, nothing more. */
+        readonly touch: boolean;
+        /** The id of the entity of this set picked now, or null. */
+        picked(): string | null;
+        /** Picks an entity for every surface, or none. */
+        pick(id: string | null): void;
     }
     /** A layer's controls as a panel reaches them: the host checks every change as it does the controller's. */
     export interface PanelControls {
@@ -1998,6 +2103,8 @@ declare module "@mrstudio/sdk/widgets" {
         props: Record<string, PropSpec>;
         /** Stricter limits on a list prop for a size, such as fewer bars in a `wide` panel. */
         listMax?: (prop: string, size: PanelSize) => number | undefined;
+        /** Whether a panel of it may set `link` (#676): its items stand for table entities by their `id`. */
+        links?: boolean;
         /** What the panel costs: the number of separate things a visitor has to read. */
         reads(props: Record<string, any>, size: PanelSize): number;
         /** Builds the widget inside a panel body. Only called in a browser. */
@@ -3031,6 +3138,72 @@ declare module "@mrstudio/sdk/table-space" {
      */
     export function clipToTable(canvas: Pick<CanvasOverlay, 'context' | 'project'>, site: Pick<SiteInfo, 'corners'>): void;
 }
+declare module "@mrstudio/sdk/data-query" {
+    import type { Expression, ExpressionScope } from "@mrstudio/sdk/expression";
+    /** How the rows become one number: a column's sum, average, smallest or largest value, the rows counted, or the newest row's value. */
+    export const DATA_REDUCTIONS: readonly ["sum", "average", "min", "max", "count", "latest"];
+    export type DataReduction = (typeof DATA_REDUCTIONS)[number];
+    /** The order of a grouped list: biggest first (the default), smallest first, or by name (time and other ordered names). */
+    export const DATA_ORDERS: readonly ["highest", "lowest", "name"];
+    export interface DataQuery {
+        /** The dataset's name in site.json `data`, or a CSV or GeoJSON file's path in the site folder. */
+        data: string;
+        /** A column to add up. Exactly one of sum, average, min, max, count and latest is given. */
+        sum?: string;
+        average?: string;
+        min?: string;
+        max?: string;
+        /** `true` counts the rows; a column name counts the rows where it has a value. */
+        count?: true | string;
+        /** The value of this column in the last row, or with `time`, in the row nearest before `at`. */
+        latest?: string;
+        /** Only rows for which this expression is true. `["get", "col"]` reads the row, `["bind", ...]` the live values. */
+        where?: Expression;
+        /** One value per distinct value of this column, as a list of `{ label, value }` for bars, a list or a donut. */
+        group_by?: string;
+        /** With group_by: the order of the list. */
+        order?: (typeof DATA_ORDERS)[number];
+        /**
+         * With group_by: a column whose value names each group on the screen, such as a building's name
+         * when `group_by` is its id (#676). The group's own value stays its `id`, which links it to the table.
+         */
+        label_by?: string;
+        /**
+         * A column holding the id of a table entity (#676): while one is picked on the table or on a
+         * panel, only its rows count; with nothing picked, all rows do.
+         */
+        follow_pick?: string;
+        /** A column holding time (an hour, a year, a step): only rows at or before `at` count. */
+        time?: string;
+        /** Where the time is now, usually the shared play head: `["bind", "params.hour"]`. */
+        at?: Expression;
+    }
+    export type DataRow = Readonly<Record<string, unknown>>;
+    export type DataResult = number | string | {
+        label: string;
+        value: number;
+        id: string;
+    }[] | null;
+    /** Whether a prop is a data query: an object with `data`. */
+    export function isDataQuery(value: unknown): value is DataQuery;
+    /** The reduction a query asks for, and its column (null for a plain count). */
+    export function queryReduction(query: DataQuery): {
+        reduce: DataReduction;
+        column: string | null;
+    } | null;
+    /** What is wrong with a query; empty when it is fine. The live values it reads are in `reads`. */
+    export function dataQueryProblems(query: DataQuery): {
+        problems: string[];
+        reads: string[];
+    };
+    /**
+     * Runs a query over a dataset's rows. `vars` are the live values `where` and `at` read. A faulty
+     * query gives null, like a faulty expression: an empty value, never a broken screen.
+     */
+    export function runDataQuery(rows: readonly DataRow[], query: DataQuery, vars?: ExpressionScope['vars']): DataResult;
+    /** A GeoJSON file's features as rows (their properties), or a CSV's rows, from the file's text. */
+    export function rowsOf(text: string, csv: boolean): DataRow[];
+}
 declare module "@mrstudio/sdk/geo-pack" {
     import type { SiteInfo } from "@mrstudio/sdk/types";
     import type { Placed, XY } from "@mrstudio/sdk/table-space";
@@ -3224,6 +3397,7 @@ declare module "@mrstudio/sdk/walk-network" {
     export function unpackWalkNetwork<X extends object = Record<never, never>>(packed: PackedWalkNetwork, extra?: () => X): WalkNetwork<WalkEdge & X>;
 }
 declare module "@mrstudio/sdk/site-geometry" {
+    import type { DataRow } from "@mrstudio/sdk/data-query";
     import type { PackedGeometry, SiteGeometry, SitePlacement } from "@mrstudio/sdk/geo-pack";
     import { StreetGraph } from "@mrstudio/sdk/street-network";
     import type { StreetGraphSpec } from "@mrstudio/sdk/street-network";
@@ -3233,6 +3407,8 @@ declare module "@mrstudio/sdk/site-geometry" {
     export type { SiteGeometry } from "@mrstudio/sdk/geo-pack";
     /** Packs GeoJSON bytes into table metres: in the data worker when there is one, otherwise here. `keep` leaves a copy there for street graphs. */
     export function packInWorker(bytes: ArrayBuffer, place: SitePlacement, keep?: string): Promise<PackedGeometry>;
+    /** A CSV's rows, or a GeoJSON file's feature properties, read in the data worker when there is one (#670). */
+    export function rowsInWorker(bytes: ArrayBuffer, csv: boolean): Promise<DataRow[]>;
     /**
      * A named site dataset's polygons, lines and points in table metres, as `geojsonPolygons`,
      * `geojsonLines` and `geojsonPoints` would give them. Null when the site doesn't have the dataset
@@ -4025,6 +4201,37 @@ declare module "@mrstudio/sdk/palette" {
      */
     export function projectionWarning(hex: string): string | null;
 }
+declare module "@mrstudio/sdk/svg-check" {
+    /** The most a drawing may weigh. */
+    export const SVG_MAX_BYTES = 200000;
+    /** The elements a drawing may use: shapes, text, structure, paint servers and animation. */
+    export const SVG_ELEMENTS: ReadonlySet<string>;
+    /**
+     * Why an SVG may not be drawn on a panel, or an empty list. Checks the size, the elements (no
+     * script, foreignObject, image or anything not on the safe list), event handlers, links that leave
+     * the file, `url()` and `@import` that reach out, and filters, glows and blurs.
+     */
+    export function svgProblems(text: string): string[];
+}
+declare module "@mrstudio/sdk/icon-files" {
+    import type { Pen } from "@mrstudio/sdk/blocks/view";
+    /** Whether a pictogram name is a file in the table folder rather than one of the built-in ones. */
+    export function isIconFile(name: unknown): name is string;
+    /**
+     * Fills a marker template (#674): `{{column}}` takes the point's value, cut to 40 characters and
+     * escaped so it can only ever be text, and `{{color}}` the look's colour for the point.
+     */
+    export function fillTemplate(template: string, item: Readonly<Record<string, unknown>> | null | undefined, colour: string): string;
+    /** The most fillings of one template kept drawn: past it, new ones draw as plain marks. */
+    export const TEMPLATE_FILLINGS = 256;
+    /** Why a table's pictogram is not drawn, once its file has been read; undefined while it is fine or still loading. */
+    export function iconFileProblem(path: string): string | undefined;
+    /**
+     * Draws a table's pictogram file of radius `r` at x, y in the pen's fill colour. Returns false
+     * while the file is loading or when it was refused, so the caller draws a plain mark instead.
+     */
+    export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
+}
 declare module "@mrstudio/sdk/marks" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
@@ -4045,8 +4252,12 @@ declare module "@mrstudio/sdk/marks" {
      * Returns false for an icon, which draws itself through `fillIcon`.
      */
     export function traceShape(pen: Pen, shape: PointShape, x: number, y: number, r: number): boolean;
-    /** Fills a pictogram of radius `r` at x, y. Unknown names draw a circle. */
-    export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number): void;
+    /**
+     * Fills a pictogram of radius `r` at x, y: a built-in one by name, or a table's own SVG file by its
+     * path (#674), a marker template filled from `item`, the point's data. Unknown names, and a file
+     * still loading or refused, draw a circle.
+     */
+    export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): void;
     /** Where arrows go on a line. */
     export const ARROWS: readonly ["none", "end", "along"];
     export type Arrows = (typeof ARROWS)[number];
@@ -4728,54 +4939,6 @@ declare module "@mrstudio/sdk/networks" {
         series?: string;
         streets?: string;
     };
-}
-declare module "@mrstudio/sdk/expression" {
-    /** An expression: a literal, or `[operator, ...arguments]`. */
-    export type Expression = number | string | boolean | null | readonly [string, ...unknown[]];
-    /** What an expression reads: the feature or row it is about, and the layer's live values. */
-    export interface ExpressionScope {
-        /** The feature's properties or the row: `["get", "kwh"]`. Dotted names reach inside (`ecom.kwh`). */
-        item?: Readonly<Record<string, unknown>>;
-        /** The live values: `["bind", "shared.import_kw"]`, `params.year`, `site.name`. */
-        vars?: Readonly<{
-            params?: Record<string, unknown>;
-            shared?: Record<string, unknown>;
-            site?: Record<string, unknown>;
-        }>;
-    }
-    /** A panel prop or look setting worked out by an expression: `{ "expr": [...] }`. */
-    export interface ExpressionValue {
-        expr: Expression;
-    }
-    /** How deep an expression may nest, and how many parts it may have, so it is always cheap. */
-    export const EXPRESSION_LIMITS: {
-        readonly depth: 24;
-        readonly nodes: 500;
-    };
-    /** The operators, with one line on each, for the docs, the editor and the MCP. */
-    export const EXPRESSION_OPERATORS: Readonly<Record<string, string>>;
-    /** A compiled expression: evaluate it as often as needed. It never throws. */
-    export interface CompiledExpression {
-        evaluate(scope?: ExpressionScope): unknown;
-        /** What is wrong with it; empty when it is fine. A faulty expression evaluates to null. */
-        problems: string[];
-        /** The feature properties it reads with `get` or `has`, and the live values it reads with `bind`. */
-        reads: {
-            properties: string[];
-            values: string[];
-        };
-    }
-    /**
-     * Checks and compiles an expression. A faulty one comes back with its problems and evaluates to
-     * null, so a mistake shows as an empty value and a message, never as a broken table.
-     */
-    export function compileExpression(expr: unknown): CompiledExpression;
-    /** Whether a value is `{ "expr": ... }`. */
-    export function isExpressionValue(value: unknown): value is ExpressionValue;
-    /** Compiles once per distinct expression, so evaluating per frame or per feature costs nothing more. */
-    export function expression(expr: unknown): CompiledExpression;
-    /** Evaluates an expression once: for a value read now and then, not per feature. */
-    export function evaluateExpression(expr: unknown, scope?: ExpressionScope): unknown;
 }
 declare module "@mrstudio/sdk/recipe" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
@@ -5924,10 +6087,13 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/controller-map";
     export * from "@mrstudio/sdk/test-data";
     export * from "@mrstudio/sdk/reveal";
+    export * from "@mrstudio/sdk/svg-check";
+    export * from "@mrstudio/sdk/icon-files";
     export * from "@mrstudio/sdk/table-pad";
     export * from "@mrstudio/sdk/drawing-reveal";
     export * from "@mrstudio/sdk/drawing-roles";
     export * from "@mrstudio/sdk/readiness";
     export * from "@mrstudio/sdk/widgets";
     export * from "@mrstudio/sdk/expression";
+    export * from "@mrstudio/sdk/data-query";
 }

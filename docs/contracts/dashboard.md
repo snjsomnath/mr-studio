@@ -8,11 +8,14 @@ The reasoning and the full tables of rules are in [../DASHBOARD.md](../DASHBOARD
 ```ts
 interface PanelSpec {
   id: string;                      // lower-case letters, digits, dashes; unique in its layer or page
-  widget: string;                  // stat | gauge | bars | list | donut | compare | balance | control | map | media | legend | series | ramp | timeline | text | custom, or a team's <layer>/<type>
+  widget: string;                  // stat | gauge | bars | list | donut | compare | balance | control | map | media | legend | series | ramp | timeline | text | svg | chart | custom, or a team's <layer>/<type>
   size: PanelSize;                 // chip | tile | wide | tall | block | hero | band | strip
   title: string;                   // required, at most 28 characters
   props?: Record<string, unknown>; // per the widget's schema; literals or bindings
   visibleWhen?: Record<string, unknown>;   // as for controls, against the layer's params
+  hideWhenEmpty?: boolean;         // left out while its main value is missing, empty, 0 or [] (#752)
+  tone?: Tone | { expr: Expression };      // a theme colour by threshold (#672)
+  showIf?: { expr: Expression };   // held back while false; its cell stays empty (#672)
   priority?: number;               // automatic layout: higher is placed first
   ribbon?: boolean;                // on the table's ribbon instead of the TV (#78): chip, tile or wide only, at most 4 panels and 10 reads; see present.md, Ribbon
   at?: { col: number; row: number };       // site pages only, 1-based
@@ -20,9 +23,68 @@ interface PanelSpec {
 }
 
 type Binding = { bind: string };   // params.<control> | shared.<key> | site.<field>
+// A bindable prop may also be { expr: … } (expressions.md) or { data: …, sum: … } (below).
 ```
 
 A panel is plain JSON. Unknown fields and unknown props are errors.
+
+### Panels from a dataset (#670)
+
+A prop that can be bound may instead read one of the table's datasets and reduce it, with no layer on and no code.
+`data` names a dataset in site.json `data`, or a `.csv`, `.geojson` or `.json` file in the site folder; a GeoJSON
+file's rows are its features' properties.
+
+```jsonc
+{ "data": "energy", "sum": "kwh" }                                        // one number
+{ "data": "energy", "average": "kwh", "where": [">=", ["get", "year"], ["bind", "params.year"]] }
+{ "data": "energy", "sum": "kwh", "group_by": "building" }                // a list for bars, list or donut
+{ "data": "energy", "latest": "kwh", "time": "hour", "at": ["bind", "params.hour"] }  // follows the play head
+```
+
+| Field | Meaning |
+| --- | --- |
+| `sum`, `average`, `min`, `max` | A column, reduced. Exactly one reduction is given. Cells that are not numbers are skipped; an empty sum is 0, an empty average, min or max has no value |
+| `count` | `true` counts the rows; a column counts the rows where it has a value |
+| `latest` | The column's value in the last row, or with `time`, in the row with the greatest time at or before `at` |
+| `where` | An [expression](expressions.md): only rows for which it is `true`. `["get", "col"]` reads the row, `["bind", …]` the panel's live values |
+| `group_by` | One value per distinct value of this column: `[{ label, value }]`, cut to the panel's list limit. A list prop needs it. A single value or a series reads the first value or all values in order |
+| `order` | With `group_by`: `highest` (the default), `lowest` or `name` (numbers in names sort as numbers) |
+| `label_by` | With `group_by`: a column that names each group on screen (a building's `name` when `group_by` is its `id`). Each item keeps the group's value as its `id`, which links it to the table (#676) |
+| `follow_pick` | A column holding an entity id: while an entity is picked on the table or a linked panel, only its rows count; with nothing picked, all rows do (#676) |
+| `time`, `at` | Together: a time column, and an expression for where the time is now. Only rows at or before `at` count. `["bind", "params.hour"]` follows the shared play head while it runs (#373) |
+
+The file is read once per controller, in the SDK's data worker when there is one (`rowsInWorker`), and the panel shows
+nothing until it has arrived. Reducing it is one pass over the rows on the page, kept until a value it reads changes.
+`runDataQuery(rows, query, vars)` and `dataQueryProblems(query)` are in the SDK for layers that want the same.
+
+**Empty cards (#752).** A panel with `"hideWhenEmpty": true` is left out of the layout, the ribbon and the
+map stage while its widget's main prop (the first required prop that can be bound: a stat's `value`, a
+list's `items`) is missing, empty, zero or an empty list. The others move up, so the canvas never shows a
+card that says nothing, such as Sketch's Marks before anyone has drawn.
+
+### Panels linked with the table (#676)
+
+A layer's bars, list, donut or chart panel may set `"link"` to one of the layer's entity sets (layer.md, Entities).
+Each item whose `id` is an entity's key then stands for it:
+
+```jsonc
+{ "id": "tallest", "widget": "bars", "size": "block", "title": "Tallest buildings", "link": "buildings",
+  "props": { "items": { "data": "buildings", "max": "height", "group_by": "id", "label_by": "name" }, "unit": "m" } }
+{ "id": "height", "widget": "stat", "size": "tile", "title": "Height",
+  "props": { "value": { "data": "buildings", "max": "height", "follow_pick": "id" }, "unit": "m" } }
+```
+
+- **Panel to table.** Tapping a bar, row or part picks its entity for every surface (`layer.select`): the table outlines
+  it and plays the attention cue (#105), and the controller shows it in the layer's stage. Tapping it again lets it go.
+  On the table's ribbon a linked panel only shows the pick.
+- **Table to panel.** A pick on the table, the controller's list or another panel lights up the matching item in every
+  linked panel and dims the rest; a donut fades the other parts.
+- **Following the pick.** A data query with `follow_pick` counts only the picked entity's rows, and `["bind", "pick.id"]`
+  (or `pick.set`) reads the pick in any expression or binding.
+
+There is one pick per layer, kept by the host, so the TV, the controller and the table always agree. A layer made only
+of `layer.json` (entities and panels, no code) is picked and marked on the table too. Literal items may carry an `id`. A chart's bars and
+points stand for the entity in their row's `id`, else their `x` value.
 
 ## Where panels come from
 
@@ -70,7 +132,7 @@ pages or their time change.
 | --- | --- |
 | `size` | The size exists and the widget comes in it |
 | `schema` | Props match the widget's schema; no unknown fields |
-| `binding` | Only bindable props are bound or worked out by an expression (`{ "expr": … }`, [expressions.md](expressions.md), #669), to `params.`, `shared.` or `site.` paths. A `list` prop may always be bound as a whole: its items are held to the item schema and the list limit as they arrive (#373) |
+| `binding` | Only bindable props are bound, worked out by an expression (`{ "expr": … }`, [expressions.md](expressions.md), #669) or read from a dataset (`{ "data": … }`, below, #670), to `params.`, `shared.` or `site.` paths. A `list` prop may always be bound as a whole: its items are held to the item schema and the list limit as they arrive (#373) |
 | `text` | Titles, labels, captions, units and values within their character limits; theme contrast |
 | `budget` | The panel's reads fit its size; lists within their limits. A bound list is charged in full |
 | `grid` | Site pages: inside 12 by 6, no overlap, a position for every panel. Layers: no position |
@@ -88,7 +150,7 @@ Live values are cut to the same limits at run time.
 rule `overflow`, through the `onOverflow` option, and in dev mode with a dashed outline. Before it measures,
 it calls the widget handle's optional `fit()`, where a widget whose content depends on its width fits it
 (the stat and gauge step their number down to the small number size; the series widens its scale's gutter;
-the donut keeps its key at least half the width). The controller tells the editor which panels spill
+the donut keeps its key at least half the width; bars drop their last bars when rows had to shrink or the controller is drawn large, as a list too long loses its tail). The controller tells the editor which panels spill
 (`{ type: 'mrs-panel-fit', from, panels }`), and the editor's status bar says so.
 `worstCasePanel(widget, size)` is the widget's panel with the worst props the rules allow; every core widget
 fits it at every size in CI (`pnpm --filter @mrstudio/dashboard fit [webkit|msedge]`).
@@ -134,6 +196,114 @@ A bound value arrives as the layer published it, then is read for the prop's kin
 `boolean` takes `true`/`false` (or the text `"true"`/`"false"`, `1`/`0`), and a `number` takes a
 number or a number written as text. A widget says its own words in the visitors' language with
 `env.say(text, vars?)`: the layer's `locales`, then the site's, then the runtime's.
+
+### Text boxes with live values (#671)
+
+A `text` panel's `body` may write values in. `{{name}}` is one of its `values`, and `**words**` are
+bold; nothing else is markup. Each value is bound, worked out (`{ "expr": … }`) or a literal, and is
+written in the visitors' language (5,0 in Swedish, 5.0 in English) with its unit.
+
+```json
+{
+  "id": "today", "widget": "text", "size": "wide", "title": "Today",
+  "props": {
+    "body": "The roofs made **{{kwh}}** today, {{delta}} more than a year ago.",
+    "values": [
+      { "name": "kwh", "value": { "bind": "shared.kwh" }, "unit": "kWh", "accent": true },
+      { "name": "delta", "value": { "bind": "shared.delta" }, "format": "percent" }
+    ]
+  }
+}
+```
+
+| Value field | |
+| --- | --- |
+| `name` | What `{{name}}` in the text refers to |
+| `value` | A number or a short word: literal, `{ "bind" }` or `{ "expr" }` |
+| `format` | `number` (default), `percent` (0.12 is 12 %), `compact` (12k) or `hour` (14:30) |
+| `decimals` | 0 to 3 |
+| `unit` | Up to 6 characters, written after the number |
+| `accent` | Draws the value in the theme's accent colour |
+
+The box size sets how much it holds: a tile holds 64 characters and two values, a wide box 128 and
+four, counting each value at its longest (8 characters and its unit). Every `{{name}}` needs a value
+and every value must be used. Longer text is refused when the panel is checked, never drawn smaller.
+
+### Colour and visibility by rule (#672)
+
+`tone` gives a panel a colour from the theme: `good`, `warn`, `bad`, `accent`, `muted` or `data-1`
+to `data-6`. Never a raw colour. An expression (#669) works it out from live values, so one rule
+covers thresholds:
+
+```json
+{ "tone": { "expr": ["step", ["bind", "shared.load"], "good", 0.8, "warn", 1, "bad"] } }
+```
+
+A toned panel takes a tint and a stripe on its left edge. Its headline number and a gauge's arc
+take the colour, and so does whatever the widget draws in the accent. An expression that gives
+anything else draws no tone.
+
+`showIf` holds a panel back while its expression is false, such as
+`{ "expr": [">", ["bind", "shared.export_kw"], 0] }`. Unlike `visibleWhen` and `hideWhenEmpty`, the
+panel keeps its cell, so nothing on the canvas moves when it comes and goes. Its reads count
+towards the budget whether it shows or not. Both work on the TV, a layer's stage, a map stage and
+the table's ribbon.
+
+### Drawings (#673)
+
+The `svg` widget shows an SVG from the table folder (`media/dial.svg`) inside the panel, so the
+theme's `var(--mrs-*)` colours work in it. What it does is written on its own elements:
+
+| Attribute | |
+| --- | --- |
+| `data-bind="shared.kw"` | Writes the value in as the element's text, formatted as on any panel |
+| `data-bind-<attr>="shared.x"` | Sets a number attribute: `x`, `y`, `cx`, `cy`, `r`, `rx`, `ry`, `width`, `height`, `x1`..`y2`, `dx`, `dy`, `opacity`, `fill-opacity`, `stroke-opacity`, `stroke-width`, `stroke-dashoffset`, `offset`, `pathLength` |
+| `data-fill`, `data-stroke` | A theme colour (`good`, `warn`, `data-2`…), or an expression in JSON that works one out |
+| `data-rotate` | Degrees, from an expression; the element turns about its own centre |
+| `data-opacity` | 0 to 1, from an expression |
+| `data-show` | Hidden while the expression is false |
+| `data-action="optimise"` | A button that presses the layer's named action |
+| `data-param="scenario=2030"` | A button that sets a control; it gets the class `mrs-svg-on` while that is the value |
+
+Expressions are the safe expressions of #669, written as JSON in the attribute, such as
+`data-rotate='["*", ["bind", "shared.share"], 180]'`. Buttons work where panels are touched (the
+controller), never on the table's ribbon. Its own CSS or SMIL animation plays; the `play` prop
+(bindable) pauses it.
+
+**The safe list.** A drawing may hold shapes, text, gradients, patterns, clips, masks, markers,
+`<use>` of its own parts, a `<style>` and animation elements. It may not hold a script, an event
+handler, `<image>`, `<foreignObject>` or any element not on that list, a link or `url()` that
+leaves the file, `@import`, `<!DOCTYPE>`, filters, `drop-shadow` or blur, or weigh more than
+200 kB. A drawing that breaks a rule is not cleaned: it is not shown, and the panel says why. The
+MCP's file list reports the same problems (`svgProblems` in `@mrstudio/sdk`).
+
+### Charts from a description (#675)
+
+The `chart` widget draws a small subset of Vega-Lite: a `mark` and its `encoding`, or a `layer` of
+up to three marks on the same scales. It is drawn by our own renderer, so it takes only the
+theme's type sizes and data colours and needs no library.
+
+```json
+{
+  "id": "power", "widget": "chart", "size": "block", "title": "Where the power came from",
+  "props": {
+    "unit": "kWh",
+    "rows": { "bind": "shared.hourly" },
+    "spec": { "layer": [
+      { "mark": "bar", "encoding": { "x": { "field": "hour", "type": "ordinal" }, "y": { "field": "kwh" }, "color": { "field": "source" } } },
+      { "mark": "rule", "encoding": { "y": { "field": "target" }, "color": { "value": "warn" } } }
+    ] }
+  }
+}
+```
+
+| | |
+| --- | --- |
+| Marks | `bar` (stacked when a colour field splits it), `line`, `area`, `point`, `rule` (a line at x or y), `arc` (a ring by `theta`), `rect` (heat cells: x and y bands, strength from `color.field`) |
+| Channels | `x`, `y`, `color`, `theta`: `{ "field", "type", "aggregate" }`. `type` is `quantitative`, `nominal`, `ordinal` or `temporal` (numbers or ISO dates). `aggregate` is `sum`, `mean`, `count`, `min` or `max`, and groups the rows by the other channels |
+| Colour | A colour field gives each value a data colour (six at most). `color.value` is a theme colour: `data-1`..`data-6`, `good`, `warn`, `bad`, `accent`, `muted`. Raw colours, fonts, sizes and anything else are refused |
+| Rows | `rows` is bound (`shared.x`, a dataset query of #670) or listed: plain values only, 200 rows at most |
+| Cost | 1 for the scale, then 1 per mark, or 3 per mark that a colour field splits, so a block (8 reads) holds two split marks and a rule |
 
 ### A map on a panel (#355)
 

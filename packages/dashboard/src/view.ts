@@ -1,9 +1,9 @@
 // The dashboard canvas: mounts panels on the grid, keeps them in step with the
 // state, and turns pages. Nothing here knows about a particular layer or site.
 
-import type { PanelControls, PanelLayer, PanelSpec } from '@mrstudio/sdk';
+import type { PanelControls, PanelLayer, PanelLink, PanelSpec } from '@mrstudio/sdk';
 
-import { resolveProps } from './bind.ts';
+import { panelIsEmpty, panelShown, panelTone, resolveProps } from './bind.ts';
 import type { BindSource } from './bind.ts';
 import { pack } from './pack.ts';
 import type { PackItem, Page } from './pack.ts';
@@ -16,6 +16,21 @@ import { panelReads, validatePanel } from './validate.ts';
 import type { Issue } from './validate.ts';
 import { h, setText } from './widgets/dom.ts';
 import { coreWidgets } from './widgets/index.ts';
+
+/**
+ * A panel's link with the table (#676), from its `link` and its layer: undefined when it has
+ * neither. Picking the one already picked lets it go, so a second tap clears the table.
+ */
+export function panelLink(spec: Pick<PanelSpec, 'link'>, layer: PanelLayer | undefined): PanelLink | undefined {
+  const set = spec.link;
+  if (typeof set !== 'string' || !layer) return undefined;
+  return {
+    set,
+    touch: layer.touch,
+    picked: () => (layer.selection?.set === set ? layer.selection.id : null),
+    pick: (id) => layer.select(set, id),
+  };
+}
 
 /** A panel offered to the canvas. */
 export interface PanelInput {
@@ -80,11 +95,25 @@ interface Mounted {
   handle: WidgetHandle;
 }
 
-function visible(input: PanelInput, source: BindSource): boolean {
+function visible(input: PanelInput, source: BindSource, widget: WidgetDefinition | undefined): boolean {
   if (input.active && !input.active()) return false;
   const when = input.spec.visibleWhen;
   // A list means any of those values, as for controls.
-  return !when || Object.entries(when).every(([key, value]) => (Array.isArray(value) ? value.includes(source.params[key]) : source.params[key] === value));
+  if (when && !Object.entries(when).every(([key, value]) => (Array.isArray(value) ? value.includes(source.params[key]) : source.params[key] === value))) return false;
+  // An empty card is not shown (#752).
+  return !widget || !panelIsEmpty(widget, input.spec, source);
+}
+
+/**
+ * A panel's conditional style and visibility (#672), on any surface that draws panels: its tone
+ * as `data-tone`, and `mrs-held` while its `showIf` is false. A held panel keeps its cell, so
+ * nothing moves.
+ */
+export function stylePanel(el: HTMLElement, spec: PanelSpec, source: BindSource): void {
+  const tone = panelTone(spec, source);
+  if (tone) el.dataset.tone = tone;
+  else delete el.dataset.tone;
+  el.classList.toggle('mrs-held', !panelShown(spec, source));
 }
 
 export class DashboardView {
@@ -140,6 +169,8 @@ export class DashboardView {
         this.checkSoon();
       });
       this.resize.observe(root);
+      // The unit can change without the canvas changing size: the display's size setting (#682).
+      this.resize.observe(this.probe);
     }
   }
 
@@ -210,7 +241,7 @@ export class DashboardView {
     const shown = this.inputs.filter((input) => {
       const source = input.source();
       sources.set(input.key, source);
-      return visible(input, source);
+      return visible(input, source, this.registry.get(input.spec.widget));
     });
     const items: PackItem<PanelInput>[] = shown.map((input) => ({
       item: input,
@@ -253,6 +284,7 @@ export class DashboardView {
         mounted.el.style.gridColumn = `${placed.col} / span ${placed.cols}`;
         mounted.el.style.gridRow = `${placed.row} / span ${placed.rows}`;
         setText(mounted.title, input.spec.title ?? '');
+        stylePanel(mounted.el, input.spec, sources.get(input.key)!);
         try {
           mounted.handle.update(resolveProps(mounted.widget, input.spec.props, input.spec.size, sources.get(input.key)!));
         } catch (error) {
@@ -327,7 +359,7 @@ export class DashboardView {
     const body = h('div', 'mrs-panel-body');
     el.append(title, body);
     try {
-      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, say: input.say });
+      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer), say: input.say });
       const mounted = { input, widget, el, title, handle };
       this.mounted.set(input.key, mounted);
       return mounted;

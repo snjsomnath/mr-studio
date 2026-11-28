@@ -151,6 +151,48 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function compileExpression',
   },
   {
+    id: 'dataset-panels', group: 'data', name: 'Panels from a dataset',
+    description: "A TV or controller panel that reads a table dataset (CSV or GeoJSON) and reduces it (#670), with no layer and no code: a sum, average, min, max, count or the latest value, filtered by an expression, grouped into a list for bars, a list or a donut, and following the shared play head through a time column.",
+    usage: "panel props { \"data\": \"energy\", \"sum\": \"kwh\", \"where\": expr, \"group_by\": \"building\", \"time\": \"hour\", \"at\": [\"bind\", \"params.hour\"] } (docs/contracts/dashboard.md, Panels from a dataset); runDataQuery() in a layer",
+    detect: 'export function runDataQuery',
+  },
+  {
+    id: 'text-values', group: 'data', name: 'Text with live values',
+    description: "A note panel that writes live numbers into a sentence (#671): \"The roofs made {{kwh}} today, {{delta}} more than last year\", with units, decimals, percent and the visitors' number style. **Bold** and an accent colour for emphasis; the box size caps the words.",
+    usage: "panel { widget: 'text', props: { body: '... {{kwh}} ...', values: [{ name: 'kwh', value: { bind: 'shared.kwh' }, unit: 'kWh', accent: true }] } } (docs/contracts/dashboard.md, Text boxes with live values)",
+    detect: 'export function parseTemplate',
+  },
+  {
+    id: 'panel-tones', group: 'visual', name: 'Panel colour and visibility by rule',
+    description: "A panel's colour follows thresholds (#672): green under 80 %, amber above, red over 100 %, from the theme's good/warn/bad/accent/muted/data slots, never raw colours. showIf holds a panel back while a rule is false and keeps its cell, so the page never moves.",
+    usage: "panel { tone: { expr: ['step', ['bind', 'shared.load'], 'good', 0.8, 'warn', 1, 'bad'] }, showIf: { expr: ['>', ['bind', 'shared.kw'], 0] } } (docs/contracts/dashboard.md, Colour and visibility by rule)",
+    detect: 'export function panelTone',
+  },
+  {
+    id: 'svg-panel', group: 'visual', name: 'Drawing panel (SVG)',
+    description: "An SVG from the table folder on a TV or controller panel (#673): data-bind writes a live value in, data-bind-<attr> moves a shape, data-fill/data-stroke take a theme colour by rule, data-rotate/data-opacity/data-show follow expressions, its own CSS or SMIL animation plays (play prop pauses it), and shapes with data-action or data-param=\"id=value\" are buttons on touch screens. Checked against the safe list: no script, handlers, links out, images, filters, glows or blur, at most 200 kB.",
+    usage: "put the .svg under data/media/, then a panel { widget: 'svg', props: { path: 'media/dial.svg' } }; list_site_files shows a drawing's problems (docs/contracts/dashboard.md, Drawings)",
+    detect: 'export function svgProblems',
+  },
+  {
+    id: 'icon-files', group: 'visual', name: "The table's own pictograms",
+    description: "SVG files in the table folder (data/media/icons/*.svg) used as point pictograms on the table (#674), beside the 12 built-in ones. Checked against the drawings' safe list, drawn once into a mask and tinted by the look's colour, so they follow the palette and cost one image draw per point. The styler's Pictogram row lists them. An SVG with {{column}} placeholders is a marker template: filled per point (as escaped text), {{color}} is the look's colour, drawn once per distinct filling.",
+    usage: "custom layer look 'points' with shape 'icon' and icon 'data/media/icons/bench.svg'",
+    detect: 'export function drawIconFile',
+  },
+  {
+    id: 'chart-spec', group: 'visual', name: 'Chart from a description',
+    description: "A chart panel from JSON (#675): a Vega-Lite subset of marks (bar, line, area, point, rule, arc, rect heat cells) and encodings (x, y, color, theta with field, type and aggregate), up to three layered marks, drawn in the theme's type and data colours by our own renderer. Rows are bound or listed; raw colours and fonts are refused; the spec sets its reading cost.",
+    usage: "panel { widget: 'chart', props: { rows: { bind: 'shared.hourly' }, spec: { mark: 'bar', encoding: { x: { field: 'hour', type: 'ordinal' }, y: { field: 'kwh' } } } } } (docs/contracts/dashboard.md, Charts from a description)",
+    detect: 'export function chartProblems',
+  },
+  {
+    id: 'linked-panels', group: 'interaction', name: 'Panels linked with the table',
+    description: "Bars, a list, a donut or a chart whose items stand for the layer's entities (#676): tapping one picks that building on the table (outlined, with the attention cue) for every surface, and a pick on the table lights it up in every linked panel and dims the rest. A dataset prop can follow the pick, so a headline shows the picked building's number.",
+    usage: "panel \"link\": \"<entity set id>\"; items with \"id\", or a data query with \"group_by\": \"id\", \"label_by\": \"name\"; \"follow_pick\": \"id\" in a data query; [\"bind\", \"pick.id\"] in expressions (docs/contracts/dashboard.md, Panels linked with the table)",
+    detect: 'export function panelLink',
+  },
+  {
     id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
     usage: "a custom layer look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",

@@ -403,6 +403,19 @@ export interface PanelSpec {
   props?: Record<string, unknown>;
   /** Show only while the layer's params have these values. A list means any of those values. */
   visibleWhen?: Record<string, unknown>;
+  /** Leave the panel out while its main value (its first required bindable prop) is empty, missing or zero (#752). */
+  hideWhenEmpty?: boolean;
+  /**
+   * The panel's colour from the theme (#672): `good`, `warn`, `bad`, `accent`, `muted` or `data-1`
+   * to `data-6`, or `{ "expr": … }` that works one out, such as `["step", value, "good", 0.8, "warn"]`.
+   * Never a raw colour.
+   */
+  tone?: string | import('./expression.ts').ExpressionValue;
+  /**
+   * Shown only while this expression is true (#672), such as `{ "expr": [">", ["bind", "shared.kw"], 0] }`.
+   * A hidden panel keeps its place, so nothing on the canvas moves.
+   */
+  showIf?: import('./expression.ts').ExpressionValue;
   /** Higher is placed first by the automatic layout. Default 0. */
   priority?: number;
   /** Fixed position on the grid, 1-based. Only in a site's pages; layers never choose positions. */
@@ -414,6 +427,12 @@ export interface PanelSpec {
    * Only small sizes (`chip`, `tile`, `wide`); rules in docs/contracts/present.md, Ribbon.
    */
   ribbon?: boolean;
+  /**
+   * Links the panel with the table (#676): the id of one of the layer's entity sets. Tapping a bar,
+   * row or part whose `id` is an entity picks it on the table; a pick on the table or another panel
+   * lights up its bar here. Only widgets that list things link (bars, list, donut, chart).
+   */
+  link?: string;
 }
 
 /** `tv` in site.json. */
