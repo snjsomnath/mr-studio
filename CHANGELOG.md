@@ -4,6 +4,54 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.67.0 (2026-11-28)
+
+### New
+
+#### A period picker and bar glyphs on buildings (#678)
+
+Two ECOM-style building blocks. A **period** control lets visitors step through a year, month, day or hour with ‹ and › (`"type": "period", "unit": "month"`), on the controller, a phone or a control panel, and panels and data queries read it like any other value. An entity set's **glyph** draws small flat bars or rings beside each building, on the table and on map panels. Each bar shows a property, the building's own control value or a number the layer publishes per building.
+
+![A period control and a map panel on the controller, and the bars beside each building on the table](docs/screenshots/678-period-glyphs.png)
+
+#### Code layers in plain JavaScript, with no build (#680)
+
+A site layer can now be plain JavaScript: an `index.js` beside its `layer.json`, loaded as it is, so no computer needs Node to make or run it. `mrstudio layer new <id> --plain` (or the MCP's `create_layer` with `plain: true`) writes a working one, and the SDK is `globalThis.MRStudio.sdk`. The app still asks before it runs a table's code, and the plain file counts as code. Building TypeScript inside the app is #768.
+
+![A plain index.js and the rings it draws on the table](docs/screenshots/680-plain-layers.png)
+
+#### The table builds itself when it opens (#697)
+
+When presenting starts, and after Reset on the controller, the projected table now opens dark and the place builds itself from its own data. The streets trace in as light lines from the middle outwards, then the buildings fill in and the trees appear, and the dark lifts as the layers fade in. The table's chime plays as it starts. Every table gets this without any setup, because it uses the table's own streets, buildings and trees. It is the new default under Design › Table size and place › Opening, beside "Layers fade in one by one" and "Zoom in". A table without streets or buildings fades in instead, and so does a computer set to reduce motion.
+
+![The opening at four moments](docs/screenshots/697-opening.jpg)
+
+#### MR Studio's own About window (#699)
+
+About MR Studio (in the app menu on a Mac, and under Help on Windows) opens a light window in place of the plain system box. Clicking the logo on Home opens it too. It shows the logo, the version and build, and the computer's system. It also has a link to what is new in this version, who made MR Studio, where the map data comes from and every open-source library with its licence. A table's own credits stay on its controller.
+
+![The About window](docs/screenshots/699-about.jpg)
+
+#### A notification when a long job finishes (#702)
+
+When you export a table, pack it to share, or bring data in from OpenStreetMap and switch to another app while it runs, the computer now shows a notification when it is done (a toast on Windows, Notification Centre on macOS). Clicking it brings MR Studio back with the editor in front. There is none while MR Studio is in front, where the editor already says so, and none while presenting, so a show is never interrupted. Map tiles and updates are not covered: the app does not download tiles ahead of time, and an update is downloaded by the browser or installs itself and restarts.
+
+![Two notifications from MR Studio](docs/screenshots/702-notifications.jpg)
+
+#### Interface sounds on the table (#703)
+
+The table now plays a soft tap when a layer button is pressed on the controller and a short chime when it opens for presenting, so a visitor across the room hears that the press worked. The sounds are made in the app, play only on the table's speakers (never in the editor), stay quiet while the table resets, and the controller's sound switch silences them. Their volume is Off, Soft or Normal under Present › Screens › Interface sounds; Soft is the default.
+
+![Interface sounds in Screens and calibration](docs/screenshots/703-ui-sounds.jpg)
+
+### Fixes
+
+#### Controller panels with Sunlight's look (#708)
+
+The controller now has shared looks for a layer's own buttons and cards: glass buttons, red buttons for anything that deletes, glass cards and a calm "nothing yet" state. Field walk uses them first: Remove this spot and Clear the walk are now red and set apart from Save. The map controls (Reset view, Full screen, Calibrate) have a faint solid edge, so they no longer look switched off. A panel that scrolls now fades at its foot instead of ending in a cut line. Visitors no longer see "Open the table to see live values here"; only the developer page says it.
+
+![Field walk on the controller](docs/screenshots/708-controller-panels.jpg)
+
 ## 0.66.0 (2026-11-28)
 
 ### New
