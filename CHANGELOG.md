@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.64.0 (2026-11-28)
+
+### New
+
+#### Your own pictograms on the table (#674)
+
+A point look can now use the table's own SVG pictograms as well as the 12 built-in ones. Put an SVG in `data/media/icons/` and it shows up in the Pictogram row of the layer styler. It is checked against the same safe list as drawings, then tinted by the look's colour so it follows the palette, and drawn as one small image per point so the table stays smooth. An SVG with `{{column}}` placeholders is a marker template: each point fills in its own values (a bike stand shows how many spaces it has), and `{{color}}` takes the look's colour. Each distinct marker is drawn once and reused.
+
+![Benches with the table's own pictogram, and bike stands as a marker template showing each stand's number of spaces](docs/screenshots/674-icon-files.png)
+
 ## 0.63.0 (2026-11-28)
 
 ### New
