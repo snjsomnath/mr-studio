@@ -344,7 +344,7 @@ export class DashboardView {
     const body = h('div', 'mrs-panel-body');
     el.append(title, body);
     try {
-      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, say: input.say });
+      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), say: input.say });
       const mounted = { input, widget, el, title, handle };
       this.mounted.set(input.key, mounted);
       return mounted;

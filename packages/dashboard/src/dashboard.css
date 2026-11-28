@@ -685,6 +685,39 @@
   color: var(--mrs-accent);
 }
 
+/* ---- Drawing (#673) ---- */
+
+.mrs-svg {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mrs-svg-drawing {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.mrs-svg-paused,
+.mrs-svg-paused * {
+  animation-play-state: paused !important;
+}
+.mrs-svg-button {
+  cursor: pointer;
+  outline: none;
+}
+.mrs-svg-button:focus-visible {
+  stroke: var(--mrs-accent);
+  stroke-width: 3;
+}
+.mrs-svg-note {
+  color: var(--mrs-muted);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 /* ---- Pages, empty state, dev ---- */
 
 .mrs-pager {

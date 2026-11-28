@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 
+import { svgProblems } from '../../sdk/src/svg-check.ts';
 import type { SiteManifest } from './site.ts';
 
 export interface Column {
@@ -18,7 +19,7 @@ export interface Column {
 
 export interface SiteFile {
   path: string;
-  kind: 'geojson' | 'csv' | 'picture' | 'video' | 'sound' | 'model' | 'raster' | 'other';
+  kind: 'geojson' | 'csv' | 'picture' | 'video' | 'sound' | 'model' | 'raster' | 'drawing' | 'other';
   bytes: number;
   features?: number;
   geometry?: string[];
@@ -35,7 +36,7 @@ const KINDS: Record<string, SiteFile['kind']> = {
   '.geojson': 'geojson', '.json': 'geojson', '.csv': 'csv',
   '.png': 'picture', '.jpg': 'picture', '.jpeg': 'picture', '.webp': 'picture', '.gif': 'picture',
   '.mp4': 'video', '.webm': 'video', '.wav': 'sound', '.mp3': 'sound', '.ogg': 'sound', '.m4a': 'sound',
-  '.glb': 'model', '.gltf': 'model', '.obj': 'model', '.3dm': 'model', '.tif': 'raster', '.tiff': 'raster',
+  '.glb': 'model', '.gltf': 'model', '.obj': 'model', '.3dm': 'model', '.tif': 'raster', '.tiff': 'raster', '.svg': 'drawing',
 };
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -141,6 +142,11 @@ export function listSiteFiles(dir: string, manifest: Partial<SiteManifest> | nul
           if (b) file.bounds = b.map((v) => Math.round(v * 1e6) / 1e6) as [number, number, number, number];
           if (b && (Math.abs(b[0]) > 180 || Math.abs(b[1]) > 90)) file.problem = 'Coordinates are not longitude and latitude (WGS84); the editor\'s Add data reprojects files.';
         }
+      } else if (kind === 'drawing') {
+        // A drawing for an svg panel (#673) is checked against the safe list; a plan for the
+        // masterplan layer is imported separately and may break it without harm.
+        const problems = svgProblems(readFileSync(full, 'utf8'));
+        if (problems.length) file.problem = `Not shown on an svg panel: ${problems.slice(0, 3).join('; ')}.`;
       } else if (kind === 'csv') {
         const lines = readFileSync(full, 'utf8').split(/\r?\n/).filter((l) => l.trim());
         const head = cells(lines[0] ?? '');

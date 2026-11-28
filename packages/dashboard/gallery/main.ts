@@ -62,6 +62,8 @@ const state = () => {
     rampHigh: 'Sun',
     sunrise: 4.2,
     sunset: 21.9,
+    solarKw: Math.round(solar),
+    solarGap: 100 - Math.min(100, (solar / 180) * 100),
   };
 };
 
@@ -88,6 +90,17 @@ if (which === 'fit') {
     { id: `chip-${value * 100}`, widget: 'gauge', size: 'chip', title: `Chip`, props: { value, max: 1, format: 'percent' } },
   ]) as PanelSpec[];
   view.setPanels(gauges.map((spec) => input('demo', spec)));
+} else if (which === 'drawing') {
+  // Drawings (#673): one SVG whose needle, number, ring colour and pulse follow live values, and one refused.
+  view.setPanels([
+    input('demo', { id: 'dial', widget: 'svg', size: 'block', title: 'Roofs right now', props: { path: 'media/dial.svg' } }),
+    input('demo', { id: 'dial-small', widget: 'svg', size: 'wide', title: 'Same drawing, wide', props: { path: 'media/dial.svg', caption: 'Paused', play: false } }),
+    input('demo', { id: 'refused', widget: 'svg', size: 'tile', title: 'A refused drawing', props: { path: 'media/not-allowed.svg' } }),
+  ]);
+  setInterval(() => {
+    hour = hour >= 20 ? 6 : hour + 0.25;
+    view.sync();
+  }, 1000);
 } else if (which === 'tones') {
   // Conditional style and visibility (#672): one rule, coloured by where each value falls.
   const load = (id: string, value: number): PanelSpec => ({

@@ -8,7 +8,7 @@ The reasoning and the full tables of rules are in [../DASHBOARD.md](../DASHBOARD
 ```ts
 interface PanelSpec {
   id: string;                      // lower-case letters, digits, dashes; unique in its layer or page
-  widget: string;                  // stat | gauge | bars | list | donut | compare | balance | control | map | media | legend | series | ramp | timeline | text | custom, or a team's <layer>/<type>
+  widget: string;                  // stat | gauge | bars | list | donut | compare | balance | control | map | media | legend | series | ramp | timeline | text | svg | custom, or a team's <layer>/<type>
   size: PanelSize;                 // chip | tile | wide | tall | block | hero | band | strip
   title: string;                   // required, at most 28 characters
   props?: Record<string, unknown>; // per the widget's schema; literals or bindings
@@ -222,6 +222,34 @@ anything else draws no tone.
 panel keeps its cell, so nothing on the canvas moves when it comes and goes. Its reads count
 towards the budget whether it shows or not. Both work on the TV, a layer's stage, a map stage and
 the table's ribbon.
+
+### Drawings (#673)
+
+The `svg` widget shows an SVG from the table folder (`media/dial.svg`) inside the panel, so the
+theme's `var(--mrs-*)` colours work in it. What it does is written on its own elements:
+
+| Attribute | |
+| --- | --- |
+| `data-bind="shared.kw"` | Writes the value in as the element's text, formatted as on any panel |
+| `data-bind-<attr>="shared.x"` | Sets a number attribute: `x`, `y`, `cx`, `cy`, `r`, `rx`, `ry`, `width`, `height`, `x1`..`y2`, `dx`, `dy`, `opacity`, `fill-opacity`, `stroke-opacity`, `stroke-width`, `stroke-dashoffset`, `offset`, `pathLength` |
+| `data-fill`, `data-stroke` | A theme colour (`good`, `warn`, `data-2`…), or an expression in JSON that works one out |
+| `data-rotate` | Degrees, from an expression; the element turns about its own centre |
+| `data-opacity` | 0 to 1, from an expression |
+| `data-show` | Hidden while the expression is false |
+| `data-action="optimise"` | A button that presses the layer's named action |
+| `data-param="scenario=2030"` | A button that sets a control; it gets the class `mrs-svg-on` while that is the value |
+
+Expressions are the safe expressions of #669, written as JSON in the attribute, such as
+`data-rotate='["*", ["bind", "shared.share"], 180]'`. Buttons work where panels are touched (the
+controller), never on the table's ribbon. Its own CSS or SMIL animation plays; the `play` prop
+(bindable) pauses it.
+
+**The safe list.** A drawing may hold shapes, text, gradients, patterns, clips, masks, markers,
+`<use>` of its own parts, a `<style>` and animation elements. It may not hold a script, an event
+handler, `<image>`, `<foreignObject>` or any element not on that list, a link or `url()` that
+leaves the file, `@import`, `<!DOCTYPE>`, filters, `drop-shadow` or blur, or weigh more than
+200 kB. A drawing that breaks a rule is not cleaned: it is not shown, and the panel says why. The
+MCP's file list reports the same problems (`svgProblems` in `@mrstudio/sdk`).
 
 ### A map on a panel (#355)
 

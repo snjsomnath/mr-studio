@@ -2011,6 +2011,15 @@ declare module "@mrstudio/sdk/widgets" {
          * can't be touched.
          */
         layer?: PanelLayer;
+        /**
+         * The values the panel's bindings read now (#673): the layer's params and published values and
+         * the site. For widgets whose own content is bound, such as a drawing's `data-bind`.
+         */
+        source?: () => {
+            params: Record<string, unknown>;
+            shared: Record<string, unknown>;
+            site: Record<string, unknown>;
+        };
         /** For `custom` only: hands the element to the layer's `panel` function. */
         custom?: (el: HTMLElement) => {
             update?(): void;
@@ -5642,6 +5651,18 @@ declare module "@mrstudio/sdk/test-data" {
      */
     export function makeTestData(kind: TestDataKind, site: Pick<SiteInfo, 'origin' | 'extent'>, seed?: number): TestFile[];
 }
+declare module "@mrstudio/sdk/svg-check" {
+    /** The most a drawing may weigh. */
+    export const SVG_MAX_BYTES = 200000;
+    /** The elements a drawing may use: shapes, text, structure, paint servers and animation. */
+    export const SVG_ELEMENTS: ReadonlySet<string>;
+    /**
+     * Why an SVG may not be drawn on a panel, or an empty list. Checks the size, the elements (no
+     * script, foreignObject, image or anything not on the safe list), event handlers, links that leave
+     * the file, `url()` and `@import` that reach out, and filters, glows and blurs.
+     */
+    export function svgProblems(text: string): string[];
+}
 declare module "@mrstudio/sdk/table-pad" {
     import type { PanelContext } from "@mrstudio/sdk/layer";
     export interface TablePadBox {
@@ -5993,6 +6014,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/controller-map";
     export * from "@mrstudio/sdk/test-data";
     export * from "@mrstudio/sdk/reveal";
+    export * from "@mrstudio/sdk/svg-check";
     export * from "@mrstudio/sdk/table-pad";
     export * from "@mrstudio/sdk/drawing-reveal";
     export * from "@mrstudio/sdk/drawing-roles";

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+  <title>Solar dial</title>
+  <style>
+    .face { fill: none; stroke: var(--mrs-line); stroke-width: 18; stroke-linecap: round; }
+    .arc { fill: none; stroke-width: 18; stroke-linecap: round; }
+    .label { fill: var(--mrs-text); font: 700 44px Inter, sans-serif; text-anchor: middle; }
+    .unit { fill: var(--mrs-muted); font: 500 18px Inter, sans-serif; text-anchor: middle; }
+    .needle { stroke: var(--mrs-text); stroke-width: 6; stroke-linecap: round; }
+    .pulse { fill: var(--mrs-accent); animation: pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes pulse { 50% { transform: scale(1.8); opacity: 0.35; } }
+    .chip rect { fill: var(--mrs-panel); stroke: var(--mrs-line); stroke-width: 2; }
+    .chip.mrs-svg-on rect { fill: var(--mrs-accent); stroke: var(--mrs-accent); }
+    .chip text { fill: var(--mrs-text); font: 600 16px Inter, sans-serif; text-anchor: middle; }
+    .chip.mrs-svg-on text { fill: var(--mrs-accent-ink); }
+  </style>
+  <path class="face" d="M 60 180 A 140 140 0 0 1 340 180"/>
+  <path class="arc" d="M 60 180 A 140 140 0 0 1 340 180" pathLength="100" stroke-dasharray="100" data-bind-stroke-dashoffset="shared.solarGap" data-stroke='["step", ["bind", "shared.solar"], "muted", 20, "warn", 120, "good"]'/>
+  <g data-rotate='["-", ["*", ["/", ["bind", "shared.solar"], 180], 180], 90]'>
+    <circle cx="200" cy="180" r="150" fill="none"/>
+    <line class="needle" x1="200" y1="62" x2="200" y2="20"/>
+  </g>
+  <circle class="pulse" cx="340" cy="40" r="7" data-show='[">", ["bind", "shared.solar"], 0]'/>
+  <text class="label" x="200" y="165" data-bind="shared.solarKw">0</text>
+  <text class="unit" x="200" y="210">kW from the roofs</text>
+  <g class="chip" data-param="scenario=today"><rect x="70" y="222" width="120" height="34" rx="17"/><text x="130" y="245">Today</text></g>
+  <g class="chip" data-param="scenario=2030"><rect x="210" y="222" width="120" height="34" rx="17"/><text x="270" y="245">2030</text></g>
+</svg>
