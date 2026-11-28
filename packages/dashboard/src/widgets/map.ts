@@ -1,4 +1,4 @@
-import { colormaps, controllerMap, entityFeatures, entityValues, loadSiteData, propertyAt } from '@mrstudio/sdk';
+import { colormaps, controllerMap, drawGlyph, entityFeatures, entityValues, glyphColours, glyphShares, loadSiteData, propertyAt } from '@mrstudio/sdk';
 import type { ColourBy, ControllerMap, EntityFeature, EntitySet, Params, Position } from '@mrstudio/sdk';
 
 import { defineWidget } from '../registry.ts';
@@ -252,6 +252,7 @@ export const map = defineWidget({
               g.stroke();
             }
           }
+          glyphs(g, m);
           g.strokeStyle = accent;
           g.fillStyle = accent;
           g.lineWidth = 3;
@@ -321,6 +322,25 @@ export const map = defineWidget({
       strokes = stroke ? colourFeatures(stroke, read(stroke), slot) : [];
       drawn?.redraw();
     };
+    /** The set's bars or rings at each entity (#678), as the table draws them, at the map's scale. */
+    const glyphs = (g: CanvasRenderingContext2D, m: ControllerMap) => {
+      const set = entitySet();
+      const glyph = set?.glyph;
+      if (!glyph || features.length === 0) return;
+      const colours = glyphColours(glyph, slot);
+      const [lon, lat] = layer.site.origin ? [layer.site.origin.lon, layer.site.origin.lat] : [0, 0];
+      const [ax, ay] = m.project([lon, lat]);
+      const [bx, by] = m.project([lon, lat + 0.001]);
+      const perMetre = Math.hypot(bx - ax, by - ay) / 111.32;
+      const size = Math.max(10, Math.min(48, (glyph.size_m ?? 24) * perMetre));
+      for (const f of features) {
+        const pts = paths(f.geometry as Geo).flatMap(({ ring }) => ring).concat(points(f.geometry as Geo));
+        if (!pts.length) continue;
+        const xy = pts.map((p) => m.project(p));
+        const box = { x0: Math.min(...xy.map((p) => p[0])), y0: Math.min(...xy.map((p) => p[1])), x1: Math.max(...xy.map((p) => p[0])), y1: Math.max(...xy.map((p) => p[1])) };
+        drawGlyph(g, glyph, glyphShares(glyph, f.id, f.values, set, layer.params, layer.shared), box, size, colours);
+      }
+    };
     const paint = (g: CanvasRenderingContext2D, m: ControllerMap) => {
       if (coloured.length === 0) return;
       const muted = getComputedStyle(el).getPropertyValue('--mrs-muted').trim() || '#889';
@@ -387,6 +407,7 @@ export const map = defineWidget({
     };
 
     let lastPick = '';
+    let lastGlyph = '';
     return {
       update(props) {
         current = props;
@@ -400,9 +421,13 @@ export const map = defineWidget({
         recolour();
         const nextShapes = geometries(props.shapes as Geo | undefined);
         const pick = JSON.stringify(layer.selection);
-        if (nextShapes.length !== shapes.length || props.shapes !== undefined || pick !== lastPick) {
+        // Glyphs (#678) move with the entities' values and what the layer publishes.
+        const glyph = entitySet()?.glyph;
+        const glyphNow = glyph ? JSON.stringify([layer.params?.entities, glyph.values.map((v) => (v.shared ? layer.shared?.[v.shared] : null))]) : '';
+        if (nextShapes.length !== shapes.length || props.shapes !== undefined || pick !== lastPick || glyphNow !== lastGlyph) {
           shapes = nextShapes;
           lastPick = pick;
+          lastGlyph = glyphNow;
           drawn?.redraw();
         }
         setText(hint, props.hint ?? '');

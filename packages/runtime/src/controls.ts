@@ -8,6 +8,7 @@ import type { Language } from './i18n.ts';
 import { entitySender, baseContext, isAtRest, paramSender } from './layer-manager.ts';
 import { loadEntities } from './entities.ts';
 import { entityLog } from './entity-log.ts';
+import { periodWidget } from './period-control.ts';
 
 export { isAtRest };
 import { mountStage } from './dashboard.ts';
@@ -377,6 +378,9 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
       row.append(el('div', 'control-label', control.label), group);
       break;
     }
+    case 'period':
+      sync = periodWidget(row, id, control, send);
+      break;
     case 'toggle': {
       const input = el('input');
       Object.assign(input, { id, type: 'checkbox', className: 'switch' });

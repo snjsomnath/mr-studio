@@ -4,6 +4,7 @@
 // controller's inspector; a layer uses `entityValues` to read what was set.
 
 import { formatDecimal, formatUnit } from './format.ts';
+import { glyphProperties } from './glyphs.ts';
 import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from './types.ts';
 
 /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
@@ -44,6 +45,8 @@ export interface EntityFeature {
   group?: string;
   /** The set's facts for this entity, as name and value, when the set has `facts`. */
   facts?: [string, string][];
+  /** The properties the set's glyph reads (#678), by name. */
+  values?: Record<string, unknown>;
   geometry: ToolGeometry | { type: 'MultiPolygon'; coordinates: Position[][][] } | { type: 'MultiLineString'; coordinates: Position[][] };
 }
 
@@ -67,8 +70,9 @@ export function propertyAt(properties: Record<string, unknown> | null | undefine
 }
 
 /** The entities of a set in its dataset, in the dataset's order. Features without a key are left out. */
-export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts'>): EntityFeature[] {
+export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph'>): EntityFeature[] {
   const out: EntityFeature[] = [];
+  const read = glyphProperties(set.glyph);
   const seen = new Set<string>();
   for (const [index, feature] of (collection.features ?? []).entries()) {
     const key = set.key === '#' ? index + 1 : propertyAt(feature.properties, set.key);
@@ -84,6 +88,7 @@ export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key
       group: typeof group === 'string' || typeof group === 'number' ? String(group) : undefined,
       // The name is on show already, so it is not repeated among the facts.
       ...(set.facts?.length ? { facts: factsOf(feature.properties ?? {}, set.facts.filter((c) => factColumn(c) !== set.label)) } : {}),
+      ...(read.length ? { values: Object.fromEntries(read.map((p) => [p, propertyAt(feature.properties, p)])) } : {}),
       geometry: feature.geometry as EntityFeature['geometry'],
     });
   }

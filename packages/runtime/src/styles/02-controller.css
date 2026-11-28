@@ -817,6 +817,38 @@ body[data-role='tv'] .dash.mrs-dash {
   gap: 0.75rem;
 }
 
+/* A period (#678): ‹ March 2024 ›, the steps big enough for a finger. */
+.control-period {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.control-period-value {
+  flex: 1;
+  min-width: 7em;
+  text-align: center;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.control-period-step {
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.control-period-step:disabled {
+  opacity: 0.35;
+}
+
 .controls-primary .control-date-more {
   height: 3.5rem;
   font-size: 1rem;

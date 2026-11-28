@@ -43,7 +43,7 @@ Any open button layer pauses the map at rest's life on the table, keeping only t
 `about` says what the layer is *for*, for people and LLMs designing an experience rather than picking a layer by name (#326): `purpose` (one sentence: what it helps a group see or do), `questions` (the questions it helps a group answer at the table), `pairs_with` (layer ids it works well with) and `limits` (what it cannot do, or what it needs). The MCP server's capability catalogue reads it (`find_capabilities`), and `scripts/check-docs.mjs` fails when a core layer has none. Example: `"about": { "purpose": "Shows shadows at any moment…", "questions": ["How does a proposal change sun and shade on squares?"], "pairs_with": ["plan", "swipe"], "limits": ["Shadows fall on the ground; sun on facades is planned"] }`.
 `requires.data` lists the site datasets the layer reads, by name (see `data` in site.md). A layer must still start when one is missing.
 
-Control types: `range`, `select`, `toggle`, `date`, `color`, `text`, `action` (a button, no stored value). An action with `words: { prompt?, max? }` (#462) is pressed with a few words typed first (default at most 120 characters); the layer's `action(action, by, words)` gets them. The sketch's "Add to my last mark" is one.
+Control types: `range`, `select`, `toggle`, `date`, `period`, `color`, `text`, `action` (a button, no stored value). A `period` (#678) is a year, month, day or hour a visitor steps through with ‹ and ›: `{ "id": "month", "type": "period", "unit": "month", "label": "Month", "default": "2024-03", "min": "2023-01", "max": "2024-12" }`. Its value is short ISO text that sorts as it reads (`2024`, `2024-03`, `2024-03-15`, `2024-03-15T14`); the host keeps it a real period of its unit and between `min` and `max`. A panel or a data query reads it like any param: `"where": ["in", ["bind", "params.month"], ["get", "date"]]` keeps the rows of that month. A `control` panel shows it too. An action with `words: { prompt?, max? }` (#462) is pressed with a few words typed first (default at most 120 characters); the layer's `action(action, by, words)` gets them. The sketch's "Add to my last mark" is one.
 Every control has `id`, `type`, `label` and `default`. `phone: true` lets phone participants change it; a `primary` control is on phones unless it says `phone: false` (#335).
 
 `"phone_switch": false` at the top of layer.json keeps phones from turning the layer on or off, for a layer only the controller should open (the slideshow). Default true.
@@ -163,7 +163,39 @@ picking on the table and the controls on the controller, so the layer writes no 
   when the pick changes. `entityFeatures`, `pickEntity` and `entityValues` in the SDK do the
   same reading for a layer's own drawing.
 
+### Bar glyphs on entities (#678)
+
+A set's `glyph` draws small flat bars, or rings, at each of its entities on the table and on map
+panels whose `entities` is that set: a value per building read at a glance, with no words.
+
+```jsonc
+"glyph": { "kind": "bars", "size_m": 24, "values": [
+  { "property": "pv_kwp", "max": 60, "color": "data-3" },   // a property of the dataset
+  { "entity": "share", "max": 100 },                         // the entity's own control value
+  { "shared": "self_use", "max": 1, "color": "#80ed99" }     // published as { "<entity id>": value }
+] }
+```
+
+- `kind` is `bars` (one to four, side by side beside the entity, on a dark plate) or `rings` (one
+  to three, around its middle, filling clockwise from twelve o'clock).
+- Each value reads one of `property`, `entity` (one of the set's controls) or `shared` (a key the
+  layer publishes as a map from entity id to number), as a share of `max`. A missing value leaves
+  an empty track. `color` is `#rrggbb` or `data-1` to `data-8`, the palette's slots; by default
+  the slots in turn.
+- `size_m` is a full bar's height, or the outer ring's width, on the model (4 to 200, default 24).
+- It redraws when entity values or the published map change. A glyph that breaks these rules is
+  left off, with the reason in the console.
+
 `samples/service-example` has a layer with entities that asks a model again when a building changes.
+
+### ECOM-style pieces that were already there (#678)
+
+- **A staged introduction**: give the layer `steps` with sub-steps (present.md, Steps), or put the
+  layers in a slideshow; controller pages can follow each step (dashboard.md, Pages that follow
+  the table).
+- **An optimiser with a progress bar**: run it as a service job (#278, `ctx.service(id).job`, as `samples/service-example` does); the layer
+  publishes the job's progress as a shared value, and a `gauge` or `stat` panel bound to it shows
+  the bar.
 
 ## Editor dialogs
 

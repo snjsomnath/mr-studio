@@ -199,6 +199,18 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export class PageChooser',
   },
   {
+    id: 'period-control', group: 'interaction', name: 'Period picker',
+    description: "A year, month, day or hour visitors step through with ‹ and › on the controller, a phone or a control panel (#678). Panels and data queries read it like any param, so a chart or a headline shows that month.",
+    usage: "control { \"type\": \"period\", \"unit\": \"month\", \"default\": \"2024-03\", \"min\"?, \"max\"? }; a query's \"where\": [\"in\", [\"bind\", \"params.month\"], [\"get\", \"date\"]] (docs/contracts/layer.md, Control types)",
+    detect: 'export function stepPeriod',
+  },
+  {
+    id: 'entity-glyphs', group: 'visual', name: 'Bar glyphs on buildings',
+    description: "Small flat bars or rings at each building of an entity set, on the table and on map panels (#678): solar, share or a published KPI per building read at a glance, from a property, the building's own control value or a value the layer publishes per building.",
+    usage: "entities[].glyph { \"kind\": \"bars\" | \"rings\", \"values\": [{ \"property\" | \"entity\" | \"shared\": name, \"max\": n, \"color\"? }], \"size_m\"? } (docs/contracts/layer.md, Bar glyphs on entities)",
+    detect: 'export function drawGlyph',
+  },
+  {
     id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
     usage: "a custom layer look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",

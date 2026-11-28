@@ -6,6 +6,177 @@
 // Copyright (c) 2026 Nodal Works AB. These type definitions are licensed under the MIT License
 // (https://opensource.org/license/mit), unlike the rest of MR Studio.
 
+declare module "@mrstudio/sdk/format" {
+    /**
+     * One formatter for numbers, units, times and dates (#397), used by the Format pane, dialogs, the
+     * table's ribbons, the controller and the phones. Visitors' screens follow the session's language
+     * (#80): a decimal comma in Swedish (5,0 m/s), a point in English (5.0 m/s). The editor stays in
+     * English. Typed numbers are read with either.
+     */
+    /** The languages numbers are written in; anything else reads as English. */
+    export type NumberLanguage = 'en' | 'sv';
+    /** Sets the language numbers are written in. The runtime calls it when the session's language changes. */
+    export function setNumberLanguage(language: string): void;
+    /** The language numbers are written in now. */
+    export function numberLanguage(): NumberLanguage;
+    /** A number with exactly `decimals` decimals in the current language: 1 234,5 in Swedish, 1,234.5 in English. */
+    export function formatDecimal(value: number, decimals?: number): string;
+    /** A large number shortened, as 12k or 1,2 mn: for headlines a visitor takes in at a glance. */
+    export function formatCompact(value: number): string;
+    /**
+     * A number with its unit. Metres of 1000 or more read as kilometres when `km` is set; hours of a
+     * day ('h' up to 24 with `clock`) read as a clock.
+     */
+    export function formatUnit(value: number, unit: string | undefined, decimals?: number, options?: {
+        km?: boolean;
+        clock?: boolean;
+    }): string;
+    /** A distance in metres: 40 m, 850 m, 1.2 km, 12 km. */
+    export function formatDistance(metres: number): string;
+    /** A time of day in hours on the 24-hour clock: 12.5 is 12:30, 24 is 24:00. The same in every language. */
+    export function formatClock(hours: number): string;
+    /** A date in the current language: 24 juni 2026, 24 June 2026; with `time`, its 24-hour time too. */
+    export function formatDate(date: Date | string | number, options?: {
+        time?: boolean;
+        timeZone?: string;
+    }): string;
+    /** A typed number, with a decimal point or comma and any spaces between thousands: null when it is none. */
+    export function parseNumber(text: string): number | null;
+}
+declare module "@mrstudio/sdk/entities" {
+    import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from "@mrstudio/sdk/types";
+    /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
+    export type EntityOverrides = Record<string, Record<string, Record<string, unknown>>>;
+    /** The overrides kept for every entity of one set. */
+    export function entityOverrides(params: Params | undefined, set: string): Record<string, Record<string, unknown>>;
+    /** One entity's values: each control's default, with what was set for it on top. */
+    export function entityValues(set: EntitySet, params: Params | undefined, id: string): Record<string, unknown>;
+    /** Which entities' values differ between two params, by set. Empty when none did. */
+    export function entityChanges(before: Params | undefined, after: Params | undefined): EntityChange[];
+    /** One entity of a dataset: its id, what it is called, its group and its shape. */
+    export interface EntityFeature {
+        id: string;
+        label: string;
+        group?: string;
+        /** The set's facts for this entity, as name and value, when the set has `facts`. */
+        facts?: [string, string][];
+        /** The properties the set's glyph reads (#678), by name. */
+        values?: Record<string, unknown>;
+        geometry: ToolGeometry | {
+            type: 'MultiPolygon';
+            coordinates: Position[][][];
+        } | {
+            type: 'MultiLineString';
+            coordinates: Position[][];
+        };
+    }
+    interface Collection {
+        features?: {
+            properties?: Record<string, unknown> | null;
+            geometry?: {
+                type: string;
+                coordinates: unknown;
+            } | null;
+        }[];
+    }
+    /**
+     * A feature property by name, or by a dotted path into nested properties (#373): `ecom.name`
+     * reads `properties.ecom.name`. A property whose own name has a dot (`"ecom.name"`) wins.
+     */
+    export function propertyAt(properties: Record<string, unknown> | null | undefined, path: string): unknown;
+    /** The entities of a set in its dataset, in the dataset's order. Features without a key are left out. */
+    export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph'>): EntityFeature[];
+    /** The column a fact reads. */
+    export function factColumn(fact: string | EntityFact): string;
+    /**
+     * The facts of one feature, in the set's order; empty values are left out. A fact given as a
+     * column has its name tidied (`floor_area` reads "Floor area"); one given as an object reads its
+     * own label and unit (#410).
+     */
+    export function factsOf(properties: Record<string, unknown>, facts: readonly (string | EntityFact)[]): [string, string][];
+    /** How far `p` is from a feature in metres: 0 inside an area. */
+    export function entityDistance(feature: Pick<EntityFeature, 'geometry'>, p: Position): number;
+    /**
+     * The entity under a point in WGS84: the area it is in, or else the nearest point or line
+     * within `tolerance_m` (default 12 m, about a fingertip on a 1:1000 table). Null when none is.
+     */
+    export function pickEntity(features: readonly EntityFeature[], at: Position, tolerance_m?: number): EntityFeature | null;
+    /** One layer of a log (#602), from a depth to a depth. */
+    export interface LogLayer {
+        from: number;
+        to: number;
+        material: string;
+        note?: string;
+    }
+    /**
+     * The layers of one entity's log, from the top down: the rows of `collection` whose key column is
+     * `id`, with a material and a thickness. Rows sharing a top are kept once (the deepest wins).
+     */
+    export function logLayers(collection: Collection, log: EntityLog, id: string): LogLayer[];
+    /** The colour a log draws a material in. */
+    export function materialColour(material: string): string;
+}
+declare module "@mrstudio/sdk/glyphs" {
+    import type { EntitySet, Params } from "@mrstudio/sdk/types";
+    /** Where one bar or ring of a glyph reads its value, as a map panel's colour rule does. */
+    export interface GlyphValue {
+        /** A feature property of the set's dataset (a dotted path reads into nested properties). */
+        property?: string;
+        /** One of the set's controls: each entity's own value. */
+        entity?: string;
+        /** A key the layer publishes as `{ <entity id>: number }`. */
+        shared?: string;
+        /** The value of a full bar or a closed ring. */
+        max: number;
+        /** `#rrggbb`, or `data-1` to `data-8` for the table palette's slots. Default the next data slot. */
+        color?: string;
+    }
+    /** A set's glyph: `bars` side by side beside each entity, or `rings` around its middle. */
+    export interface EntityGlyph {
+        kind: 'bars' | 'rings';
+        /** One to four bars, or one to three rings from the outside in. */
+        values: GlyphValue[];
+        /** How tall a full bar is, or how wide the outer ring, on the model. Default 24 m. */
+        size_m?: number;
+    }
+    /** What is wrong with a glyph, in words; empty when it is fine. */
+    export function glyphProblems(glyph: unknown, controls?: readonly string[]): string[];
+    /**
+     * Each bar's or ring's share of its `max` for one entity, 0 to 1, or null where there is no value
+     * (an empty track is drawn). `props` are the entity's feature properties.
+     */
+    export function glyphShares(glyph: EntityGlyph, id: string, props: Record<string, unknown> | undefined, set: EntitySet | undefined, params: Params | undefined, shared: Record<string, unknown> | undefined): (number | null)[];
+    /** The feature properties a glyph reads, so the entities keep them. */
+    export function glyphProperties(glyph: EntityGlyph | undefined): string[];
+    /**
+     * Draws one entity's glyph. `box` is the entity's extent on the canvas, in pixels; `size` is a
+     * full bar's height or the outer ring's width in pixels; `colours` are resolved CSS colours.
+     */
+    export function drawGlyph(g: CanvasRenderingContext2D, glyph: EntityGlyph, shares: readonly (number | null)[], box: {
+        x0: number;
+        y0: number;
+        x1: number;
+        y1: number;
+    }, size: number, colours: readonly string[]): void;
+    /** The colours of a glyph's values: each own colour, else the data slot in turn, through `slot`. */
+    export function glyphColours(glyph: EntityGlyph, slot: (n: number) => string): string[];
+}
+declare module "@mrstudio/sdk/period" {
+    /** How long one step of a period control is. */
+    export type PeriodUnit = 'year' | 'month' | 'day' | 'hour';
+    /** How each unit is written, for messages. */
+    export const PERIOD_FORMS: Record<PeriodUnit, string>;
+    /** Whether a text is a period of this unit: a real year, month, day or hour. */
+    export function isPeriod(value: unknown, unit: PeriodUnit): value is string;
+    /** The period `by` steps after (or, negative, before) this one. */
+    export function stepPeriod(value: string, unit: PeriodUnit, by: number): string;
+    /** The period kept between `min` and `max` (either may be left out). Periods sort as text. */
+    export function clampPeriod(value: string, min?: string, max?: string): string;
+    /** How many steps from `from` to `to`, for a timeline's length. */
+    export function periodSteps(from: string, to: string, unit: PeriodUnit): number;
+    /** A period as a visitor reads it, in their language: "2024", "March 2024", "15 March 2024", "15 March, 14:00". */
+    export function periodLabel(value: string, unit: PeriodUnit, locale?: string): string;
+}
 declare module "@mrstudio/sdk/voices" {
     /** A value fixed, or mapped from a published one: `params.x` or `shared.x`, from a range to a range. */
     export type VoiceValue = number | VoiceBinding;
@@ -135,6 +306,8 @@ declare module "@mrstudio/sdk/expression" {
     export function evaluateExpression(expr: unknown, scope?: ExpressionScope): unknown;
 }
 declare module "@mrstudio/sdk/types" {
+    import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
+    import type { PeriodUnit } from "@mrstudio/sdk/period";
     export const PROTOCOL = 1;
     export const LAYER_API = 1;
     /** `guide` is the guide's phone (#98): it drives tours and reads their notes. */
@@ -195,6 +368,18 @@ declare module "@mrstudio/sdk/types" {
             value: string;
         }[];
     }
+    /**
+     * A year, month, day or hour a visitor steps through with ‹ and › (#678): `2024`, `2024-03`,
+     * `2024-03-15` or `2024-03-15T14`, kept between `min` and `max`. Layers and panels read it from
+     * params like any value; a data query can filter on it.
+     */
+    export interface PeriodControl extends ControlBase {
+        type: 'period';
+        unit: PeriodUnit;
+        default: string;
+        min?: string;
+        max?: string;
+    }
     export interface ColorControl extends ControlBase {
         type: 'color';
         default: string;
@@ -245,7 +430,7 @@ declare module "@mrstudio/sdk/types" {
             max?: number;
         };
     }
-    export type Control = RangeControl | SelectControl | ToggleControl | DateControl | ColorControl | TextControl | ActionControl;
+    export type Control = RangeControl | SelectControl | ToggleControl | DateControl | PeriodControl | ColorControl | TextControl | ActionControl;
     export interface ToolSpec {
         id: string;
         type: 'point' | 'line' | 'polygon';
@@ -286,6 +471,11 @@ declare module "@mrstudio/sdk/types" {
          * the top down, drawn as a column on the controller for the picked entity.
          */
         log?: EntityLog;
+        /**
+         * Small flat bars or rings drawn at each entity on the table and on map panels (#678), from a
+         * property, the entity's own control value or a value the layer publishes per entity.
+         */
+        glyph?: EntityGlyph;
         /** Milliseconds of quiet before the table's `entities` handler runs, for layers that call a model on change. Default 0. */
         debounce_ms?: number;
     }
@@ -2856,43 +3046,6 @@ declare module "@mrstudio/sdk/clock" {
      * at the ends for a share of a run (the table starts it again).
      */
     export function clockAt(clock: LayerClock | null | undefined, now: number, control?: Pick<RangeControl, 'min' | 'max' | 'clock'>): number | null;
-}
-declare module "@mrstudio/sdk/format" {
-    /**
-     * One formatter for numbers, units, times and dates (#397), used by the Format pane, dialogs, the
-     * table's ribbons, the controller and the phones. Visitors' screens follow the session's language
-     * (#80): a decimal comma in Swedish (5,0 m/s), a point in English (5.0 m/s). The editor stays in
-     * English. Typed numbers are read with either.
-     */
-    /** The languages numbers are written in; anything else reads as English. */
-    export type NumberLanguage = 'en' | 'sv';
-    /** Sets the language numbers are written in. The runtime calls it when the session's language changes. */
-    export function setNumberLanguage(language: string): void;
-    /** The language numbers are written in now. */
-    export function numberLanguage(): NumberLanguage;
-    /** A number with exactly `decimals` decimals in the current language: 1 234,5 in Swedish, 1,234.5 in English. */
-    export function formatDecimal(value: number, decimals?: number): string;
-    /** A large number shortened, as 12k or 1,2 mn: for headlines a visitor takes in at a glance. */
-    export function formatCompact(value: number): string;
-    /**
-     * A number with its unit. Metres of 1000 or more read as kilometres when `km` is set; hours of a
-     * day ('h' up to 24 with `clock`) read as a clock.
-     */
-    export function formatUnit(value: number, unit: string | undefined, decimals?: number, options?: {
-        km?: boolean;
-        clock?: boolean;
-    }): string;
-    /** A distance in metres: 40 m, 850 m, 1.2 km, 12 km. */
-    export function formatDistance(metres: number): string;
-    /** A time of day in hours on the 24-hour clock: 12.5 is 12:30, 24 is 24:00. The same in every language. */
-    export function formatClock(hours: number): string;
-    /** A date in the current language: 24 juni 2026, 24 June 2026; with `time`, its 24-hour time too. */
-    export function formatDate(date: Date | string | number, options?: {
-        time?: boolean;
-        timeZone?: string;
-    }): string;
-    /** A typed number, with a decimal point or comma and any spaces between thousands: null when it is none. */
-    export function parseNumber(text: string): number | null;
 }
 declare module "@mrstudio/sdk/controls" {
     import type { Control, Params } from "@mrstudio/sdk/types";
@@ -5591,77 +5744,6 @@ declare module "@mrstudio/sdk/transition" {
      */
     export function transitionGain(kind: StepTransitionKind, role: 'in' | 'out', t: number): number;
 }
-declare module "@mrstudio/sdk/entities" {
-    import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from "@mrstudio/sdk/types";
-    /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
-    export type EntityOverrides = Record<string, Record<string, Record<string, unknown>>>;
-    /** The overrides kept for every entity of one set. */
-    export function entityOverrides(params: Params | undefined, set: string): Record<string, Record<string, unknown>>;
-    /** One entity's values: each control's default, with what was set for it on top. */
-    export function entityValues(set: EntitySet, params: Params | undefined, id: string): Record<string, unknown>;
-    /** Which entities' values differ between two params, by set. Empty when none did. */
-    export function entityChanges(before: Params | undefined, after: Params | undefined): EntityChange[];
-    /** One entity of a dataset: its id, what it is called, its group and its shape. */
-    export interface EntityFeature {
-        id: string;
-        label: string;
-        group?: string;
-        /** The set's facts for this entity, as name and value, when the set has `facts`. */
-        facts?: [string, string][];
-        geometry: ToolGeometry | {
-            type: 'MultiPolygon';
-            coordinates: Position[][][];
-        } | {
-            type: 'MultiLineString';
-            coordinates: Position[][];
-        };
-    }
-    interface Collection {
-        features?: {
-            properties?: Record<string, unknown> | null;
-            geometry?: {
-                type: string;
-                coordinates: unknown;
-            } | null;
-        }[];
-    }
-    /**
-     * A feature property by name, or by a dotted path into nested properties (#373): `ecom.name`
-     * reads `properties.ecom.name`. A property whose own name has a dot (`"ecom.name"`) wins.
-     */
-    export function propertyAt(properties: Record<string, unknown> | null | undefined, path: string): unknown;
-    /** The entities of a set in its dataset, in the dataset's order. Features without a key are left out. */
-    export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts'>): EntityFeature[];
-    /** The column a fact reads. */
-    export function factColumn(fact: string | EntityFact): string;
-    /**
-     * The facts of one feature, in the set's order; empty values are left out. A fact given as a
-     * column has its name tidied (`floor_area` reads "Floor area"); one given as an object reads its
-     * own label and unit (#410).
-     */
-    export function factsOf(properties: Record<string, unknown>, facts: readonly (string | EntityFact)[]): [string, string][];
-    /** How far `p` is from a feature in metres: 0 inside an area. */
-    export function entityDistance(feature: Pick<EntityFeature, 'geometry'>, p: Position): number;
-    /**
-     * The entity under a point in WGS84: the area it is in, or else the nearest point or line
-     * within `tolerance_m` (default 12 m, about a fingertip on a 1:1000 table). Null when none is.
-     */
-    export function pickEntity(features: readonly EntityFeature[], at: Position, tolerance_m?: number): EntityFeature | null;
-    /** One layer of a log (#602), from a depth to a depth. */
-    export interface LogLayer {
-        from: number;
-        to: number;
-        material: string;
-        note?: string;
-    }
-    /**
-     * The layers of one entity's log, from the top down: the rows of `collection` whose key column is
-     * `id`, with a material and a thickness. Rows sharing a top are kept once (the deepest wins).
-     */
-    export function logLayers(collection: Collection, log: EntityLog, id: string): LogLayer[];
-    /** The colour a log draws a material in. */
-    export function materialColour(material: string): string;
-}
 declare module "@mrstudio/sdk/controller-map" {
     import type { PanelContext } from "@mrstudio/sdk/layer";
     import type { TableSpace, XY } from "@mrstudio/sdk/table-space";
@@ -6110,4 +6192,6 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/widgets";
     export * from "@mrstudio/sdk/expression";
     export * from "@mrstudio/sdk/data-query";
+    export * from "@mrstudio/sdk/period";
+    export * from "@mrstudio/sdk/glyphs";
 }
