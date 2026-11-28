@@ -43,6 +43,7 @@ export * from './entities.ts';
 export * from './controller-map.ts';
 export * from './test-data.ts';
 export * from './reveal.ts';
+export * from './svg-check.ts';
 export * from './table-pad.ts';
 export * from './drawing-reveal.ts';
 export * from './drawing-roles.ts';

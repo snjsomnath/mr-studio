@@ -186,7 +186,7 @@ function mountMapStage(el: HTMLElement, store: Store, connection: Connection, id
     panel.append(inner);
     into.append(panel);
     try {
-      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, custom: input.custom, controls: input.controls, layer: input.layer, say: input.say }) });
+      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), say: input.say }) });
     } catch (error) {
       console.error(`[${input.key}] stage panel failed to mount`, error);
       panel.remove();

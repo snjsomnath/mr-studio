@@ -13,6 +13,7 @@ import { defineWidget } from '../src/registry.ts';
 import { colourFeatures, rampColour, valueOf } from '../src/widgets/map.ts';
 import { coreWidgets, donutParts, entityAt, gaugeArc, gaugeShare, mediaUrl } from '../src/widgets/index.ts';
 import { parseTemplate, writeValue } from '../src/widgets/text.ts';
+import { parseParam, SVG_BOUND_ATTRIBUTES, toneColour } from '../src/widgets/svg.ts';
 
 const json = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const registry = coreWidgets();
@@ -176,7 +177,7 @@ test('a site can restyle but not break the rules', () => {
 
 test('the registry is plain data an editor can read', () => {
   const described = registry.describe();
-  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'custom']);
+  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'custom']);
   assert.deepEqual(JSON.parse(JSON.stringify(described)), described);
   for (const widget of described) for (const prop of Object.values(widget.props)) assert.ok(prop.label, `${widget.type} props need labels`);
 });
@@ -492,4 +493,19 @@ test('a panel takes a tone by threshold and shows only while showIf holds (#672)
   assert.deepEqual(problems, ['panels.load.tone', 'panels.load.showIf']);
   // A panel held back by showIf still counts towards the budget: its cell is kept.
   assert.equal(panelReads(spec, registry.get('stat')!), panelReads({ ...spec, showIf: undefined }, registry.get('stat')!));
+});
+
+test('a drawing panel: clickable params, tone colours and the safe attributes (#673)', () => {
+  const registry = coreWidgets();
+  assert.ok(registry.get('svg'));
+  assert.deepEqual(validatePanel({ id: 'dial', widget: 'svg', size: 'block', title: 'Roofs', props: { path: 'media/dial.svg', play: { bind: 'params.play' } } }, registry), []);
+  assert.deepEqual(parseParam('scenario=2030'), { id: 'scenario', value: 2030 });
+  assert.deepEqual(parseParam('show_words=true'), { id: 'show_words', value: true });
+  assert.deepEqual(parseParam('mode=instant'), { id: 'mode', value: 'instant' });
+  assert.equal(parseParam('=x'), null);
+  assert.equal(parseParam('a b=c'), null);
+  assert.equal(toneColour('good'), 'var(--mrs-good)');
+  assert.equal(toneColour('data-3'), 'var(--mrs-data-3)');
+  assert.equal(toneColour('#ff0000'), undefined);
+  assert.ok(!SVG_BOUND_ATTRIBUTES.has('href'));
 });

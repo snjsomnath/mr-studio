@@ -66,6 +66,11 @@ export interface WidgetEnv {
    * can't be touched.
    */
   layer?: PanelLayer;
+  /**
+   * The values the panel's bindings read now (#673): the layer's params and published values and
+   * the site. For widgets whose own content is bound, such as a drawing's `data-bind`.
+   */
+  source?: () => { params: Record<string, unknown>; shared: Record<string, unknown>; site: Record<string, unknown> };
   /** For `custom` only: hands the element to the layer's `panel` function. */
   custom?: (el: HTMLElement) => { update?(): void } | void;
   /**

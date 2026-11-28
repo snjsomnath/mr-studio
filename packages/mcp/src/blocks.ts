@@ -169,6 +169,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function panelTone',
   },
   {
+    id: 'svg-panel', group: 'visual', name: 'Drawing panel (SVG)',
+    description: "An SVG from the table folder on a TV or controller panel (#673): data-bind writes a live value in, data-bind-<attr> moves a shape, data-fill/data-stroke take a theme colour by rule, data-rotate/data-opacity/data-show follow expressions, its own CSS or SMIL animation plays (play prop pauses it), and shapes with data-action or data-param=\"id=value\" are buttons on touch screens. Checked against the safe list: no script, handlers, links out, images, filters, glows or blur, at most 200 kB.",
+    usage: "put the .svg under data/media/, then a panel { widget: 'svg', props: { path: 'media/dial.svg' } }; list_site_files shows a drawing's problems (docs/contracts/dashboard.md, Drawings)",
+    detect: 'export function svgProblems',
+  },
+  {
     id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
     usage: "a custom layer look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",
