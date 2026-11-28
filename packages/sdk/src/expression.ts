@@ -15,7 +15,7 @@ export interface ExpressionScope {
   /** The feature's properties or the row: `["get", "kwh"]`. Dotted names reach inside (`ecom.kwh`). */
   item?: Readonly<Record<string, unknown>>;
   /** The live values: `["bind", "shared.import_kw"]`, `params.year`, `site.name`. */
-  vars?: Readonly<{ params?: Record<string, unknown>; shared?: Record<string, unknown>; site?: Record<string, unknown> }>;
+  vars?: Readonly<{ params?: Record<string, unknown>; shared?: Record<string, unknown>; site?: Record<string, unknown>; pick?: { set: string; id: string } | null }>;
 }
 
 /** A panel prop or look setting worked out by an expression: `{ "expr": [...] }`. */
@@ -125,11 +125,11 @@ const OPERATORS: Record<string, Operator> = {
   },
   bind: {
     args: [1, 1],
-    help: 'a live value of the layer: ["bind", "shared.import_kw"], params.<control> or site.<field>',
+    help: 'a live value of the layer: ["bind", "shared.import_kw"], params.<control>, site.<field>, or pick.id (the entity picked now, #676)',
     plain: () => true,
     make: (_fns, [name], path, problems) => {
       const text = String(name);
-      if (!/^(params|shared|site)\.[^.]/.test(text)) problems.push(`${path}: "bind" reads params.<name>, shared.<name> or site.<name>`);
+      if (!/^(params|shared|site)\.[^.]/.test(text) && text !== 'pick.id' && text !== 'pick.set') problems.push(`${path}: "bind" reads params.<name>, shared.<name>, site.<name>, pick.id or pick.set`);
       return (scope) => readPath(scope.vars, text) ?? null;
     },
   },

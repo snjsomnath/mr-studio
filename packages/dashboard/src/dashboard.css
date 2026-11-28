@@ -1176,3 +1176,32 @@
   align-items: center;
   column-gap: calc(3 * var(--mrs-u));
 }
+
+/* ---- Panels linked with the table (#676) ---- */
+/* A row that stands for an entity is a button; the one picked on the table stands out, the rest step back. */
+.mrs-linked {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 4px;
+}
+.mrs-linked:focus-visible {
+  outline: 2px solid var(--mrs-accent);
+  outline-offset: 2px;
+}
+.mrs-has-pick [data-entity]:not(.mrs-picked),
+.mrs-has-pick > .mrs-donut-key > :not(.mrs-picked) {
+  opacity: 0.38;
+}
+.mrs-picked .mrs-bar-label,
+.mrs-picked .mrs-list-label {
+  color: var(--mrs-accent);
+  font-weight: 700;
+}
+[data-entity] {
+  transition: opacity 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-entity] {
+    transition: none;
+  }
+}

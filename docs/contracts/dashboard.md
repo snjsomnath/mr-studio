@@ -49,6 +49,8 @@ file's rows are its features' properties.
 | `where` | An [expression](expressions.md): only rows for which it is `true`. `["get", "col"]` reads the row, `["bind", …]` the panel's live values |
 | `group_by` | One value per distinct value of this column: `[{ label, value }]`, cut to the panel's list limit. A list prop needs it. A single value or a series reads the first value or all values in order |
 | `order` | With `group_by`: `highest` (the default), `lowest` or `name` (numbers in names sort as numbers) |
+| `label_by` | With `group_by`: a column that names each group on screen (a building's `name` when `group_by` is its `id`). Each item keeps the group's value as its `id`, which links it to the table (#676) |
+| `follow_pick` | A column holding an entity id: while an entity is picked on the table or a linked panel, only its rows count; with nothing picked, all rows do (#676) |
 | `time`, `at` | Together: a time column, and an expression for where the time is now. Only rows at or before `at` count. `["bind", "params.hour"]` follows the shared play head while it runs (#373) |
 
 The file is read once per controller, in the SDK's data worker when there is one (`rowsInWorker`), and the panel shows
@@ -59,6 +61,29 @@ nothing until it has arrived. Reducing it is one pass over the rows on the page,
 map stage while its widget's main prop (the first required prop that can be bound: a stat's `value`, a
 list's `items`) is missing, empty, zero or an empty list. The others move up, so the canvas never shows a
 card that says nothing, such as Sketch's Marks before anyone has drawn.
+
+### Panels linked with the table (#676)
+
+A layer's bars, list or donut panel may set `"link"` to one of the layer's entity sets (layer.md, Entities).
+Each item whose `id` is an entity's key then stands for it:
+
+```jsonc
+{ "id": "tallest", "widget": "bars", "size": "block", "title": "Tallest buildings", "link": "buildings",
+  "props": { "items": { "data": "buildings", "max": "height", "group_by": "id", "label_by": "name" }, "unit": "m" } }
+{ "id": "height", "widget": "stat", "size": "tile", "title": "Height",
+  "props": { "value": { "data": "buildings", "max": "height", "follow_pick": "id" }, "unit": "m" } }
+```
+
+- **Panel to table.** Tapping a bar, row or part picks its entity for every surface (`layer.select`): the table outlines
+  it and plays the attention cue (#105), and the controller shows it in the layer's stage. Tapping it again lets it go.
+  On the table's ribbon a linked panel only shows the pick.
+- **Table to panel.** A pick on the table, the controller's list or another panel lights up the matching item in every
+  linked panel and dims the rest; a donut fades the other parts.
+- **Following the pick.** A data query with `follow_pick` counts only the picked entity's rows, and `["bind", "pick.id"]`
+  (or `pick.set`) reads the pick in any expression or binding.
+
+There is one pick per layer, kept by the host, so the TV, the controller and the table always agree. A layer made only
+of `layer.json` (entities and panels, no code) is picked and marked on the table too. Literal items may carry an `id`.
 
 ## Where panels come from
 

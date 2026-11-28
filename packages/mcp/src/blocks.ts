@@ -187,6 +187,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function chartProblems',
   },
   {
+    id: 'linked-panels', group: 'interaction', name: 'Panels linked with the table',
+    description: "Bars, a list or a donut whose items stand for the layer's entities (#676): tapping one picks that building on the table (outlined, with the attention cue) for every surface, and a pick on the table lights it up in every linked panel and dims the rest. A dataset prop can follow the pick, so a headline shows the picked building's number.",
+    usage: "panel \"link\": \"<entity set id>\"; items with \"id\", or a data query with \"group_by\": \"id\", \"label_by\": \"name\"; \"follow_pick\": \"id\" in a data query; [\"bind\", \"pick.id\"] in expressions (docs/contracts/dashboard.md, Panels linked with the table)",
+    detect: 'export function panelLink',
+  },
+  {
     id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
     usage: "a custom layer look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",

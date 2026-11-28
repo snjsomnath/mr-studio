@@ -21,6 +21,8 @@ export interface BindSource {
   params: Record<string, unknown>;
   shared: Record<string, unknown>;
   site: Record<string, unknown>;
+  /** The entity picked now on the table or a linked panel (#676), read as `pick.id` and `pick.set`. */
+  pick?: { set: string; id: string } | null;
   /**
    * A table dataset's rows, for props that reduce one (#670): undefined while it loads or when
    * there is no such dataset. The host shows the panel again once it has loaded.

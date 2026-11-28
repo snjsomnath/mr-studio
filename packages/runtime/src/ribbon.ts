@@ -6,7 +6,7 @@
 // `table.ribbons`, defaulting to the front edge (`table.front`) on auto. What: the open layer's
 // ribbon panels, otherwise the home ribbon (the join QR). Every ribbon faces its own edge.
 
-import { LOOK_ATTRIBUTES, panelIsEmpty, resolveProps, stylePanel, themeVariables, validateRibbon } from '@mrstudio/dashboard';
+import { LOOK_ATTRIBUTES, panelIsEmpty, panelLink, resolveProps, stylePanel, themeVariables, validateRibbon } from '@mrstudio/dashboard';
 import type { PanelInput, WidgetDefinition, WidgetHandle } from '@mrstudio/dashboard';
 import type { Connection } from '@mrstudio/sdk';
 
@@ -230,7 +230,7 @@ export class Ribbons {
       panel.append(title, body);
       inner.append(panel);
       try {
-        const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source() });
+        const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer) });
         strip.mounted.push({ input, widget, handle, title });
       } catch (error) {
         console.error(`[${input.key}] ribbon panel failed to mount`, error);

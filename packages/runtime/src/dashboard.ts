@@ -1,4 +1,4 @@
-import { controlProblems, DashboardView, LOOK_ATTRIBUTES, panelIsEmpty, resolveProps, stylePanel, themeVariables, validateLayerPanels, validatePage, validatePanel } from '@mrstudio/dashboard';
+import { controlProblems, DashboardView, LOOK_ATTRIBUTES, panelIsEmpty, panelLink, resolveProps, stylePanel, themeVariables, validateLayerPanels, validatePage, validatePanel } from '@mrstudio/dashboard';
 import type { PanelInput, PanelOverflow, WidgetDefinition, WidgetHandle } from '@mrstudio/dashboard';
 import type { Connection, LayerManifest, PanelContext, PanelControls, PanelLayer, PanelSpec, StageLayout } from '@mrstudio/sdk';
 
@@ -63,6 +63,9 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
         if (!checked.has(manifest.id)) {
           report(manifest.id, validateLayerPanels(panels, registry));
           for (const problem of controlProblems(panels, controlIds(manifest))) console.warn(`[${manifest.id}] ${problem}`);
+          for (const spec of panels) {
+            if (spec.link !== undefined && !manifest.entities?.some((set) => set.id === spec.link)) console.warn(`[${manifest.id}] panels.${spec.id}.link: '${spec.link}' is not one of the layer's entity sets`);
+          }
         }
         checked.add(manifest.id);
         for (const spec of panels) {
@@ -186,7 +189,7 @@ function mountMapStage(el: HTMLElement, store: Store, connection: Connection, id
     panel.append(inner);
     into.append(panel);
     try {
-      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), say: input.say }) });
+      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(spec, input.layer), say: input.say }) });
     } catch (error) {
       console.error(`[${input.key}] stage panel failed to mount`, error);
       panel.remove();
@@ -258,6 +261,8 @@ export function panelInput(store: Store, connection: Connection, layer: string |
       site: store.state.site as unknown as Record<string, unknown>,
       // A table dataset, for panels that reduce one (#670).
       rows: (name) => panelRows(name, store.state.site.data as Record<string, unknown> | undefined),
+      // The entity picked now, on the table or a linked panel (#676): `pick.id` in bindings.
+      pick: state()?.selection ?? null,
     }),
     // A panel that reads a layer is only up while that layer is on. A slideshow made of layers
     // has nothing of its own to show: the controller's step strip speaks for it (#43).

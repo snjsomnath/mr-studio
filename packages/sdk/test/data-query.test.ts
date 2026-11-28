@@ -31,13 +31,13 @@ test('filters with an expression that reads the row and the live values', () => 
 
 test('groups into a list, biggest first unless told otherwise', () => {
   assert.deepEqual(run({ sum: 'kwh', group_by: 'building' }), [
-    { label: 'Library', value: 240 },
-    { label: 'Kårhuset', value: 200 },
-    { label: 'Depot', value: 0 },
+    { label: 'Library', value: 240, id: 'Library' },
+    { label: 'Kårhuset', value: 200, id: 'Kårhuset' },
+    { label: 'Depot', value: 0, id: 'Depot' },
   ]);
   assert.deepEqual(run({ sum: 'kwh', group_by: 'year', order: 'name' }), [
-    { label: '2020', value: 320 },
-    { label: '2021', value: 120 },
+    { label: '2020', value: 320, id: '2020' },
+    { label: '2021', value: 120, id: '2021' },
   ]);
   assert.deepEqual((run({ max: 'kwh', group_by: 'use', order: 'lowest' }) as { label: string }[]).map((i) => i.label), ['school', 'public']);
 });
@@ -48,9 +48,27 @@ test('follows the play head through a time column', () => {
   assert.equal(run({ latest: 'kwh', time: 'hour', at }), 80);
   assert.equal(runDataQuery(rows, { data: 'energy', sum: 'kwh', time: 'hour', at }, { params: { hour: 7 } }), 0);
   assert.deepEqual(run({ latest: 'kwh', group_by: 'building', time: 'hour', at }), [
-    { label: 'Library', value: 200 },
-    { label: 'Kårhuset', value: 80 },
+    { label: 'Library', value: 200, id: 'Library' },
+    { label: 'Kårhuset', value: 80, id: 'Kårhuset' },
   ]);
+});
+
+test('names groups by another column and follows the pick on the table (#676)', () => {
+  const linked = [
+    { id: 'b1', name: 'Library', kwh: 200 },
+    { id: 'b1', name: 'Library', kwh: 40 },
+    { id: 'b2', name: 'Kårhuset', kwh: 120 },
+  ];
+  assert.deepEqual(runDataQuery(linked, { data: 'e', sum: 'kwh', group_by: 'id', label_by: 'name' }), [
+    { label: 'Library', value: 240, id: 'b1' },
+    { label: 'Kårhuset', value: 120, id: 'b2' },
+  ]);
+  const follow: DataQuery = { data: 'e', sum: 'kwh', follow_pick: 'id' };
+  assert.equal(runDataQuery(linked, follow, {}), 360);
+  assert.equal(runDataQuery(linked, follow, { pick: null }), 360);
+  assert.equal(runDataQuery(linked, follow, { pick: { set: 'buildings', id: 'b2' } }), 120);
+  assert.deepEqual(dataQueryProblems(follow), { problems: [], reads: ['pick.id'] });
+  assert.match(dataQueryProblems({ data: 'e', sum: 'kwh', label_by: 'name' }).problems[0]!, /label_by only applies with group_by/);
 });
 
 test('says what is wrong with a query, and a faulty one gives null', () => {

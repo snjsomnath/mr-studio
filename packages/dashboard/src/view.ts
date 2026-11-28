@@ -1,7 +1,7 @@
 // The dashboard canvas: mounts panels on the grid, keeps them in step with the
 // state, and turns pages. Nothing here knows about a particular layer or site.
 
-import type { PanelControls, PanelLayer, PanelSpec } from '@mrstudio/sdk';
+import type { PanelControls, PanelLayer, PanelLink, PanelSpec } from '@mrstudio/sdk';
 
 import { panelIsEmpty, panelShown, panelTone, resolveProps } from './bind.ts';
 import type { BindSource } from './bind.ts';
@@ -16,6 +16,21 @@ import { panelReads, validatePanel } from './validate.ts';
 import type { Issue } from './validate.ts';
 import { h, setText } from './widgets/dom.ts';
 import { coreWidgets } from './widgets/index.ts';
+
+/**
+ * A panel's link with the table (#676), from its `link` and its layer: undefined when it has
+ * neither. Picking the one already picked lets it go, so a second tap clears the table.
+ */
+export function panelLink(spec: Pick<PanelSpec, 'link'>, layer: PanelLayer | undefined): PanelLink | undefined {
+  const set = spec.link;
+  if (typeof set !== 'string' || !layer) return undefined;
+  return {
+    set,
+    touch: layer.touch,
+    picked: () => (layer.selection?.set === set ? layer.selection.id : null),
+    pick: (id) => layer.select(set, id),
+  };
+}
 
 /** A panel offered to the canvas. */
 export interface PanelInput {
@@ -344,7 +359,7 @@ export class DashboardView {
     const body = h('div', 'mrs-panel-body');
     el.append(title, body);
     try {
-      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), say: input.say });
+      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer), say: input.say });
       const mounted = { input, widget, el, title, handle };
       this.mounted.set(input.key, mounted);
       return mounted;

@@ -36,6 +36,16 @@ export interface DataQuery {
   group_by?: string;
   /** With group_by: the order of the list. */
   order?: (typeof DATA_ORDERS)[number];
+  /**
+   * With group_by: a column whose value names each group on the screen, such as a building's name
+   * when `group_by` is its id (#676). The group's own value stays its `id`, which links it to the table.
+   */
+  label_by?: string;
+  /**
+   * A column holding the id of a table entity (#676): while one is picked on the table or on a
+   * panel, only its rows count; with nothing picked, all rows do.
+   */
+  follow_pick?: string;
   /** A column holding time (an hour, a year, a step): only rows at or before `at` count. */
   time?: string;
   /** Where the time is now, usually the shared play head: `["bind", "params.hour"]`. */
@@ -43,9 +53,9 @@ export interface DataQuery {
 }
 
 export type DataRow = Readonly<Record<string, unknown>>;
-export type DataResult = number | string | { label: string; value: number }[] | null;
+export type DataResult = number | string | { label: string; value: number; id: string }[] | null;
 
-const KEYS = new Set(['data', ...DATA_REDUCTIONS, 'where', 'group_by', 'order', 'time', 'at']);
+const KEYS = new Set(['data', ...DATA_REDUCTIONS, 'where', 'group_by', 'order', 'label_by', 'follow_pick', 'time', 'at']);
 
 /** Whether a prop is a data query: an object with `data`. */
 export function isDataQuery(value: unknown): value is DataQuery {
@@ -76,9 +86,11 @@ export function dataQueryProblems(query: DataQuery): { problems: string[]; reads
     }
   }
   if (query.latest !== undefined && query.group_by !== undefined && query.time === undefined) problems.push('latest with group_by needs time, to know which row is the latest in each group');
-  for (const key of ['group_by', 'time'] as const) if (query[key] !== undefined && (typeof query[key] !== 'string' || !query[key])) problems.push(`${key}: a column name`);
+  for (const key of ['group_by', 'time', 'label_by', 'follow_pick'] as const) if (query[key] !== undefined && (typeof query[key] !== 'string' || !query[key])) problems.push(`${key}: a column name`);
   if (query.order !== undefined && !(DATA_ORDERS as readonly string[]).includes(query.order)) problems.push(`order: one of ${DATA_ORDERS.join(', ')}`);
   if (query.order !== undefined && query.group_by === undefined) problems.push('order only applies with group_by');
+  if (query.label_by !== undefined && query.group_by === undefined) problems.push('label_by only applies with group_by');
+  if (query.follow_pick !== undefined) reads.push('pick.id');
   if ((query.time === undefined) !== (query.at === undefined)) problems.push('time and at go together: the time column, and where the time is now');
   for (const key of ['where', 'at'] as const) {
     if (query[key] === undefined) continue;
@@ -137,6 +149,12 @@ export function runDataQuery(rows: readonly DataRow[], query: DataQuery, vars: E
     const where = expression(query.where);
     kept = kept.filter((row) => where.evaluate({ item: row, vars }) === true);
   }
+  if (query.follow_pick !== undefined) {
+    // Only the picked entity's rows while one is picked (#676).
+    const picked = (vars as { pick?: { id?: unknown } | null }).pick?.id;
+    const column = query.follow_pick;
+    if (picked !== undefined && picked !== null && picked !== '') kept = kept.filter((row) => row[column] !== undefined && row[column] !== null && String(row[column]) === String(picked));
+  }
   if (query.time !== undefined) {
     const at = number(expression(query.at).evaluate({ vars }));
     const time = query.time;
@@ -155,10 +173,11 @@ export function runDataQuery(rows: readonly DataRow[], query: DataQuery, vars: E
     if (!group) groups.set(name, (group = []));
     group.push(row);
   }
-  const list: { label: string; value: number }[] = [];
-  for (const [label, group] of groups) {
+  const list: { label: string; value: number; id: string }[] = [];
+  for (const [id, group] of groups) {
     const value = number(reduceRows(group, how.reduce, how.column, query.time));
-    if (value !== null) list.push({ label, value });
+    const named = query.label_by === undefined ? undefined : group.find((row) => row[query.label_by!] !== undefined && row[query.label_by!] !== null && row[query.label_by!] !== '')?.[query.label_by];
+    if (value !== null) list.push({ label: named === undefined ? id : String(named), value, id });
   }
   const order = query.order ?? 'highest';
   const collator = new Intl.Collator(undefined, { numeric: true });
