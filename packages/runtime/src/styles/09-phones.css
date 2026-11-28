@@ -171,6 +171,23 @@ body[data-role='phone'] .layer-card > header {
   color: #1d1d1f;
   font-size: 0.95rem;
   line-height: 1.4;
+  /* The full notice is long on a small phone: it scrolls, and the answer stays below it. */
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.recording-notice-card p {
+  margin: 0 0 0.6rem;
+}
+
+.recording-notice-contact {
+  font-weight: 600;
+}
+
+.recording-notice-rights summary {
+  cursor: pointer;
+  color: #0b57d0;
+  margin-bottom: 0.4rem;
 }
 
 .recording-notice-card h2 {
@@ -193,6 +210,12 @@ body[data-role='phone'] .layer-card > header {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.75rem;
+  /* The answer stays in view while the notice scrolls. */
+  position: sticky;
+  bottom: -1.25rem;
+  padding: 0.75rem 0 1.25rem;
+  margin-bottom: -1.25rem;
+  background: #fff;
 }
 
 .recording-notice-row .action {

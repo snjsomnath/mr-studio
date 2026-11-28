@@ -368,8 +368,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(3));
             live.request(Role::Tv, 1, method, &p).unwrap()
         };
-        let id = tv("recording.start", json!({ "consent": false }))["recording"]["id"].as_str().unwrap().to_string();
+        let id = tv("recording.start", json!({ "contact": "Test organiser" }))["recording"]["id"].as_str().unwrap().to_string();
         let phone = live.join(Role::Phone, Some(&code), None).unwrap().surface;
+        live.request(Role::Phone, phone, "recording.consent", &json!({ "join": true })).unwrap();
         tv("layer.activate", json!({ "layer": "sunlight", "active": true }));
         tv("layer.set", json!({ "layer": "sunlight", "params": { "hour": 9.5 } }));
         std::thread::sleep(Duration::from_millis(3));

@@ -65,15 +65,53 @@ device or browser details are logged.
 
 ### Asking phones first (#530)
 
-With `consent` on (the default; the Record form's "Ask phones before recording them"), each
-phone sees a notice before anything else, also when recording starts mid-session: that the
-session is recorded, what is kept, the organiser's own `notice` if any, and **Join** or **Just
-watch** (`recording.consent`). Until a phone answers, its changes are refused and nothing from
-it is in the log; its `join` line is written when it picks Join. Just watch gives up its seat
-and the phone only looks around, as at a full table (#462). The phone remembers its answer for
-that recording, so a reload does not ask again. The wording is a placeholder until it has been
-agreed (it may need a GDPR review); the strings are in `packages/runtime/src/join.ts` and
-`i18n.ts`.
+Every phone is asked, always: `recording.start { consent: false }` is refused. Each phone sees
+the notice before anything else, also when recording starts mid-session, and picks **I agree,
+join** or **Just watch** (`recording.consent`). Until a phone answers, its changes are refused
+and nothing from it is in the log; its `join` line is written when it agrees. Just watch gives
+up its seat and the phone only looks around, as at a full table (#462). The phone remembers its
+answer for that recording, so a reload does not ask again.
+
+A recording must say who is responsible and how to reach them: `recording.start { contact }`
+(the Record form's **Responsible and contact**) is required and shown on the notice.
+
+The notice's standard words are version `CONSENT_VERSION` (1), on the conservative side of GDPR
+by design (no formal review, decided 2026-11-26): it is recorded, why (to review it and for
+research; results may be published, never identifying anyone), what is kept (drawings, votes,
+words, photos and sounds with the time, under the animal name; nothing about the phone; no place
+but a spot the visitor places), who sees it (the organisers), for how long (one year), that
+taking part is voluntary and can be withdrawn at any time, also afterwards, not to photograph
+other people's faces, that under-13s ask a parent or guardian, the contact, and under **Your
+rights** the legal basis (consent, GDPR article 6.1 a), access, removal and IMY. The organiser's
+own `notice` is shown under them. The strings are in `packages/runtime/src/join.ts` and
+`i18n.ts`; change them only with a new `CONSENT_VERSION` in `crates/mrs-host/src/hub/recording.rs`.
+
+**A record of consent.** Each answer is a log line `{ k: "consent", slot, join, version }`:
+which seat said what, to which words. For Just watch it is the only line that seat leaves.
+
+### Keeping, removing and exporting (#530)
+
+- **One year.** `recording.json` has `keep_until` (a year after it was made). After that day,
+  Home lists it under Recorded sessions with **Delete…**, **Keep one more year…** (a reason is
+  required and saved in `kept_longer` with the date) and **Export for research, then delete…**.
+  Nothing is deleted without a person choosing it.
+- **Remove a participant.** Home's **Participants…** on a recording lists its seats by the fun
+  name the phone showed ("Seat 2, Sunny Fox") with what each left. Removing one
+  (`mrs_host::remove_participant`) deletes every line of that seat from the log, its photos and
+  sounds and its consent with them, and the checkpoints from its first line on (playback replays
+  from the one before). `removals` in `recording.json` keeps the date and how many items, never
+  what. What a phone did before recording started lives only in the start snapshot's layer state
+  and cannot be told apart.
+- **Export checks.** Export… warns when the table copy holds data marked not to be shared
+  (`data_licences`, #731), and leaves the field walk's photos and sounds out unless ticked.
+- **Export for research** (`mrs_host::research_export`): a zip with `about.json`, `events.json`
+  and `events.csv`. Seats become Participant 1, 2, 3 in order of appearance; time is seconds from
+  the start; typed names, the facilitator, the contact, surfaces and the table are never in it,
+  nor photos or sounds. Words people typed become "[words left out]" unless ticked, and field
+  walk spots' places only when ticked. Short ids and numbers stay, so the analysis can count.
+
+Still for the organiser, outside the app: whether their study needs ethical approval, and keeping
+exported files somewhere suitable. The Record form says so.
 
 ### `feeds.jsonl` and `feeds/`: what the outside answered (#523)
 
