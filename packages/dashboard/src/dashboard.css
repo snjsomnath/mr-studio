@@ -113,12 +113,15 @@
   background: var(--mrs-artwork) center / var(--mrs-artwork-fit, cover) no-repeat;
   opacity: var(--mrs-artwork-opacity, 0.15);
 }
+/* The shape never sizes its panel: it fills whatever box the panel has, so a one-row band stays one row. */
 .mrs-decor {
   flex: 1;
   min-height: 0;
-  display: flex;
+  position: relative;
 }
 .mrs-decor svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
