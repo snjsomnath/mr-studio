@@ -4,6 +4,7 @@ import { el } from '../controls.ts';
 import { icon } from './icons.ts';
 import { TARGETS } from './importer.ts';
 import type { ImportReport } from './importer.ts';
+import { shell } from './editor.ts';
 
 /**
  * "Fetch everything from open data" (#310), at the top of the wizard's "Your place": every
@@ -14,6 +15,9 @@ import type { ImportReport } from './importer.ts';
  */
 
 /** What the card needs from the window around it. */
+/** A fetch shorter than this needs no notification: the person is still looking (#702). */
+const NOTIFY_AFTER_MS = 10_000;
+
 export interface FetchAllHost {
   site(): SiteInfo;
   /** Holds back the reload that `site.changed` causes, until released, so that all the imports land as one. */
@@ -102,6 +106,7 @@ export class FetchAll {
     for (const row of this.rows) {
       const item = el('li', `fa-row is-${row.status}`);
       item.dataset.dataset = row.dataset;
+      item.dataset.from = row.from;
       const tick = el('input');
       Object.assign(tick, { type: 'checkbox', checked: row.picked, disabled: this.busy, ariaLabel: `Fetch ${row.name.toLowerCase()}` });
       tick.addEventListener('change', () => {
@@ -187,7 +192,7 @@ export class FetchAll {
   private clock(): HTMLElement {
     const line = el('span', 'fa-clock');
     line.setAttribute('role', 'status');
-    // Which server and part the host is asking now (#424), e.g. "Asking overpass-api.de, part 2 of 4".
+    // Which server and part the host is asking now (#424), e.g. "Asking OpenStreetMap, part 2 of 4".
     let asking = '';
     const say = () => {
       const seconds = Math.floor((Date.now() - this.since) / 1000);
@@ -199,7 +204,11 @@ export class FetchAll {
           .catch(() => undefined);
       }
       const slow = osm && seconds >= 15 ? 'OpenStreetMap is busy, so this can take a minute. It tries the next server if one does not answer. ' : '';
-      line.textContent = osm && asking ? `${slow}${asking}… ${seconds} s` : slow ? `${slow}${seconds} s` : seconds >= 2 ? `${seconds} s` : '';
+      // Each OpenStreetMap row being fetched says what is happening to it now (#712); the line under the list keeps the time.
+      if (osm && asking) {
+        for (const words of this.element.querySelectorAll<HTMLElement>('.fa-row.is-fetching[data-from="osm"] .fa-status > span:last-child')) words.textContent = `${asking}…`;
+      }
+      line.textContent = slow ? `${slow}${seconds} s` : seconds >= 2 ? `${seconds} s` : '';
     };
     say();
     const timer = setInterval(() => (line.isConnected && this.busy ? say() : clearInterval(timer)), 1000);
@@ -244,6 +253,13 @@ export class FetchAll {
         // As above: the list is lost with the reload, and the rows below still show what is on the table.
       }
       this.render();
+      // Bringing data in can take minutes: the computer says when it is done, if the person went elsewhere (#702).
+      if (Date.now() - this.since > NOTIFY_AFTER_MS) {
+        const done = rows.filter((r) => r.status === 'done').length;
+        const failed = rows.filter((r) => r.status === 'failed').length;
+        const body = failed ? `${done} of ${rows.length} came in. ${failed} could not be fetched.` : `${done} of ${rows.length} came in.`;
+        shell()?.('job_finished', { title: 'Data is in', body }).catch(() => {});
+      }
       // One reload for everything that came in.
       this.host.hold(false);
     }

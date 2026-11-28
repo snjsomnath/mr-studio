@@ -8,6 +8,7 @@ import type { Language } from './i18n.ts';
 import { entitySender, baseContext, isAtRest, paramSender } from './layer-manager.ts';
 import { loadEntities } from './entities.ts';
 import { entityLog } from './entity-log.ts';
+import { periodWidget } from './period-control.ts';
 
 export { isAtRest };
 import { mountStage } from './dashboard.ts';
@@ -42,7 +43,22 @@ export function clock(hours: number): string {
   return formatClock(hours);
 }
 
+/**
+ * A range without a unit that runs within 0 to 1 (opacity, volume, a share) reads as a percentage
+ * (#710): 85 %, not 0.85. Its value stays a fraction; only what people see and type changes.
+ */
+export function isShare(control: Extract<Control, { type: 'range' }>): boolean {
+  return !control.unit && control.min >= 0 && control.max <= 1;
+}
+
+/** What the typing field starts with: the value as it reads, without its unit. */
+function typedValue(value: number, control: Extract<Control, { type: 'range' }>): string {
+  if (control.unit === 'h') return clock(value);
+  return isShare(control) ? String(Number((value * 100).toFixed(1))) : String(value);
+}
+
 function formatNumber(value: number, control: Extract<Control, { type: 'range' }>): string {
+  if (isShare(control)) return formatUnit(value * 100, '%', control.step && control.step < 0.01 ? 1 : 0);
   // Hours read as a clock (#64), not as a decimal.
   const decimals = control.step && control.step < 1 ? Math.min(3, String(control.step).split('.')[1]?.length ?? 0) : 0;
   // One formatter (#397): the session's decimal mark, and 270° but 5 m/s.
@@ -59,6 +75,8 @@ export function parseValue(text: string, control: Extract<Control, { type: 'rang
   // A typed number reads with a point or a comma, and its unit after it is ignored (#397).
   let value = control.unit === 'h' && time ? Number(time[1]) + Number(time[2]) / 60 : parseNumber(clean.replace(/[^\d.,\s\u00a0−-]+$/, ''));
   if (value === null || !Number.isFinite(value)) return null;
+  // A share is typed as a percentage (#710): "85" or "85 %" is 0.85.
+  if (isShare(control)) value /= 100;
   value = Math.min(control.max, Math.max(control.min, value));
   if (control.step) value = control.min + Math.round((value - control.min) / control.step) * control.step;
   return Number(value.toFixed(6));
@@ -254,6 +272,8 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
   const id = `c-${Math.random().toString(36).slice(2)}`;
   const label = el('label', 'control-label', control.label);
   label.htmlFor = id;
+  // The full words when a narrow panel cuts the label short (#710).
+  label.title = control.label;
   if (control.help) row.title = control.help;
   let sync: (value: unknown, params?: Record<string, unknown>, shared?: Record<string, unknown>) => void = () => {};
 
@@ -290,11 +310,11 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
         readout.tabIndex = 0;
         readout.classList.add('is-exact');
         readout.setAttribute('role', 'button');
-        readout.title = control.unit === 'h' ? 'Click to type a time, such as 13:30' : `Click to type a value from ${control.min} to ${control.max}${control.unit ? ` ${control.unit}` : ''}`;
+        readout.title = control.unit === 'h' ? 'Click to type a time, such as 13:30' : isShare(control) ? `Click to type a percentage from ${typedValue(control.min, control)} to ${typedValue(control.max, control)}` : `Click to type a value from ${control.min} to ${control.max}${control.unit ? ` ${control.unit}` : ''}`;
         const edit = (): void => {
           if (head.querySelector('.control-exact')) return;
           const field = el('input', 'control-exact');
-          Object.assign(field, { type: 'text', inputMode: control.unit === 'h' ? 'text' : 'decimal', value: saved === null ? '' : control.unit === 'h' ? clock(saved) : String(saved) });
+          Object.assign(field, { type: 'text', inputMode: control.unit === 'h' ? 'text' : 'decimal', value: saved === null ? '' : typedValue(saved, control) });
           field.setAttribute('aria-label', `${control.label}${control.unit ? `, ${control.unit === 'h' ? 'time' : control.unit}` : ''}`);
           readout.hidden = true;
           readout.after(field);
@@ -321,8 +341,8 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
               event.preventDefault();
               const now = parseValue(field.value, control) ?? saved ?? control.min;
               const step = (control.step ?? (control.max - control.min) / 100) * (event.shiftKey ? 10 : 1);
-              const next = parseValue(String(now + (event.key === 'ArrowUp' ? step : -step)), control) ?? now;
-              field.value = control.unit === 'h' ? clock(next) : String(next);
+              const next = parseValue(typedValue(now + (event.key === 'ArrowUp' ? step : -step), control), control) ?? now;
+              field.value = typedValue(next, control);
             }
           });
           field.addEventListener('blur', () => finish(true));
@@ -358,6 +378,9 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
       row.append(el('div', 'control-label', control.label), group);
       break;
     }
+    case 'period':
+      sync = periodWidget(row, id, control, send);
+      break;
     case 'toggle': {
       const input = el('input');
       Object.assign(input, { id, type: 'checkbox', className: 'switch' });
@@ -483,16 +506,6 @@ export function layerButton(
 /** Layers of these categories are the map at rest. They have no button on the controller. */
 export function isAmbient(manifest: LayerManifest): boolean {
   return manifest.category === 'base' || manifest.category === 'ambient';
-}
-
-
-/**
- * Layer packages the editor offers to add. The building blocks demo shows the SDK to
- * developers; it is not a layer an author would put on a table (#38). Sites that
- * already have it keep it.
- */
-export function isOffered(manifest: LayerManifest): boolean {
-  return manifest.id !== 'blocks-demo';
 }
 
 /** The side a site's layer buttons default to: `tv.rail`, unless that hides them. */
@@ -970,11 +983,11 @@ function entitySetPart(
   // A log of layers under the picked one (#602): a well's soil and rock, from the top down.
   const log = set.log ? entityLog(store.state.site, set.log) : null;
   part.append(head, facts, ...(log ? [log.element] : []), controls, actions);
-  if (set.controls.length === 0) actions.hidden = true;
+  if ((set.controls ?? []).length === 0) actions.hidden = true;
 
   let features: EntityFeature[] = [];
   let picked: string | null = null;
-  const widgets = set.controls.map((control) =>
+  const widgets = (set.controls ?? []).map((control) =>
     widget(
       { ...control, label: say(control.label, manifest) } as Control,
       (value) => picked !== null && setEntity(set.id, picked, { [control.id]: value }),
@@ -1557,7 +1570,7 @@ export class Controller {
     // The picked entity's own controls come before the layer's, as the thing in hand (#279). A
     // set that is only read (tap to read, a well's log, #602) comes after the layer's main controls,
     // so a Dig slider is not pushed down by a column of layers.
-    const readOnly = (manifest.entities ?? []).every((set) => set.controls.length === 0);
+    const readOnly = (manifest.entities ?? []).every((set) => (set.controls ?? []).length === 0);
     if (!entities.element.hidden && !readOnly) body.append(entities.element);
     if (!stage.hidden) body.append(stage);
     // A layout of panels is the view: the generated control rows stay away unless it asks for them.
@@ -1810,6 +1823,8 @@ export class Controller {
     if (!line) return;
     const { state } = this.store;
     const credits = new Set<string>();
+    // The credits the table's own data asks for (#731): OpenStreetMap, Lantmäteriet…
+    for (const line of state.site.attributions ?? []) if (line.trim()) credits.add(line.trim());
     for (const id of state.scene) {
       const layer = state.layers[id];
       const source = layer?.active ? layer.shared?.source : undefined;

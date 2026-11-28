@@ -21,9 +21,12 @@ export interface SiteJson {
   /** Outside compute the table's layers reach through the host (#278): programs the host
    * starts beside the table (a Python model in its own venv) or addresses it forwards to. */
   services?: Service[];
-  /** How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best" }`. */
+  /** How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best", "sounds": 0..1 }`. */
   display?: unknown;
   branding?: Branding;
+  /** Where the table's data came from and on what terms (#731): sources, licences, credits
+   * and whether a file may travel with the table. See `data_licences.rs`. */
+  data_licences?: DataLicence[];
 }
 
 export interface LonLat {
@@ -49,8 +52,9 @@ export interface Table {
   ribbons?: Ribbons;
   /** A soft glow in the projector's blank space in the model's own colours (#476, present.md, Ambient glow). */
   glow?: Glow | null;
-  /** How the projected table opens when it starts and after the controller's Reset: the layers
-   * fading in one after another (the default) or the zoom in from the city around it (#446). */
+  /** How the projected table opens when it starts and after the controller's Reset: the place
+   * building itself from its streets, buildings and trees (the default, #697), the layers fading
+   * in one after another, or the zoom in from the city around it (#446). */
   intro?: Intro | null;
 }
 
@@ -84,7 +88,7 @@ export interface Glow {
 export type GlowColours = 'edges' | 'one';
 
 /** The projected table's opening (present.md, Opening). */
-export type Intro = 'fade' | 'zoom';
+export type Intro = 'build' | 'fade' | 'zoom';
 
 export interface SceneSpec {
   cell_m: number;
@@ -237,7 +241,7 @@ export interface LayerButton {
   /** Kept off the controller and phones without taking the layer out of the table (#58). */
   hidden?: boolean;
   /** Who made what the layer shows, as one line under its name on the controller (#659),
-   * such as "Artwork by Vishvi Rajakaruna and Fabio Latino". */
+   * such as "Drawings by the original artist". */
   credit?: string | null;
   /** How the controller shows the layer's legend (#660). Without it, `auto`. */
   legend?: LegendMode | null;
@@ -436,3 +440,21 @@ export interface Branding {
    * names, slide titles and the like. A layer's own words are in its package (`locales/`). */
   translations?: Record<string, Record<string, string>>;
 }
+
+/** A `site.json` `data_licences` entry: the terms of some of the table's files. */
+export interface DataLicence {
+  /** Site-relative paths. A path ending in `/` or `*` covers everything under it. */
+  files: string[];
+  /** Who it came from, such as "Lantmäteriet" or "SGU". */
+  source: string;
+  /** The licence, such as "CC0", "ODbL-1.0", "CC BY 4.0" or "FUK". */
+  licence?: string | null;
+  /** The credit to show, such as "© Lantmäteriet". */
+  attribution?: string | null;
+  /** Whether it may travel with the table. Worked out from the licence when left out. */
+  share?: Share | null;
+  note?: string | null;
+}
+
+/** Whether a file may leave this computer with the table. */
+export type Share = 'open' | 'attribution' | 'restricted';

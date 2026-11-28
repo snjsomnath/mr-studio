@@ -6,7 +6,7 @@
 // `table.ribbons`, defaulting to the front edge (`table.front`) on auto. What: the open layer's
 // ribbon panels, otherwise the home ribbon (the join QR). Every ribbon faces its own edge.
 
-import { LOOK_ATTRIBUTES, resolveProps, themeVariables, validateRibbon } from '@mrstudio/dashboard';
+import { LOOK_ATTRIBUTES, panelIsEmpty, panelLink, resolveProps, stylePanel, themeVariables, validateRibbon } from '@mrstudio/dashboard';
 import type { PanelInput, WidgetDefinition, WidgetHandle } from '@mrstudio/dashboard';
 import type { Connection } from '@mrstudio/sdk';
 
@@ -18,6 +18,7 @@ import { widgets, withTeamWidgets } from './registry.ts';
 import { ribbonBands } from './ribbon-bands.ts';
 import type { Band, Side } from './ribbon-bands.ts';
 import type { Store } from './store.ts';
+import { onPanelRows } from './panel-data.ts';
 
 /** Where the model is in the host's pixels, and the host's size. */
 type Measured = { footprint: [number, number][]; surface: { width: number; height: number } };
@@ -80,6 +81,8 @@ export class Ribbons {
     // A running play head (#373) moves the strip's clock between the table's updates, so it reads
     // the same minute as the controller (#584).
     store.onClock(() => this.queue());
+    // A dataset a strip panel reduces has been read (#670).
+    onPanelRows(() => this.queue());
     store.onTv(() => this.layout());
     // The visitors' language changed (#80): every strip draws again in it.
     window.addEventListener('mrs-language', () => {
@@ -227,7 +230,7 @@ export class Ribbons {
       panel.append(title, body);
       inner.append(panel);
       try {
-        const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer });
+        const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer) });
         strip.mounted.push({ input, widget, handle, title });
       } catch (error) {
         console.error(`[${input.key}] ribbon panel failed to mount`, error);
@@ -241,8 +244,9 @@ export class Ribbons {
       const source = input.source();
       const when = input.spec.visibleWhen;
       const panel = title.parentElement!;
-      panel.hidden = (input.active && !input.active()) || (when ? !Object.entries(when).every(([k, v]) => (Array.isArray(v) ? v.includes(source.params[k]) : source.params[k] === v)) : false);
+      panel.hidden = (input.active && !input.active()) || (when ? !Object.entries(when).every(([k, v]) => (Array.isArray(v) ? v.includes(source.params[k]) : source.params[k] === v)) : false) || panelIsEmpty(widget, input.spec, source);
       if (panel.hidden) continue;
+      stylePanel(panel, input.spec, source);
       try {
         handle.update(resolveProps(widget, input.spec.props, input.spec.size, source));
       } catch (error) {

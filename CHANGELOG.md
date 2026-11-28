@@ -4,6 +4,248 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.66.0 (2026-11-28)
+
+### New
+
+#### Controller pages that follow the table (#677)
+
+A hand-made controller page can now say when it comes up: while a layer is on, or while a slideshow is at one of its steps (`"follows": { "layer": "slideshow", "step": 2 }`). It comes up as soon as the table gets there and stays while it is there; pages without a rule take turns as before. The editor sets this under **Controller pages… › Comes up** and lists what each page follows, and the guide's phone has a **Controller page** row to pin any page while they talk (Reset lets go of the pin).
+
+![The editor's Comes up choice, the guide's page buttons, and the controller following a slideshow step](docs/screenshots/677-pages-follow.png)
+
+### For developers
+
+#### Licence signing crates updated: ed25519-dalek 3 and getrandom 0.4
+
+The two open dependency updates for `crates/mrs-licence` are folded into one change: ed25519-dalek 2 → 3 (licence file signatures) and getrandom 0.3 → 0.4 (install codes). No code changes were needed. Licence files signed before still read back, and the licence tests pass.
+
+## 0.65.0 (2026-11-28)
+
+### New
+
+#### Charts described in a few lines of JSON (#675)
+
+A new Chart panel draws stacked bars, lines, areas, points, target lines, rings and heat cells from a short description, without code. It takes the rows a layer publishes or a dataset query. Up to three marks share one set of axes, such as bars with a target line. It is drawn by MR Studio itself, so it always uses the theme's type and colours. A description that asks for raw colours or fonts is refused, and its reading cost comes from what it draws, so a chart can't overload its panel.
+
+![Stacked bars with a target line, solar and demand areas, visitors as heat cells, a scatter of use by size and a ring by source](docs/screenshots/675-chart-spec.png)
+
+#### Panels linked with the table (#676)
+
+A bars, list, donut or chart panel can now set `"link": "buildings"` (one of the layer's entity sets). Tapping a bar picks that building on the table, where it is outlined and the attention cue plays, and a building picked on the table lights up its bar on every linked panel while the rest step back. A dataset panel can follow the pick (`follow_pick`), so a headline shows the picked building's own number, and `label_by` names grouped bars by a column such as `name`. A layer made only of layer.json now gets its entities picked and outlined on the table too.
+
+![A bar tapped on the TV, and the same building outlined on the table](docs/screenshots/676-linked-panels.png)
+
+## 0.64.0 (2026-11-28)
+
+### New
+
+#### Your own pictograms on the table (#674)
+
+A point look can now use the table's own SVG pictograms as well as the 12 built-in ones. Put an SVG in `data/media/icons/` and it shows up in the Pictogram row of the layer styler. It is checked against the same safe list as drawings, then tinted by the look's colour so it follows the palette, and drawn as one small image per point so the table stays smooth. An SVG with `{{column}}` placeholders is a marker template: each point fills in its own values (a bike stand shows how many spaces it has), and `{{color}}` takes the look's colour. Each distinct marker is drawn once and reused.
+
+![Benches with the table's own pictogram, and bike stands as a marker template showing each stand's number of spaces](docs/screenshots/674-icon-files.png)
+
+## 0.63.0 (2026-11-28)
+
+### New
+
+#### Drawings that move with the table (#673)
+
+A panel can now show an SVG drawing from the table folder and bring it to life without code. Its shapes can follow live values: a needle turns, a number updates, a ring changes colour by rule, a dot shows only while something is true. Its own CSS or SMIL animation plays and can be paused. Shapes marked as buttons press a layer's action or set one of its controls from the controller. Every drawing is checked against a safe list first (no scripts, links out, images, glows or blur, at most 200 kB). A drawing that breaks a rule isn't shown, and the panel says why.
+
+![A solar dial drawn from an SVG: the ring, needle and number follow the roofs' output, with Today and 2030 buttons; beside it, a refused drawing says it has a script](docs/screenshots/673-svg-panel.png)
+
+## 0.62.0 (2026-11-28)
+
+### New
+
+#### Text boxes that read live numbers (#671)
+
+A Note panel can now write live values into its sentence: "The roofs made **{{kwh}}** today, {{delta}} more than a year ago." Each value is bound, worked out with an expression or typed in, and written with its unit, decimals or as a percent, in the visitors' number style (5,0 in Swedish). Words between `**` are bold, and a value can take the accent colour. The box size sets how much it holds (a tile 64 characters and two values, a wide box 128 and four), and longer text is refused when the panel is checked instead of being drawn smaller.
+
+![A tile and a wide text box with live values](docs/screenshots/671-text-values.png)
+
+#### Panels that change colour by rule (#672)
+
+A panel can now take a colour from the theme by rule: green while the load is under 80 %, amber above it, red over 100 %. One rule written as an expression covers all of it, and only the theme's colours are allowed. A toned panel gets a tint and a stripe, and its number or gauge takes the colour. A panel can also be held back while a rule is false, such as "Exporting now" only while the roofs export. It keeps its place, so nothing else on the screen moves.
+
+![Three feeder gauges in green, amber and red, a self-sufficiency figure in green, and an empty cell where a held-back panel waits](docs/screenshots/672-panel-tones.png)
+
+## 0.61.0 (2026-11-28)
+
+### New
+
+#### Panels that read a dataset (#670)
+
+A TV or controller panel can now read one of the table's CSV or GeoJSON files and work out its number straight from it, with no layer and no code. It can add up a column, average it, take its smallest or largest value, count rows, or show the latest value. It can keep only some rows with a formula, and group them into a list for bars, a list or a donut. With a time column, it follows the play head, for example energy used so far today. Files are read in the background, so the controller stays smooth.
+
+![A page of numbers from energy.csv and buildings.geojson: counts, an average, bars and a donut grouped by use, and a curve through the day](docs/screenshots/670-dataset-panels.png)
+
+#### Controller size for each screen (#682)
+
+The controller can now be drawn larger or smaller on each screen, from 80% to 150%, for a smaller monitor or a bigger TV. Find it in Settings › Colour under Controller size. Text, buttons and dashboard panels grow together. Dashboard panels that no longer fit move to another page instead of spilling. The fit test checks every widget at 150%. The table keeps its size on the model. In a browser, add `?size=1.2` to a screen's address.
+
+![The controller at 100% and at 130% on the same TV, and the Controller size slider in Settings](docs/screenshots/682-controller-size.png)
+
+#### Calmer Home cards that look like their tables (#709)
+
+Until a table has a picture from a last visit, its card on Home is now drawn from the table's own streets and buildings, so it no longer shows the same striped placeholder as every other table. The Duplicate, Open read-only and Delete pills are gone from every card. They are now in a ⋯ menu, which also opens with a right-click and adds Show in folder. Clicking a card still opens the table. The folder path shows only on hover. The sidebar no longer repeats the three start cards, and Open a folder and Open a table file now have illustrations that match New table.
+
+![Home with a drawn table card and its menu](docs/screenshots/709-home-cards.png)
+
+#### Empty cards stay off the screen (#752)
+
+A panel can now say `"hideWhenEmpty": true`. While its main value is missing, empty, zero or an empty list, it is left out, and the other panels close the gap. Sketch's "Marks on the table" uses it, so the controller no longer shows a big "0" before anyone has drawn.
+
+![Before, an empty Marks card with 0; after, the card is left out](docs/screenshots/752-hide-empty-cards.png)
+
+### Fixes
+
+#### The controller finds the signage screen at the studio PC (#612)
+
+Choosing screens automatically now treats a signage screen (such as LG SIGNAGE at the studio PC) as the TV, and with three screens and no TV recognised it puts the controller on the other external screen rather than the laptop's own panel (#612). The Mac already shows the screens' real names.
+
+#### Calmer settings in the inspector (#710)
+
+A setting from 0 to 1, such as opacity, volume or a share, now reads and is typed as a percentage: "40 %" instead of 0.40. Its value stays the same. Labels keep to one line, and a label cut short shows its full words on hover. Values use figures of one width, so they line up. The small screen icon on each row now shows only on hover, or when a setting is kept from visitors. The column heading says once what the icon means.
+
+![The inspector with percentages and quiet rows](docs/screenshots/710-inspector.png)
+
+#### Times on the 24-hour clock everywhere (#711)
+
+"Saved 12:52 PM" in the editor, the history list, the field walk's list on phones, Home and calibration now use the 24-hour clock (12:52, 07:06), as the table and the controller already did (#711).
+
+#### Calmer data dialogs (#712)
+
+Add data uses the editor's own list for what the file holds, the layer of a file with several layers, and Colour by. It has type-ahead and the same look as every other choice in the editor, in place of the browser's dropdown. Add data also no longer shows a code sample to everyone. The file format is folded behind "Show the file format". The OpenStreetMap wait line now names the service rather than a server: "Waiting for a free turn at OpenStreetMap (8 s)", "Asking OpenStreetMap" or "Asking an OpenStreetMap mirror". In Fetch everything, each row being fetched says what is happening to it, instead of one line under the list. The dialogs' close × no longer draws an odd ring when a dialog opens; it shows a clean ring only when you reach it with the keyboard.
+
+![Add data with the editor's own list](docs/screenshots/712-add-data.png)
+
+#### A quiet status bar in plain words (#713)
+
+The editor's status bar no longer shows engine jargon such as graphics adapter names. It shows two quiet items, each with an icon: "Phones: 2938" (or "Phones off") and "Fast simulations" (or "Slower simulations"). Hovering explains each one in plain words. When phones cannot join, a Fix button opens File › Settings › Phones and startup. Graphics card details stay in Help › Copy diagnostics.
+
+![The status bar with phones and simulations as quiet icons](docs/screenshots/713-status-bar.png)
+
+#### Solid source cards with an icon for each kind of service (#714)
+
+In File › Settings › Sources, the "Add a source" cards were dashed, so they looked like empty drop zones. They are now solid cards with an icon for each kind of service: transit, aerial photos, maps, street view and the phone relay. Their titles are consistent, so none ends in "…" any more. Hovering says whether you can add more than one source of that kind.
+
+![The Add a source cards in Settings](docs/screenshots/714-sources-cards.png)
+
+#### Panels fit on the controller too (#715)
+
+On the controller, the dashboard under an open layer is shorter than on a TV. Its panels were squeezed into rows smaller than they were designed for, and some text was drawn for the whole screen's height. So wide panels with four bars or rows, the donut's ring and some chips spilled out of their boxes. Now rows are as tall as a TV's unless that would push panels onto another page, and text is sized to the canvas. The overflow test now also checks every widget on the controller's canvas.
+
+![Bars, a list, a donut and a chip on the controller, before and after](docs/screenshots/715-controller-fit.png)
+
+## 0.60.0 (2026-11-28)
+
+### New
+
+#### Formulas without code (#669)
+
+Panels and custom layers can now work out values with safe formulas written as data, so no code is needed. A TV panel can show "use per m²" from two live values. A custom layer can add a worked-out column to its buildings, then colour and filter by it. For example, it can show only homes of at least the number of floors on the controller's slider. A mistake shows as an empty value and a message, never as a broken table. The MCP server checks them and knows every operator.
+
+![Homes filtered by a worked-out "storeys" column at two slider values, and TV panels worked out by formulas](docs/screenshots/669-expressions.png)
+
+## 0.59.0 (2026-11-28)
+
+### New
+
+#### Playback shows what live feeds said at the time (#523)
+
+While a session records, MR Studio now keeps what the outside answered: public transport positions, WMS map pictures, a source's tiles and requests, and a table's own services (#523). Played back, the table shows those answers as they were at that moment, even with the network off, and reaches nothing outside. Each different answer is kept once, at most 512 MB per recording, and it travels in the .mrsession file.
+
+#### Recorded sessions have their own place on Home (#525)
+
+Home now has a **Recorded sessions** section under your tables (#525). Each card shows the recording's name, date, length, how many phones took part, the facilitator, the table and its tags. You can find a recording by name, tag or facilitator and sort by date. Each card has Edit details, Show in folder and Delete (to the Trash or Recycle Bin, after asking). A table's card says how many recordings were made on it, and that link shows just those. A recording is never listed as a table.
+
+![Recorded sessions on Home](docs/screenshots/525-home-recordings.png)
+![Only one table's recordings](docs/screenshots/525-home-filtered.png)
+
+#### Play a recorded session back (#526)
+
+Press a recording on Home and it plays back (#526). A copy of the table as it was runs read only, so nothing in the table or the recording can change, and phones cannot join. The playback room shows the table and the controller side by side over a timeline: play and pause, speeds from half to eight times, the chapter before and after, chapter marks and a tick for each event. Space plays and pauses, the arrow keys move five seconds. Jumping backwards starts from the nearest checkpoint, so it is quick even in a long session. The controller says "Recorded session, read only". From the command line, `mrstudio play <recording folder> --site <table>` does the same.
+
+![The playback room](docs/screenshots/526-playback-room.png)
+
+#### Review a recorded session: what happened, and your notes (#527)
+
+The playback room lists what happened in words, such as "Controller opened sunlight" or "Phone 2 drew or marked on sketch" (#527). Show one phone or the controller only, or only layers, sketches, phones joining, settings or chapters; the timeline's ticks follow the same filter. Press an event to go there. Add a note at any moment: notes are kept beside the recording, never in it, and show as red marks on the timeline. **Save notes and events as text** or **Save as CSV** takes the review away.
+
+![Events and notes](docs/screenshots/527-events-notes.png)
+
+#### Play a recorded session on the real table (#528)
+
+In the playback room in the app, **Play on the table** puts the recording on the projector and the TV, while the timeline stays on the laptop (#528). It uses this computer's calibration for the projector. The controller says it is a recorded session, shows no way for phones to join, and its buttons change nothing. **Stop playing on the table** takes it off the screens again.
+
+![Play on the table](docs/screenshots/528-play-on-table.png)
+
+#### Take a recorded session to another computer (#529)
+
+**Export…** on a recording's card on Home saves it as one `.mrsession` file, with a copy of its table as it was, so it plays back on a computer that never had the table (#529). Choose **Without media** to leave out videos and large pictures and keep the file small. On the other computer, **Open a recorded session…** adds it to Recorded sessions, never to your tables, and pressing it plays it back. Keys and passwords never go in the file.
+
+![Export a recorded session](docs/screenshots/529-export.png)
+![Open a recorded session](docs/screenshots/529-opened.png)
+
+#### Phones are asked before a session records them (#530)
+
+While a session is recorded, every phone now sees a notice first: that the session is being recorded, what is kept, and the organiser's own words if they wrote any (#530). The visitor picks **Join** or **Just watch**. Until a phone answers, it can't change anything and nothing from it is kept. Just watch gives up its seat, and the phone can look around but change nothing. The notice also shows on phones that were already there when recording starts. The Record form has "Ask phones before recording them" (on by default) and a box for the notice. The wording is a placeholder until it has been agreed.
+
+![The notice on a phone](docs/screenshots/530-phone-notice.png)
+![A phone that chose Just watch](docs/screenshots/530-phone-watching.png)
+
+#### Get a table from a git repository, and update it from there (#570)
+
+For teams that keep a table in GitHub or GitLab (#570): **Get a table from a git repository…** under Your tables on Home takes the repository's address and keeps the table in your tables folder. When someone pushes a new version, the table's card says **Update from the repository** with how many changes are new. The studio computer only follows the repository: a table changed there is not updated over, nothing updates while it is on the screens, and its calibration stays as it was. Signing in is git's own; Git LFS is needed for tables that keep big files with it.
+
+![A table that follows its repository](docs/screenshots/570-git-card.png)
+![Get a table from a repository](docs/screenshots/570-git-dialog.png)
+
+### Fixes
+
+#### Sources and keys work again in Settings
+
+Since Sources moved into Settings, opening Settings showed "sources_page not allowed on window launcher" and the Sources page stayed empty. The Settings window may now list, add, test and remove sources again.
+
+### For developers
+
+#### Licensing support, built and switched off (#725, #726, #727, #728, #729, #730, #731, #732)
+
+MR Studio can now carry a licence: who it is licensed to (a designer, and the exhibitor the table
+is for), how many tables and editor seats it covers, and until when. A table is counted by its
+place, so copies of a table are one table. It all works offline, never touches a table that is
+presenting, and runs on the honour system for now: a licence is a plain file made with
+`mrstudio licence issue`. Signed licences are ready for later.
+
+**None of it shows yet.** Settings › Licence, the first-run question, the editor reminders and
+the warning before sharing restricted data stay hidden until licensing is turned on. Checks only
+log what they would have refused. `MRS_LICENSING=preview` shows it all on one computer.
+
+Also new: `data_licences` in site.json says where a table's data came from and on what terms,
+and its credit lines reach the controller's Credits page. Release builds now ship the
+open-source licences of every library inside. See docs/licensing.md.
+
+![The Licence page in Settings, previewed](docs/screenshots/725-licence-page.png)
+
+## 0.58.1 (2026-11-28)
+
+### Fixes
+
+#### OpenStreetMap fetches no longer time out on the Mac, or come back empty (#706)
+
+On the Mac, the app window gave up on an OpenStreetMap fetch that took more than a minute, and showed "timed out", even though MR Studio was still waiting its turn at a busy server (#706). The fetch now tells the window it is still working every few seconds, so the window waits as long as the fetch needs. When OpenStreetMap stops a request part-way because the area holds more than one small request may ask for, MR Studio no longer takes the cut-short answer as the whole data. It asks for that part in quarters instead.
+
+### For developers
+
+#### Dependency updates, 28 November
+
+This updates globals, eslint 10, @types/node 26, sha2 0.11, parking_lot 0.13, tiny-skia 0.12 and rusqlite 0.43 in one go, with the one code change rusqlite needed. TypeScript 7 is left out: typescript-eslint can't check with it yet, so dependabot now skips TypeScript major versions until it can.
+
+![What was updated and what was left out](docs/screenshots/deps-2026-11-28.png)
+
 ## 0.58.0 (2026-11-27)
 
 ### New

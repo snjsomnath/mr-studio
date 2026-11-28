@@ -13,10 +13,12 @@ import { media } from './media.ts';
 import { ramp } from './ramp.ts';
 import { series } from './series.ts';
 import { stat } from './stat.ts';
+import { chart } from './chart.ts';
+import { svg } from './svg.ts';
 import { text } from './text.ts';
 import { timeline } from './timeline.ts';
 
-export { balance, bars, compare, control, custom, donut, gauge, legend, list, map, media, ramp, series, stat, text, timeline };
+export { balance, bars, chart, compare, control, custom, donut, gauge, legend, list, map, media, ramp, series, stat, svg, text, timeline };
 export { scenarioChange } from './compare.ts';
 export type { ScenarioState } from './compare.ts';
 export { selfSufficiency } from './balance.ts';
@@ -28,6 +30,6 @@ export { mediaUrl } from './media.ts';
 /** The core widgets. Adding a widget is adding a definition here; nothing else in the runtime changes. */
 export function coreWidgets(): WidgetRegistry {
   const registry = new WidgetRegistry();
-  for (const widget of [stat, gauge, bars, list, donut, compare, balance, control, map, media, legend, series, ramp, timeline, text, custom]) registry.register(widget);
+  for (const widget of [stat, gauge, bars, list, donut, compare, balance, control, map, media, legend, series, ramp, timeline, text, svg, chart, custom]) registry.register(widget);
   return registry;
 }

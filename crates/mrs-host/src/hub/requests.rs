@@ -4,9 +4,16 @@ use super::*;
 
 impl Hub {
     pub(super) fn handle(&self, role: Role, surface: u64, method: &str, p: &Value) -> Result<Value, String> {
+        // A host playing a recording back changes nothing but by its log (#526).
+        if self.refused_in_playback(role, method) {
+            return Err("this is a recorded session, read only: nothing can be changed".into());
+        }
+        if method.starts_with("playback.") {
+            return self.playback_request(role, method, p);
+        }
         // Recording takes the hub's lock itself, for its start snapshot (#521).
         if method.starts_with("recording.") {
-            return self.recording_request(role, method, p);
+            return self.recording_request(role, surface, method, p);
         }
         self.recording_limits();
         // One lock for the whole request, so changes and their events keep one order.
@@ -133,6 +140,22 @@ impl Hub {
             return Err("watching: every seat at the table is taken".into());
         }
         if role == Role::Phone
+            && matches!(
+                method,
+                "layer.activate"
+                    | "layer.set"
+                    | "layer.action"
+                    | "tool.input"
+                    | "layer.entity"
+                    | "layer.select"
+                    | "layer.step"
+                    | "participant.profile"
+            )
+            && self.awaits_consent(&inner, surface)
+        {
+            return Err("this session is being recorded: answer the notice first".into());
+        }
+        if role == Role::Phone
             && *self.phones_paused.read()
             && matches!(
                 method,
@@ -178,6 +201,25 @@ impl Hub {
             *self.ribbon.write() = layer.clone();
             self.emit("session.changed", json!({ "session": self.session() }));
             return Ok(json!({ "ribbon": layer }));
+        }
+        if method == "session.page" {
+            if !matches!(role, Role::Tv | Role::Dev | Role::Guide) {
+                return Err("only the controller or the guide pins a controller page".into());
+            }
+            let page = match &p["page"] {
+                Value::Null => None,
+                Value::String(id) => {
+                    let known = self.info.read().tv.as_ref().and_then(|tv| tv["pages"].as_array().cloned()).unwrap_or_default();
+                    if !known.iter().any(|page| page["id"].as_str() == Some(id)) {
+                        return Err(format!("no controller page '{id}' on this table"));
+                    }
+                    Some(id.clone())
+                }
+                _ => return Err("say page: a page id, or null to let the pages follow the table".into()),
+            };
+            *self.page.write() = page.clone();
+            self.emit("session.changed", json!({ "session": self.session() }));
+            return Ok(json!({ "page": page }));
         }
         if method == "session.input" {
             // Someone touched a screen (#604): `request` notes the time for the idle reset.

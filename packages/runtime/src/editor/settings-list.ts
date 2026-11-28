@@ -64,6 +64,7 @@ export const SETTINGS = {
   'controller.translations': { label: 'The table’s words in Swedish', owner: 'table', home: 'dialog:welcome' },
   'controller.pages': { label: 'Hand-made controller pages', owner: 'table', home: 'dialog:pages' },
   'controller.rotate': { label: 'Time each controller page shows', owner: 'table', home: 'dialog:pages' },
+  'controller.follows': { label: 'When a controller page comes up', owner: 'table', home: 'dialog:pages' },
   'controller.theme': { label: 'Controller theme', owner: 'table', home: 'ribbon:design' },
   'controller.buttons': { label: 'Button style', owner: 'table', home: 'ribbon:design' },
   'table.palette': { label: 'Palette', owner: 'table', home: 'dialog:palette' },
@@ -81,6 +82,7 @@ export const SETTINGS = {
   'computer.calibration': { label: 'Projector calibration', owner: 'computer', home: 'dialog:screens' },
   'computer.colour': { label: 'Colour of each display', owner: 'computer', home: 'app:settings' },
   'computer.quality': { label: 'Drawing quality', owner: 'computer', home: 'dialog:screens' },
+  'table.sounds': { label: 'Interface sounds on the table', owner: 'table', home: 'dialog:screens' },
 } as const satisfies Record<string, SettingInfo>;
 
 export type SettingId = keyof typeof SETTINGS;

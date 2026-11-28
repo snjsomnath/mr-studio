@@ -12,7 +12,7 @@ import { mountDashboard } from './dashboard.ts';
 import { guideCode, guideDoor, guideScreen } from './guide.ts';
 import { browserLanguage, keepOwnLanguage, language, offered, ownLanguage, setLanguage, speak, t } from './i18n.ts';
 import type { Language } from './i18n.ts';
-import { joinPanel, pausedBanner, phonesPanel, watchingBanner } from './join.ts';
+import { joinPanel, pausedBanner, phonesPanel, recordingNotice, watchingBanner } from './join.ts';
 import { recordingDot, recordPanel } from './record.ts';
 import { LayerManager, stackOrder } from './layer-manager.ts';
 import { loadSiteModules } from './registry.ts';
@@ -91,6 +91,9 @@ async function main() {
   // The editor has its own Present, Stop and Sites controls, so the desktop app adds no bar of its own.
   if (editing) (window as { mrsShellControls?: boolean }).mrsShellControls = true;
   document.body.dataset.role = editing ? 'edit' : role;
+  // ?size=1.2 draws the controller larger in a browser, as the app's per-display setting does (#682).
+  const size = Number(new URLSearchParams(location.search).get('size'));
+  if (size >= 0.8 && size <= 1.5 && size !== 1) document.documentElement.style.setProperty('--mrs-ui-scale', String(size));
 
   const phone = role === 'phone';
   // The guide's phone (#98) has a code of its own, from the operator's screens.
@@ -136,6 +139,12 @@ async function main() {
     return;
   }
   const store = new Store(connection, welcome);
+  // The playback room (#526): a recording played back, read only, beside its timeline.
+  if (segment === 'playback') {
+    const { playbackRoom } = await import('./playback.ts');
+    await playbackRoom(app, store, connection);
+    return;
+  }
   // The controller (or, without one, the table) carries phones in from the join page on GitHub
   // Pages (#275), for venues where they cannot reach this computer. The host takes one bridge
   // and decides whether it is on. The controller goes first: it draws less than the table, so
@@ -300,11 +309,22 @@ async function main() {
     // The projected table opens with its layers fading in one after another, or, when the table
     // says so, zoomed out over its surroundings and slowly zooming in (#446). The controller's
     // Reset plays it again. `?intro=0` leaves it out, for scripted screenshots.
+    // A tap for a layer button and a chime when the table opens (#703), on the table's speakers only.
+    const sounds = role === 'table' ? (await import('./ui-sounds.ts')).tableSounds(store) : null;
     if (role === 'table' && new URLSearchParams(location.search).get('intro') !== '0') {
+      // The signature build (#697) is the default: from the table's own streets, buildings and
+      // trees. A table without them, or a room asking for less motion, fades instead.
+      const { loadOpening, hasShape, DEFAULT_LENGTH_MS } = await import('./opening.ts');
+      const built = loadOpening(store.state.site);
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       const opening = () => {
-        if (store.state.site.table?.intro === 'zoom') return view.playIntro();
+        sounds?.opened();
+        const table = store.state.site.table;
+        if (table?.intro === 'zoom') return view.playIntro();
         const { layers, scene } = store.state;
-        view.playFade(stackOrder(store, scene).filter((id) => layers[id]?.active));
+        const resting = stackOrder(store, scene).filter((id) => layers[id]?.active);
+        if (table?.intro === 'fade' || calm) return view.playFade(resting);
+        void built.then((plan) => (hasShape(plan) ? view.playBuild(resting, plan, DEFAULT_LENGTH_MS) : view.playFade(resting)));
       };
       opening();
       connection.on('table.intro', opening);
@@ -400,7 +420,7 @@ async function main() {
       );
     }
     side.append(header);
-    if (phone) side.append(watchingBanner(store), pausedBanner(store));
+    if (phone) side.append(watchingBanner(store), pausedBanner(store), recordingNotice(store, connection));
     const cards = el('div', 'cards');
     if (phone) {
       // A field walk (#445) sits above the layers, outside the cards the controller redraws.
@@ -419,7 +439,8 @@ async function main() {
       const foot = second ?? side;
       // No Home button: pressing the open layer's button again closes it and leaves the map at rest (#74).
       if (second) second.append(rightCards);
-      foot.append(joinPanel(store));
+      // A recording played back takes no phones, so it shows no way to join (#528).
+      if (!store.state.session.playback) foot.append(joinPanel(store));
       // While a session is recorded the controller, and only the controller, shows a red dot (#522).
       if (role === 'tv') stage.append(recordingDot(store));
       // The session and the engine are for whoever runs the table: the developer page has them, the visitors' controller does not.

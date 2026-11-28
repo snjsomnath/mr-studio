@@ -31,6 +31,26 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
   const send = (method: string, params: object) => connection.request(method, params).catch((error: Error) => (problem.textContent = error.message));
   const problem = el('p', 'guide-problem');
 
+  /**
+   * The controller's pages (#677): the guide pins the one to keep up while they talk, or lets the
+   * pages follow the table. Only with two pages or more, since one page is always up.
+   */
+  const pagePin = (): HTMLElement[] => {
+    const pages = store.state.site.tv?.pages ?? [];
+    if (pages.length < 2) return [];
+    const pinned = store.state.session?.page ?? null;
+    const row = el('div', 'guide-pages');
+    const choice = (label: string, page: string | null) => {
+      const b = el('button', `guide-page${pinned === page ? ' is-on' : ''}`, label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(pinned === page));
+      b.addEventListener('click', () => void send('session.page', { page }));
+      return b;
+    };
+    row.append(choice('Follow the table', null), ...pages.map((page, index) => choice(page.title || `Page ${index + 1}`, page.id)));
+    return [el('p', 'guide-where', 'Controller page'), row];
+  };
+
   const draw = () => {
     problem.textContent = '';
     const all = tours(store);
@@ -53,6 +73,7 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
         all.length
           ? list
           : el('p', 'guide-empty', 'Make one in the editor: a slideshow made of layers, with notes on each step for you.'),
+        ...pagePin(),
         problem,
       );
       return;
@@ -85,12 +106,13 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
     end.addEventListener('click', () => void send('layers.reset', {}));
     const buttons = el('div', 'guide-buttons');
     buttons.append(previous, forward);
-    root.replaceChildren(head, where, el('h2', 'guide-title', title), notes, upcoming, problem, buttons, end);
+    root.replaceChildren(head, where, el('h2', 'guide-title', title), notes, upcoming, ...pagePin(), problem, buttons, end);
   };
   draw();
   store.onLayer(() => draw());
   store.onScene(() => draw());
   connection.on('welcome', () => draw());
+  connection.on('session.changed', () => draw());
   return root;
 }
 

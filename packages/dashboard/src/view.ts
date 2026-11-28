@@ -1,12 +1,12 @@
 // The dashboard canvas: mounts panels on the grid, keeps them in step with the
 // state, and turns pages. Nothing here knows about a particular layer or site.
 
-import type { PanelControls, PanelLayer, PanelSpec } from '@mrstudio/sdk';
+import type { PanelControls, PanelLayer, PanelLink, PanelSpec } from '@mrstudio/sdk';
 
-import { resolveProps } from './bind.ts';
+import { panelIsEmpty, panelShown, panelTone, resolveProps } from './bind.ts';
 import type { BindSource } from './bind.ts';
 import { pack } from './pack.ts';
-import type { Page } from './pack.ts';
+import type { PackItem, Page } from './pack.ts';
 import type { WidgetDefinition, WidgetHandle, WidgetRegistry } from './registry.ts';
 import { GRID, ROTATE_S } from './rules.ts';
 import { panelOverflow } from './overflow.ts';
@@ -16,6 +16,21 @@ import { panelReads, validatePanel } from './validate.ts';
 import type { Issue } from './validate.ts';
 import { h, setText } from './widgets/dom.ts';
 import { coreWidgets } from './widgets/index.ts';
+
+/**
+ * A panel's link with the table (#676), from its `link` and its layer: undefined when it has
+ * neither. Picking the one already picked lets it go, so a second tap clears the table.
+ */
+export function panelLink(spec: Pick<PanelSpec, 'link'>, layer: PanelLayer | undefined): PanelLink | undefined {
+  const set = spec.link;
+  if (typeof set !== 'string' || !layer) return undefined;
+  return {
+    set,
+    touch: layer.touch,
+    picked: () => (layer.selection?.set === set ? layer.selection.id : null),
+    pick: (id) => layer.select(set, id),
+  };
+}
 
 /** A panel offered to the canvas. */
 export interface PanelInput {
@@ -40,10 +55,13 @@ export interface PanelInput {
   page?: number;
 }
 
-/** The grid's margin, gap and smallest row, in units (see dashboard.css). */
-const MARGIN_U = 3;
+/** The grid's gap and smallest row, in units (see dashboard.css). The margin is measured: a host may set it. */
 const GAP_U = 1.5;
-// A row is at least this tall, so a tile (two rows) holds a title, a headline number and its caption (#137).
+// A short canvas gets fewer rows, not shorter ones (#137). Rows as tall as a full screen's (14.4
+// units at 16:9, less a little) give every panel the room it was designed for (#715). Only when
+// that would split what is up over pages may they shrink, down to 8 units, so a tile still holds
+// its title, number and caption, and every panel stays on the one page.
+const FULL_ROW_U = 14;
 const MIN_ROW_U = 8;
 
 export interface DashboardOptions {
@@ -77,11 +95,25 @@ interface Mounted {
   handle: WidgetHandle;
 }
 
-function visible(input: PanelInput, source: BindSource): boolean {
+function visible(input: PanelInput, source: BindSource, widget: WidgetDefinition | undefined): boolean {
   if (input.active && !input.active()) return false;
   const when = input.spec.visibleWhen;
   // A list means any of those values, as for controls.
-  return !when || Object.entries(when).every(([key, value]) => (Array.isArray(value) ? value.includes(source.params[key]) : source.params[key] === value));
+  if (when && !Object.entries(when).every(([key, value]) => (Array.isArray(value) ? value.includes(source.params[key]) : source.params[key] === value))) return false;
+  // An empty card is not shown (#752).
+  return !widget || !panelIsEmpty(widget, input.spec, source);
+}
+
+/**
+ * A panel's conditional style and visibility (#672), on any surface that draws panels: its tone
+ * as `data-tone`, and `mrs-held` while its `showIf` is false. A held panel keeps its cell, so
+ * nothing moves.
+ */
+export function stylePanel(el: HTMLElement, spec: PanelSpec, source: BindSource): void {
+  const tone = panelTone(spec, source);
+  if (tone) el.dataset.tone = tone;
+  else delete el.dataset.tone;
+  el.classList.toggle('mrs-held', !panelShown(spec, source));
 }
 
 export class DashboardView {
@@ -108,8 +140,12 @@ export class DashboardView {
   private current = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
   private rotateS: number;
+  /** The site pages that may show (#677), by their place in `tv.pages`; null lets every page take turns. */
+  private only: number[] | null = null;
   /** How many grid rows the canvas has room for. Six, unless the canvas is short. */
   private rows: number = GRID.rows;
+  /** How many rows the canvas has room for at full height, and at the least height allowed. */
+  private room: { full: number; most: number } = { full: GRID.rows, most: GRID.rows };
   private readonly probe: HTMLElement;
   private readonly resize: ResizeObserver | undefined;
 
@@ -135,6 +171,8 @@ export class DashboardView {
         this.checkSoon();
       });
       this.resize.observe(root);
+      // The unit can change without the canvas changing size: the display's size setting (#682).
+      this.resize.observe(this.probe);
     }
   }
 
@@ -144,15 +182,30 @@ export class DashboardView {
    * fit goes to the next page.
    */
   private measure(): void {
-    const unit = this.probe.getBoundingClientRect().height;
+    const { height: unit, width: margin } = this.probe.getBoundingClientRect();
     const height = this.root.clientHeight;
     if (!unit || !height) return;
-    const [margin, gap] = [MARGIN_U * unit, GAP_U * unit];
-    const rows = Math.max(1, Math.min(GRID.rows, Math.floor((height - 2 * margin + gap) / (MIN_ROW_U * unit + gap))));
-    if (rows === this.rows) return;
-    this.rows = rows;
-    this.root.style.setProperty('--mrs-rows', String(rows));
+    const gap = GAP_U * unit;
+    const fit = (rowU: number) => Math.max(1, Math.min(GRID.rows, Math.floor((height - 2 * margin + gap) / (rowU * unit + gap))));
+    const room = { full: fit(FULL_ROW_U), most: fit(MIN_ROW_U) };
+    if (room.full === this.room.full && room.most === this.room.most) return;
+    this.room = room;
     this.sync();
+  }
+
+  /**
+   * The rows to lay out in: full height if everything up fits on one page that way, else the
+   * fewest rows (down to the least height) that keep it on one page, else full height and pages.
+   */
+  private chooseRows(items: PackItem<PanelInput>[]): number {
+    const { full, most } = this.room;
+    const free = items.filter((item) => !item.at).length;
+    const onePage = (rows: number) => {
+      const pages = pack(items, rows);
+      return pages.length <= 1 && (pages[0]?.panels.filter((p) => !p.item.spec.at).length ?? 0) === free;
+    };
+    for (let rows = full; rows <= most; rows++) if (onePage(rows)) return rows;
+    return full;
   }
 
   /** Applies a site's theme. Tokens that break a rule are refused and reported. */
@@ -190,19 +243,22 @@ export class DashboardView {
     const shown = this.inputs.filter((input) => {
       const source = input.source();
       sources.set(input.key, source);
-      return visible(input, source);
+      return visible(input, source, this.registry.get(input.spec.widget));
     });
-    this.pages = pack(
-      shown.map((input) => ({
-        item: input,
-        size: input.spec.size,
-        reads: panelReads(input.spec, this.registry.get(input.spec.widget)!),
-        priority: input.spec.priority,
-        at: input.spec.at,
-        page: input.page,
-      })),
-      this.rows,
-    );
+    const items: PackItem<PanelInput>[] = shown.map((input) => ({
+      item: input,
+      size: input.spec.size,
+      reads: panelReads(input.spec, this.registry.get(input.spec.widget)!),
+      priority: input.spec.priority,
+      at: input.spec.at,
+      page: input.page,
+    }));
+    const rows = this.chooseRows(items);
+    if (rows !== this.rows) {
+      this.rows = rows;
+      this.root.style.setProperty('--mrs-rows', String(rows));
+    }
+    this.pages = pack(items, rows);
 
     while (this.pagesEl.children.length < this.pages.length) this.pagesEl.append(h('div', 'mrs-page'));
     while (this.pagesEl.children.length > Math.max(1, this.pages.length)) this.pagesEl.lastElementChild!.remove();
@@ -210,6 +266,12 @@ export class DashboardView {
     const keep = new Set<string>();
     this.pages.forEach((page, index) => {
       const pageEl = this.pagesEl.children[index] as HTMLElement;
+      // A site's hand-made page keeps the rows it was written with, down to its lowest panel, so a
+      // panel is never laid into rows the grid does not have (#715). On a canvas too short for them
+      // the rows are shorter, and the overflow check says which panels no longer fit.
+      const lowest = Math.max(0, ...page.panels.filter((p) => p.item.spec.at).map((p) => p.row + p.rows - 1));
+      if (lowest > this.rows) pageEl.style.setProperty('--mrs-rows', String(lowest));
+      else pageEl.style.removeProperty('--mrs-rows');
       for (const placed of page.panels) {
         const input = placed.item;
         keep.add(input.key);
@@ -224,6 +286,7 @@ export class DashboardView {
         mounted.el.style.gridColumn = `${placed.col} / span ${placed.cols}`;
         mounted.el.style.gridRow = `${placed.row} / span ${placed.rows}`;
         setText(mounted.title, input.spec.title ?? '');
+        stylePanel(mounted.el, input.spec, sources.get(input.key)!);
         try {
           mounted.handle.update(resolveProps(mounted.widget, input.spec.props, input.spec.size, sources.get(input.key)!));
         } catch (error) {
@@ -298,7 +361,7 @@ export class DashboardView {
     const body = h('div', 'mrs-panel-body');
     el.append(title, body);
     try {
-      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, say: input.say });
+      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer), say: input.say });
       const mounted = { input, widget, el, title, handle };
       this.mounted.set(input.key, mounted);
       return mounted;
@@ -321,20 +384,48 @@ export class DashboardView {
     mounted.el.remove();
   }
 
-  /** Shows one page and keeps the others ready. More than one page means the pages take turns. */
+  /**
+   * Which of a site's hand-made pages may show (#677), by their place in `tv.pages`: one stays up,
+   * several take turns, and null lets every page take turns. A newly chosen page comes up at once.
+   */
+  focus(pages: readonly number[] | null): void {
+    const next = pages ? [...pages] : null;
+    if (JSON.stringify(next) === JSON.stringify(this.only)) return;
+    this.only = next;
+    const allowed = this.allowed();
+    clearInterval(this.timer);
+    this.timer = undefined;
+    this.turn(allowed.includes(this.current) ? this.current : (allowed[0] ?? 0));
+  }
+
+  /** The laid-out pages that may show now. A choice that has nothing up falls back to all of them. */
+  private allowed(): number[] {
+    const all = this.pages.map((_, index) => index);
+    const only = this.only;
+    if (!only) return all;
+    const chosen = all.filter((index) => this.pages[index]!.panels.some((placed) => placed.item.page !== undefined && only.includes(placed.item.page)));
+    return chosen.length ? chosen : all;
+  }
+
+  /** Shows one page and keeps the others ready. More than one page that may show means they take turns. */
   private turn(index: number): void {
+    const allowed = this.allowed();
+    if (allowed.length && !allowed.includes(index)) index = allowed[0]!;
     this.current = index;
-    const count = this.pages.length;
     [...this.pagesEl.children].forEach((page, i) => ((page as HTMLElement).hidden = i !== index));
+    const count = allowed.length;
     this.pager.hidden = count < 2;
     if (this.pager.children.length !== count) this.pager.replaceChildren(...Array.from({ length: count }, () => h('i', '')));
-    [...this.pager.children].forEach((dot, i) => dot.classList.toggle('is-current', i === index));
+    [...this.pager.children].forEach((dot, i) => dot.classList.toggle('is-current', allowed[i] === index));
     this.checkSoon();
     if (count < 2) {
       clearInterval(this.timer);
       this.timer = undefined;
     } else if (!this.timer) {
-      this.timer = setInterval(() => this.turn((this.current + 1) % this.pages.length), this.rotateS * 1000);
+      this.timer = setInterval(() => {
+        const turns = this.allowed();
+        this.turn(turns[(turns.indexOf(this.current) + 1) % turns.length] ?? 0);
+      }, this.rotateS * 1000);
     }
   }
 

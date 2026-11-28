@@ -6,6 +6,177 @@
 // Copyright (c) 2026 Nodal Works AB. These type definitions are licensed under the MIT License
 // (https://opensource.org/license/mit), unlike the rest of MR Studio.
 
+declare module "@mrstudio/sdk/format" {
+    /**
+     * One formatter for numbers, units, times and dates (#397), used by the Format pane, dialogs, the
+     * table's ribbons, the controller and the phones. Visitors' screens follow the session's language
+     * (#80): a decimal comma in Swedish (5,0 m/s), a point in English (5.0 m/s). The editor stays in
+     * English. Typed numbers are read with either.
+     */
+    /** The languages numbers are written in; anything else reads as English. */
+    export type NumberLanguage = 'en' | 'sv';
+    /** Sets the language numbers are written in. The runtime calls it when the session's language changes. */
+    export function setNumberLanguage(language: string): void;
+    /** The language numbers are written in now. */
+    export function numberLanguage(): NumberLanguage;
+    /** A number with exactly `decimals` decimals in the current language: 1 234,5 in Swedish, 1,234.5 in English. */
+    export function formatDecimal(value: number, decimals?: number): string;
+    /** A large number shortened, as 12k or 1,2 mn: for headlines a visitor takes in at a glance. */
+    export function formatCompact(value: number): string;
+    /**
+     * A number with its unit. Metres of 1000 or more read as kilometres when `km` is set; hours of a
+     * day ('h' up to 24 with `clock`) read as a clock.
+     */
+    export function formatUnit(value: number, unit: string | undefined, decimals?: number, options?: {
+        km?: boolean;
+        clock?: boolean;
+    }): string;
+    /** A distance in metres: 40 m, 850 m, 1.2 km, 12 km. */
+    export function formatDistance(metres: number): string;
+    /** A time of day in hours on the 24-hour clock: 12.5 is 12:30, 24 is 24:00. The same in every language. */
+    export function formatClock(hours: number): string;
+    /** A date in the current language: 24 juni 2026, 24 June 2026; with `time`, its 24-hour time too. */
+    export function formatDate(date: Date | string | number, options?: {
+        time?: boolean;
+        timeZone?: string;
+    }): string;
+    /** A typed number, with a decimal point or comma and any spaces between thousands: null when it is none. */
+    export function parseNumber(text: string): number | null;
+}
+declare module "@mrstudio/sdk/entities" {
+    import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from "@mrstudio/sdk/types";
+    /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
+    export type EntityOverrides = Record<string, Record<string, Record<string, unknown>>>;
+    /** The overrides kept for every entity of one set. */
+    export function entityOverrides(params: Params | undefined, set: string): Record<string, Record<string, unknown>>;
+    /** One entity's values: each control's default, with what was set for it on top. */
+    export function entityValues(set: EntitySet, params: Params | undefined, id: string): Record<string, unknown>;
+    /** Which entities' values differ between two params, by set. Empty when none did. */
+    export function entityChanges(before: Params | undefined, after: Params | undefined): EntityChange[];
+    /** One entity of a dataset: its id, what it is called, its group and its shape. */
+    export interface EntityFeature {
+        id: string;
+        label: string;
+        group?: string;
+        /** The set's facts for this entity, as name and value, when the set has `facts`. */
+        facts?: [string, string][];
+        /** The properties the set's glyph reads (#678), by name. */
+        values?: Record<string, unknown>;
+        geometry: ToolGeometry | {
+            type: 'MultiPolygon';
+            coordinates: Position[][][];
+        } | {
+            type: 'MultiLineString';
+            coordinates: Position[][];
+        };
+    }
+    interface Collection {
+        features?: {
+            properties?: Record<string, unknown> | null;
+            geometry?: {
+                type: string;
+                coordinates: unknown;
+            } | null;
+        }[];
+    }
+    /**
+     * A feature property by name, or by a dotted path into nested properties (#373): `ecom.name`
+     * reads `properties.ecom.name`. A property whose own name has a dot (`"ecom.name"`) wins.
+     */
+    export function propertyAt(properties: Record<string, unknown> | null | undefined, path: string): unknown;
+    /** The entities of a set in its dataset, in the dataset's order. Features without a key are left out. */
+    export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph'>): EntityFeature[];
+    /** The column a fact reads. */
+    export function factColumn(fact: string | EntityFact): string;
+    /**
+     * The facts of one feature, in the set's order; empty values are left out. A fact given as a
+     * column has its name tidied (`floor_area` reads "Floor area"); one given as an object reads its
+     * own label and unit (#410).
+     */
+    export function factsOf(properties: Record<string, unknown>, facts: readonly (string | EntityFact)[]): [string, string][];
+    /** How far `p` is from a feature in metres: 0 inside an area. */
+    export function entityDistance(feature: Pick<EntityFeature, 'geometry'>, p: Position): number;
+    /**
+     * The entity under a point in WGS84: the area it is in, or else the nearest point or line
+     * within `tolerance_m` (default 12 m, about a fingertip on a 1:1000 table). Null when none is.
+     */
+    export function pickEntity(features: readonly EntityFeature[], at: Position, tolerance_m?: number): EntityFeature | null;
+    /** One layer of a log (#602), from a depth to a depth. */
+    export interface LogLayer {
+        from: number;
+        to: number;
+        material: string;
+        note?: string;
+    }
+    /**
+     * The layers of one entity's log, from the top down: the rows of `collection` whose key column is
+     * `id`, with a material and a thickness. Rows sharing a top are kept once (the deepest wins).
+     */
+    export function logLayers(collection: Collection, log: EntityLog, id: string): LogLayer[];
+    /** The colour a log draws a material in. */
+    export function materialColour(material: string): string;
+}
+declare module "@mrstudio/sdk/glyphs" {
+    import type { EntitySet, Params } from "@mrstudio/sdk/types";
+    /** Where one bar or ring of a glyph reads its value, as a map panel's colour rule does. */
+    export interface GlyphValue {
+        /** A feature property of the set's dataset (a dotted path reads into nested properties). */
+        property?: string;
+        /** One of the set's controls: each entity's own value. */
+        entity?: string;
+        /** A key the layer publishes as `{ <entity id>: number }`. */
+        shared?: string;
+        /** The value of a full bar or a closed ring. */
+        max: number;
+        /** `#rrggbb`, or `data-1` to `data-8` for the table palette's slots. Default the next data slot. */
+        color?: string;
+    }
+    /** A set's glyph: `bars` side by side beside each entity, or `rings` around its middle. */
+    export interface EntityGlyph {
+        kind: 'bars' | 'rings';
+        /** One to four bars, or one to three rings from the outside in. */
+        values: GlyphValue[];
+        /** How tall a full bar is, or how wide the outer ring, on the model. Default 24 m. */
+        size_m?: number;
+    }
+    /** What is wrong with a glyph, in words; empty when it is fine. */
+    export function glyphProblems(glyph: unknown, controls?: readonly string[]): string[];
+    /**
+     * Each bar's or ring's share of its `max` for one entity, 0 to 1, or null where there is no value
+     * (an empty track is drawn). `props` are the entity's feature properties.
+     */
+    export function glyphShares(glyph: EntityGlyph, id: string, props: Record<string, unknown> | undefined, set: EntitySet | undefined, params: Params | undefined, shared: Record<string, unknown> | undefined): (number | null)[];
+    /** The feature properties a glyph reads, so the entities keep them. */
+    export function glyphProperties(glyph: EntityGlyph | undefined): string[];
+    /**
+     * Draws one entity's glyph. `box` is the entity's extent on the canvas, in pixels; `size` is a
+     * full bar's height or the outer ring's width in pixels; `colours` are resolved CSS colours.
+     */
+    export function drawGlyph(g: CanvasRenderingContext2D, glyph: EntityGlyph, shares: readonly (number | null)[], box: {
+        x0: number;
+        y0: number;
+        x1: number;
+        y1: number;
+    }, size: number, colours: readonly string[]): void;
+    /** The colours of a glyph's values: each own colour, else the data slot in turn, through `slot`. */
+    export function glyphColours(glyph: EntityGlyph, slot: (n: number) => string): string[];
+}
+declare module "@mrstudio/sdk/period" {
+    /** How long one step of a period control is. */
+    export type PeriodUnit = 'year' | 'month' | 'day' | 'hour';
+    /** How each unit is written, for messages. */
+    export const PERIOD_FORMS: Record<PeriodUnit, string>;
+    /** Whether a text is a period of this unit: a real year, month, day or hour. */
+    export function isPeriod(value: unknown, unit: PeriodUnit): value is string;
+    /** The period `by` steps after (or, negative, before) this one. */
+    export function stepPeriod(value: string, unit: PeriodUnit, by: number): string;
+    /** The period kept between `min` and `max` (either may be left out). Periods sort as text. */
+    export function clampPeriod(value: string, min?: string, max?: string): string;
+    /** How many steps from `from` to `to`, for a timeline's length. */
+    export function periodSteps(from: string, to: string, unit: PeriodUnit): number;
+    /** A period as a visitor reads it, in their language: "2024", "March 2024", "15 March 2024", "15 March, 14:00". */
+    export function periodLabel(value: string, unit: PeriodUnit, locale?: string): string;
+}
 declare module "@mrstudio/sdk/voices" {
     /** A value fixed, or mapped from a published one: `params.x` or `shared.x`, from a range to a range. */
     export type VoiceValue = number | VoiceBinding;
@@ -82,7 +253,61 @@ declare module "@mrstudio/sdk/voices" {
         private start;
     }
 }
+declare module "@mrstudio/sdk/expression" {
+    /** An expression: a literal, or `[operator, ...arguments]`. */
+    export type Expression = number | string | boolean | null | readonly [string, ...unknown[]];
+    /** What an expression reads: the feature or row it is about, and the layer's live values. */
+    export interface ExpressionScope {
+        /** The feature's properties or the row: `["get", "kwh"]`. Dotted names reach inside (`ecom.kwh`). */
+        item?: Readonly<Record<string, unknown>>;
+        /** The live values: `["bind", "shared.import_kw"]`, `params.year`, `site.name`. */
+        vars?: Readonly<{
+            params?: Record<string, unknown>;
+            shared?: Record<string, unknown>;
+            site?: Record<string, unknown>;
+            pick?: {
+                set: string;
+                id: string;
+            } | null;
+        }>;
+    }
+    /** A panel prop or look setting worked out by an expression: `{ "expr": [...] }`. */
+    export interface ExpressionValue {
+        expr: Expression;
+    }
+    /** How deep an expression may nest, and how many parts it may have, so it is always cheap. */
+    export const EXPRESSION_LIMITS: {
+        readonly depth: 24;
+        readonly nodes: 500;
+    };
+    /** The operators, with one line on each, for the docs, the editor and the MCP. */
+    export const EXPRESSION_OPERATORS: Readonly<Record<string, string>>;
+    /** A compiled expression: evaluate it as often as needed. It never throws. */
+    export interface CompiledExpression {
+        evaluate(scope?: ExpressionScope): unknown;
+        /** What is wrong with it; empty when it is fine. A faulty expression evaluates to null. */
+        problems: string[];
+        /** The feature properties it reads with `get` or `has`, and the live values it reads with `bind`. */
+        reads: {
+            properties: string[];
+            values: string[];
+        };
+    }
+    /**
+     * Checks and compiles an expression. A faulty one comes back with its problems and evaluates to
+     * null, so a mistake shows as an empty value and a message, never as a broken table.
+     */
+    export function compileExpression(expr: unknown): CompiledExpression;
+    /** Whether a value is `{ "expr": ... }`. */
+    export function isExpressionValue(value: unknown): value is ExpressionValue;
+    /** Compiles once per distinct expression, so evaluating per frame or per feature costs nothing more. */
+    export function expression(expr: unknown): CompiledExpression;
+    /** Evaluates an expression once: for a value read now and then, not per feature. */
+    export function evaluateExpression(expr: unknown, scope?: ExpressionScope): unknown;
+}
 declare module "@mrstudio/sdk/types" {
+    import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
+    import type { PeriodUnit } from "@mrstudio/sdk/period";
     export const PROTOCOL = 1;
     export const LAYER_API = 1;
     /** `guide` is the guide's phone (#98): it drives tours and reads their notes. */
@@ -143,6 +368,18 @@ declare module "@mrstudio/sdk/types" {
             value: string;
         }[];
     }
+    /**
+     * A year, month, day or hour a visitor steps through with ‹ and › (#678): `2024`, `2024-03`,
+     * `2024-03-15` or `2024-03-15T14`, kept between `min` and `max`. Layers and panels read it from
+     * params like any value; a data query can filter on it.
+     */
+    export interface PeriodControl extends ControlBase {
+        type: 'period';
+        unit: PeriodUnit;
+        default: string;
+        min?: string;
+        max?: string;
+    }
     export interface ColorControl extends ControlBase {
         type: 'color';
         default: string;
@@ -193,7 +430,7 @@ declare module "@mrstudio/sdk/types" {
             max?: number;
         };
     }
-    export type Control = RangeControl | SelectControl | ToggleControl | DateControl | ColorControl | TextControl | ActionControl;
+    export type Control = RangeControl | SelectControl | ToggleControl | DateControl | PeriodControl | ColorControl | TextControl | ActionControl;
     export interface ToolSpec {
         id: string;
         type: 'point' | 'line' | 'polygon';
@@ -234,6 +471,11 @@ declare module "@mrstudio/sdk/types" {
          * the top down, drawn as a column on the controller for the picked entity.
          */
         log?: EntityLog;
+        /**
+         * Small flat bars or rings drawn at each entity on the table and on map panels (#678), from a
+         * property, the entity's own control value or a value the layer publishes per entity.
+         */
+        glyph?: EntityGlyph;
         /** Milliseconds of quiet before the table's `entities` handler runs, for layers that call a model on change. Default 0. */
         debounce_ms?: number;
     }
@@ -496,6 +738,19 @@ declare module "@mrstudio/sdk/types" {
         props?: Record<string, unknown>;
         /** Show only while the layer's params have these values. A list means any of those values. */
         visibleWhen?: Record<string, unknown>;
+        /** Leave the panel out while its main value (its first required bindable prop) is empty, missing or zero (#752). */
+        hideWhenEmpty?: boolean;
+        /**
+         * The panel's colour from the theme (#672): `good`, `warn`, `bad`, `accent`, `muted` or `data-1`
+         * to `data-6`, or `{ "expr": … }` that works one out, such as `["step", value, "good", 0.8, "warn"]`.
+         * Never a raw colour.
+         */
+        tone?: string | import("@mrstudio/sdk/expression").ExpressionValue;
+        /**
+         * Shown only while this expression is true (#672), such as `{ "expr": [">", ["bind", "shared.kw"], 0] }`.
+         * A hidden panel keeps its place, so nothing on the canvas moves.
+         */
+        showIf?: import("@mrstudio/sdk/expression").ExpressionValue;
         /** Higher is placed first by the automatic layout. Default 0. */
         priority?: number;
         /** Fixed position on the grid, 1-based. Only in a site's pages; layers never choose positions. */
@@ -510,6 +765,12 @@ declare module "@mrstudio/sdk/types" {
          * Only small sizes (`chip`, `tile`, `wide`); rules in docs/contracts/present.md, Ribbon.
          */
         ribbon?: boolean;
+        /**
+         * Links the panel with the table (#676): the id of one of the layer's entity sets. Tapping a bar,
+         * row or part whose `id` is an entity picks it on the table; a pick on the table or another panel
+         * lights up its bar here. Only widgets that list things link (bars, list, donut, chart).
+         */
+        link?: string;
     }
     /** `tv` in site.json. */
     /**
@@ -517,6 +778,23 @@ declare module "@mrstudio/sdk/types" {
      * screen's full pixel density and the finest sun shadows.
      */
     export type DisplayQuality = 'draft' | 'good' | 'best';
+    /** A site's hand-made controller page. */
+    export interface TvPage {
+        id: string;
+        title?: string;
+        panels: PanelSpec[];
+        /** When the page comes up by itself (#677). Pages without it take turns while no rule matches. */
+        follows?: PageFollow;
+    }
+    /**
+     * What a page follows on the table (#677): a layer instance while it is on, or with `step` one step
+     * of a sequence (a slideshow), counted from 1. The page stays up while it matches; the rule that
+     * matched last wins. A guide's pin (`session.page`) beats every rule.
+     */
+    export interface PageFollow {
+        layer: string;
+        step?: number;
+    }
     export interface TvConfig {
         layout?: string;
         /** Where the controls sit. Default `left`. */
@@ -524,12 +802,8 @@ declare module "@mrstudio/sdk/types" {
         /** Style tokens the site overrides. */
         theme?: Record<string, string>;
         /** Hand-made pages. Without them the active layers' panels are laid out automatically. */
-        pages?: {
-            id: string;
-            title?: string;
-            panels: PanelSpec[];
-        }[];
-        /** Seconds each page stays up when there is more than one. Default 12. */
+        pages?: TvPage[];
+        /** Seconds each page stays up when there is more than one. Default 12; pages that follow the table stay while they match (#677). */
         rotate_s?: number;
         /** How the controller's layer buttons look: `icons` (a square icon with a short name under it, the default) or `labelled` (icon and name side by side, in a wider rail). */
         rail_style?: 'icons' | 'labelled';
@@ -610,8 +884,8 @@ declare module "@mrstudio/sdk/types" {
                 strength?: number;
                 colours?: 'edges' | 'one';
             };
-            /** How the projected table opens, at start and after Reset: the layers fading in (the default) or the zoom in (#446). */
-            intro?: 'fade' | 'zoom';
+            /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
+            intro?: 'build' | 'fade' | 'zoom';
         } | null;
         basemap: {
             background: string;
@@ -644,8 +918,10 @@ declare module "@mrstudio/sdk/types" {
         data: Record<string, string>;
         tv?: TvConfig | null;
         /** How the table's surfaces render (#134). Without it, `good`. */
+        /** How the table renders (#134) and its interface sounds' volume, 0 to 1 (#703). */
         display?: {
             quality?: DisplayQuality;
+            sounds?: number;
         } | null;
         /** The table's palette (#93): a built-in set and the slots it changes. Resolve with `resolvePalette`. */
         palette?: {
@@ -654,6 +930,8 @@ declare module "@mrstudio/sdk/types" {
         } | null;
         /** The 3D model of the site (`scene.mesh`, docs/contracts/site.md), and whether footprints are raised beside it. */
         mesh?: SiteMesh;
+        /** The credit lines the table's data asks for (#731), each once, for the Credits page. */
+        attributions?: string[];
     }
     /** A placed 3D model: a file in the site folder and the numbers that put it on the ground. */
     export interface SiteMesh {
@@ -805,7 +1083,8 @@ declare module "@mrstudio/sdk/types" {
             sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */
             ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */
             performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */
-            phones_paused?: boolean; /** How many views draw the table and run its layers (#412); 0 means no live values. */
+            phones_paused?: boolean; /** The controller page a guide pinned (#677), by its id in `tv.pages`; absent or null lets the pages follow the table. */
+            page?: string | null; /** How many views draw the table and run its layers (#412); 0 means no live values. */
             tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */
             recording?: {
                 id: string;
@@ -814,8 +1093,16 @@ declare module "@mrstudio/sdk/types" {
                 chapters: {
                     t: number;
                     title?: string;
-                }[];
-            } | null;
+                }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */
+                consent: boolean; /** The organiser's own words for that notice. */
+                notice?: string;
+            } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */
+            playback?: {
+                id: string;
+                name: string;
+                date: string;
+                length: number;
+            };
         };
         site: SiteInfo;
         /** Layer instance ids in draw order, bottom first. */
@@ -1903,6 +2190,15 @@ declare module "@mrstudio/sdk/widgets" {
     /** How a map colours its features by data (#374): see `ColourBy`. */
      | {
         kind: 'colourBy';
+    }
+    /** Rows of plain values (numbers, text, yes/no), such as a chart's data (#675). `max` is the most it reads. */
+     | {
+        kind: 'rows';
+        max: number;
+    }
+    /** A chart description (#675): marks and encodings, checked by the chart widget's rules. */
+     | {
+        kind: 'chart';
     }) & {
         /** Shown in the editor. */
         label: string;
@@ -1940,6 +2236,20 @@ declare module "@mrstudio/sdk/widgets" {
          * can't be touched.
          */
         layer?: PanelLayer;
+        /**
+         * The values the panel's bindings read now (#673): the layer's params and published values and
+         * the site. For widgets whose own content is bound, such as a drawing's `data-bind`.
+         */
+        source?: () => {
+            params: Record<string, unknown>;
+            shared: Record<string, unknown>;
+            site: Record<string, unknown>;
+        };
+        /**
+         * The panel's link with the table (#676), when it sets `link`: the entity set, which one is
+         * picked now, and a way to pick one (null: none). Absent when the panel has no link.
+         */
+        link?: PanelLink;
         /** For `custom` only: hands the element to the layer's `panel` function. */
         custom?: (el: HTMLElement) => {
             update?(): void;
@@ -1949,6 +2259,17 @@ declare module "@mrstudio/sdk/widgets" {
          * then the runtime's; `{name}` is filled from `vars`. Absent outside the runtime: say the text as it is.
          */
         say?: (text: string, vars?: Record<string, string | number>) => string;
+    }
+    /** A panel's link with the table (#676). */
+    export interface PanelLink {
+        /** The entity set the panel's items stand for. */
+        readonly set: string;
+        /** False where the panel can't be touched (the table's ribbon): it shows the pick, nothing more. */
+        readonly touch: boolean;
+        /** The id of the entity of this set picked now, or null. */
+        picked(): string | null;
+        /** Picks an entity for every surface, or none. */
+        pick(id: string | null): void;
     }
     /** A layer's controls as a panel reaches them: the host checks every change as it does the controller's. */
     export interface PanelControls {
@@ -1986,6 +2307,8 @@ declare module "@mrstudio/sdk/widgets" {
         props: Record<string, PropSpec>;
         /** Stricter limits on a list prop for a size, such as fewer bars in a `wide` panel. */
         listMax?: (prop: string, size: PanelSize) => number | undefined;
+        /** Whether a panel of it may set `link` (#676): its items stand for table entities by their `id`. */
+        links?: boolean;
         /** What the panel costs: the number of separate things a visitor has to read. */
         reads(props: Record<string, any>, size: PanelSize): number;
         /** Builds the widget inside a panel body. Only called in a browser. */
@@ -2724,43 +3047,6 @@ declare module "@mrstudio/sdk/clock" {
      */
     export function clockAt(clock: LayerClock | null | undefined, now: number, control?: Pick<RangeControl, 'min' | 'max' | 'clock'>): number | null;
 }
-declare module "@mrstudio/sdk/format" {
-    /**
-     * One formatter for numbers, units, times and dates (#397), used by the Format pane, dialogs, the
-     * table's ribbons, the controller and the phones. Visitors' screens follow the session's language
-     * (#80): a decimal comma in Swedish (5,0 m/s), a point in English (5.0 m/s). The editor stays in
-     * English. Typed numbers are read with either.
-     */
-    /** The languages numbers are written in; anything else reads as English. */
-    export type NumberLanguage = 'en' | 'sv';
-    /** Sets the language numbers are written in. The runtime calls it when the session's language changes. */
-    export function setNumberLanguage(language: string): void;
-    /** The language numbers are written in now. */
-    export function numberLanguage(): NumberLanguage;
-    /** A number with exactly `decimals` decimals in the current language: 1 234,5 in Swedish, 1,234.5 in English. */
-    export function formatDecimal(value: number, decimals?: number): string;
-    /** A large number shortened, as 12k or 1,2 mn: for headlines a visitor takes in at a glance. */
-    export function formatCompact(value: number): string;
-    /**
-     * A number with its unit. Metres of 1000 or more read as kilometres when `km` is set; hours of a
-     * day ('h' up to 24 with `clock`) read as a clock.
-     */
-    export function formatUnit(value: number, unit: string | undefined, decimals?: number, options?: {
-        km?: boolean;
-        clock?: boolean;
-    }): string;
-    /** A distance in metres: 40 m, 850 m, 1.2 km, 12 km. */
-    export function formatDistance(metres: number): string;
-    /** A time of day in hours on the 24-hour clock: 12.5 is 12:30, 24 is 24:00. The same in every language. */
-    export function formatClock(hours: number): string;
-    /** A date in the current language: 24 juni 2026, 24 June 2026; with `time`, its 24-hour time too. */
-    export function formatDate(date: Date | string | number, options?: {
-        time?: boolean;
-        timeZone?: string;
-    }): string;
-    /** A typed number, with a decimal point or comma and any spaces between thousands: null when it is none. */
-    export function parseNumber(text: string): number | null;
-}
 declare module "@mrstudio/sdk/controls" {
     import type { Control, Params } from "@mrstudio/sdk/types";
     /** Whether a control should be shown for the current params. A list in `visibleWhen` means any of those values. */
@@ -3019,6 +3305,72 @@ declare module "@mrstudio/sdk/table-space" {
      */
     export function clipToTable(canvas: Pick<CanvasOverlay, 'context' | 'project'>, site: Pick<SiteInfo, 'corners'>): void;
 }
+declare module "@mrstudio/sdk/data-query" {
+    import type { Expression, ExpressionScope } from "@mrstudio/sdk/expression";
+    /** How the rows become one number: a column's sum, average, smallest or largest value, the rows counted, or the newest row's value. */
+    export const DATA_REDUCTIONS: readonly ["sum", "average", "min", "max", "count", "latest"];
+    export type DataReduction = (typeof DATA_REDUCTIONS)[number];
+    /** The order of a grouped list: biggest first (the default), smallest first, or by name (time and other ordered names). */
+    export const DATA_ORDERS: readonly ["highest", "lowest", "name"];
+    export interface DataQuery {
+        /** The dataset's name in site.json `data`, or a CSV or GeoJSON file's path in the site folder. */
+        data: string;
+        /** A column to add up. Exactly one of sum, average, min, max, count and latest is given. */
+        sum?: string;
+        average?: string;
+        min?: string;
+        max?: string;
+        /** `true` counts the rows; a column name counts the rows where it has a value. */
+        count?: true | string;
+        /** The value of this column in the last row, or with `time`, in the row nearest before `at`. */
+        latest?: string;
+        /** Only rows for which this expression is true. `["get", "col"]` reads the row, `["bind", ...]` the live values. */
+        where?: Expression;
+        /** One value per distinct value of this column, as a list of `{ label, value }` for bars, a list or a donut. */
+        group_by?: string;
+        /** With group_by: the order of the list. */
+        order?: (typeof DATA_ORDERS)[number];
+        /**
+         * With group_by: a column whose value names each group on the screen, such as a building's name
+         * when `group_by` is its id (#676). The group's own value stays its `id`, which links it to the table.
+         */
+        label_by?: string;
+        /**
+         * A column holding the id of a table entity (#676): while one is picked on the table or on a
+         * panel, only its rows count; with nothing picked, all rows do.
+         */
+        follow_pick?: string;
+        /** A column holding time (an hour, a year, a step): only rows at or before `at` count. */
+        time?: string;
+        /** Where the time is now, usually the shared play head: `["bind", "params.hour"]`. */
+        at?: Expression;
+    }
+    export type DataRow = Readonly<Record<string, unknown>>;
+    export type DataResult = number | string | {
+        label: string;
+        value: number;
+        id: string;
+    }[] | null;
+    /** Whether a prop is a data query: an object with `data`. */
+    export function isDataQuery(value: unknown): value is DataQuery;
+    /** The reduction a query asks for, and its column (null for a plain count). */
+    export function queryReduction(query: DataQuery): {
+        reduce: DataReduction;
+        column: string | null;
+    } | null;
+    /** What is wrong with a query; empty when it is fine. The live values it reads are in `reads`. */
+    export function dataQueryProblems(query: DataQuery): {
+        problems: string[];
+        reads: string[];
+    };
+    /**
+     * Runs a query over a dataset's rows. `vars` are the live values `where` and `at` read. A faulty
+     * query gives null, like a faulty expression: an empty value, never a broken screen.
+     */
+    export function runDataQuery(rows: readonly DataRow[], query: DataQuery, vars?: ExpressionScope['vars']): DataResult;
+    /** A GeoJSON file's features as rows (their properties), or a CSV's rows, from the file's text. */
+    export function rowsOf(text: string, csv: boolean): DataRow[];
+}
 declare module "@mrstudio/sdk/geo-pack" {
     import type { SiteInfo } from "@mrstudio/sdk/types";
     import type { Placed, XY } from "@mrstudio/sdk/table-space";
@@ -3212,6 +3564,7 @@ declare module "@mrstudio/sdk/walk-network" {
     export function unpackWalkNetwork<X extends object = Record<never, never>>(packed: PackedWalkNetwork, extra?: () => X): WalkNetwork<WalkEdge & X>;
 }
 declare module "@mrstudio/sdk/site-geometry" {
+    import type { DataRow } from "@mrstudio/sdk/data-query";
     import type { PackedGeometry, SiteGeometry, SitePlacement } from "@mrstudio/sdk/geo-pack";
     import { StreetGraph } from "@mrstudio/sdk/street-network";
     import type { StreetGraphSpec } from "@mrstudio/sdk/street-network";
@@ -3221,6 +3574,8 @@ declare module "@mrstudio/sdk/site-geometry" {
     export type { SiteGeometry } from "@mrstudio/sdk/geo-pack";
     /** Packs GeoJSON bytes into table metres: in the data worker when there is one, otherwise here. `keep` leaves a copy there for street graphs. */
     export function packInWorker(bytes: ArrayBuffer, place: SitePlacement, keep?: string): Promise<PackedGeometry>;
+    /** A CSV's rows, or a GeoJSON file's feature properties, read in the data worker when there is one (#670). */
+    export function rowsInWorker(bytes: ArrayBuffer, csv: boolean): Promise<DataRow[]>;
     /**
      * A named site dataset's polygons, lines and points in table metres, as `geojsonPolygons`,
      * `geojsonLines` and `geojsonPoints` would give them. Null when the site doesn't have the dataset
@@ -4013,6 +4368,37 @@ declare module "@mrstudio/sdk/palette" {
      */
     export function projectionWarning(hex: string): string | null;
 }
+declare module "@mrstudio/sdk/svg-check" {
+    /** The most a drawing may weigh. */
+    export const SVG_MAX_BYTES = 200000;
+    /** The elements a drawing may use: shapes, text, structure, paint servers and animation. */
+    export const SVG_ELEMENTS: ReadonlySet<string>;
+    /**
+     * Why an SVG may not be drawn on a panel, or an empty list. Checks the size, the elements (no
+     * script, foreignObject, image or anything not on the safe list), event handlers, links that leave
+     * the file, `url()` and `@import` that reach out, and filters, glows and blurs.
+     */
+    export function svgProblems(text: string): string[];
+}
+declare module "@mrstudio/sdk/icon-files" {
+    import type { Pen } from "@mrstudio/sdk/blocks/view";
+    /** Whether a pictogram name is a file in the table folder rather than one of the built-in ones. */
+    export function isIconFile(name: unknown): name is string;
+    /**
+     * Fills a marker template (#674): `{{column}}` takes the point's value, cut to 40 characters and
+     * escaped so it can only ever be text, and `{{color}}` the look's colour for the point.
+     */
+    export function fillTemplate(template: string, item: Readonly<Record<string, unknown>> | null | undefined, colour: string): string;
+    /** The most fillings of one template kept drawn: past it, new ones draw as plain marks. */
+    export const TEMPLATE_FILLINGS = 256;
+    /** Why a table's pictogram is not drawn, once its file has been read; undefined while it is fine or still loading. */
+    export function iconFileProblem(path: string): string | undefined;
+    /**
+     * Draws a table's pictogram file of radius `r` at x, y in the pen's fill colour. Returns false
+     * while the file is loading or when it was refused, so the caller draws a plain mark instead.
+     */
+    export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
+}
 declare module "@mrstudio/sdk/marks" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
@@ -4033,8 +4419,12 @@ declare module "@mrstudio/sdk/marks" {
      * Returns false for an icon, which draws itself through `fillIcon`.
      */
     export function traceShape(pen: Pen, shape: PointShape, x: number, y: number, r: number): boolean;
-    /** Fills a pictogram of radius `r` at x, y. Unknown names draw a circle. */
-    export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number): void;
+    /**
+     * Fills a pictogram of radius `r` at x, y: a built-in one by name, or a table's own SVG file by its
+     * path (#674), a marker template filled from `item`, the point's data. Unknown names, and a file
+     * still loading or refused, draw a circle.
+     */
+    export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): void;
     /** Where arrows go on a line. */
     export const ARROWS: readonly ["none", "end", "along"];
     export type Arrows = (typeof ARROWS)[number];
@@ -4730,6 +5120,7 @@ declare module "@mrstudio/sdk/recipe" {
     import type { PlaceStage } from "@mrstudio/sdk/place-motions";
     import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
     import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
+    import type { ExpressionScope } from "@mrstudio/sdk/expression";
     /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
     export type Paint = string | PaintBy;
     export interface PaintBy {
@@ -5120,6 +5511,17 @@ declare module "@mrstudio/sdk/recipe" {
     export function boundFilters(recipe: Pick<CustomLayer, 'controls'>, params: Record<string, unknown>): Record<string, ShapeFilter[]>;
     /** The shapes that pass every rule. The same object when there are no rules, so nothing is copied. */
     export function filterShapes<S extends Shapes>(shapes: S, filters: readonly ShapeFilter[] | undefined): S;
+    /**
+     * A look's own worked-out columns and "where" rule (#669), in its props:
+     * `"columns": { "kwh_per_m2": ["/", ["get", "kwh"], ["get", "area"]] }` adds a column to every
+     * feature, which the look can then paint, size, label and filter by like any other, and
+     * `"where": [">", ["get", "year"], ["bind", "params.year"]]` keeps only the features it holds for.
+     * Columns are worked out in order, so a later one may use an earlier one. The same object comes
+     * back when the look has neither.
+     */
+    export function applyLookExpressions<S extends Shapes>(shapes: S, props: Record<string, unknown> | undefined, vars?: ExpressionScope['vars']): S;
+    /** What is wrong with a look's `columns` and `where` (#669), for the editor, the checks and the MCP. */
+    export function lookExpressionProblems(block: RecipeBlock): string[];
     /** The legend a recipe's looks give, for the controller (S2: every colour on the table has its swatch). */
     export function recipeLegend(looks: readonly CompiledLook[]): LegendItem[];
     /**
@@ -5341,77 +5743,6 @@ declare module "@mrstudio/sdk/transition" {
      * the old step go first, to the empty map, and brings the new one in after it.
      */
     export function transitionGain(kind: StepTransitionKind, role: 'in' | 'out', t: number): number;
-}
-declare module "@mrstudio/sdk/entities" {
-    import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from "@mrstudio/sdk/types";
-    /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
-    export type EntityOverrides = Record<string, Record<string, Record<string, unknown>>>;
-    /** The overrides kept for every entity of one set. */
-    export function entityOverrides(params: Params | undefined, set: string): Record<string, Record<string, unknown>>;
-    /** One entity's values: each control's default, with what was set for it on top. */
-    export function entityValues(set: EntitySet, params: Params | undefined, id: string): Record<string, unknown>;
-    /** Which entities' values differ between two params, by set. Empty when none did. */
-    export function entityChanges(before: Params | undefined, after: Params | undefined): EntityChange[];
-    /** One entity of a dataset: its id, what it is called, its group and its shape. */
-    export interface EntityFeature {
-        id: string;
-        label: string;
-        group?: string;
-        /** The set's facts for this entity, as name and value, when the set has `facts`. */
-        facts?: [string, string][];
-        geometry: ToolGeometry | {
-            type: 'MultiPolygon';
-            coordinates: Position[][][];
-        } | {
-            type: 'MultiLineString';
-            coordinates: Position[][];
-        };
-    }
-    interface Collection {
-        features?: {
-            properties?: Record<string, unknown> | null;
-            geometry?: {
-                type: string;
-                coordinates: unknown;
-            } | null;
-        }[];
-    }
-    /**
-     * A feature property by name, or by a dotted path into nested properties (#373): `ecom.name`
-     * reads `properties.ecom.name`. A property whose own name has a dot (`"ecom.name"`) wins.
-     */
-    export function propertyAt(properties: Record<string, unknown> | null | undefined, path: string): unknown;
-    /** The entities of a set in its dataset, in the dataset's order. Features without a key are left out. */
-    export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts'>): EntityFeature[];
-    /** The column a fact reads. */
-    export function factColumn(fact: string | EntityFact): string;
-    /**
-     * The facts of one feature, in the set's order; empty values are left out. A fact given as a
-     * column has its name tidied (`floor_area` reads "Floor area"); one given as an object reads its
-     * own label and unit (#410).
-     */
-    export function factsOf(properties: Record<string, unknown>, facts: readonly (string | EntityFact)[]): [string, string][];
-    /** How far `p` is from a feature in metres: 0 inside an area. */
-    export function entityDistance(feature: Pick<EntityFeature, 'geometry'>, p: Position): number;
-    /**
-     * The entity under a point in WGS84: the area it is in, or else the nearest point or line
-     * within `tolerance_m` (default 12 m, about a fingertip on a 1:1000 table). Null when none is.
-     */
-    export function pickEntity(features: readonly EntityFeature[], at: Position, tolerance_m?: number): EntityFeature | null;
-    /** One layer of a log (#602), from a depth to a depth. */
-    export interface LogLayer {
-        from: number;
-        to: number;
-        material: string;
-        note?: string;
-    }
-    /**
-     * The layers of one entity's log, from the top down: the rows of `collection` whose key column is
-     * `id`, with a material and a thickness. Rows sharing a top are kept once (the deepest wins).
-     */
-    export function logLayers(collection: Collection, log: EntityLog, id: string): LogLayer[];
-    /** The colour a log draws a material in. */
-    export function materialColour(material: string): string;
 }
 declare module "@mrstudio/sdk/controller-map" {
     import type { PanelContext } from "@mrstudio/sdk/layer";
@@ -5852,9 +6183,15 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/controller-map";
     export * from "@mrstudio/sdk/test-data";
     export * from "@mrstudio/sdk/reveal";
+    export * from "@mrstudio/sdk/svg-check";
+    export * from "@mrstudio/sdk/icon-files";
     export * from "@mrstudio/sdk/table-pad";
     export * from "@mrstudio/sdk/drawing-reveal";
     export * from "@mrstudio/sdk/drawing-roles";
     export * from "@mrstudio/sdk/readiness";
     export * from "@mrstudio/sdk/widgets";
+    export * from "@mrstudio/sdk/expression";
+    export * from "@mrstudio/sdk/data-query";
+    export * from "@mrstudio/sdk/period";
+    export * from "@mrstudio/sdk/glyphs";
 }

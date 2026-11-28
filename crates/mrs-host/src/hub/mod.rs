@@ -20,7 +20,9 @@ use tokio::sync::{broadcast, Notify};
 use crate::layers::{LayerDef, ToolKind};
 
 mod custom;
+pub mod feeds;
 mod load;
+mod playback;
 mod recording;
 mod requests;
 mod scene;
@@ -36,8 +38,10 @@ use seats::*;
 use settings::*;
 use tools::*;
 
+pub use playback::{playback_table, PlaybackInfo};
 pub use recording::{
-    default_recordings_dir, list_recordings, replay, seek, Catalogue, Chapter, RecordingInfo, MAX_RECORDING, RECORDING_FORMAT,
+    default_recordings_dir, edit_recording, list_recordings, recording_folder, replay, seek, Catalogue, Chapter, RecordingInfo,
+    MAX_RECORDING, RECORDING_FORMAT,
 };
 
 pub const PROTOCOL: u32 = 1;
@@ -79,6 +83,9 @@ pub struct SessionOptions {
     pub peer_options: Option<serde_json::Value>,
     /// Where recorded sessions are kept (#520). None is the desktop app's data folder.
     pub recordings_dir: Option<std::path::PathBuf>,
+    /// A recording to play back (#526): the host opens read-only on it, phones cannot join,
+    /// and only the playback room's `playback.*` moves the session.
+    pub playback: Option<std::path::PathBuf>,
 }
 
 /// Where phones join over the internet when nothing else is set (#275).
@@ -109,6 +116,7 @@ impl Default for SessionOptions {
             join_page,
             peer_options,
             recordings_dir: None,
+            playback: None,
         }
     }
 }
@@ -383,6 +391,9 @@ pub struct SessionInfo {
     /// The layer whose ribbon the table shows, chosen on the controller when more than one
     /// open layer has ribbon panels (#231). None is Auto: the layer turned on last.
     pub ribbon: Option<String>,
+    /// The controller page a guide pinned (#677), by its id in `tv.pages`. None lets the pages
+    /// follow the table; the idle reset and Home clear it.
+    pub page: Option<String>,
     /// Whether the table and the controller show their frame meter (#262): frames per second,
     /// the worst frame, and what each layer costs. Off when a session starts.
     pub performance: bool,
@@ -393,6 +404,9 @@ pub struct SessionInfo {
     pub tables: usize,
     /// The recording running now (#522): the controller shows a red dot and its time.
     pub recording: Option<RecordingInfo>,
+    /// The recording this host plays (#526): the controller says so, and phones cannot join.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playback: Option<PlaybackInfo>,
 }
 
 /// A phone's place in the session. It outlives the connection by `resume_hold`.
@@ -576,6 +590,7 @@ pub struct Hub {
     drawing: Mutex<Vec<u64>>,
     /// The controller's ribbon choice (#231); None is Auto.
     ribbon: RwLock<Option<String>>,
+    page: RwLock<Option<String>>,
     /// The code the guide's phone joins with (#98). Only the operator's screens are told it.
     guide_code: String,
     options: SessionOptions,
@@ -600,6 +615,8 @@ pub struct Hub {
     controllers: Mutex<Vec<u64>>,
     /// The session being recorded (#521). Taken after `inner` when both are needed.
     recording: Mutex<Option<recording::Recording>>,
+    /// The recording this host plays back (#526), when it was opened on one.
+    playback: Mutex<Option<playback::Playback>>,
 }
 
 /// The controller goes home after this many seconds with nobody at the table (#74), unless `tv.idle_reset_s` says otherwise.
@@ -624,6 +641,7 @@ fn is_input(role: Role, method: &str) -> bool {
                 | "tool.input"
                 | "layers.reset"
                 | "session.ribbon"
+                | "session.page"
                 | "session.language"
                 | "session.sound"
         )
@@ -665,10 +683,12 @@ impl Hub {
             language: language.clone(),
             sound: true,
             ribbon: None,
+            page: None,
             performance: false,
             phones_paused: false,
             tables: 0,
             recording: None,
+            playback: None,
         };
         // Six digits, never the phones' code.
         let guide_code = loop {
@@ -692,6 +712,7 @@ impl Hub {
             released: Mutex::new(Vec::new()),
             drawing: Mutex::new(Vec::new()),
             ribbon: RwLock::new(None),
+            page: RwLock::new(None),
             guide_code,
             options,
             catalog: RwLock::new(Arc::new(catalog)),
@@ -705,6 +726,7 @@ impl Hub {
             last_input: Mutex::new(Instant::now()),
             controllers: Mutex::new(Vec::new()),
             recording: Mutex::new(None),
+            playback: Mutex::new(None),
         };
         // A sequence that starts on shows its first step.
         {
@@ -715,6 +737,7 @@ impl Hub {
                 }
             }
         }
+        hub.start_playback().map_err(|e| anyhow::anyhow!("the recording could not be opened: {e}"))?;
         Ok(hub)
     }
 

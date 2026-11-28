@@ -482,6 +482,10 @@ impl Hub {
     /// layers that were opened go off, the map at rest comes back on, and every layer has
     /// its saved params again. Live changes made in the editor are not saved, so they go too.
     pub(super) fn reset(&self, scene: &mut [Instance]) {
+        // Back home, the controller's pages follow the table again (#677).
+        if self.page.write().take().is_some() {
+            self.emit("session.changed", json!({ "session": self.session() }));
+        }
         // Every layer with a button closes, even one site.json saved on (#419): Reset and
         // Present start at the map at rest.
         for at in 0..scene.len() {

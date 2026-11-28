@@ -240,6 +240,17 @@ export function checkControlValue(control: Control, value: unknown): ValueCheck 
       const day = m ? Number(m[3]) : 0;
       return m && month >= 1 && month <= 12 && day >= 1 && day <= 31 ? { ok: true, value } : { ok: false, message: 'must be a YYYY-MM-DD date' };
     }
+    case 'period': {
+      // A year, month, day or hour (#678), kept between min and max as the host keeps it.
+      const forms: Record<string, RegExp> = { year: /^\d{4}$/, month: /^\d{4}-(0[1-9]|1[0-2])$/, day: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, hour: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3])$/ };
+      const unit = String((control as { unit?: unknown }).unit);
+      const form = forms[unit];
+      if (!form) return { ok: false, message: `has no unit: year, month, day or hour` };
+      if (typeof value !== 'string' || !form.test(value)) return { ok: false, message: `must be a ${unit} such as ${{ year: '2024', month: '2024-03', day: '2024-03-15', hour: '2024-03-15T14' }[unit]}` };
+      const { min, max } = control as { min?: string; max?: string };
+      const kept = min !== undefined && value < min ? min : max !== undefined && value > max ? max : value;
+      return kept === value ? { ok: true, value } : { ok: true, value: kept, message: `will be stored as ${kept} (from ${min ?? 'any'} to ${max ?? 'any'})` };
+    }
     case 'color':
       return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? { ok: true, value } : { ok: false, message: 'must be a #rrggbb colour' };
     case 'text':

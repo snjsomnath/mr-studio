@@ -1,5 +1,8 @@
 // Shared types. These mirror docs/contracts/*.md; change them together.
 
+import type { EntityGlyph } from './glyphs.ts';
+import type { PeriodUnit } from './period.ts';
+
 export const PROTOCOL = 1;
 export const LAYER_API = 1;
 
@@ -58,6 +61,18 @@ export interface DateControl extends ControlBase {
   /** Days offered as one-tap choices: `MM-DD` in the year shown, or `today`. */
   presets?: { label: string; value: string }[];
 }
+/**
+ * A year, month, day or hour a visitor steps through with ‹ and › (#678): `2024`, `2024-03`,
+ * `2024-03-15` or `2024-03-15T14`, kept between `min` and `max`. Layers and panels read it from
+ * params like any value; a data query can filter on it.
+ */
+export interface PeriodControl extends ControlBase {
+  type: 'period';
+  unit: PeriodUnit;
+  default: string;
+  min?: string;
+  max?: string;
+}
 export interface ColorControl extends ControlBase {
   type: 'color';
   default: string;
@@ -101,7 +116,7 @@ export interface ActionControl extends ControlBase {
    */
   words?: { prompt?: string; max?: number };
 }
-export type Control = RangeControl | SelectControl | ToggleControl | DateControl | ColorControl | TextControl | ActionControl;
+export type Control = RangeControl | SelectControl | ToggleControl | DateControl | PeriodControl | ColorControl | TextControl | ActionControl;
 
 export interface ToolSpec {
   id: string;
@@ -144,6 +159,11 @@ export interface EntitySet {
    * the top down, drawn as a column on the controller for the picked entity.
    */
   log?: EntityLog;
+  /**
+   * Small flat bars or rings drawn at each entity on the table and on map panels (#678), from a
+   * property, the entity's own control value or a value the layer publishes per entity.
+   */
+  glyph?: EntityGlyph;
   /** Milliseconds of quiet before the table's `entities` handler runs, for layers that call a model on change. Default 0. */
   debounce_ms?: number;
 }
@@ -403,6 +423,19 @@ export interface PanelSpec {
   props?: Record<string, unknown>;
   /** Show only while the layer's params have these values. A list means any of those values. */
   visibleWhen?: Record<string, unknown>;
+  /** Leave the panel out while its main value (its first required bindable prop) is empty, missing or zero (#752). */
+  hideWhenEmpty?: boolean;
+  /**
+   * The panel's colour from the theme (#672): `good`, `warn`, `bad`, `accent`, `muted` or `data-1`
+   * to `data-6`, or `{ "expr": … }` that works one out, such as `["step", value, "good", 0.8, "warn"]`.
+   * Never a raw colour.
+   */
+  tone?: string | import('./expression.ts').ExpressionValue;
+  /**
+   * Shown only while this expression is true (#672), such as `{ "expr": [">", ["bind", "shared.kw"], 0] }`.
+   * A hidden panel keeps its place, so nothing on the canvas moves.
+   */
+  showIf?: import('./expression.ts').ExpressionValue;
   /** Higher is placed first by the automatic layout. Default 0. */
   priority?: number;
   /** Fixed position on the grid, 1-based. Only in a site's pages; layers never choose positions. */
@@ -414,6 +447,12 @@ export interface PanelSpec {
    * Only small sizes (`chip`, `tile`, `wide`); rules in docs/contracts/present.md, Ribbon.
    */
   ribbon?: boolean;
+  /**
+   * Links the panel with the table (#676): the id of one of the layer's entity sets. Tapping a bar,
+   * row or part whose `id` is an entity picks it on the table; a pick on the table or another panel
+   * lights up its bar here. Only widgets that list things link (bars, list, donut, chart).
+   */
+  link?: string;
 }
 
 /** `tv` in site.json. */
@@ -423,6 +462,25 @@ export interface PanelSpec {
  */
 export type DisplayQuality = 'draft' | 'good' | 'best';
 
+/** A site's hand-made controller page. */
+export interface TvPage {
+  id: string;
+  title?: string;
+  panels: PanelSpec[];
+  /** When the page comes up by itself (#677). Pages without it take turns while no rule matches. */
+  follows?: PageFollow;
+}
+
+/**
+ * What a page follows on the table (#677): a layer instance while it is on, or with `step` one step
+ * of a sequence (a slideshow), counted from 1. The page stays up while it matches; the rule that
+ * matched last wins. A guide's pin (`session.page`) beats every rule.
+ */
+export interface PageFollow {
+  layer: string;
+  step?: number;
+}
+
 export interface TvConfig {
   layout?: string;
   /** Where the controls sit. Default `left`. */
@@ -430,8 +488,8 @@ export interface TvConfig {
   /** Style tokens the site overrides. */
   theme?: Record<string, string>;
   /** Hand-made pages. Without them the active layers' panels are laid out automatically. */
-  pages?: { id: string; title?: string; panels: PanelSpec[] }[];
-  /** Seconds each page stays up when there is more than one. Default 12. */
+  pages?: TvPage[];
+  /** Seconds each page stays up when there is more than one. Default 12; pages that follow the table stay while they match (#677). */
   rotate_s?: number;
   /** How the controller's layer buttons look: `icons` (a square icon with a short name under it, the default) or `labelled` (icon and name side by side, in a wider rail). */
   rail_style?: 'icons' | 'labelled';
@@ -497,8 +555,8 @@ export interface SiteInfo {
     ribbons?: Partial<Record<'top' | 'bottom' | 'left' | 'right', 'off' | 'auto' | { cm: number }>>;
     /** The ambient glow in the projector's blank space, in the model's own colours (#476). */
     glow?: { on?: boolean; strength?: number; colours?: 'edges' | 'one' };
-    /** How the projected table opens, at start and after Reset: the layers fading in (the default) or the zoom in (#446). */
-    intro?: 'fade' | 'zoom';
+    /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
+    intro?: 'build' | 'fade' | 'zoom';
   } | null;
   basemap: { background: string; style: string | null };
   /** Table settings (#73): the controller's title, logo and the welcome line under the title. */
@@ -522,11 +580,14 @@ export interface SiteInfo {
   data: Record<string, string>;
   tv?: TvConfig | null;
   /** How the table's surfaces render (#134). Without it, `good`. */
-  display?: { quality?: DisplayQuality } | null;
+  /** How the table renders (#134) and its interface sounds' volume, 0 to 1 (#703). */
+  display?: { quality?: DisplayQuality; sounds?: number } | null;
   /** The table's palette (#93): a built-in set and the slots it changes. Resolve with `resolvePalette`. */
   palette?: { set?: string; slots?: Record<string, string> } | null;
   /** The 3D model of the site (`scene.mesh`, docs/contracts/site.md), and whether footprints are raised beside it. */
   mesh?: SiteMesh;
+  /** The credit lines the table's data asks for (#731), each once, for the Credits page. */
+  attributions?: string[];
 }
 
 /** A placed 3D model: a file in the site folder and the numbers that put it on the ground. */
@@ -672,7 +733,7 @@ export interface Participant {
 export interface SessionState {
   protocol: number;
   /** `join_url` is what the TV's QR code points at; null when phones cannot reach the host. */
-  session: { id: string; code: string; port: number; join_url: string | null; /** The visitors' language now (#80). */ language?: string; /** False while the controller's sound switch mutes the table (#282). */ sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */ ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */ performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */ phones_paused?: boolean; /** How many views draw the table and run its layers (#412); 0 means no live values. */ tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */ recording?: { id: string; name: string; started: number; chapters: { t: number; title?: string }[] } | null };
+  session: { id: string; code: string; port: number; join_url: string | null; /** The visitors' language now (#80). */ language?: string; /** False while the controller's sound switch mutes the table (#282). */ sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */ ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */ performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */ phones_paused?: boolean; /** The controller page a guide pinned (#677), by its id in `tv.pages`; absent or null lets the pages follow the table. */ page?: string | null; /** How many views draw the table and run its layers (#412); 0 means no live values. */ tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */ recording?: { id: string; name: string; started: number; chapters: { t: number; title?: string }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */ consent: boolean; /** The organiser's own words for that notice. */ notice?: string } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */ playback?: { id: string; name: string; date: string; length: number } };
   site: SiteInfo;
   /** Layer instance ids in draw order, bottom first. */
   scene: string[];

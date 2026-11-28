@@ -2,8 +2,8 @@
 // this file loads each set's features, picks one where the table is tapped and marks the picked
 // one, and the ones whose values were changed, on the table. No layer code takes part.
 
-import { entityFeatures, entityOverrides, loadSiteData, pickEntity } from '@mrstudio/sdk';
-import type { CanvasOverlay, Connection, EntityFeature, EntitySet, MapHandle, Position, SiteInfo, TablePointer } from '@mrstudio/sdk';
+import { categorySlots, drawGlyph, entityFeatures, entityOverrides, glyphColours, glyphProblems, glyphProperties, glyphShares, loadSiteData, pickEntity, tablePalette } from '@mrstudio/sdk';
+import type { CanvasOverlay, Connection, EntityFeature, EntitySet, MapHandle, Position, SiteInfo, TablePointer, ToolGeometry } from '@mrstudio/sdk';
 
 import type { Store } from './store.ts';
 
@@ -11,7 +11,7 @@ import type { Store } from './store.ts';
 const loaded = new Map<string, Promise<EntityFeature[]>>();
 
 export function loadEntities(site: SiteInfo, set: EntitySet): Promise<EntityFeature[]> {
-  const key = JSON.stringify([site.data?.[set.dataset], set.key, set.label, set.group]);
+  const key = JSON.stringify([site.data?.[set.dataset], set.key, set.label, set.group, glyphProperties(set.glyph)]);
   let features = loaded.get(key);
   if (!features) {
     features = loadSiteData<Parameters<typeof entityFeatures>[0]>(site, set.dataset)
@@ -43,12 +43,27 @@ export function entitiesOnTable(options: {
   map: MapHandle;
   pointer: TablePointer;
   onFrame(callback: () => void): void;
+  /** Plays the attention cue (#105) where an entity picked somewhere else is (#676). */
+  cue?(geometry: ToolGeometry): void;
 }): void {
   const { layer, sets, store, connection } = options;
   const features = new Map<string, EntityFeature[]>();
   for (const set of sets) void loadEntities(store.state.site, set).then((list) => features.set(set.id, list));
 
+  // A glyph that breaks the rules is left off, with the reason in the console (#678).
+  const fine = new Set<string>();
+  for (const set of sets) {
+    if (!set.glyph) continue;
+    const problems = glyphProblems(set.glyph, (set.controls ?? []).map((c) => c.id));
+    if (problems.length) console.warn(`[${layer}] entities.${set.id}.glyph: ${problems.join('; ')}`);
+    else fine.add(set.id);
+  }
+
   const presses = new Map<string, { at: [number, number]; time: number }>();
+  // A pick made on the table is seen where it was tapped; one made on a panel or the controller's
+  // list gets the attention cue, so the eye finds it on the model (#676).
+  let tapped = '';
+  let heard = JSON.stringify(store.state.layers[layer]?.selection ?? null);
   options.pointer.on((sample) => {
     if (sample.phase === 'down') presses.set(sample.id, { at: sample.point, time: sample.time });
     if (sample.phase !== 'up') return;
@@ -61,6 +76,7 @@ export function entitiesOnTable(options: {
       if (!hit) continue;
       const now = store.state.layers[layer]?.selection;
       if (now?.set !== set.id || now.id !== hit.id) {
+        tapped = `${set.id}/${hit.id}`;
         connection.request('layer.select', { layer, set: set.id, id: hit.id }).catch((error) => console.warn(`[${layer}] ${error.message}`));
       }
       return;
@@ -74,8 +90,21 @@ export function entitiesOnTable(options: {
     const state = store.state.layers[layer];
     if (!state) return;
     const selection = state.selection ?? null;
+    const now = JSON.stringify(selection);
+    if (now !== heard) {
+      heard = now;
+      const picked = selection ? (features.get(selection.set) ?? []).find((f) => f.id === selection.id) : undefined;
+      if (picked && `${selection!.set}/${selection!.id}` !== tapped) {
+        const shape = cueShape(picked.geometry);
+        if (shape) options.cue?.(shape);
+      }
+      tapped = '';
+    }
     const changed = sets.map((set) => Object.keys(entityOverrides(state.params, set.id)));
-    const key = JSON.stringify([canvas.revision, canvas.width, selection, changed, features.size]);
+    // Glyphs (#678) read the entities' values and what the layer publishes for them.
+    const glyphed = sets.filter((set) => set.glyph && fine.has(set.id));
+    const glyphKey = glyphed.length ? [state.params.entities, glyphed.map((set) => set.glyph!.values.map((v) => (v.shared ? state.shared?.[v.shared] : null)))] : null;
+    const key = JSON.stringify([canvas.revision, canvas.width, selection, changed, features.size, glyphKey]);
     // The picked one breathes, so the eye finds it; the rest is redrawn only when it changes.
     pulse = (pulse + 1 / 60) % 2;
     if (key === drawn && !selection) return;
@@ -113,6 +142,20 @@ export function entitiesOnTable(options: {
           break;
       }
     };
+    // Glyphs first, under the outlines, so a pick is never hidden by a bar.
+    if (glyphed.length) {
+      const slots = categorySlots(tablePalette(store.state.site));
+      for (const set of glyphed) {
+        const glyph = set.glyph!;
+        const colours = glyphColours(glyph, (n) => slots[(n - 1) % slots.length] ?? '#ffc857');
+        const size = Math.max(10, (glyph.size_m ?? 24) * canvas.pixelsPerMetre);
+        for (const feature of features.get(set.id) ?? []) {
+          const box = pixelBox(feature, canvas);
+          if (!box) continue;
+          drawGlyph(g, glyph, glyphShares(glyph, feature.id, feature.values, set, state.params, state.shared), box, size, colours);
+        }
+      }
+    }
     sets.forEach((set, n) => {
       const list = features.get(set.id) ?? [];
       const marked = new Set(changed[n]);
@@ -141,4 +184,32 @@ export function entitiesOnTable(options: {
       g.shadowBlur = 0;
     });
   });
+}
+
+/** An entity's shape as the attention cue takes it: one point, line or area (the first part of a multi). */
+export function cueShape(geometry: EntityFeature['geometry']): ToolGeometry | undefined {
+  switch (geometry.type) {
+    case 'MultiPolygon':
+      return geometry.coordinates[0] ? { type: 'Polygon', coordinates: geometry.coordinates[0] } : undefined;
+    case 'MultiLineString':
+      return geometry.coordinates[0] ? { type: 'LineString', coordinates: geometry.coordinates[0] } : undefined;
+    default:
+      return geometry as ToolGeometry;
+  }
+}
+
+/** An entity's extent on a canvas, in pixels. */
+function pixelBox(feature: EntityFeature, canvas: CanvasOverlay): { x0: number; y0: number; x1: number; y1: number } | null {
+  let box: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  const take = (p: Position) => {
+    const [x, y] = canvas.project(p);
+    if (!box) box = { x0: x, y0: y, x1: x, y1: y };
+    else box = { x0: Math.min(box.x0, x), y0: Math.min(box.y0, y), x1: Math.max(box.x1, x), y1: Math.max(box.y1, y) };
+  };
+  const g = feature.geometry;
+  if (g.type === 'Point') take(g.coordinates);
+  else if (g.type === 'LineString') g.coordinates.forEach(take);
+  else if (g.type === 'MultiLineString' || g.type === 'Polygon') for (const part of g.coordinates) part.forEach(take);
+  else for (const polygon of g.coordinates) for (const ring of polygon) ring.forEach(take);
+  return box;
 }

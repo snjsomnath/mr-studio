@@ -8,6 +8,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod about;
 mod cli_tool;
 mod colour;
 #[cfg(test)]
@@ -16,16 +17,20 @@ mod commands;
 mod config;
 mod diagnostics;
 mod file_menu;
+mod git_tables;
 #[cfg(windows)]
 mod gpu;
+mod licence;
 mod mail;
 #[cfg(windows)]
 mod models;
+mod notify;
 mod operator;
 mod operator_mode;
 mod programs;
 mod screens;
 mod sites;
+mod sketch;
 mod startup;
 mod table;
 mod updates;
@@ -72,6 +77,9 @@ const PORT: u16 = 4170;
 /// asking to navigate to a path the shell intercepts (see `open_surfaces`).
 /// The editor page's link to the shell until it has a Present button of its own.
 const EDITOR_BAR: &str = include_str!("editor-bar.js");
+
+/// The editor's quiet licence reminder (#729), only while licensing is shown.
+const LICENCE_BANNER: &str = include_str!("licence-banner.js");
 
 /// The way back from a presentation, on the screens people look at up close. Never on
 /// the table: nothing of the app's own is projected onto the model.
@@ -183,10 +191,12 @@ fn main() -> anyhow::Result<()> {
             let app = app.clone();
             // Windows and Linux hand a double-clicked table file to a second start.
             let file = args.iter().skip(1).map(PathBuf::from).find(|p| is_table_file(p));
+            let licence_file = args.iter().skip(1).map(PathBuf::from).find(|p| licence::is_licence_file(p));
             tauri::async_runtime::spawn(async move {
-                match file {
-                    Some(file) => opened_table_file(&app, file),
-                    None => report(open_home_window(&app)),
+                match (file, licence_file) {
+                    (Some(file), _) => opened_table_file(&app, file),
+                    (None, Some(file)) => licence::opened_licence_file(&app, file),
+                    (None, None) => report(open_home_window(&app)),
                 }
             });
         }))
@@ -195,6 +205,8 @@ fn main() -> anyhow::Result<()> {
         // start by the system; the saved settings decide what is presented.
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--at-login"])))
         .plugin(tauri_plugin_opener::init())
+        // A notification when a long job finishes while the app is not in front (#702).
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             launcher_state,
@@ -220,6 +232,7 @@ fn main() -> anyhow::Result<()> {
             quit,
             colour_state,
             set_colour,
+            set_size,
             save_preset,
             delete_preset,
             test_card,
@@ -236,6 +249,20 @@ fn main() -> anyhow::Result<()> {
             file_action,
             starter_pack,
             table_details,
+            table_reveal,
+            about::about_info,
+            about::open_about,
+            notify::job_finished,
+            recordings_list,
+            recording_update,
+            recording_delete,
+            recording_reveal,
+            recording_open,
+            table_from_git,
+            table_git_state,
+            table_git_update,
+            recording_import,
+            recording_export,
             open_sources,
             sources_page,
             sources_save,
@@ -256,7 +283,12 @@ fn main() -> anyhow::Result<()> {
             operator_mode::operator_set_pin,
             operator_mode::operator_exit,
             operator_mode::operator_password,
-            operator_mode::set_operator_start
+            operator_mode::set_operator_start,
+            licence::licence_state,
+            licence::licence_set_use,
+            licence::licence_add,
+            licence::licence_remove,
+            licence::licence_notices
         ])
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
@@ -271,6 +303,9 @@ fn main() -> anyhow::Result<()> {
             }
             if id == file_menu::INSTALL_CLI {
                 install_cli_from_menu(app.clone());
+            }
+            if id == about::MENU_ID {
+                report(about::show(app).map_err(anyhow::Error::from));
             }
         })
         .setup(|app| {
@@ -293,6 +328,7 @@ fn main() -> anyhow::Result<()> {
                 Sources::in_memory()
             });
 
+            app.manage(notify::Waiting::default());
             app.manage(Shell {
                 config_dir,
                 resources,
@@ -343,6 +379,8 @@ fn main() -> anyhow::Result<()> {
                     if let Ok(path) = url.to_file_path() {
                         if is_table_file(&path) {
                             opened_table_file(app, path);
+                        } else if licence::is_licence_file(&path) {
+                            licence::opened_licence_file(app, path);
                         }
                     }
                 }
@@ -355,6 +393,8 @@ fn main() -> anyhow::Result<()> {
                 report(operator_mode::open_window(app));
             }
             tauri::RunEvent::Exit => app.state::<Shell>().operator.note("MR Studio quit."),
+            // Coming back from a notification brings its window forward (#702).
+            tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Focused(true), .. } => notify::focused(app, &label),
             _ => {}
         });
     Ok(())

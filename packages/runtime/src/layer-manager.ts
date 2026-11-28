@@ -1,6 +1,6 @@
 import { EngineClient, VoiceBed, clockControl, entityChanges, entityValues, hearsSound, onDataProblem, revealComplement, serviceClient, stepTransition, transitionGain } from '@mrstudio/sdk';
 import type { LayerView, RevealShape } from '@mrstudio/sdk';
-import type { Connection, DataProblem, EntityChange, LayerHealth, LayerManifest, LayerModule, LayerPlayHead, LayerState, PanelContext, Sender, StepTransitionKind, TableContext, TableHandlers, TablePlayHead, ToolInput } from '@mrstudio/sdk';
+import type { Connection, DataProblem, EntityChange, EntitySet, LayerHealth, LayerManifest, LayerModule, LayerPlayHead, LayerState, PanelContext, Sender, StepTransitionKind, TableContext, TableHandlers, TablePlayHead, ToolInput } from '@mrstudio/sdk';
 
 import { Cues } from './cues.ts';
 import { describe, reportError } from './diagnostics.ts';
@@ -567,8 +567,9 @@ export class LayerManager {
           )
         : undefined);
     if (!module?.table) {
-      // A layer made only of a controller stage (a map or panels in layer.json, #357, #374) has nothing to draw here.
-      const stageOnly = typeof manifest?.stage === 'object' && manifest.stage !== null;
+      // A layer made only of a controller stage (a map or panels in layer.json, #357, #374), or of
+      // panels and entities (#676), has nothing of its own to draw here.
+      const stageOnly = (typeof manifest?.stage === 'object' && manifest.stage !== null) || Boolean(manifest?.panels?.length || manifest?.entities?.length);
       if (manifest?.held) {
         // The table was opened without its own programs (#506): the layer's code is one of them.
         console.warn(`layer '${layer}' is held: this table's own programs are not run on this computer`);
@@ -582,6 +583,16 @@ export class LayerManager {
       } else if (!module && !stageOnly) {
         console.warn(`layer '${layer}' is not part of this build`);
         this.failed(id, `the code for '${layer}' is not in this version of MR Studio`, false);
+      } else if (!module && manifest?.entities?.length) {
+        // Its entities are still picked and marked on the table (#676): a tap here, or a bar on a
+        // linked panel, outlines the same building for everyone.
+        const running: Running = { handlers: {}, cleanups: [], frames: [], ready: true, stopped: false };
+        this.running.set(id, running);
+        const track = (cleanup: () => void) => {
+          if (running.stopped) cleanup();
+          else running.cleanups.push(cleanup);
+        };
+        this.markEntities(id, manifest.entities, running, track);
       }
       this.entered(id);
       return;
@@ -720,17 +731,7 @@ export class LayerManager {
     if (heard) this.failed(id, heard);
     else this.recovered(id);
     // Entities (#279) are picked and marked by the runtime, above what the layer draws.
-    if (manifest?.entities?.length) {
-      entitiesOnTable({
-        layer: id,
-        sets: manifest.entities,
-        store,
-        connection: this.connection,
-        map: this.view.handle(id, track),
-        pointer: this.view.pointer(track, id),
-        onFrame: (callback) => running.frames.push(callback),
-      });
-    }
+    if (manifest?.entities?.length) this.markEntities(id, manifest.entities, running, track);
     // A sound bed (#282): the layer's voices follow its params and published values, with no
     // audio code in the layer. It fades with the controller's sound switch and stops with the layer.
     if (manifest?.sound?.length) {
@@ -746,6 +747,20 @@ export class LayerManager {
     // Params may have changed while the layer was starting.
     const changed = changedKeys(before, store.state.layers[id]?.params ?? before);
     if (changed.length > 0) this.guard(id, () => running.handlers.update?.(changed));
+  }
+
+  /** Picks and marks a running layer's entities on the table (#279), with the cue for picks made elsewhere (#676). */
+  private markEntities(id: string, sets: EntitySet[], running: Running, track: (cleanup: () => void) => void): void {
+    entitiesOnTable({
+      layer: id,
+      sets,
+      store: this.store,
+      connection: this.connection,
+      map: this.view.handle(id, track),
+      pointer: this.view.pointer(track, id),
+      onFrame: (callback) => running.frames.push(callback),
+      cue: (geometry) => !running.stopped && this.cues.play(geometry),
+    });
   }
 
   private stop(id: string): void {

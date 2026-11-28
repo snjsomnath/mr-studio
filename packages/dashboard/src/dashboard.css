@@ -14,8 +14,10 @@
    * Rule tokens. The unit is 1% of the canvas height, less on a canvas narrower than 4:3.
    * A host can set --mrs-u-floor so text never shrinks below it on a short canvas, such as
    * the controller with a layer's hero open; that canvas then gets fewer rows (view.ts).
+   * --mrs-ui-scale is the display's size from the app's settings (#682): larger gives fewer
+   * rows and more pages, never a panel that spills.
    */
-  --mrs-u: max(min(1cqh, 0.75cqw), var(--mrs-u-floor, 0px));
+  --mrs-u: calc(max(min(1cqh, 0.75cqw), var(--mrs-u-floor, 0px)) * var(--mrs-ui-scale, 1));
   --mrs-margin: calc(3 * var(--mrs-u));
   --mrs-gap: calc(1.5 * var(--mrs-u));
   --mrs-pad: calc(1.8 * var(--mrs-u));
@@ -32,8 +34,17 @@
   background: var(--mrs-bg);
   color: var(--mrs-text);
   font-family: var(--mrs-font);
-  font-size: var(--mrs-type-body);
   line-height: 1.25;
+}
+
+/*
+ * The body size is set on what the canvas holds, not on the canvas: on the canvas itself the
+ * unit's container units would measure the screen rather than the canvas, and every text that
+ * inherits it would be drawn for the whole screen's height. On the controller's shorter canvas
+ * that made inherited text a quarter too big, and lists spilled (#715).
+ */
+.mrs-dash > * {
+  font-size: var(--mrs-type-body);
 }
 
 .mrs-dash [hidden] {
@@ -55,12 +66,12 @@
   padding: var(--mrs-margin);
 }
 
-/* Measures the unit for view.ts. */
+/* Measures the unit (its height) and the margin (its width) for view.ts. */
 .mrs-probe {
   position: absolute;
   visibility: hidden;
   pointer-events: none;
-  width: 0;
+  width: var(--mrs-margin);
   height: var(--mrs-u);
 }
 
@@ -78,6 +89,39 @@
   /* What does not fit is cut off, never scrolled and never allowed to push a neighbour. */
   overflow: hidden;
   contain: layout paint;
+}
+
+/* A panel's tone (#672): a theme colour by threshold. The panel takes a tint and a stripe, its
+   headline number takes the colour, and whatever it draws in the accent follows. */
+.mrs-panel[data-tone]:not([data-tone='accent']) {
+  --mrs-accent: var(--mrs-tone);
+}
+.mrs-panel[data-tone] {
+  background: color-mix(in srgb, var(--mrs-tone) 14%, var(--mrs-panel));
+  box-shadow: inset calc(0.45 * var(--mrs-u)) 0 0 var(--mrs-tone);
+}
+.mrs-panel[data-tone] .mrs-number {
+  color: var(--mrs-tone);
+}
+/* A gauge's arc is drawn in its data colour inline; a tone wins. */
+.mrs-panel[data-tone] .mrs-gauge-fill {
+  stroke: var(--mrs-tone) !important;
+}
+.mrs-panel[data-tone='accent'] { --mrs-tone: var(--mrs-accent); }
+.mrs-panel[data-tone='good'] { --mrs-tone: var(--mrs-good); }
+.mrs-panel[data-tone='warn'] { --mrs-tone: var(--mrs-warn); }
+.mrs-panel[data-tone='bad'] { --mrs-tone: var(--mrs-bad); }
+.mrs-panel[data-tone='muted'] { --mrs-tone: var(--mrs-muted); }
+.mrs-panel[data-tone='data-1'] { --mrs-tone: var(--mrs-data-1); }
+.mrs-panel[data-tone='data-2'] { --mrs-tone: var(--mrs-data-2); }
+.mrs-panel[data-tone='data-3'] { --mrs-tone: var(--mrs-data-3); }
+.mrs-panel[data-tone='data-4'] { --mrs-tone: var(--mrs-data-4); }
+.mrs-panel[data-tone='data-5'] { --mrs-tone: var(--mrs-data-5); }
+.mrs-panel[data-tone='data-6'] { --mrs-tone: var(--mrs-data-6); }
+
+/* Held back by its showIf (#672): the cell stays, empty, so the grid never moves. */
+.mrs-panel.mrs-held {
+  visibility: hidden;
 }
 
 .mrs-dash[data-panel-style='outlined'] .mrs-panel {
@@ -631,6 +675,111 @@
   -webkit-line-clamp: 5;
 }
 
+/* A text box's live values (#671): the same type, a little weight, the accent when asked. */
+.mrs-note-value,
+.mrs-note-bold {
+  font-weight: 650;
+  color: var(--mrs-text);
+}
+.mrs-note-accent {
+  color: var(--mrs-accent);
+}
+
+/* ---- Chart (#675) ---- */
+
+.mrs-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(3 * var(--mrs-u));
+  row-gap: calc(0.4 * var(--mrs-u));
+  margin-bottom: calc(1 * var(--mrs-u));
+  font-size: var(--mrs-type-label);
+  white-space: nowrap;
+}
+.mrs-chart .mrs-plot svg rect {
+  shape-rendering: crispEdges;
+}
+.mrs-chart-area {
+  fill-opacity: 0.22;
+  stroke: none;
+}
+.mrs-chart-rule {
+  stroke-width: var(--mrs-stroke);
+  stroke-dasharray: 6 5;
+}
+.mrs-chart-dots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mrs-chart-dot {
+  position: absolute;
+  width: calc(1.6 * var(--mrs-u));
+  height: calc(1.6 * var(--mrs-u));
+  margin: calc(-0.8 * var(--mrs-u)) 0 0 calc(-0.8 * var(--mrs-u));
+  border-radius: 50%;
+}
+.mrs-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-left: var(--mrs-plot-gutter, calc(11 * var(--mrs-u)));
+  color: var(--mrs-muted);
+  font-size: var(--mrs-type-label);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mrs-chart-axis-bands {
+  justify-content: space-around;
+}
+.mrs-chart-axis-bands > span {
+  flex: 1 1 0;
+  text-align: center;
+  min-width: 0;
+}
+.mrs-chart-pie {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.mrs-chart-arc .mrs-chart-pie {
+  max-height: 100%;
+}
+
+/* ---- Drawing (#673) ---- */
+
+.mrs-svg {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mrs-svg-drawing {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.mrs-svg-paused,
+.mrs-svg-paused * {
+  animation-play-state: paused !important;
+}
+.mrs-svg-button {
+  cursor: pointer;
+  outline: none;
+}
+.mrs-svg-button:focus-visible {
+  stroke: var(--mrs-accent);
+  stroke-width: 3;
+}
+.mrs-svg-note {
+  color: var(--mrs-muted);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 /* ---- Pages, empty state, dev ---- */
 
 .mrs-pager {
@@ -810,6 +959,33 @@
   background: var(--mrs-panel);
   border: var(--mrs-stroke) solid var(--mrs-line);
   border-radius: var(--mrs-radius);
+}
+/* A period (#678): ‹ March 2024 › */
+.mrs-control-period {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(0.6 * var(--mrs-u));
+}
+.mrs-control-step {
+  min-width: calc(5 * var(--mrs-u));
+  min-height: calc(5 * var(--mrs-u));
+  border: var(--mrs-stroke) solid var(--mrs-line);
+  border-radius: var(--mrs-radius);
+  background: none;
+  font-size: calc(2.4 * var(--mrs-u));
+  line-height: 1;
+}
+.mrs-control-step:disabled {
+  opacity: 0.35;
+}
+.mrs-control-when {
+  text-align: center;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 .mrs-control-chip .mrs-control-head,
 .mrs-control-chip .mrs-control-value {
@@ -1026,4 +1202,41 @@
   flex-wrap: wrap;
   align-items: center;
   column-gap: calc(3 * var(--mrs-u));
+}
+
+/* ---- Panels linked with the table (#676) ---- */
+/* A row that stands for an entity is a button; the one picked on the table stands out, the rest step back. */
+.mrs-linked {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 4px;
+}
+.mrs-linked:focus-visible {
+  outline: 2px solid var(--mrs-accent);
+  outline-offset: 2px;
+}
+.mrs-has-pick [data-entity]:not(.mrs-picked),
+.mrs-has-pick > .mrs-donut-key > :not(.mrs-picked) {
+  opacity: 0.38;
+}
+.mrs-picked .mrs-bar-label,
+.mrs-picked .mrs-list-label {
+  color: var(--mrs-accent);
+  font-weight: 700;
+}
+[data-entity] {
+  transition: opacity 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-entity] {
+    transition: none;
+  }
+}
+.mrs-chart rect.mrs-picked {
+  stroke: var(--mrs-text);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.mrs-chart .mrs-chart-dot.mrs-picked {
+  outline: 2px solid var(--mrs-text);
 }
