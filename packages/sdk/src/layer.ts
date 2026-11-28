@@ -318,6 +318,13 @@ interface ContextBase<P> {
    * its `clock: hour` or `clock: progress` control, moving between the table's updates.
    */
   readonly clock: LayerPlayHead;
+  /**
+   * A random number from 0 to 1, like `Math.random()`, but seeded by the session (#523): a
+   * recorded session played back gets the same numbers in the same order, so what the layer
+   * scatters by chance (cars, streaks, particles) starts the way it did. Use it instead of
+   * `Math.random()`.
+   */
+  random(): number;
 }
 
 /** A layer's play head as every view reads it (#373). */

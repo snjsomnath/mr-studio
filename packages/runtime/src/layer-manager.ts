@@ -1,4 +1,4 @@
-import { EngineClient, VoiceBed, clockControl, entityChanges, entityValues, hearsSound, onDataProblem, revealComplement, serviceClient, stepTransition, transitionGain } from '@mrstudio/sdk';
+import { EngineClient, VoiceBed, clockControl, entityChanges, entityValues, hearsSound, layerRandom, onDataProblem, revealComplement, serviceClient, stepTransition, transitionGain } from '@mrstudio/sdk';
 import type { LayerView, RevealShape } from '@mrstudio/sdk';
 import type { Connection, DataProblem, EntityChange, EntitySet, LayerHealth, LayerManifest, LayerModule, LayerPlayHead, LayerState, PanelContext, Sender, StepTransitionKind, TableContext, TableHandlers, TablePlayHead, ToolInput } from '@mrstudio/sdk';
 
@@ -141,7 +141,7 @@ export function entitySender(connection: Connection, layer: string): (set: strin
   };
 }
 
-type Base = Pick<PanelContext, 'site' | 'params' | 'shared' | 'setParams' | 'language' | 'say' | 'service' | 'selection' | 'select' | 'entity' | 'setEntity' | 'sendTool' | 'action' | 'view' | 'clock'>;
+type Base = Pick<PanelContext, 'site' | 'params' | 'shared' | 'setParams' | 'language' | 'say' | 'service' | 'selection' | 'select' | 'entity' | 'setEntity' | 'sendTool' | 'action' | 'view' | 'clock' | 'random'>;
 
 /** A layer's play head as this view reads it (#373): the host's clock, carried on to now. */
 export function playHead(store: Store, layer: string): LayerPlayHead {
@@ -260,6 +260,7 @@ export function baseContext(store: Store, connection: Connection, layer: string)
     setParams: paramSender(connection, layer, { store }),
     view: layerView(layer),
     clock: playHead(store, layer),
+    random: layerRandom(store.state.session.seed ?? 0, layer),
   };
 }
 

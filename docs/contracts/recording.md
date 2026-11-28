@@ -124,8 +124,34 @@ answer once. At most 512 MB per recording; past that, nothing new is kept.
 
 A host playing the recording answers those addresses from there: the last answer kept at or
 before the playback time, else the first one after. An address the recording has no answer for
-gets 404, so playback never reaches outside. Not yet: a seeded `ctx.random` for ambient layers,
-the recording's own time for `ctx.clock`, and picture checkpoints.
+gets 404, so playback never reaches outside.
+
+### The same playback every time (#523)
+
+- **Time.** In playback the host's time is the recording's: the welcome's `time` and
+  `layer.clock`'s `at` are `started` plus the playback time, and `playback.at` carries it as
+  `time`. Every page sets its clock from it, so `Date.now()` in a layer (and the play head)
+  shows the moment being played.
+- **Chance.** Each session has a `seed` (`session.seed`), kept in the start snapshot and put back
+  in playback. `ctx.random()` is seeded from it and the layer's id (see the layer contract).
+  Something that moves with the frame rate, such as particles, starts the same but may drift.
+- **A layer that cannot be replayed** says `"replay": false` in its `layer.json`; the playback
+  room shows the kept picture over the table while it is on.
+
+### `pictures.jsonl` and `pictures/`: what the table looked like (#523)
+
+While a session records, the projected table offers a small picture of itself (480 px wide,
+JPEG) every 30 seconds and at each new chapter: `PUT /api/recording/picture?view=table`
+(`&chapter=true`), from this computer only, under 1 MB. The host keeps the first, then one per
+view every 30 seconds, and one at a chapter at least 2 seconds after the last; it answers
+anything else with 204, so a second table or a reload never doubles them. Each is
+`pictures/<t>-<view>.jpg`, with a line `{ t, view, file }` in `pictures.jsonl`.
+
+`playback.info` lists them as `pictures`, and `GET /api/playback/picture/{file}` serves one
+while that recording plays. The playback room shows the nearest one before the playback time
+in a corner of the table (a click makes it bigger). Remove this participant takes the pictures
+from their first moment on with the rest of what they did. The research export leaves them out.
+The controller's picture is not kept: its page cannot draw itself into a picture.
 
 ### `checkpoints.jsonl`: the state now and then (#524)
 
@@ -175,7 +201,7 @@ plays the room sends `playback.seek` as it goes, one at a time.
 
 | Method | Params | Who | What |
 |---|---|---|---|
-| `playback.info` | `{}` | tv, dev | `{ recording, length, at, events, notes }`. `events` are `{ t, kind, who, slot, text }` in words ("Controller opened sunlight", "Phone 2 drew or marked on sketch"); `kind` is layers, sketches, people, settings or chapters. The table's own requests and presence pings are left out |
+| `playback.info` | `{}` | tv, dev | `{ recording, length, at, events, notes, pictures }`. `events` are `{ t, kind, who, slot, text }` in words ("Controller opened sunlight", "Phone 2 drew or marked on sketch"); `kind` is layers, sketches, people, settings or chapters. The table's own requests and presence pings are left out |
 | `playback.seek` | `{ t }` | tv, dev | Moves to `t` milliseconds and sends `playback.at { at }`. Backwards, or more than a checkpoint ahead, it goes through `seek` (the nearest checkpoint, then the lines after it); otherwise it applies only the lines in between |
 | `playback.note` | `{ t, text }`, `{ id, text }`, `{ id, remove: true }` | tv, dev | Adds, changes or removes one organiser's note (#527). Answers `{ notes }`, sorted by time |
 

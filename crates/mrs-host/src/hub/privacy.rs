@@ -85,8 +85,8 @@ pub fn recording_seats(folder: &Path) -> Result<Vec<Value>, String> {
 
 /// Takes a participant out of a recording for good (#530): every line their seat left (what
 /// they drew, voted, wrote, photographed and recorded, and their consent) goes, and the
-/// checkpoints from their first line on, which could hold what they did; playback replays from
-/// the one before instead. The catalogue notes the date and how many items, not what they were.
+/// checkpoints and pictures from their first line on, which could hold what they did; playback
+/// replays from the checkpoint before instead. The catalogue notes the date and how many items, not what they were.
 /// Returns how many items were removed.
 pub fn remove_participant(folder: &Path, slot: u64) -> Result<usize, String> {
     let mut catalogue = read_catalogue(folder)?;
@@ -97,11 +97,14 @@ pub fn remove_participant(folder: &Path, slot: u64) -> Result<usize, String> {
     let mut kept = String::new();
     let mut removed = 0;
     let mut first: Option<usize> = None;
+    let mut first_t: Option<u64> = None;
     for (i, line) in text.lines().enumerate() {
-        let theirs = serde_json::from_str::<Value>(line).is_ok_and(|l| l["slot"].as_u64() == Some(slot));
+        let parsed = serde_json::from_str::<Value>(line).ok();
+        let theirs = parsed.as_ref().is_some_and(|l| l["slot"].as_u64() == Some(slot));
         if theirs {
             removed += 1;
             first.get_or_insert(i);
+            first_t.get_or_insert(parsed.as_ref().and_then(|l| l["t"].as_u64()).unwrap_or(0));
         } else {
             kept.push_str(line);
             kept.push('\n');
@@ -126,6 +129,18 @@ pub fn remove_participant(folder: &Path, slot: u64) -> Result<usize, String> {
         .map(|l| format!("{l}\n"))
         .collect();
     replace("checkpoints.jsonl", &early)?;
+    // Pictures of the table from then on could show what they drew (#523): they go too.
+    let first_t = first_t.unwrap_or(0);
+    let pictures = super::feeds::pictures(folder);
+    let (before, after): (Vec<Value>, Vec<Value>) = pictures.into_iter().partition(|p| p["t"].as_u64().unwrap_or(u64::MAX) < first_t);
+    for picture in &after {
+        if let Some(file) = picture["file"].as_str().filter(|f| !f.contains(['/', '\\']) && !f.starts_with('.')) {
+            let _ = std::fs::remove_file(folder.join("pictures").join(file));
+        }
+    }
+    if !after.is_empty() {
+        replace("pictures.jsonl", &before.iter().map(|p| format!("{p}\n")).collect::<String>())?;
+    }
     catalogue.events = catalogue.events.saturating_sub(removed as u64);
     catalogue.phones = recording_seats(folder)?.iter().filter(|s| s["joined"] == true).count();
     catalogue.removals.push(json!({ "date": day(unix_ms()), "items": removed }));

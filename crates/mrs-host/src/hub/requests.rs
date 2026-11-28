@@ -441,7 +441,7 @@ impl Hub {
                 if rate.abs() > MAX_CLOCK_RATE {
                     return Err(format!("a play head runs at most {MAX_CLOCK_RATE} a second"));
                 }
-                state.clock = Some(LayerClock { value, rate, at: host_millis() });
+                state.clock = Some(LayerClock { value, rate, at: self.clock_now() });
                 self.emit_layer(layer, state);
             }
             "layer.publish" => {
