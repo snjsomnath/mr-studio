@@ -432,6 +432,8 @@ Events:
 
 `session.ribbon` is the layer whose ribbon the table shows, or null for Auto (the layer turned on last that has ribbon panels), null when the session starts (#231). `session.ribbon { layer }` sets it, from the controller (the **Ribbon** button under Map controls, shown when more than one open layer has ribbon panels), the dev page or the guide; the layer must be on the table. The host sends `session.changed`. The controller sets it back to null when that layer closes (present.md, Ribbon).
 
+`session.page` is the controller page a guide pinned, by its id in `tv.pages`, or null to let the pages follow the table (#677, dashboard.md). `session.page { page }` sets it, from the controller (`tv`), the editor (`dev`) or the guide's phone; the page must be one of the site's. The host sends `session.changed`, and Reset and the idle reset set it back to null.
+
 ### The guide's phone (#98)
 
 A guide leading a group runs a slideshow from a phone of their own, with presenter notes in hand.

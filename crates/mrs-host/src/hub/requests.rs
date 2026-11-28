@@ -202,6 +202,25 @@ impl Hub {
             self.emit("session.changed", json!({ "session": self.session() }));
             return Ok(json!({ "ribbon": layer }));
         }
+        if method == "session.page" {
+            if !matches!(role, Role::Tv | Role::Dev | Role::Guide) {
+                return Err("only the controller or the guide pins a controller page".into());
+            }
+            let page = match &p["page"] {
+                Value::Null => None,
+                Value::String(id) => {
+                    let known = self.info.read().tv.as_ref().and_then(|tv| tv["pages"].as_array().cloned()).unwrap_or_default();
+                    if !known.iter().any(|page| page["id"].as_str() == Some(id)) {
+                        return Err(format!("no controller page '{id}' on this table"));
+                    }
+                    Some(id.clone())
+                }
+                _ => return Err("say page: a page id, or null to let the pages follow the table".into()),
+            };
+            *self.page.write() = page.clone();
+            self.emit("session.changed", json!({ "session": self.session() }));
+            return Ok(json!({ "page": page }));
+        }
         if method == "session.input" {
             // Someone touched a screen (#604): `request` notes the time for the idle reset.
             return Ok(json!({}));

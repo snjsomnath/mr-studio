@@ -391,6 +391,9 @@ pub struct SessionInfo {
     /// The layer whose ribbon the table shows, chosen on the controller when more than one
     /// open layer has ribbon panels (#231). None is Auto: the layer turned on last.
     pub ribbon: Option<String>,
+    /// The controller page a guide pinned (#677), by its id in `tv.pages`. None lets the pages
+    /// follow the table; the idle reset and Home clear it.
+    pub page: Option<String>,
     /// Whether the table and the controller show their frame meter (#262): frames per second,
     /// the worst frame, and what each layer costs. Off when a session starts.
     pub performance: bool,
@@ -587,6 +590,7 @@ pub struct Hub {
     drawing: Mutex<Vec<u64>>,
     /// The controller's ribbon choice (#231); None is Auto.
     ribbon: RwLock<Option<String>>,
+    page: RwLock<Option<String>>,
     /// The code the guide's phone joins with (#98). Only the operator's screens are told it.
     guide_code: String,
     options: SessionOptions,
@@ -637,6 +641,7 @@ fn is_input(role: Role, method: &str) -> bool {
                 | "tool.input"
                 | "layers.reset"
                 | "session.ribbon"
+                | "session.page"
                 | "session.language"
                 | "session.sound"
         )
@@ -678,6 +683,7 @@ impl Hub {
             language: language.clone(),
             sound: true,
             ribbon: None,
+            page: None,
             performance: false,
             phones_paused: false,
             tables: 0,
@@ -706,6 +712,7 @@ impl Hub {
             released: Mutex::new(Vec::new()),
             drawing: Mutex::new(Vec::new()),
             ribbon: RwLock::new(None),
+            page: RwLock::new(None),
             guide_code,
             options,
             catalog: RwLock::new(Arc::new(catalog)),

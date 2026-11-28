@@ -109,7 +109,7 @@ A layer that has a `panel` function but no `panels` gets one `custom` tile.
   "theme_name": "palette",         // the theme picked in the editor; "palette" follows the table palette (#93): accent and data colours from its slots
   "rotate_s": 12,                  // seconds per page, 6 to 60
   "pages": [                       // optional: replaces the automatic layout
-    { "id": "energy", "title": "Community energy", "panels": [
+    { "id": "energy", "title": "Community energy", "follows": { "layer": "energy" }, "panels": [
       { "id": "solar", "widget": "stat", "size": "tile", "title": "Solar now", "layer": "energy",
         "at": { "col": 1, "row": 1 }, "props": { "value": { "bind": "shared.solar" }, "unit": "kW" } }
     ] }
@@ -125,6 +125,21 @@ The editor makes pages in **Design › Controller pages…** (#155) and saves th
 an id, widget, size and `at` on every panel, 64 KB); the grid, the sizes and the budget are checked
 by the editor and again by the controller, with `validatePage`. A controller starts again when its
 pages or their time change.
+
+### Pages that follow the table (#677)
+
+A page with `follows` comes up by itself: `{ "layer": "<instance id>" }` while that layer is on, or
+`{ "layer": "<slideshow id>", "step": n }` while the slideshow is at step n, counted from 1 as the
+controller shows it (for a layer that is not a sequence, n is how many of its sub-steps are out).
+The page stays up while the table is there, without turning. When more than one rule matches, the
+one that matched last wins, and at the same moment a step beats its layer. While no rule matches,
+the pages without one take turns every `rotate_s` (all the pages, if every page has a rule).
+
+A guide pins a page from their phone, under **Controller page**: `session.page { page }` (the page's
+id, or null to follow the table again; see session.md). A pin beats every rule, and going home
+(Reset or the idle reset) lets go of it. The editor sets the rule in **Controller pages… › Comes
+up**, and the page list shows what each page follows. A rule naming a layer that is not on the
+table is a warning on the controller, and that page takes no turns.
 
 ## Rules
 

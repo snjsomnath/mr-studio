@@ -193,6 +193,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function panelLink',
   },
   {
+    id: 'pages-follow-table', group: 'interaction', name: 'Controller pages that follow the table',
+    description: "A hand-made controller page comes up by itself when its layer turns on or a slideshow reaches its step, and stays while the table is there (#677). Pages without a rule take turns. The guide's phone pins any page.",
+    usage: "tv.pages[] \"follows\": { \"layer\": \"<instance id>\" } or { \"layer\": \"<slideshow id>\", \"step\": n }; session.page { page } to pin (docs/contracts/dashboard.md, Pages that follow the table)",
+    detect: 'export class PageChooser',
+  },
+  {
     id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
     usage: "a custom layer look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",

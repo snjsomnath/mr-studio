@@ -442,6 +442,25 @@ export interface PanelSpec {
  */
 export type DisplayQuality = 'draft' | 'good' | 'best';
 
+/** A site's hand-made controller page. */
+export interface TvPage {
+  id: string;
+  title?: string;
+  panels: PanelSpec[];
+  /** When the page comes up by itself (#677). Pages without it take turns while no rule matches. */
+  follows?: PageFollow;
+}
+
+/**
+ * What a page follows on the table (#677): a layer instance while it is on, or with `step` one step
+ * of a sequence (a slideshow), counted from 1. The page stays up while it matches; the rule that
+ * matched last wins. A guide's pin (`session.page`) beats every rule.
+ */
+export interface PageFollow {
+  layer: string;
+  step?: number;
+}
+
 export interface TvConfig {
   layout?: string;
   /** Where the controls sit. Default `left`. */
@@ -449,8 +468,8 @@ export interface TvConfig {
   /** Style tokens the site overrides. */
   theme?: Record<string, string>;
   /** Hand-made pages. Without them the active layers' panels are laid out automatically. */
-  pages?: { id: string; title?: string; panels: PanelSpec[] }[];
-  /** Seconds each page stays up when there is more than one. Default 12. */
+  pages?: TvPage[];
+  /** Seconds each page stays up when there is more than one. Default 12; pages that follow the table stay while they match (#677). */
   rotate_s?: number;
   /** How the controller's layer buttons look: `icons` (a square icon with a short name under it, the default) or `labelled` (icon and name side by side, in a wider rail). */
   rail_style?: 'icons' | 'labelled';
@@ -693,7 +712,7 @@ export interface Participant {
 export interface SessionState {
   protocol: number;
   /** `join_url` is what the TV's QR code points at; null when phones cannot reach the host. */
-  session: { id: string; code: string; port: number; join_url: string | null; /** The visitors' language now (#80). */ language?: string; /** False while the controller's sound switch mutes the table (#282). */ sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */ ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */ performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */ phones_paused?: boolean; /** How many views draw the table and run its layers (#412); 0 means no live values. */ tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */ recording?: { id: string; name: string; started: number; chapters: { t: number; title?: string }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */ consent: boolean; /** The organiser's own words for that notice. */ notice?: string } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */ playback?: { id: string; name: string; date: string; length: number } };
+  session: { id: string; code: string; port: number; join_url: string | null; /** The visitors' language now (#80). */ language?: string; /** False while the controller's sound switch mutes the table (#282). */ sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */ ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */ performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */ phones_paused?: boolean; /** The controller page a guide pinned (#677), by its id in `tv.pages`; absent or null lets the pages follow the table. */ page?: string | null; /** How many views draw the table and run its layers (#412); 0 means no live values. */ tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */ recording?: { id: string; name: string; started: number; chapters: { t: number; title?: string }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */ consent: boolean; /** The organiser's own words for that notice. */ notice?: string } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */ playback?: { id: string; name: string; date: string; length: number } };
   site: SiteInfo;
   /** Layer instance ids in draw order, bottom first. */
   scene: string[];

@@ -10,9 +10,9 @@
  */
 import { DATA_SLOTS, GRID, ROTATE_S, SCREEN, SIZES, TEXT, validatePage } from '@mrstudio/dashboard';
 import type { PropSpec, WidgetDefinition } from '@mrstudio/dashboard';
-import type { PanelSize, PanelSpec } from '@mrstudio/sdk';
+import type { PageFollow, PanelSize, PanelSpec } from '@mrstudio/sdk';
 
-import { el } from '../controls.ts';
+import { el, layerButton } from '../controls.ts';
 import { widgets } from '../registry.ts';
 import { freeId, moved, newPanel, pageBudget, resized } from './pages-model.ts';
 import type { Page } from './pages-model.ts';
@@ -75,6 +75,35 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
     draw();
   };
 
+  /** A layer's name as its button says it, else its id. */
+  const layerName = (id: string): string => {
+    const state = store.state.layers[id];
+    const manifest = state && store.manifest(state.layer);
+    return state && manifest ? layerButton(id, manifest, state).name : id;
+  };
+  /** What a page follows on the table (#677), in words; undefined when it takes turns. */
+  const ruleText = (rule: PageFollow | undefined): string | undefined => {
+    if (!rule) return undefined;
+    if (rule.step === undefined) return `While ${layerName(rule.layer)} is on`;
+    const step = store.state.layers[rule.layer]?.steps?.sequence?.[rule.step - 1];
+    return `${layerName(rule.layer)}, step ${rule.step}${step?.title ? `: ${step.title}` : ''}`;
+  };
+  /** The choices for when a page comes up: each top-level layer, and each step of a slideshow. */
+  const ruleChoices = (): { value: string; label: string; rule?: PageFollow }[] => {
+    const choices: { value: string; label: string; rule?: PageFollow }[] = [{ value: '', label: 'Takes turns with the other pages' }];
+    for (const id of store.state.scene) {
+      const state = store.state.layers[id];
+      const manifest = state && store.manifest(state.layer);
+      if (!state || state.parent || !manifest || manifest.category === 'base') continue;
+      choices.push({ value: `layer:${id}`, label: ruleText({ layer: id })!, rule: { layer: id } });
+      (state.steps?.sequence ?? []).forEach((_, index) => {
+        const rule = { layer: id, step: index + 1 };
+        choices.push({ value: `step:${id}:${index + 1}`, label: ruleText(rule)!, rule });
+      });
+    }
+    return choices;
+  };
+
   /** The page list, its title and the time each page shows. */
   const pageList = (): HTMLElement => {
     const side = el('section', 'pe-pages');
@@ -84,6 +113,8 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
       const item = el('li');
       const pick = el('button', `pe-page${index === current ? ' is-current' : ''}`, p.title || `Page ${index + 1}`);
       pick.type = 'button';
+      const rule = ruleText(p.follows);
+      if (rule) pick.append(el('small', 'pe-page-rule', rule));
       pick.dataset.page = p.id;
       pick.addEventListener('click', () => {
         current = index;
@@ -133,7 +164,26 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
       });
       remove.dataset.command = 'pages.remove';
       tools.append(up, down, remove);
-      side.append(field('Page title', title), tools);
+      // When the page comes up (#677): with a layer or a slideshow's step, or in turn.
+      const follows = setting('controller.follows', 'dialog:pages', el('select'));
+      const choices = ruleChoices();
+      const now = p.follows ? (p.follows.step === undefined ? `layer:${p.follows.layer}` : `step:${p.follows.layer}:${p.follows.step}`) : '';
+      if (!choices.some((c) => c.value === now)) choices.push({ value: now, label: `${ruleText(p.follows)} (not on this table)`, rule: p.follows });
+      for (const choice of choices) {
+        const option = el('option', undefined, choice.label);
+        option.value = choice.value;
+        option.selected = choice.value === now;
+        follows.append(option);
+      }
+      follows.addEventListener('change', () => {
+        const rule = choices.find((c) => c.value === follows.value)?.rule;
+        if (rule) p.follows = { ...rule };
+        else delete p.follows;
+        save();
+      });
+      const comes = field('Comes up', follows, 'With a layer or a step, the page comes up when the table gets there and stays while it is there. The guide’s phone can pin any page.');
+      comes.classList.add('pe-follows');
+      side.append(field('Page title', title), comes, tools);
     }
     const rotate = setting('controller.rotate', 'dialog:pages', el('div', 'ed-number'));
     const seconds = el('input');

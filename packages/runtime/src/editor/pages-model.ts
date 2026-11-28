@@ -8,12 +8,14 @@
  */
 import { GRID, panelReads, SCREEN, SIZES, TEXT } from '@mrstudio/dashboard';
 import type { WidgetDefinition, WidgetRegistry } from '@mrstudio/dashboard';
-import type { PanelSize, PanelSpec } from '@mrstudio/sdk';
+import type { PageFollow, PanelSize, PanelSpec } from '@mrstudio/sdk';
 
 export interface Page {
   id: string;
   title?: string;
   panels: PanelSpec[];
+  /** When the page comes up by itself (#677). */
+  follows?: PageFollow;
 }
 
 export interface Cell {

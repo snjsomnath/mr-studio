@@ -26,6 +26,7 @@ impl Hub {
         session.language = self.language.read().clone();
         session.sound = *self.sound.read();
         session.ribbon = self.ribbon.read().clone();
+        session.page = self.page.read().clone();
         session.performance = *self.performance.read();
         session.phones_paused = *self.phones_paused.read();
         session.tables = self.drawing.lock().len();

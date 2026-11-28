@@ -6,6 +6,7 @@ import { say, t } from './i18n.ts';
 import { baseContext, isAtRest, paramSender } from './layer-manager.ts';
 import { layerModule, widgets, withTeamWidgets } from './registry.ts';
 import type { Store } from './store.ts';
+import { followProblem, PageChooser } from './page-follow.ts';
 import { onPanelRows, panelRows } from './panel-data.ts';
 
 /** The controller's word to the editor that panels spill out of their boxes (#681). */
@@ -50,6 +51,18 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
       for (const spec of page.panels ?? []) inputs.push(input(spec.layer, spec, `${page.id}/${spec.id}`, index));
     });
     view.setPanels(inputs);
+    // Pages that follow the table (#677), and the page a guide pinned.
+    const pages = tv.pages;
+    for (const page of pages) {
+      const problem = page.follows && followProblem(page.follows, store.state.layers);
+      if (problem) console.warn(`[site page ${page.id}] ${problem}`);
+    }
+    const chooser = new PageChooser();
+    const follow = () => view.focus(chooser.choose(pages, store.state.layers, store.state.session?.page));
+    follow();
+    store.onLayer(follow);
+    store.onScene(follow);
+    connection.on('session.changed', follow);
   } else {
     // One set of panels per layer in the scene, kept across scene edits so mounted panels stay as they are.
     const made = new Map<string, PanelInput>();

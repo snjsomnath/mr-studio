@@ -90,6 +90,15 @@ test('a hand-made page must fit the grid and the screen', () => {
   assert.deepEqual(page([...blocks, { ...strip, size: 'hero', props: { reads: 10 }, at: { col: 1, row: 5 } }]).includes('grid'), true);
 });
 
+test('a page that follows the table names a layer, and maybe a step from 1 (#677)', () => {
+  const rules = (follows: unknown) => validatePage({ id: 'p', panels: [], follows }, registry).map((issue) => issue.path);
+  assert.deepEqual(rules({ layer: 'sunlight' }), []);
+  assert.deepEqual(rules({ layer: 'tour', step: 2 }), []);
+  assert.deepEqual(rules({ step: 2 }), ['pages.p.follows']);
+  assert.deepEqual(rules({ layer: 'tour', step: 0 }), ['pages.p.follows.step']);
+  assert.deepEqual(rules({ layer: 'tour', when: 'now' }), ['pages.p.follows.when']);
+});
+
 test('the automatic layout pages instead of squeezing', () => {
   const item = (id: string, size: PanelSpec['size'], reads = 2, priority = 0) => ({ item: id, size, reads, priority });
   const one = pack([item('a', 'tile'), item('b', 'tile'), item('clock', 'band')]);

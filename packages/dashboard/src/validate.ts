@@ -233,9 +233,19 @@ export function validateRibbon(panels: PanelSpec[], registry: WidgetRegistry): I
 }
 
 /** Checks a hand-made page: every panel placed, inside the grid, not overlapping, within the screen's budget. */
-export function validatePage(page: { id: string; panels: PanelSpec[] }, registry: WidgetRegistry): Issue[] {
+export function validatePage(page: { id: string; panels: PanelSpec[]; follows?: unknown }, registry: WidgetRegistry): Issue[] {
   const root = `pages.${page.id}`;
   const issues: Issue[] = [];
+  // When the page comes up by itself (#677): a layer instance, and maybe one of its steps.
+  if (page.follows !== undefined) {
+    const rule = page.follows as Record<string, unknown> | null;
+    if (!rule || typeof rule !== 'object' || Array.isArray(rule) || typeof rule.layer !== 'string' || rule.layer === '') {
+      issues.push({ path: `${root}.follows`, rule: 'schema', message: 'is { "layer": "<instance id>" }, with "step": n for one step of it' });
+    } else {
+      for (const key of Object.keys(rule)) if (key !== 'layer' && key !== 'step') issues.push({ path: `${root}.follows.${key}`, rule: 'schema', message: 'is not a field: layer and step are' });
+      if (rule.step !== undefined && !(Number.isInteger(rule.step) && (rule.step as number) >= 1)) issues.push({ path: `${root}.follows.step`, rule: 'schema', message: 'is a step number, from 1' });
+    }
+  }
   const taken = new Map<string, string>();
   const seen = new Set<string>();
   let reads = 0;

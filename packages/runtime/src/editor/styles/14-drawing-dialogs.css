@@ -812,6 +812,27 @@
   cursor: pointer;
 }
 
+/* When a page comes up (#677): the choices are long, so the field stacks. */
+.pe-follows .ed-field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.pe-follows select {
+  width: 100%;
+}
+
+.pe-follows .ed-hint {
+  margin-left: 0;
+}
+
+/* What the page follows on the table (#677), under its name. */
+.pe-page-rule {
+  display: block;
+  color: var(--ed-text-2);
+  font-size: 11px;
+}
+
 .pe-page:hover {
   background: var(--ed-chrome);
 }

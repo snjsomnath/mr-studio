@@ -140,6 +140,8 @@ export class DashboardView {
   private current = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
   private rotateS: number;
+  /** The site pages that may show (#677), by their place in `tv.pages`; null lets every page take turns. */
+  private only: number[] | null = null;
   /** How many grid rows the canvas has room for. Six, unless the canvas is short. */
   private rows: number = GRID.rows;
   /** How many rows the canvas has room for at full height, and at the least height allowed. */
@@ -382,20 +384,48 @@ export class DashboardView {
     mounted.el.remove();
   }
 
-  /** Shows one page and keeps the others ready. More than one page means the pages take turns. */
+  /**
+   * Which of a site's hand-made pages may show (#677), by their place in `tv.pages`: one stays up,
+   * several take turns, and null lets every page take turns. A newly chosen page comes up at once.
+   */
+  focus(pages: readonly number[] | null): void {
+    const next = pages ? [...pages] : null;
+    if (JSON.stringify(next) === JSON.stringify(this.only)) return;
+    this.only = next;
+    const allowed = this.allowed();
+    clearInterval(this.timer);
+    this.timer = undefined;
+    this.turn(allowed.includes(this.current) ? this.current : (allowed[0] ?? 0));
+  }
+
+  /** The laid-out pages that may show now. A choice that has nothing up falls back to all of them. */
+  private allowed(): number[] {
+    const all = this.pages.map((_, index) => index);
+    const only = this.only;
+    if (!only) return all;
+    const chosen = all.filter((index) => this.pages[index]!.panels.some((placed) => placed.item.page !== undefined && only.includes(placed.item.page)));
+    return chosen.length ? chosen : all;
+  }
+
+  /** Shows one page and keeps the others ready. More than one page that may show means they take turns. */
   private turn(index: number): void {
+    const allowed = this.allowed();
+    if (allowed.length && !allowed.includes(index)) index = allowed[0]!;
     this.current = index;
-    const count = this.pages.length;
     [...this.pagesEl.children].forEach((page, i) => ((page as HTMLElement).hidden = i !== index));
+    const count = allowed.length;
     this.pager.hidden = count < 2;
     if (this.pager.children.length !== count) this.pager.replaceChildren(...Array.from({ length: count }, () => h('i', '')));
-    [...this.pager.children].forEach((dot, i) => dot.classList.toggle('is-current', i === index));
+    [...this.pager.children].forEach((dot, i) => dot.classList.toggle('is-current', allowed[i] === index));
     this.checkSoon();
     if (count < 2) {
       clearInterval(this.timer);
       this.timer = undefined;
     } else if (!this.timer) {
-      this.timer = setInterval(() => this.turn((this.current + 1) % this.pages.length), this.rotateS * 1000);
+      this.timer = setInterval(() => {
+        const turns = this.allowed();
+        this.turn(turns[(turns.indexOf(this.current) + 1) % turns.length] ?? 0);
+      }, this.rotateS * 1000);
     }
   }
 

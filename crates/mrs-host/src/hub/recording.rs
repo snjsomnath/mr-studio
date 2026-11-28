@@ -352,6 +352,7 @@ impl Hub {
             *self.sound.write() = sound;
         }
         *self.ribbon.write() = session["ribbon"].as_str().map(str::to_string);
+        *self.page.write() = session["page"].as_str().map(str::to_string);
         self.emit("state.scene", json!({ "scene": inner.order(), "layers": inner.layers() }));
         drop(inner);
         if state.get("participants").is_some() {

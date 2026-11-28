@@ -304,6 +304,28 @@ body[data-role='guide'] {
   text-decoration: underline;
 }
 
+/* The controller page the guide pins (#677). */
+.guide-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.guide-page {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+.guide-page.is-on {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink, #111);
+  font-weight: 600;
+}
+
 /* SV / EN (#80): flag-free, the language now pressed. On the controller's rail and in a phone's header. */
 .language-switch {
   display: inline-flex;
