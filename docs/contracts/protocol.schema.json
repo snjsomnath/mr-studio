@@ -80,6 +80,13 @@
           ],
           "description": "The layer whose ribbon the table shows, chosen on the controller when more than one\nopen layer has ribbon panels (#231). None is Auto: the layer turned on last."
         },
+        "page": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The controller page a guide pinned (#677), by its id in `tv.pages`. None lets the pages\nfollow the table; the idle reset and Home clear it."
+        },
         "performance": {
           "type": "boolean",
           "description": "Whether the table and the controller show their frame meter (#262): frames per second,\nthe worst frame, and what each layer costs. Off when a session starts."
@@ -125,6 +132,7 @@
         "language",
         "sound",
         "ribbon",
+        "page",
         "performance",
         "phones_paused",
         "tables",

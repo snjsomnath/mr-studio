@@ -979,11 +979,11 @@ function entitySetPart(
   // A log of layers under the picked one (#602): a well's soil and rock, from the top down.
   const log = set.log ? entityLog(store.state.site, set.log) : null;
   part.append(head, facts, ...(log ? [log.element] : []), controls, actions);
-  if (set.controls.length === 0) actions.hidden = true;
+  if ((set.controls ?? []).length === 0) actions.hidden = true;
 
   let features: EntityFeature[] = [];
   let picked: string | null = null;
-  const widgets = set.controls.map((control) =>
+  const widgets = (set.controls ?? []).map((control) =>
     widget(
       { ...control, label: say(control.label, manifest) } as Control,
       (value) => picked !== null && setEntity(set.id, picked, { [control.id]: value }),
@@ -1566,7 +1566,7 @@ export class Controller {
     // The picked entity's own controls come before the layer's, as the thing in hand (#279). A
     // set that is only read (tap to read, a well's log, #602) comes after the layer's main controls,
     // so a Dig slider is not pushed down by a column of layers.
-    const readOnly = (manifest.entities ?? []).every((set) => set.controls.length === 0);
+    const readOnly = (manifest.entities ?? []).every((set) => (set.controls ?? []).length === 0);
     if (!entities.element.hidden && !readOnly) body.append(entities.element);
     if (!stage.hidden) body.append(stage);
     // A layout of panels is the view: the generated control rows stay away unless it asks for them.

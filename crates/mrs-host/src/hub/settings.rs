@@ -99,6 +99,10 @@ pub(super) fn valid_pages(value: &Value) -> bool {
         && pages.iter().all(|page| {
             id(&page["id"])
                 && (page["title"].is_null() || page["title"].as_str().is_some_and(|t| t.chars().count() <= 28))
+                // When the page comes up by itself (#677): a layer instance, and maybe a step from 1.
+                && (page["follows"].is_null()
+                    || page["follows"]["layer"].as_str().is_some_and(|l| !l.is_empty() && l.len() <= 64)
+                        && (page["follows"]["step"].is_null() || page["follows"]["step"].as_u64().is_some_and(|s| s >= 1)))
                 && page["panels"].as_array().is_some_and(|panels| {
                     panels.len() <= 8
                         && panels.iter().all(|p| {
@@ -534,6 +538,44 @@ mod tests {
         assert_eq!(hub.welcome(0)["state"]["session"]["ribbon"], json!(some));
         hub.request(Role::Guide, 0, "session.ribbon", &json!({ "layer": null })).unwrap();
         assert_eq!(hub.session().ribbon, None);
+    }
+
+    #[test]
+    fn a_guide_pins_a_controller_page() {
+        let hub = scratch_hub("page-pin");
+        let some = hub.inner.lock().scene.first().map(|i| i.id.clone()).expect("the scratch table has layers");
+        let pages = json!([
+            { "id": "welcome", "panels": [] },
+            { "id": "sun", "follows": { "layer": some }, "panels": [] },
+            { "id": "second", "follows": { "layer": some, "step": 2 }, "panels": [] }
+        ]);
+        hub.request(Role::Dev, 0, "site.tv", &json!({ "tv": { "pages": pages } })).unwrap();
+        assert!(
+            hub.request(Role::Dev, 0, "site.tv", &json!({ "tv": { "pages": [{ "id": "a", "follows": { "step": 1 }, "panels": [] }] } }))
+                .is_err(),
+            "a rule names its layer"
+        );
+        assert!(
+            hub.request(
+                Role::Dev,
+                0,
+                "site.tv",
+                &json!({ "tv": { "pages": [{ "id": "a", "follows": { "layer": some, "step": 0 }, "panels": [] }] } })
+            )
+            .is_err(),
+            "steps count from 1"
+        );
+        assert_eq!(hub.session().page, None, "the pages follow the table at the start");
+        assert!(hub.request(Role::Phone, 0, "session.page", &json!({ "page": "sun" })).is_err());
+        assert!(hub.request(Role::Table, 0, "session.page", &json!({ "page": "sun" })).is_err());
+        assert!(hub.request(Role::Guide, 0, "session.page", &json!({ "page": "nowhere" })).is_err());
+        hub.request(Role::Guide, 0, "session.page", &json!({ "page": "sun" })).unwrap();
+        assert_eq!(hub.welcome(0)["state"]["session"]["page"], "sun");
+        hub.request(Role::Tv, 0, "layers.reset", &json!({})).unwrap();
+        assert_eq!(hub.session().page, None, "going home lets go of the pin");
+        hub.request(Role::Tv, 0, "session.page", &json!({ "page": "welcome" })).unwrap();
+        hub.request(Role::Guide, 0, "session.page", &json!({ "page": null })).unwrap();
+        assert_eq!(hub.session().page, None);
     }
 
     #[test]
