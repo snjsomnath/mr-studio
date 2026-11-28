@@ -628,6 +628,12 @@ declare module "@mrstudio/sdk/types" {
          * by language, then by the English text. Read by the visitors' screens; see docs/contracts/layer.md.
          */
         locales?: Record<string, Record<string, string>>;
+        /**
+         * False when the layer cannot be played back from a recording (#523): it depends on something
+         * the recording does not keep, such as a live camera. The playback room then shows the
+         * pictures kept while it was recorded for the time it was on. Default true.
+         */
+        replay?: boolean;
     }
     /**
      * A layer's controller centre made of panels (#357), on the dashboard's grid: the same panel format
@@ -1091,7 +1097,8 @@ declare module "@mrstudio/sdk/types" {
             id: string;
             code: string;
             port: number;
-            join_url: string | null; /** The visitors' language now (#80). */
+            join_url: string | null; /** The seed of every layer's `ctx.random` this session (#523); a recording keeps it. */
+            seed?: number; /** The visitors' language now (#80). */
             language?: string; /** False while the controller's sound switch mutes the table (#282). */
             sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */
             ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */
@@ -2678,6 +2685,13 @@ declare module "@mrstudio/sdk/layer" {
          * its `clock: hour` or `clock: progress` control, moving between the table's updates.
          */
         readonly clock: LayerPlayHead;
+        /**
+         * A random number from 0 to 1, like `Math.random()`, but seeded by the session (#523): a
+         * recorded session played back gets the same numbers in the same order, so what the layer
+         * scatters by chance (cars, streaks, particles) starts the way it did. Use it instead of
+         * `Math.random()`.
+         */
+        random(): number;
     }
     /** A layer's play head as every view reads it (#373). */
     export interface LayerPlayHead {
@@ -3313,6 +3327,11 @@ declare module "@mrstudio/sdk/table-space" {
     export function nearestAlong(t: Track, x: number, y: number): number;
     /** A small seeded generator (mulberry32), so every table shows the same "random" scene. */
     export function seededRandom(seed: number): () => number;
+    /**
+     * The generator a layer's `ctx.random` uses (#523): the session's seed mixed with the layer's
+     * id, so two layers do not scatter alike, and a recording played back starts the same.
+     */
+    export function layerRandom(seed: number, layer: string): () => number;
     /** `#rrggbb` to an `rgb(r g b / a)` string. */
     export function withAlpha(hex: string, alpha: number): string;
     /**

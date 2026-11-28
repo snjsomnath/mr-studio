@@ -159,7 +159,8 @@ export function windHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
   }
 
   // ---- The air: streaks that blow the way the wind does ----
-  const streaks = Array.from({ length: STREAKS }, () => ({ x: Math.random(), y: Math.random(), life: Math.random(), depth: 0.4 + Math.random() * 0.6 }));
+  // Seeded by the session (#523), so a recorded session played back starts with the same air.
+  const streaks = Array.from({ length: STREAKS }, () => ({ x: ctx.random(), y: ctx.random(), life: ctx.random(), depth: 0.4 + ctx.random() * 0.6 }));
   let frame = 0;
   let last = performance.now();
   const tick = (time: number) => {
@@ -188,7 +189,7 @@ export function windHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
       s.y += dy * pace * s.depth * dt;
       s.life -= dt * 0.35;
       if (s.life <= 0 || s.x < -0.1 || s.x > 1.1 || s.y < -0.1 || s.y > 1.1) {
-        Object.assign(s, { x: Math.random(), y: Math.random(), life: 1 });
+        Object.assign(s, { x: ctx.random(), y: ctx.random(), life: 1 });
       }
       const fade = Math.sin(Math.PI * Math.min(1, Math.max(0, s.life)));
       const [px, py] = [s.x * w, s.y * h];

@@ -87,6 +87,12 @@
           ],
           "description": "The controller page a guide pinned (#677), by its id in `tv.pages`. None lets the pages\nfollow the table; the idle reset and Home clear it."
         },
+        "seed": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The seed of every layer's `ctx.random` this session (#523). A recording keeps it, so\nwhat layers scatter by chance starts the same when it is played back."
+        },
         "performance": {
           "type": "boolean",
           "description": "Whether the table and the controller show their frame meter (#262): frames per second,\nthe worst frame, and what each layer costs. Off when a session starts."
@@ -133,6 +139,7 @@
         "sound",
         "ribbon",
         "page",
+        "seed",
         "performance",
         "phones_paused",
         "tables",

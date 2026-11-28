@@ -306,6 +306,12 @@ async function main() {
     const { installModel } = await import('./model/index.ts');
     await installModel(view, connection, role, { remoteCalibration: !editing });
     new LayerManager(store, connection, view);
+    // While a session records, the projected table keeps a small picture of itself every 30
+    // seconds and at each chapter (#523): what people really saw, for the playback room.
+    if (role === 'table' && !editing) {
+      const { recordingPictures } = await import('./record-pictures.ts');
+      recordingPictures(store, connection, () => view.snapshot(480));
+    }
     // The projected table opens with its layers fading in one after another, or, when the table
     // says so, zoomed out over its surroundings and slowly zooming in (#446). The controller's
     // Reset plays it again. `?intro=0` leaves it out, for scripted screenshots.

@@ -16,6 +16,7 @@ pub mod kept;
 pub mod layers;
 mod model;
 pub mod rasters;
+mod recording_pictures;
 pub mod relay;
 pub mod services;
 pub mod sources;
@@ -826,6 +827,8 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/site/place", post(place_site))
         .route("/api/site/thumbnail", post(save_thumbnail))
         .route("/api/layers/{id}/view", get(layer_view).put(save_layer_view))
+        .route("/api/recording/picture", axum::routing::put(recording_pictures::save))
+        .route("/api/playback/picture/{file}", get(recording_pictures::played))
         .route("/api/wms", get(wms_map))
         .route("/api/wms/layers", get(wms_layers))
         .route("/api/basemap/{service}/{z}/{x}/{y}", get(basemap_tile))

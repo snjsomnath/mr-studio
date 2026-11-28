@@ -308,6 +308,12 @@ export interface LayerManifest {
    * by language, then by the English text. Read by the visitors' screens; see docs/contracts/layer.md.
    */
   locales?: Record<string, Record<string, string>>;
+  /**
+   * False when the layer cannot be played back from a recording (#523): it depends on something
+   * the recording does not keep, such as a live camera. The playback room then shows the
+   * pictures kept while it was recorded for the time it was on. Default true.
+   */
+  replay?: boolean;
 }
 
 // ---- Site format 3 (docs/contracts/site.md) --------------------------------
@@ -747,7 +753,7 @@ export interface Participant {
 export interface SessionState {
   protocol: number;
   /** `join_url` is what the TV's QR code points at; null when phones cannot reach the host. */
-  session: { id: string; code: string; port: number; join_url: string | null; /** The visitors' language now (#80). */ language?: string; /** False while the controller's sound switch mutes the table (#282). */ sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */ ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */ performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */ phones_paused?: boolean; /** The controller page a guide pinned (#677), by its id in `tv.pages`; absent or null lets the pages follow the table. */ page?: string | null; /** How many views draw the table and run its layers (#412); 0 means no live values. */ tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */ recording?: { id: string; name: string; started: number; chapters: { t: number; title?: string }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */ consent: boolean; /** The organiser's own words for that notice. */ notice?: string; /** Who is responsible and how to reach them (#530). */ contact?: string; /** Kept until this day, YYYY-MM-DD. */ keep_until?: string; /** The version of the notice's standard words. */ consent_version?: number; /** Whether the names people type are kept. */ keep_names?: boolean } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */ playback?: { id: string; name: string; date: string; length: number } };
+  session: { id: string; code: string; port: number; join_url: string | null; /** The seed of every layer's `ctx.random` this session (#523); a recording keeps it. */ seed?: number; /** The visitors' language now (#80). */ language?: string; /** False while the controller's sound switch mutes the table (#282). */ sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */ ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */ performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */ phones_paused?: boolean; /** The controller page a guide pinned (#677), by its id in `tv.pages`; absent or null lets the pages follow the table. */ page?: string | null; /** How many views draw the table and run its layers (#412); 0 means no live values. */ tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */ recording?: { id: string; name: string; started: number; chapters: { t: number; title?: string }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */ consent: boolean; /** The organiser's own words for that notice. */ notice?: string; /** Who is responsible and how to reach them (#530). */ contact?: string; /** Kept until this day, YYYY-MM-DD. */ keep_until?: string; /** The version of the notice's standard words. */ consent_version?: number; /** Whether the names people type are kept. */ keep_names?: boolean } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */ playback?: { id: string; name: string; date: string; length: number } };
   site: SiteInfo;
   /** Layer instance ids in draw order, bottom first. */
   scene: string[];

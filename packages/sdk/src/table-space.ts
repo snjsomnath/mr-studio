@@ -246,6 +246,16 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+/**
+ * The generator a layer's `ctx.random` uses (#523): the session's seed mixed with the layer's
+ * id, so two layers do not scatter alike, and a recording played back starts the same.
+ */
+export function layerRandom(seed: number, layer: string): () => number {
+  let h = seed >>> 0;
+  for (let i = 0; i < layer.length; i++) h = Math.imul(h ^ layer.charCodeAt(i), 0x01000193) >>> 0;
+  return seededRandom(h);
+}
+
 /** `#rrggbb` to an `rgb(r g b / a)` string. */
 export function withAlpha(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16);
