@@ -18,7 +18,7 @@
 
 - Most layers need data from the place: Traffic and Street life need **streets**, Building lights and Sunlight need **buildings**, Cool paths needs **walking paths**, Trees needs **trees**. The editor says what is missing beside the layer and takes you to **Add data**.
 - In **Add data**, **From OpenStreetMap** fetches buildings, streets, walking paths and trees around the table. **Ground** fetches free ground heights.
-- Live layers (live public transport, web maps, map styles from your sources) need the internet and, for some, a key under **Sources and keys** on Home.
+- Live layers (live public transport, web maps, map styles from your sources) need the internet and, for some, a key under **Settings, Sources and keys**.
 - A layer with a **red dot** in the editor's layer list is on but not running: its settings start with why ("couldn't read trees.geojson") and a **Retry** button. It also tries again by itself, sooner at first and then every minute, so putting a missing file back is enough. On the controller its button is dimmed and says "Not available right now" until it runs again.
 
 ## OpenStreetMap takes a long time or fails
@@ -35,14 +35,14 @@ The aerial photo, ready-made map styles, web maps and the pictures in this Help 
 
 ## A key or a source does not work
 
-1. On Home, open **Sources and keys** and press **Test** beside the source. It says whether the key is accepted.
+1. Open **Settings, Sources and keys** (on Home, or **File, Settings…** in the editor) and press **Test** beside the source. It says whether the key is accepted.
 2. Copy the key again from the provider's site; a missing character is the usual cause.
 3. Keys are kept in this computer's keychain and never travel with an exported table, so a table moved to another computer needs its keys added there.
 
 ## Phones cannot join
 
 1. Visitors scan the code on the controller. On the same Wi-Fi as the table's computer, phones join directly.
-2. Many venue networks keep devices apart ("guest Wi-Fi"). Then phones need the **phone relay**: set it up under **Sources and keys** on Home, and the code on the controller switches to it.
+2. Many venue networks keep devices apart ("guest Wi-Fi"). Then phones need the **phone relay**: set it up under **Settings, Sources and keys**, and the code on the controller switches to it.
 3. Check that the phone is not on mobile data only while the table has no relay.
 
 ## The table is slow or jerky
