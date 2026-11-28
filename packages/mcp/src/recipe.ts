@@ -3,6 +3,7 @@
 // icon set. The bundle carries the vocabulary of the commit it was built from, so the server
 // refuses exactly what the player would ignore or draw wrongly (#321).
 
+import { isIconFile } from '../../sdk/src/icon-files.ts';
 import { ARROWS, ICON_NAMES as MARK_ICONS, POINT_SHAPES } from '../../sdk/src/marks.ts';
 import { PALETTE_SETS, PALETTE_SLOTS } from '../../sdk/src/palette.ts';
 import { PLACE_MOTION_IDS } from '../../sdk/src/place-motions.ts';
@@ -116,7 +117,7 @@ export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
         const why = checkPaint(value, true);
         if (why) err(p, why);
       } else if (key === 'shape' && !(POINT_SHAPES as readonly unknown[]).includes(value)) err(p, `is one of ${POINT_SHAPES.join(', ')}`);
-      else if (key === 'icon' && !MARK_ICONS.includes(String(value))) err(p, `'${value}' is not a pictogram; they are ${MARK_ICONS.join(', ')}`);
+      else if (key === 'icon' && !MARK_ICONS.includes(String(value)) && !isIconFile(value)) err(p, `'${value}' is not a pictogram; they are ${MARK_ICONS.join(', ')}, or an .svg file in the table folder such as data/media/icons/bench.svg`);
       else if (key === 'dash' && !RECIPE_VOCABULARY.dash.includes(String(value))) err(p, `is one of ${RECIPE_VOCABULARY.dash.join(', ')}`);
       else if (key === 'arrows' && !(ARROWS as readonly unknown[]).includes(value)) err(p, `is one of ${ARROWS.join(', ')}`);
       else if (['opacity', 'glow', 'edge_glow'].includes(key) && !(typeof value === 'number' && value >= 0 && value <= 1)) err(p, 'is a number from 0 to 1');

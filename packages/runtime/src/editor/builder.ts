@@ -22,6 +22,7 @@ import {
   resolvePalette,
   tableFrame,
   ICONS,
+  isIconFile,
   POINT_SHAPES,
   timeColumns,
   seriesColumns,
@@ -48,6 +49,7 @@ import {
 import type { CustomLayer, FieldFrame, GeometryKind, LegendItem, LayerManifest, Paint, RecipeBlock, RecipeData, ResolvedPalette, Shapes, SitePalette, Size, TestDataDef } from '@mrstudio/sdk';
 
 import { el, layerButton } from '../controls.ts';
+import { mediaItems } from '../media.ts';
 import { dataUrl, loadData } from '../recipe-player.ts';
 import type { Store } from '../store.ts';
 import { icon } from './icons.ts';
@@ -141,7 +143,7 @@ const SHAPE_SVG: Record<string, string> = {
 const SHAPE_LABEL: Record<string, string> = { circle: 'Circle', square: 'Square', diamond: 'Diamond', triangle: 'Triangle', ring: 'Ring', icon: 'Pictogram' };
 
 /** A row of small picture buttons, one of them pressed. */
-function swatches(options: { value: string; title: string; svg: string }[], value: string, onPick: (value: string) => void, label: string): HTMLElement {
+function swatches(options: { value: string; title: string; svg?: string; img?: string }[], value: string, onPick: (value: string) => void, label: string): HTMLElement {
   const row = el('div', 'lb-swatches');
   row.setAttribute('role', 'radiogroup');
   row.setAttribute('aria-label', label);
@@ -151,7 +153,12 @@ function swatches(options: { value: string; title: string; svg: string }[], valu
     b.title = option.title;
     b.setAttribute('aria-label', option.title);
     b.setAttribute('aria-pressed', String(option.value === value));
-    b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">${option.svg}</svg>`;
+    if (option.img) {
+      // A table's own pictogram (#674), as a picture: an SVG in <img> runs nothing.
+      const image = el('img', 'lb-swatch-file');
+      Object.assign(image, { src: option.img, alt: '', width: 18, height: 18 });
+      b.append(image);
+    } else b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">${option.svg ?? ''}</svg>`;
     b.addEventListener('click', () => {
       for (const other of row.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === b));
       onPick(option.value);
@@ -913,7 +920,17 @@ export function builderSection(host: BuilderHost, manifest: LayerManifest, butto
       const iconRow = el('div', 'lb-sub');
       const drawIcons = () => {
         iconRow.hidden = props.shape !== 'icon';
-        iconRow.replaceChildren(field('Pictogram', swatches(Object.entries(ICONS).map(([name, i]) => ({ value: name, title: i.label, svg: `<path d="${i.path}" fill-rule="evenodd"/>` })), props.icon ?? 'star', (v) => set('icon', v), 'Pictogram')));
+        const builtIn = Object.entries(ICONS).map(([name, i]) => ({ value: name, title: i.label, svg: `<path d="${i.path}" fill-rule="evenodd"/>` }));
+        const pick = (own: { value: string; title: string; img: string }[]) =>
+          iconRow.replaceChildren(field('Pictogram', swatches([...builtIn, ...own], props.icon ?? 'star', (v) => set('icon', v), 'Pictogram')));
+        pick([]);
+        // The table's own pictograms (#674): SVG files in an icons folder, beside the built-in ones.
+        void mediaItems().then((items) => {
+          const own = items
+            .filter((item) => item.kind === 'drawing' && !item.missing && /(^|\/)icons\/[^/]+\.svg$/i.test(item.path) && isIconFile(item.path))
+            .map((item) => ({ value: item.path, title: item.path.split('/').pop()!.replace(/\.svg$/i, ''), img: `/site/${item.path.split('/').map(encodeURIComponent).join('/')}` }));
+          if (own.length && !iconRow.hidden) pick(own);
+        });
       };
       drawIcons();
       nodes.push(field('Mark', swatches(POINT_SHAPES.map((name) => ({ value: name, title: SHAPE_LABEL[name]!, svg: SHAPE_SVG[name]! })), props.shape ?? 'circle', (v) => {

@@ -4151,6 +4151,37 @@ declare module "@mrstudio/sdk/palette" {
      */
     export function projectionWarning(hex: string): string | null;
 }
+declare module "@mrstudio/sdk/svg-check" {
+    /** The most a drawing may weigh. */
+    export const SVG_MAX_BYTES = 200000;
+    /** The elements a drawing may use: shapes, text, structure, paint servers and animation. */
+    export const SVG_ELEMENTS: ReadonlySet<string>;
+    /**
+     * Why an SVG may not be drawn on a panel, or an empty list. Checks the size, the elements (no
+     * script, foreignObject, image or anything not on the safe list), event handlers, links that leave
+     * the file, `url()` and `@import` that reach out, and filters, glows and blurs.
+     */
+    export function svgProblems(text: string): string[];
+}
+declare module "@mrstudio/sdk/icon-files" {
+    import type { Pen } from "@mrstudio/sdk/blocks/view";
+    /** Whether a pictogram name is a file in the table folder rather than one of the built-in ones. */
+    export function isIconFile(name: unknown): name is string;
+    /**
+     * Fills a marker template (#674): `{{column}}` takes the point's value, cut to 40 characters and
+     * escaped so it can only ever be text, and `{{color}}` the look's colour for the point.
+     */
+    export function fillTemplate(template: string, item: Readonly<Record<string, unknown>> | null | undefined, colour: string): string;
+    /** The most fillings of one template kept drawn: past it, new ones draw as plain marks. */
+    export const TEMPLATE_FILLINGS = 256;
+    /** Why a table's pictogram is not drawn, once its file has been read; undefined while it is fine or still loading. */
+    export function iconFileProblem(path: string): string | undefined;
+    /**
+     * Draws a table's pictogram file of radius `r` at x, y in the pen's fill colour. Returns false
+     * while the file is loading or when it was refused, so the caller draws a plain mark instead.
+     */
+    export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
+}
 declare module "@mrstudio/sdk/marks" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
@@ -4171,8 +4202,12 @@ declare module "@mrstudio/sdk/marks" {
      * Returns false for an icon, which draws itself through `fillIcon`.
      */
     export function traceShape(pen: Pen, shape: PointShape, x: number, y: number, r: number): boolean;
-    /** Fills a pictogram of radius `r` at x, y. Unknown names draw a circle. */
-    export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number): void;
+    /**
+     * Fills a pictogram of radius `r` at x, y: a built-in one by name, or a table's own SVG file by its
+     * path (#674), a marker template filled from `item`, the point's data. Unknown names, and a file
+     * still loading or refused, draw a circle.
+     */
+    export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): void;
     /** Where arrows go on a line. */
     export const ARROWS: readonly ["none", "end", "along"];
     export type Arrows = (typeof ARROWS)[number];
@@ -5651,18 +5686,6 @@ declare module "@mrstudio/sdk/test-data" {
      */
     export function makeTestData(kind: TestDataKind, site: Pick<SiteInfo, 'origin' | 'extent'>, seed?: number): TestFile[];
 }
-declare module "@mrstudio/sdk/svg-check" {
-    /** The most a drawing may weigh. */
-    export const SVG_MAX_BYTES = 200000;
-    /** The elements a drawing may use: shapes, text, structure, paint servers and animation. */
-    export const SVG_ELEMENTS: ReadonlySet<string>;
-    /**
-     * Why an SVG may not be drawn on a panel, or an empty list. Checks the size, the elements (no
-     * script, foreignObject, image or anything not on the safe list), event handlers, links that leave
-     * the file, `url()` and `@import` that reach out, and filters, glows and blurs.
-     */
-    export function svgProblems(text: string): string[];
-}
 declare module "@mrstudio/sdk/table-pad" {
     import type { PanelContext } from "@mrstudio/sdk/layer";
     export interface TablePadBox {
@@ -6015,6 +6038,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/test-data";
     export * from "@mrstudio/sdk/reveal";
     export * from "@mrstudio/sdk/svg-check";
+    export * from "@mrstudio/sdk/icon-files";
     export * from "@mrstudio/sdk/table-pad";
     export * from "@mrstudio/sdk/drawing-reveal";
     export * from "@mrstudio/sdk/drawing-roles";

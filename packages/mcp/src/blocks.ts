@@ -175,6 +175,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function svgProblems',
   },
   {
+    id: 'icon-files', group: 'visual', name: "The table's own pictograms",
+    description: "SVG files in the table folder (data/media/icons/*.svg) used as point pictograms on the table (#674), beside the 12 built-in ones. Checked against the drawings' safe list, drawn once into a mask and tinted by the look's colour, so they follow the palette and cost one image draw per point. The styler's Pictogram row lists them. An SVG with {{column}} placeholders is a marker template: filled per point (as escaped text), {{color}} is the look's colour, drawn once per distinct filling.",
+    usage: "custom layer look 'points' with shape 'icon' and icon 'data/media/icons/bench.svg'",
+    detect: 'export function drawIconFile',
+  },
+  {
     id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
     usage: "a custom layer look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",
