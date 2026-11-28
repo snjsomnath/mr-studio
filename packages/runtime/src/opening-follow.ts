@@ -21,7 +21,7 @@ const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').match
 
 /** The layer buttons down the controller's rails, top to bottom, both sides together. */
 function controllerButtons(): HTMLElement[] {
-  const all = [...document.querySelectorAll<HTMLElement>('.controller .cards > *, .controller .action-button')];
+  const all = [...document.querySelectorAll<HTMLElement>('.controller .cards > *, .controller .action-button, .controller .rail-group')];
   return all.map((element) => ({ element, top: element.getBoundingClientRect().top })).sort((a, b) => a.top - b.top).map(({ element }) => element);
 }
 
