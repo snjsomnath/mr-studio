@@ -314,9 +314,6 @@
 }
 
 /* A drawing placed on the map (#710): words and a fit button, the numbers folded away. */
-.control-placed {
-  align-items: start;
-}
 .ed-placed {
   display: grid;
   gap: 4px;
@@ -327,6 +324,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.ed-placed-said {
+  flex: 1;
+  min-width: 0;
+  color: var(--ed-text);
+}
+.ed-placed-line .ed-help-link {
+  flex: none;
+  white-space: nowrap;
 }
 .ed-placed .ed-hint {
   margin: 0;

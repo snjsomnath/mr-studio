@@ -393,7 +393,7 @@ function placedOnMap(w: Widget, send: (value: string) => void): void {
   if (!input || !label) return;
   w.row.classList.add('control-placed');
   const said = el('span', 'ed-placed-said');
-  const fit = button('ed-help-link', 'Fit in the table', 'reset', 14);
+  const fit = button('ed-help-link', 'Fit to table', 'reset', 14);
   fit.title = 'Put the drawing back inside the table at its own proportions';
   fit.addEventListener('click', () => send(''));
   const numbers = el('details', 'ed-placed-numbers');
@@ -409,7 +409,7 @@ function placedOnMap(w: Widget, send: (value: string) => void): void {
   w.sync = (value, params) => {
     sync(value, params);
     const placed = typeof value === 'string' && value.trim() !== '';
-    said.textContent = placed ? 'Placed by hand on the map' : 'Fitted in the table';
+    said.textContent = placed ? 'Placed by hand' : 'Fitted to the table';
     fit.hidden = !placed;
   };
 }

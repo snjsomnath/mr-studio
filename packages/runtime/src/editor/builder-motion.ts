@@ -1,0 +1,385 @@
+/** The Motion tab of the custom layer builder (#542, from builder.ts): how marks move, sound and gather on the table. */
+import { LISTEN_KEY, SHARED_KNOBS, MOTIONS_FOR, MOTION_DEFAULTS, profileColumns, timeColumns, seriesColumns, PLACE_DATA_HELP, PLACE_MOTIONS, placeMotion, soundColumns, soundPath } from '@mrstudio/sdk';
+import type { GeometryKind, RecipeBlock } from '@mrstudio/sdk';
+import { el } from '../controls.ts';
+import { icon } from './icons.ts';
+import { KIND_ICON, KIND_LABEL, button, field, segmented, slider, toggle, vectorDatasets } from './builder.ts';
+import type { BuilderContext } from './builder.ts';
+
+/** Draws the tab for the builder in `b`. */
+export function buildMotionTab(b: BuilderContext): HTMLElement[] {
+  const { host, id, recipe, save, shapes } = b;
+  // -- Motion
+  const MOTION_LABEL: Record<string, [string, string]> = {
+    pulse: ['Pulse', 'Rings travel out from each point, or an outline swells and fades. Slow, never a blink.'],
+    'draw-in': ['Draw in', 'Lines draw themselves in when the layer opens, one after another, with a bright tip.'],
+    flow: ['Flow', 'Dashes travel along each line, in the direction it was drawn.'],
+    particles: ['Particles', 'Lights travel along every line: traffic, flows, energy on its way.'],
+    attract: ['Attract a crowd', 'Particles gather from all around and are pulled into each point. For pull and attention, not for people.'],
+    gravity: ['Crowd on the streets', 'People walk to each point along the street network, more to the places that pull harder.'],
+    timeline: ['Through time', 'Plays the layer through time: features appear when their date comes, or their values change from one year to the next.'],
+    sound: ['Sound', 'Points with a sound file (WAV, MP3, OGG) send out rings as they sound, like the bird-sounds demo. The table plays the sound.'],
+    network: ['Network of flows', 'The points are nodes joined by links: flows run along them, as wide and quick as a time series says, rings show which nodes give and take, and gauges fill. Energy, heat, water or people.'],
+    place: ['Place motion', 'Twenty-two ways to bring places alive, from ripples and orbiters to gravity wells that bend the streets. Pick one, then tune it.'],
+  };
+  /** The rows of a sound motion (#150): where the sounds come from, how they play and the rings. */
+  const soundRows = (look: RecipeBlock, p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void): HTMLElement[] => {
+    const rows: HTMLElement[] = [];
+    const source = el('select');
+    source.setAttribute('aria-label', 'Sound from');
+    const file = el('select');
+    file.setAttribute('aria-label', 'Sound file');
+    const status = el('p', 'lb-hint');
+    const fileRow = field('Sound', file);
+    const showFile = () => (fileRow.style.display = p.column ? 'none' : '');
+    showFile();
+    let rowsOf: Record<string, unknown>[] = [];
+    const describe = (sounds: string[]) => {
+      const have = new Set(sounds);
+      const wanted = rowsOf.map((r) => soundPath(r, { column: p.column ?? null, file: p.file ?? null }));
+      const named = wanted.filter(Boolean).length;
+      const found = wanted.filter((w) => w && have.has(w)).length;
+      status.textContent = named === 0 ? 'No point names a sound yet.' : found === named ? `${found} of ${rowsOf.length} points have a sound.` : `${named - found} of ${named} sounds are not in this table yet. Add them with "Add sounds".`;
+    };
+    const fill = async () => {
+      const sounds = ((await fetch('/api/data/sounds').then((r) => r.json()).catch(() => ({ sounds: [] }))) as { sounds: string[] }).sounds ?? [];
+      file.replaceChildren(...sounds.map((path) => Object.assign(el('option'), { value: path.replace(/^data\/sounds\//, ''), textContent: path.replace(/^data\/sounds\//, ''), selected: path.endsWith(`/${p.file}`) })));
+      if (!p.column && !p.file && sounds[0]) set('file', sounds[0].replace(/^data\/sounds\//, ''));
+      describe(sounds);
+    };
+    void shapes(look).then((s) => {
+      rowsOf = (s?.spots ?? []).map((x) => (x.properties ?? {}) as Record<string, unknown>);
+      const columns = soundColumns(rowsOf);
+      if (p.column === undefined) p.column = columns[0] ?? null;
+      source.replaceChildren(
+        ...columns.map((c) => Object.assign(el('option'), { value: c, textContent: `Column: ${c}`, selected: c === p.column })),
+        Object.assign(el('option'), { value: '', textContent: 'One sound for every point', selected: !p.column }),
+      );
+      showFile();
+      void fill();
+    });
+    source.addEventListener('change', () => {
+      set('column', source.value || null);
+      showFile();
+      void fill();
+    });
+    file.addEventListener('change', () => set('file', file.value || null));
+    const add = button('action', 'Add sounds', 'plus');
+    add.title = 'WAV, MP3, OGG or M4A files, kept in this table as they are';
+    const picker = Object.assign(el('input'), { type: 'file', multiple: true, accept: 'audio/*,.wav,.mp3,.ogg,.m4a', hidden: true });
+    add.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', async () => {
+      for (const f of picker.files ?? []) {
+        const response = await fetch(`/api/data/sounds?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
+        if (!response.ok) status.textContent = `${f.name}: ${((await response.json().catch(() => ({}))) as { error?: string }).error ?? response.status}`;
+      }
+      picker.value = '';
+      await fill();
+      // The table loads the new files on its next restyle.
+      set('column', p.column ?? null);
+    });
+    rows.push(field('Sound from', source), fileRow, field('', add, picker), status);
+    rows.push(field('Plays', segmented([['chorus', 'A few at a time'], ['loop', 'All, looping'], ['tap', 'When tapped']] as const, p.trigger === 'loop' || p.trigger === 'tap' ? p.trigger : 'chorus', (v) => {
+      set('trigger', v);
+      redraw();
+    }, 'Plays')));
+    if (p.trigger !== 'loop' && p.trigger !== 'tap') {
+      rows.push(field('At once', slider(p.voices ?? 3, 1, 8, 1, '', (v) => set('voices', v))));
+      rows.push(field('Quiet between', slider(p.gap_s ?? 1.5, 0, 10, 0.5, ' s', (v) => set('gap_s', v))));
+    }
+    rows.push(field('Volume', slider(Math.round((p.volume ?? 0.8) * 100), 0, 100, 5, ' %', (v) => set('volume', v / 100))));
+    rows.push(field('Ring reach', slider(p.reach_mm ?? 45, 10, 150, 5, ' mm', (v) => set('reach_mm', v))));
+    rows.push(field('Ring width', slider(p.width_mm ?? 2, 0.4, 5, 0.1, ' mm', (v) => set('width_mm', v))));
+    rows.push(field('Rings on', segmented([['0.2', 'Strong calls'], ['0.5', 'Calls'], ['0.85', 'Every note']] as const, (p.sensitivity ?? 0.5) < 0.35 ? '0.2' : (p.sensitivity ?? 0.5) > 0.7 ? '0.85' : '0.5', (v) => set('sensitivity', Number(v)), 'Rings on')));
+    rows.push(field('Waveform', toggle(p.waveform !== false, (on) => {
+      set('waveform', on);
+      redraw();
+    }, 'Waveform')));
+    if (p.waveform !== false) rows.push(field('Waveform swing', slider(p.wave_mm ?? 10, 1, 30, 0.5, ' mm', (v) => set('wave_mm', v))));
+    let listening = false;
+    try {
+      listening = localStorage.getItem(LISTEN_KEY) === '1';
+    } catch {
+      // No storage: the editor stays quiet.
+    }
+    rows.push(field('Listen here', toggle(listening, (on) => {
+      try {
+        localStorage.setItem(LISTEN_KEY, on ? '1' : '0');
+      } catch {
+        // Nothing to remember it in.
+      }
+    }, 'Listen here')), el('p', 'lb-hint', 'The table plays the sounds. Turn this on to hear them in the editor too; the first click on the page lets the browser play sound.'));
+    return rows;
+  };
+
+  /** The rows of a place motion (#160-163): which motion, its files, ? help and its knobs. */
+  const placeRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void, dataset?: string): HTMLElement[] => {
+    const rows: HTMLElement[] = [];
+    const def = placeMotion(p.motion) ?? PLACE_MOTIONS[0]!;
+    const pick = el('select');
+    pick.setAttribute('aria-label', 'Place motion');
+    for (const group of [...new Set(PLACE_MOTIONS.map((m) => m.group))]) {
+      const og = Object.assign(el('optgroup'), { label: group });
+      for (const m of PLACE_MOTIONS.filter((m) => m.group === group)) og.append(Object.assign(el('option'), { value: m.id, textContent: m.label, selected: m.id === def.id }));
+      pick.append(og);
+    }
+    pick.addEventListener('change', () => {
+      // A new motion starts from its own defaults; the shared speed and glow carry over.
+      for (const knob of def.knobs) delete p[knob.key];
+      set('motion', pick.value);
+      redraw();
+    });
+    const help = button('lb-help-btn', '', 'info');
+    help.title = 'How to set up the data for this motion';
+    help.setAttribute('aria-label', help.title);
+    const panel = el('div', 'lb-place-help');
+    panel.hidden = true;
+    help.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      help.classList.toggle('on', !panel.hidden);
+    });
+    const kind = PLACE_DATA_HELP[def.data];
+    panel.append(
+      el('strong', undefined, kind.file),
+      el('p', undefined, kind.what),
+      el('pre', undefined, kind.example),
+      el('p', undefined, `Columns it reads: ${def.columns.join(', ')}.`),
+      ...(def.extra ? [el('p', undefined, def.extra)] : []),
+    );
+    rows.push(field('Motion', pick, help), el('p', 'lb-hint', def.about), panel);
+
+    // Its other files.
+    const datasets = vectorDatasets(host.store);
+    const choose = (label: string, key: string, list: { name: string }[], none: string | null, preferred: string[]) => {
+      const select = el('select');
+      if (none) select.append(Object.assign(el('option'), { value: '', textContent: none }));
+      if (p[key] === undefined || (p[key] && !list.some((d) => d.name === p[key]))) p[key] = preferred.find((n) => list.some((d) => d.name === n)) ?? (none ? null : list[0]?.name ?? null);
+      for (const d of list) select.append(Object.assign(el('option'), { value: d.name, textContent: d.name, selected: d.name === p[key] }));
+      select.addEventListener('change', () => set(key, select.value || null));
+      rows.push(field(label, select));
+    };
+    const csvs = datasets.filter((d) => /\.csv$/i.test(d.path));
+    // Tables named after the places come first: test places bring `test-places-activity` and the like (#308).
+    const own = (table: string) => (dataset ? [`${dataset}-${table}`, `${dataset}_${table}`] : []);
+    if (def.uses?.includes('streets')) choose('Streets', 'streets', datasets, null, ['roads', 'walkways', 'streets']);
+    if (def.uses?.includes('buildings')) choose('Buildings', 'buildings', datasets, null, ['buildings', 'buildings_2d']);
+    if (def.data === 'targets' || def.data === 'raster' || def.data === 'links') choose(def.data === 'links' ? 'Stars' : 'Targets', 'targets', datasets, 'None', []);
+    if (def.data === 'activity' || def.data === 'audio') choose('Activity', 'activity', csvs, 'Ambient (no file)', [...own('activity'), 'activity']);
+    if (def.data === 'activity' && p.activity) rows.push(field('Plays through in', slider(p.cycle_s ?? 24, 6, 120, 1, ' s', (v) => set('cycle_s', v))));
+    if (def.data === 'flows') choose('Flows', 'flows', csvs, 'Made up from weights', [...own('flows'), 'flows']);
+    if (def.data === 'links') choose('Links', 'links', csvs, 'By category', [...own('links'), 'links']);
+    rows.push(field('Colours', segmented([['each', 'One each'], ['category', 'By category']] as const, p.colours === 'category' ? 'category' : 'each', (v) => set('colours', v), 'Colours')));
+
+    // Next steps it (#341): the places appear one by one, then the motion starts, as in the old Cultural Gravity.
+    rows.push(field('Next shows the places, then starts it', toggle(p.reveal === true, (on) => set('reveal', on), 'Next shows the places, then starts the motion')));
+    // Knobs: the shared speed, glow and scale (fitted to the places' spacing, #341), then the motion's own.
+    for (const knob of [...SHARED_KNOBS, ...def.knobs]) rows.push(field(knob.label, slider(p[knob.key] ?? knob.value, knob.min, knob.max, knob.step, knob.unit ?? '', (v) => set(knob.key, v))));
+    return rows;
+  };
+
+  /** The rows of a network motion (#280): its links, series and streets, then how it looks. */
+  const networkRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, dataset?: string): HTMLElement[] => {
+    const rows: HTMLElement[] = [];
+    const datasets = vectorDatasets(host.store);
+    const csvs = datasets.filter((d) => /\.csv$/i.test(d.path));
+    const own = (table: string) => (dataset ? [`${dataset}-${table}`, `${dataset}_${table}`, table] : [table]);
+    const choose = (label: string, key: string, list: { name: string }[], none: string | null, preferred: string[]) => {
+      const select = el('select');
+      select.setAttribute('aria-label', label);
+      if (none) select.append(Object.assign(el('option'), { value: '', textContent: none }));
+      if (p[key] === undefined || (p[key] && !list.some((d) => d.name === p[key]))) p[key] = preferred.find((n) => list.some((d) => d.name === n)) ?? (none ? null : list[0]?.name ?? null);
+      for (const d of list) select.append(Object.assign(el('option'), { value: d.name, textContent: d.name, selected: d.name === p[key] }));
+      select.addEventListener('change', () => set(key, select.value || null));
+      rows.push(field(label, select));
+    };
+    choose('Links', 'links', datasets.filter((d) => d.name !== dataset), 'None', own('links'));
+    rows.push(el('p', 'lb-hint', 'A table with from and to columns naming the points by id (or name), or lines with from and to.'));
+    choose('Series', 'series', csvs, 'None: each link keeps its value', own('series'));
+    rows.push(el('p', 'lb-hint', 'Long format: id, time, then a column per series. Links take flow (positive runs from → to); points take level, 0 to 1, for their gauge.'));
+    choose('Links follow', 'streets', datasets.filter((d) => !/\.csv$/i.test(d.path) && d.name !== dataset), 'Straight lines', ['roads', 'walkways', 'streets']);
+    rows.push(field('Each step takes', slider(p.step_s ?? 2, 0.5, 10, 0.5, ' s', (v) => set('step_s', v))));
+    rows.push(field('Busiest width', slider(p.width_mm ?? 3, 1, 8, 0.5, ' mm', (v) => set('width_mm', v))));
+    rows.push(field('Lights per link', slider(p.heads ?? 2, 0, 6, 1, '', (v) => set('heads', v))));
+    rows.push(field('Light speed', slider(p.speed_mm ?? 40, 5, 120, 5, ' mm/s', (v) => set('speed_mm', v))));
+    rows.push(field('Give and take rings', toggle(p.rings ?? true, (v) => set('rings', v), 'Give and take rings')));
+    rows.push(field('Gauges', toggle(p.gauges ?? true, (v) => set('gauges', v), 'Gauges')));
+    // Changes and arrivals ride on the series (#338).
+    rows.push(field('Announce changes', toggle(Boolean(p.note), (v) => set('note', v ? 'note' : ''), 'Announce changes')));
+    rows.push(el('p', 'lb-hint', "A note column in the series announces a change at that step: the table dims round the row's point for a few seconds, and the words go to the controller. An arrivals column sends that many movers along the streets to the point during the step."));
+    rows.push(el('p', 'lb-hint', 'The controller gets Play and Time, so a visitor can pause the day and scrub through it. The time shown is published as network_time for ribbons and dashboards.'));
+    return rows;
+  };
+
+  const motionTab = (): HTMLElement[] => {
+    const nodes: HTMLElement[] = [el('p', 'lb-lead', 'Motion is the strongest thing on the table: keep one kind in focus, and make any second one quieter.')];
+    for (const look of recipe.look!) {
+      const card = el('div', 'lb-card');
+      const data = recipe.data!.find((d) => d.id === look.data);
+      const head = el('header', 'lb-card-head');
+      head.append(icon(KIND_ICON[look.block as GeometryKind] ?? 'layers', 16), el('strong', undefined, `${KIND_LABEL[look.block as GeometryKind] ?? look.block} · ${data?.dataset ?? look.id}`));
+      card.append(head);
+      for (const name of MOTIONS_FOR[look.block as GeometryKind] ?? []) {
+        const existing = recipe.motion!.find((m) => m.on === look.id && m.block === name);
+        const [title, about] = MOTION_LABEL[name]!;
+        const sub = el('div', 'lb-sub');
+        const draw = () => {
+          const motion = recipe.motion!.find((m) => m.on === look.id && m.block === name);
+          sub.hidden = !motion;
+          if (!motion) return sub.replaceChildren();
+          const p = (motion.props ??= {}) as Record<string, any>;
+          const set = (key: string, value: unknown) => {
+            p[key] = value;
+            save();
+          };
+          const rows: HTMLElement[] = [];
+          if (name === 'pulse') {
+            rows.push(field('Every', slider(p.period_s ?? 2, 1, 4, 0.1, ' s', (v) => set('period_s', v))));
+            rows.push(field('Reach', slider(p.size_mm ?? 14, 4, 40, 1, ' mm', (v) => set('size_mm', v))));
+            if (look.block === 'points') rows.push(field('Rings', slider(p.rings ?? 2, 1, 4, 1, '', (v) => set('rings', v))));
+            rows.push(field('Direction', segmented([['out', 'Outward'], ['in', 'Inward']] as const, (p.direction ?? 1) > 0 ? 'out' : 'in', (v) => set('direction', v === 'out' ? 1 : -1), 'Direction')));
+          } else if (name === 'draw-in') {
+            rows.push(field('Takes', slider(p.duration_s ?? 1.2, 0.6, 8, 0.1, ' s', (v) => set('duration_s', v))));
+            rows.push(field('One by one', toggle(p.stagger ?? true, (v) => set('stagger', v), 'One by one')));
+          } else if (name === 'flow') {
+            rows.push(field('Speed', slider(p.speed_mm ?? 12, 2, 60, 1, ' mm/s', (v) => set('speed_mm', v))));
+          } else if (name === 'particles') {
+            rows.push(field('Per line', slider(p.per_line ?? 2, 1, 8, 1, '', (v) => set('per_line', v))));
+            rows.push(field('Speed', slider(p.speed_mm ?? 20, 2, 80, 1, ' mm/s', (v) => set('speed_mm', v))));
+            rows.push(field('Size', slider(p.size_mm ?? 2.5, 0.5, 6, 0.1, ' mm', (v) => set('size_mm', v))));
+          } else if (name === 'attract' || name === 'gravity') {
+            if (name === 'gravity') {
+              // The streets the crowd walks on: a dataset of lines.
+              const streets = el('select');
+              const lines = vectorDatasets(host.store);
+              const preferred = ['roads', 'walkways', 'streets'].find((n) => lines.some((d) => d.name === n));
+              if (!p.network || !lines.some((d) => d.name === p.network)) p.network = preferred ?? lines[0]?.name ?? 'roads';
+              for (const d of lines) streets.append(Object.assign(el('option'), { value: d.name, textContent: d.name, selected: d.name === p.network }));
+              streets.addEventListener('change', () => set('network', streets.value));
+              rows.push(field('Streets', streets));
+            }
+            rows.push(field('How many', slider(p.count ?? 240, 20, 1000, 10, '', (v) => set('count', v))));
+            rows.push(field('Speed', slider(p.speed_mm ?? 10, 2, 50, 1, ' mm/s', (v) => set('speed_mm', v))));
+            if (name === 'attract') rows.push(field('From', slider(p.reach_mm ?? 60, 10, 200, 5, ' mm', (v) => set('reach_mm', v))));
+            rows.push(field('Size', slider(p.size_mm ?? 2, 0.5, 5, 0.1, ' mm', (v) => set('size_mm', v))));
+            if (name === 'gravity') rows.push(field('Trail', toggle(p.trail ?? true, (v) => set('trail', v), 'Trail')));
+            // Pull by a column: places with more of it draw more of the crowd.
+            const weight = el('select');
+            weight.append(Object.assign(el('option'), { value: '', textContent: 'All alike' }));
+            void shapes(look).then((s) => {
+              for (const c of profileColumns((s?.spots ?? []).map((x) => x.properties)).filter((c) => c.kind === 'number')) weight.append(Object.assign(el('option'), { value: c.name, textContent: c.name, selected: c.name === p.weight }));
+            });
+            weight.addEventListener('change', () => set('weight', weight.value || null));
+            rows.push(field('Pull by', weight));
+          } else if (name === 'timeline') {
+            // Two ways through time (#95): features appear when their date comes, or their values
+            // change from one column to the next (pop_2000, pop_2010…) and the colour or size follows.
+            const column = el('select');
+            const series = el('select');
+            const columnRow = field('Time from', column);
+            const seriesRow = field('Values from', series);
+            const seriesHint = el('p', 'lb-hint', 'The colour or size by one of these columns follows the time, blending from one to the next.');
+            const changes = Array.isArray(p.series) && p.series.length > 1;
+            // Rows that only a reveal has (Stay, Come and go), hidden while values change.
+            const revealOnly: HTMLElement[] = [];
+            let mode: 'appear' | 'change' = 'appear';
+            const showMode = (next: 'appear' | 'change') => {
+              mode = next;
+              columnRow.hidden = mode !== 'appear';
+              seriesRow.hidden = seriesHint.hidden = mode !== 'change';
+              for (const row of revealOnly) row.hidden = mode !== 'appear';
+            };
+            /** Colours the look by the first column of the series, unless it is coloured by one already. */
+            const paintBySeries = (columns: string[]) => {
+              const props = (look.props ??= {});
+              const by = (props.color as { by?: string } | undefined)?.by;
+              if (!by || !columns.includes(by)) props.color = { by: columns[0], kind: 'number', ramp: 'sun', classes: 'continuous' };
+            };
+            void shapes(look).then((s) => {
+              const features = look.block === 'points' ? s?.spots : look.block === 'lines' ? s?.paths : s?.areas;
+              const props = (features ?? []).map((f) => f.properties ?? {});
+              const found = timeColumns(props);
+              if (found.length === 0) column.append(Object.assign(el('option'), { value: '', textContent: 'No date or year column' }));
+              if (!p.column && found[0] && !changes) set('column', found[0]);
+              for (const c of found) column.append(Object.assign(el('option'), { value: c, textContent: c, selected: c === p.column }));
+              const runs = seriesColumns(props);
+              if (runs.length === 0) series.append(Object.assign(el('option'), { value: '', textContent: 'No columns for successive times, such as pop_2000, pop_2010' }));
+              for (const run of runs) {
+                const key = run.join(',');
+                series.append(Object.assign(el('option'), { value: key, textContent: `${run[0]} \u2192 ${run.at(-1)} (${run.length})`, selected: changes && key === (p.series as string[]).join(',') }));
+              }
+              series.dataset.runs = String(runs.length);
+            });
+            column.addEventListener('change', () => set('column', column.value || null));
+            series.addEventListener('change', () => {
+              const columns = series.value ? series.value.split(',') : null;
+              if (columns) paintBySeries(columns);
+              set('series', columns);
+            });
+            rows.push(
+              field('Through time', segmented([['appear', 'Features appear'], ['change', 'Values change']] as const, changes ? 'change' : 'appear', (next) => {
+                showMode(next);
+                if (next === 'appear') return set('series', null);
+                const first = series.value || [...series.options].find((o) => o.value)?.value;
+                if (!first) return;
+                series.value = first;
+                paintBySeries(first.split(','));
+                set('series', first.split(','));
+              }, 'Through time')),
+              columnRow,
+              seriesRow,
+              seriesHint,
+            );
+            showMode(changes ? 'change' : 'appear');
+            rows.push(field('Takes', slider(p.duration_s ?? 12, 4, 60, 1, ' s', (v) => set('duration_s', v))));
+            rows.push(field('Hold at the end', slider(p.hold_s ?? 3, 0, 15, 0.5, ' s', (v) => set('hold_s', v))));
+            const windowRow = el('div', 'lb-sub');
+            const drawWindow = () => {
+              windowRow.hidden = (p.keep ?? true) || mode !== 'appear';
+              windowRow.replaceChildren(field('Stays for', slider(Math.round((p.window ?? 0.15) * 100), 2, 50, 1, ' %', (v) => set('window', v / 100))));
+            };
+            const keepRow = field('Features', segmented([['keep', 'Stay'], ['window', 'Come and go']] as const, (p.keep ?? true) ? 'keep' : 'window', (v) => {
+              set('keep', v === 'keep');
+              drawWindow();
+            }, 'Features'));
+            revealOnly.push(keepRow);
+            showMode(mode);
+            drawWindow();
+            rows.push(keepRow, windowRow);
+            rows.push(el('p', 'lb-hint', 'No date is written on the map. The controller shows the year or date on show, with Play and When to hold it at a moment.'));
+          } else if (name === 'sound') {
+            rows.push(...soundRows(look, p, set, () => draw()));
+          } else if (name === 'place') {
+            rows.push(...placeRows(p, set, () => draw(), data?.dataset));
+          } else if (name === 'network') {
+            rows.push(...networkRows(p, set, data?.dataset));
+          }
+          sub.replaceChildren(...rows);
+        };
+        const on = toggle(Boolean(existing), (checked) => {
+          recipe.motion = recipe.motion!.filter((m) => !(m.on === look.id && m.block === name));
+          if (checked) recipe.motion!.push({ id: `${look.id}-${name}`, block: name, on: look.id, props: name === 'place' ? { motion: 'ripples' } : name === 'sound' ? { trigger: 'chorus' } : name === 'network' ? {} : { ...(MOTION_DEFAULTS as Record<string, object>)[name] } });
+          save();
+          draw();
+        }, title);
+        const row = el('div', 'lb-motion');
+        const text = el('div', 'lb-motion-text');
+        text.append(el('strong', undefined, title), el('span', undefined, about));
+        row.append(text, on);
+        card.append(row, sub);
+        draw();
+      }
+      nodes.push(card);
+    }
+    const replay = button('action', 'Play the entrance again', 'play');
+    replay.title = 'Turns the layer off and on, so draw-in and fade play again on the table';
+    replay.addEventListener('click', async () => {
+      const instances = Object.entries(host.store.state.layers).filter(([, s]) => s.layer === id && s.active);
+      for (const [instance] of instances) await host.send('layer.activate', { layer: instance, active: false });
+      for (const [instance] of instances) await host.send('layer.activate', { layer: instance, active: true });
+    });
+    nodes.push(replay);
+    return nodes;
+  };
+
+  return motionTab();
+}

@@ -7,7 +7,6 @@
 import { setting } from './settings-list.ts';
 import {
   LOOK_DEFAULTS,
-  MOTIONS_FOR,
   MOTION_DEFAULTS,
   PALETTE_SETS,
   PALETTE_SLOTS,
@@ -15,47 +14,59 @@ import {
   compileLook,
   lookFor,
   paletteHex,
-  profileColumns,
   projectionWarning,
   readShapes,
   lookLegend,
   resolvePalette,
   tableFrame,
-  ICONS,
-  isIconFile,
-  POINT_SHAPES,
-  timeColumns,
-  seriesColumns,
-  PLACE_DATA_HELP,
-  PLACE_MOTIONS,
-  SHARED_KNOBS,
-  placeMotion,
-  soundColumns,
-  soundPath,
-  columnCategories,
-  columnNumbers,
-  paintBreaks,
-  schemeFor,
-  CATEGORY_SCHEMES,
-  paintScale,
-  LISTEN_KEY,
   TEST_DATA,
   makeTestData,
   loadSiteField,
   rasterPicture,
   rasterProps,
-  rasterSample,
 } from '@mrstudio/sdk';
-import type { CustomLayer, FieldFrame, GeometryKind, LegendItem, LayerManifest, Paint, RecipeBlock, RecipeData, ResolvedPalette, Shapes, SitePalette, Size, TestDataDef } from '@mrstudio/sdk';
+import type {
+  CustomLayer,
+  FieldFrame,
+  GeometryKind,
+  LegendItem,
+  LayerManifest,
+  Paint,
+  RecipeBlock,
+  ResolvedPalette,
+  Shapes,
+  SitePalette,
+  TestDataDef,
+} from '@mrstudio/sdk';
 
 import { el, layerButton } from '../controls.ts';
-import { mediaItems } from '../media.ts';
 import { dataUrl, loadData } from '../recipe-player.ts';
 import type { Store } from '../store.ts';
 import { icon } from './icons.ts';
-import { middleInput, stopsInput } from './number-inputs.ts';
 import { PALETTE_THEME, paletteThemeChoice } from './palette-theme.ts';
+import { buildInteractionTab } from './builder-interaction.ts';
+import { buildLookTab } from './builder-look.ts';
+import { buildMotionTab } from './builder-motion.ts';
 import './builder.css';
+
+/** What a builder tab needs from the layer it edits (#542). */
+export interface BuilderContext {
+  host: BuilderHost;
+  manifest: LayerManifest;
+  id: string;
+  recipe: CustomLayer;
+  palette: () => ResolvedPalette;
+  save: () => void;
+  shapes: (block: RecipeBlock) => Promise<Shapes | null>;
+  rasterField: (block: RecipeBlock) => Promise<FieldFrame | null>;
+  legendBox: HTMLElement;
+  drawLegend: () => void;
+  updateLegend: () => Promise<void>;
+  show: (tab: Tab) => void;
+  body: HTMLElement;
+  /** Each raster look's values, low and high, for its cut sliders (#601), kept while the layer is selected. */
+  rasterRanges: Map<string, [number, number]>;
+}
 
 export interface BuilderHost {
   store: Store;
@@ -71,7 +82,7 @@ export interface BuilderHost {
 
 // ---- Shared bits -------------------------------------------------------------------
 
-function button(className: string, label: string, iconName?: string): HTMLButtonElement {
+export function button(className: string, label: string, iconName?: string): HTMLButtonElement {
   const node = el('button', className);
   node.type = 'button';
   if (iconName) node.append(icon(iconName, 14));
@@ -80,19 +91,19 @@ function button(className: string, label: string, iconName?: string): HTMLButton
 }
 
 /** A number for the author: whole above 100, one decimal below. */
-function formatValue(n: number): string {
+export function formatValue(n: number): string {
   return Math.abs(n) >= 100 ? String(Math.round(n)) : String(Math.round(n * 10) / 10);
 }
 
 /** A round slider step for a span of values: about a hundred steps. */
-function niceStep(span: number): number {
+export function niceStep(span: number): number {
   if (!(span > 0)) return 1;
   const raw = span / 100;
   const power = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw) ?? raw;
 }
 
-function field(label: string, ...inputs: HTMLElement[]): HTMLElement {
+export function field(label: string, ...inputs: HTMLElement[]): HTMLElement {
   const row = el('div', 'ed-field');
   const wrap = el('div', 'lb-inputs');
   wrap.append(...inputs);
@@ -100,7 +111,7 @@ function field(label: string, ...inputs: HTMLElement[]): HTMLElement {
   return row;
 }
 
-function segmented<T extends string>(options: readonly (readonly [T, string])[], value: T, onPick: (value: T) => void, label: string): HTMLElement {
+export function segmented<T extends string>(options: readonly (readonly [T, string])[], value: T, onPick: (value: T) => void, label: string): HTMLElement {
   const group = el('div', 'segmented');
   group.setAttribute('role', 'radiogroup');
   group.setAttribute('aria-label', label);
@@ -119,7 +130,7 @@ function segmented<T extends string>(options: readonly (readonly [T, string])[],
 }
 
 /** A slider with its value, in the unit given. */
-function slider(value: number, min: number, max: number, step: number, unit: string, onInput: (value: number) => void): HTMLElement {
+export function slider(value: number, min: number, max: number, step: number, unit: string, onInput: (value: number) => void): HTMLElement {
   const wrap = el('div', 'lb-slider');
   const input = el('input');
   Object.assign(input, { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value) });
@@ -132,7 +143,7 @@ function slider(value: number, min: number, max: number, step: number, unit: str
   return wrap;
 }
 
-const SHAPE_SVG: Record<string, string> = {
+export const SHAPE_SVG: Record<string, string> = {
   circle: '<circle cx="12" cy="12" r="8"/>',
   square: '<rect x="5" y="5" width="14" height="14"/>',
   diamond: '<path d="M12 2l10 10-10 10L2 12z"/>',
@@ -140,10 +151,10 @@ const SHAPE_SVG: Record<string, string> = {
   ring: '<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="3.5"/>',
   icon: '<path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.2 5.8 20.9l1.6-7L2 9.2l7.1-.6z"/>',
 };
-const SHAPE_LABEL: Record<string, string> = { circle: 'Circle', square: 'Square', diamond: 'Diamond', triangle: 'Triangle', ring: 'Ring', icon: 'Pictogram' };
+export const SHAPE_LABEL: Record<string, string> = { circle: 'Circle', square: 'Square', diamond: 'Diamond', triangle: 'Triangle', ring: 'Ring', icon: 'Pictogram' };
 
 /** A row of small picture buttons, one of them pressed. */
-function swatches(options: { value: string; title: string; svg?: string; img?: string }[], value: string, onPick: (value: string) => void, label: string): HTMLElement {
+export function swatches(options: { value: string; title: string; svg?: string; img?: string }[], value: string, onPick: (value: string) => void, label: string): HTMLElement {
   const row = el('div', 'lb-swatches');
   row.setAttribute('role', 'radiogroup');
   row.setAttribute('aria-label', label);
@@ -168,7 +179,7 @@ function swatches(options: { value: string; title: string; svg?: string; img?: s
   return row;
 }
 
-function toggle(checked: boolean, onChange: (checked: boolean) => void, label: string): HTMLElement {
+export function toggle(checked: boolean, onChange: (checked: boolean) => void, label: string): HTMLElement {
   const input = el('input');
   Object.assign(input, { type: 'checkbox', className: 'switch', checked });
   input.ariaLabel = label;
@@ -291,10 +302,10 @@ export function colourPicker(value: string | null, palette: () => ResolvedPalett
   return wrap;
 }
 
-const round3 = (n: number): number => Number(n.toPrecision(3));
+export const round3 = (n: number): number => Number(n.toPrecision(3));
 
 /** A column name as words: `green_share` reads "Green share". */
-const tidy = (name: string): string => name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+export const tidy = (name: string): string => name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 // ---- Data -----------------------------------------------------------------------
 
@@ -355,11 +366,11 @@ export function describeShapes(shapes: Shapes): string {
   return parts.join(', ') || 'Nothing on this table';
 }
 
-const KIND_ICON: Record<GeometryKind, string> = { points: 'point', lines: 'line', fill: 'polygon', raster: 'grid' };
-const KIND_LABEL: Record<GeometryKind, string> = { points: 'Points', lines: 'Lines', fill: 'Areas', raster: 'Raster' };
+export const KIND_ICON: Record<GeometryKind, string> = { points: 'point', lines: 'line', fill: 'polygon', raster: 'grid' };
+export const KIND_LABEL: Record<GeometryKind, string> = { points: 'Points', lines: 'Lines', fill: 'Areas', raster: 'Raster' };
 
 /** Presets per geometry (L3): starting points, not the end. */
-const PRESETS: Record<GeometryKind, { name: string; props: Record<string, unknown>; motion?: { block: string; props: Record<string, unknown> } }[]> = {
+export const PRESETS: Record<GeometryKind, { name: string; props: Record<string, unknown>; motion?: { block: string; props: Record<string, unknown> } }[]> = {
   points: [
     { name: 'Glowing points', props: { color: '@accent', radius_mm: 4, glow: 0.8, core: true, opacity: 1 } },
     { name: 'Pulse from a hub', props: { color: '@warm', radius_mm: 5, glow: 0.6, core: true, opacity: 1 }, motion: { block: 'pulse', props: { period_s: 2, size_mm: 16, rings: 2, direction: 1 } } },
@@ -683,7 +694,7 @@ export function deleteCustomDialog(host: BuilderHost, shell: HTMLElement, only?:
 
 // ---- The builder ------------------------------------------------------------------
 
-type Tab = 'data' | 'look' | 'motion' | 'interaction' | 'button';
+export type Tab = 'data' | 'look' | 'motion' | 'interaction' | 'button';
 /** The tab last open per custom layer, so a re-render keeps the author where they were; a new layer opens on Look. */
 const lastTabs = new Map<string, Tab>();
 
@@ -847,1111 +858,12 @@ export function builderSection(host: BuilderHost, manifest: LayerManifest, butto
     return nodes;
   };
 
-  // -- Look
-  const lookTab = (): HTMLElement[] => {
-    const nodes: HTMLElement[] = [];
-    if (recipe.look!.length === 0) nodes.push(el('p', 'ed-empty', 'No data yet. Choose a dataset under Data.'));
-    for (const block of recipe.look!) nodes.push(lookCard(block));
-    nodes.push(el('h4', undefined, 'Legend on the controller'), legendBox);
-    drawLegend();
-    return nodes;
-  };
-
-  const lookCard = (block: RecipeBlock): HTMLElement => {
-    const card = el('div', 'lb-card');
-    const props = (block.props ??= {});
-    const data = recipe.data!.find((d) => d.id === block.data);
-    const head = el('header', 'lb-card-head');
-    head.append(icon(KIND_ICON[block.block as GeometryKind] ?? 'layers', 16), el('strong', undefined, data?.dataset ?? data?.path ?? block.id));
-    const kindRow = el('div', 'lb-kinds');
-    const content = el('div', 'lb-card-body');
-    card.append(head, kindRow, content);
-    if (block.block === 'raster') {
-      // A raster's one column is its value; a sample of the cells gives classes and the histogram.
-      void rasterField(block).then((f) => {
-        const rows = f ? rasterSample(f, 3000).map((value) => ({ value })) : [];
-        content.replaceChildren(...lookFields(block, props, [{ name: 'value', kind: 'number' }], rows, f ? [f.min, f.max] : undefined));
-      });
-      return card;
-    }
-    void shapes(block).then((s) => {
-      // L1: only the looks the data has geometry for.
-      const kinds: GeometryKind[] = s ? (['points', 'lines', 'fill'] as const).filter((k) => (k === 'points' ? s.spots : k === 'lines' ? s.paths : s.areas).length > 0) : [block.block as GeometryKind];
-      if (kinds.length > 1) {
-        kindRow.append(
-          segmented(kinds.map((k) => [k, KIND_LABEL[k]] as const), block.block as GeometryKind, (k) => {
-            block.block = k;
-            block.props = { ...LOOK_DEFAULTS[k], ...PRESETS[k][0]!.props };
-            recipe.motion = recipe.motion!.filter((m) => m.on !== block.id);
-            save();
-            show('look');
-          }, 'Draw as'),
-        );
-      }
-      const rows = s ? (block.block === 'points' ? s.spots : block.block === 'lines' ? s.paths : s.areas).map((x) => x.properties) : [];
-      content.replaceChildren(...lookFields(block, props, profileColumns(rows), rows));
-    });
-    return card;
-  };
-
-  const lookFields = (block: RecipeBlock, props: Record<string, any>, columns: { name: string; kind: 'number' | 'category' }[], rows: readonly Record<string, unknown>[] = [], range?: [number, number]): HTMLElement[] => {
-    const kind = block.block as GeometryKind;
-    const set = (key: string, value: unknown) => {
-      props[key] = value;
-      save();
-    };
-    const nodes: HTMLElement[] = [];
-    const presets = el('div', 'lb-presets');
-    for (const preset of PRESETS[kind]) {
-      const b = button('lb-preset', preset.name);
-      b.addEventListener('click', () => {
-        block.props = { ...LOOK_DEFAULTS[kind], ...preset.props };
-        recipe.motion = recipe.motion!.filter((m) => m.on !== block.id);
-        if (preset.motion) recipe.motion!.push({ id: `${block.id}-${preset.motion.block}`, block: preset.motion.block, on: block.id, props: { ...preset.motion.props } });
-        save();
-        show('look');
-      });
-      presets.append(b);
-    }
-    nodes.push(presets);
-    nodes.push(paintField('Colour', props.color as Paint, (paint) => set('color', paint), columns, rows));
-    if (kind === 'points') {
-      // The mark (#95): a plain shape, or a pictogram on a dark disc.
-      const iconRow = el('div', 'lb-sub');
-      const drawIcons = () => {
-        iconRow.hidden = props.shape !== 'icon';
-        const builtIn = Object.entries(ICONS).map(([name, i]) => ({ value: name, title: i.label, svg: `<path d="${i.path}" fill-rule="evenodd"/>` }));
-        const pick = (own: { value: string; title: string; img: string }[]) =>
-          iconRow.replaceChildren(field('Pictogram', swatches([...builtIn, ...own], props.icon ?? 'star', (v) => set('icon', v), 'Pictogram')));
-        pick([]);
-        // The table's own pictograms (#674): SVG files in an icons folder, beside the built-in ones.
-        void mediaItems().then((items) => {
-          const own = items
-            .filter((item) => item.kind === 'drawing' && !item.missing && /(^|\/)icons\/[^/]+\.svg$/i.test(item.path) && isIconFile(item.path))
-            .map((item) => ({ value: item.path, title: item.path.split('/').pop()!.replace(/\.svg$/i, ''), img: `/site/${item.path.split('/').map(encodeURIComponent).join('/')}` }));
-          if (own.length && !iconRow.hidden) pick(own);
-        });
-      };
-      drawIcons();
-      nodes.push(field('Mark', swatches(POINT_SHAPES.map((name) => ({ value: name, title: SHAPE_LABEL[name]!, svg: SHAPE_SVG[name]! })), props.shape ?? 'circle', (v) => {
-        set('shape', v);
-        drawIcons();
-      }, 'Mark')), iconRow);
-      nodes.push(sizeField('Radius', props.radius_mm as Size, 1, 12, 0.5, (v) => set('radius_mm', v), columns));
-      nodes.push(field('Glow', slider(props.glow ?? 0, 0, 1, 0.05, '', (v) => set('glow', v))));
-      nodes.push(field('White centre', toggle(Boolean(props.core), (v) => set('core', v), 'White centre')));
-      nodes.push(field('Outline', colourPicker(props.stroke ?? null, palette, (v) => set('stroke', v), { allowNone: true, label: 'Outline colour' })));
-      const label = el('select');
-      label.append(Object.assign(el('option'), { value: '', textContent: 'None' }));
-      for (const c of columns) label.append(Object.assign(el('option'), { value: c.name, textContent: c.name, selected: c.name === props.label }));
-      label.addEventListener('change', () => set('label', label.value || null));
-      nodes.push(field('Place name', label), el('p', 'lb-hint', 'Only for place names, a few words each: the map stays almost free of text.'));
-    } else if (kind === 'lines') {
-      nodes.push(sizeField('Width', props.width_mm as Size, 0.5, 8, 0.25, (v) => set('width_mm', v), columns));
-      nodes.push(field('Glow', slider(props.glow ?? 0, 0, 1, 0.05, '', (v) => set('glow', v))));
-      nodes.push(field('Dark casing', toggle(Boolean(props.casing), (v) => set('casing', v), 'Dark casing')));
-      const dashDetail = el('div', 'lb-sub');
-      const drawDash = () => {
-        dashDetail.hidden = props.dash !== 'dashed';
-        dashDetail.replaceChildren(field('Dash', slider(props.dash_mm ?? 6, 1, 20, 0.5, ' mm', (v) => set('dash_mm', v))), field('Gap', slider(props.gap_mm ?? 4, 1, 20, 0.5, ' mm', (v) => set('gap_mm', v))));
-      };
-      drawDash();
-      nodes.push(field('Line', segmented([['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']] as const, props.dash ?? 'solid', (v) => {
-        set('dash', v);
-        drawDash();
-      }, 'Line')), dashDetail);
-      // Arrows (#95): which way a route or a flow goes, without a word on the map.
-      const arrowDetail = el('div', 'lb-sub');
-      const drawArrows = () => {
-        arrowDetail.hidden = (props.arrows ?? 'none') === 'none';
-        const rows = [field('Arrow size', slider(props.arrow_mm ?? 4, 2, 12, 0.5, ' mm', (v) => set('arrow_mm', v)))];
-        if (props.arrows === 'along') rows.push(field('Every', slider(props.arrow_gap_mm ?? 40, 10, 200, 5, ' mm', (v) => set('arrow_gap_mm', v))));
-        arrowDetail.replaceChildren(...rows);
-      };
-      drawArrows();
-      nodes.push(field('Arrows', segmented([['none', 'None'], ['end', 'At the end'], ['along', 'Along']] as const, props.arrows ?? 'none', (v) => {
-        set('arrows', v);
-        drawArrows();
-      }, 'Arrows')), arrowDetail);
-    } else if (kind === 'raster') {
-      // Cut-offs (#601): cells past them are cleared and what lies below shows through.
-      const [lo, hi] = range ?? [0, 100];
-      const step = niceStep(hi - lo);
-      const cut = (key: 'hide_below' | 'hide_above', label: string, start: number) => {
-        const on = props[key] !== null && props[key] !== undefined;
-        const detail = el('div', 'lb-sub');
-        const draw = () => {
-          const has = props[key] !== null && props[key] !== undefined;
-          detail.hidden = !has;
-          if (has) detail.replaceChildren(field('At', slider(Number(props[key]), lo, hi, step, props.unit ? ` ${props.unit}` : '', (v) => set(key, v))));
-        };
-        draw();
-        return [
-          field(label, toggle(on, (v) => {
-            props[key] = v ? start : null;
-            save();
-            draw();
-          }, label)),
-          detail,
-        ];
-      };
-      const unit = el('input');
-      Object.assign(unit, { type: 'text', maxLength: 8, value: props.unit ?? '', placeholder: 'm, dB, °C' });
-      unit.addEventListener('change', () => set('unit', unit.value.trim()));
-      nodes.push(field('Unit', unit));
-      nodes.push(...cut('hide_below', 'Hide what is below', lo), ...cut('hide_above', 'Hide what is above', hi));
-      nodes.push(field('Glow along the cut', slider(props.edge_glow ?? 0, 0, 1, 0.05, '', (v) => set('edge_glow', v))));
-      nodes.push(field('Glow colour', colourPicker(props.edge_color ?? '@focus', palette, (v) => set('edge_color', v ?? '@focus'), { label: 'Glow colour' })));
-      nodes.push(el('p', 'lb-hint', `Values on this table run from ${formatValue(lo)} to ${formatValue(hi)}${props.unit ? ` ${props.unit}` : ''}. Let visitors move a cut under Interaction, such as Dig on soil depth: the ground clears where it is shallower and the layers below show through.`));
-    } else {
-      nodes.push(field('Fill', segmented([['flat', 'Flat'], ['hatch', 'Hatched']] as const, props.hatch ? 'hatch' : 'flat', (v) => set('hatch', v === 'hatch'), 'Fill')));
-      nodes.push(field('Outline', colourPicker(props.stroke ?? null, palette, (v) => set('stroke', v), { allowNone: true, label: 'Outline colour' })));
-      nodes.push(field('Outline width', slider(props.stroke_mm ?? 0.6, 0, 3, 0.1, ' mm', (v) => set('stroke_mm', v))));
-      nodes.push(field('Edge glow', slider(props.edge_glow ?? 0, 0, 1, 0.05, '', (v) => set('edge_glow', v))));
-      nodes.push(field('Shadow', slider(props.shadow_mm ?? 0, 0, 8, 0.5, ' mm', (v) => set('shadow_mm', v))));
-      nodes.push(el('p', 'lb-hint', 'The table is seen from above, so areas are never raised: a shadow or a brighter colour lifts them instead.'));
-    }
-    nodes.push(field('Opacity', slider(props.opacity ?? 1, 0.05, 1, 0.05, '', (v) => set('opacity', v))));
-    const legend = el('input');
-    Object.assign(legend, { type: 'text', maxLength: 40, value: typeof props.legend === 'string' ? props.legend : '', placeholder: 'For example: Cool routes' });
-    legend.addEventListener('change', () => set('legend', legend.value.trim() || undefined));
-    nodes.push(field('Legend name', legend));
-    return nodes;
-  };
-
-  /** Colour: fixed, or by a column (#94: a category per value, or a ramp in classes). */
-  const paintField = (label: string, paint: Paint, onChange: (paint: Paint) => void, columns: { name: string; kind: 'number' | 'category' }[], data: readonly Record<string, unknown>[] = []): HTMLElement => {
-    const wrap = el('div', 'lb-group');
-    const detail = el('div', 'lb-sub');
-    let current: Paint = paint ?? '@accent';
-    const draw = () => {
-      if (typeof current === 'string') {
-        detail.replaceChildren(field(label, colourPicker(current, palette, (v) => {
-          current = v ?? '@accent';
-          onChange(current);
-        })));
-        return;
-      }
-      const by = current;
-      const column = el('select');
-      for (const c of columns) column.append(Object.assign(el('option'), { value: c.name, textContent: `${c.name} (${c.kind === 'number' ? 'number' : 'category'})`, selected: c.name === by.by }));
-      column.addEventListener('change', () => {
-        const c = columns.find((x) => x.name === column.value)!;
-        current = c.kind === 'number' ? { by: c.name, kind: 'number', ramp: 'sun', classes: 'continuous' } : { by: c.name, kind: 'category' };
-        onChange(current);
-        draw();
-      });
-      const fields: HTMLElement[] = [field('Based on', column)];
-      if (by.kind === 'number') {
-        const ramps = el('div', 'lb-ramps');
-        for (const [name, colours] of Object.entries(palette().ramps)) {
-          const b = el('button', 'lb-ramp');
-          b.type = 'button';
-          b.title = name;
-          b.ariaLabel = `Ramp ${name}`;
-          b.style.background = `linear-gradient(to right, ${colours.join(', ')})`;
-          b.setAttribute('aria-pressed', String((by.ramp ?? 'sun') === name));
-          b.addEventListener('click', () => {
-            by.ramp = name;
-            onChange(by);
-            draw();
-          });
-          ramps.append(b);
-        }
-        fields.push(field('Ramp', ramps));
-        fields.push(field('Classes', segmented([['continuous', 'Smooth'], ['equal', 'Equal'], ['quantile', 'Quantile'], ['natural', 'Natural'], ['custom', 'My own']] as const, by.classes ?? 'continuous', (v) => {
-          // "My own" starts from the edges on show, so the author nudges them rather than typing all.
-          if (v === 'custom' && !by.stops?.length) by.stops = paintBreaks({ ...by, classes: by.classes === 'continuous' || !by.classes ? 'equal' : by.classes }, columnNumbers(data, by.by)).map(round3);
-          by.classes = v;
-          onChange(by);
-          draw();
-        }, 'Classes')));
-        if (by.classes && by.classes !== 'continuous' && by.classes !== 'custom') fields.push(field('How many', slider(by.count ?? 5, 2, 7, 1, '', (v) => {
-          by.count = v;
-          onChange(by);
-        })));
-        if (by.classes === 'custom') fields.push(field('Edges', stopsInput(by.stops ?? [], (stops) => {
-          by.stops = stops;
-          onChange(by);
-        })));
-        // The middle (#94): the value the ramp's middle colour stands for. Most use with a diverging ramp.
-        fields.push(field('Middle', middleInput(by.mid, (mid) => {
-          if (mid === undefined) delete by.mid;
-          else by.mid = mid;
-          onChange(by);
-        })));
-      } else {
-        // Category colours (#207): a scheme of the data's own (energy classes A to G), the table
-        // palette, or a colour picked per value. Picked colours beat both.
-        const found = columnCategories(data, by.by);
-        const own = schemeFor(found);
-        const scheme = el('select');
-        scheme.ariaLabel = 'Category colours';
-        const options: [string, string][] = [['auto', own ? `Their own: ${own.label.replace(/ \(.*\)$/, '').toLowerCase()}` : 'Their own, when they have them'], ['palette', 'The table palette'], ...CATEGORY_SCHEMES.map((c) => [c.id, c.label] as [string, string])];
-        for (const [value, text] of options) scheme.append(Object.assign(el('option'), { value, textContent: text, selected: (by.scheme ?? 'auto') === value }));
-        scheme.addEventListener('change', () => {
-          by.scheme = scheme.value === 'auto' ? undefined : scheme.value;
-          if (by.scheme === undefined) delete by.scheme;
-          onChange(by);
-          draw();
-        });
-        fields.push(field('Colours', scheme));
-        const legend = paintScale(by, data, palette()).legend;
-        const list = el('div', 'lb-cats');
-        for (const entry of legend) {
-          const row = el('div', 'lb-cat');
-          row.append(el('span', 'lb-cat-name', entry.label), colourPicker(by.colors?.[entry.label] ?? entry.color, palette, (v) => {
-            by.colors = { ...(by.colors ?? {}) };
-            if (v) by.colors[entry.label] = v;
-            else delete by.colors[entry.label];
-            if (Object.keys(by.colors).length === 0) delete by.colors;
-            onChange(by);
-            draw();
-          }, { label: `Colour for ${entry.label}` }));
-          list.append(row);
-        }
-        if (legend.length) fields.push(list);
-        if (by.colors && Object.keys(by.colors).length) {
-          const reset = button('lb-link', 'Use the scheme colours again');
-          reset.addEventListener('click', () => {
-            delete by.colors;
-            onChange(by);
-            draw();
-          });
-          fields.push(reset);
-        }
-        fields.push(el('p', 'lb-hint', own ? `These values are ${own.label.replace(/ \(.*\)$/, '').toLowerCase()}, so they keep their standard colours and order. Click a colour to change it.` : 'Each value takes the next category colour of the palette. More than six are grouped as Others. Click a colour to change it.'));
-      }
-      detail.replaceChildren(...fields);
-    };
-    const mode = segmented([['fixed', 'One colour'], ['data', 'By data']] as const, typeof current === 'string' ? 'fixed' : 'data', (v) => {
-      if (v === 'fixed') current = '@accent';
-      else {
-        const c = columns.find((x) => x.kind === 'category') ?? columns[0];
-        if (!c) return;
-        current = c.kind === 'number' ? { by: c.name, kind: 'number', ramp: 'sun', classes: 'continuous' } : { by: c.name, kind: 'category' };
-      }
-      onChange(current);
-      draw();
-    }, `${label} from`);
-    if (columns.length === 0) mode.querySelectorAll('button')[1]?.setAttribute('disabled', '');
-    draw();
-    wrap.append(field(`${label} from`, mode), detail);
-    return wrap;
-  };
-
-  /** A size in table mm: fixed, or spread by a numeric column. */
-  const sizeField = (label: string, size: Size, min: number, max: number, step: number, onChange: (size: Size) => void, columns: { name: string; kind: string }[]): HTMLElement => {
-    const numbers = columns.filter((c) => c.kind === 'number');
-    const wrap = el('div', 'lb-group');
-    const detail = el('div', 'lb-sub');
-    let current: Size = size ?? min * 4;
-    const draw = () => {
-      if (typeof current === 'number') {
-        detail.replaceChildren(field(label, slider(current, min, max, step, ' mm', (v) => {
-          current = v;
-          onChange(v);
-        })));
-        return;
-      }
-      const by = current;
-      const column = el('select');
-      for (const c of numbers) column.append(Object.assign(el('option'), { value: c.name, textContent: c.name, selected: c.name === by.by }));
-      column.addEventListener('change', () => {
-        by.by = column.value;
-        onChange(by);
-      });
-      detail.replaceChildren(
-        field('Based on', column),
-        field('Smallest', slider(by.range[0], min, max, step, ' mm', (v) => {
-          by.range = [v, by.range[1]];
-          onChange(by);
-        })),
-        field('Largest', slider(by.range[1], min, max, step, ' mm', (v) => {
-          by.range = [by.range[0], v];
-          onChange(by);
-        })),
-      );
-    };
-    const mode = segmented([['fixed', 'Fixed'], ['data', 'By data']] as const, typeof current === 'number' ? 'fixed' : 'data', (v) => {
-      current = v === 'fixed' ? min * 4 : { by: numbers[0]!.name, range: [min * 2, Math.min(max, min * 8)] };
-      onChange(current);
-      draw();
-    }, `${label} from`);
-    if (numbers.length === 0) mode.querySelectorAll('button')[1]?.setAttribute('disabled', '');
-    draw();
-    wrap.append(field(`${label} from`, mode), detail);
-    return wrap;
-  };
-
-  // -- Motion
-  const MOTION_LABEL: Record<string, [string, string]> = {
-    pulse: ['Pulse', 'Rings travel out from each point, or an outline swells and fades. Slow, never a blink.'],
-    'draw-in': ['Draw in', 'Lines draw themselves in when the layer opens, one after another, with a bright tip.'],
-    flow: ['Flow', 'Dashes travel along each line, in the direction it was drawn.'],
-    particles: ['Particles', 'Lights travel along every line: traffic, flows, energy on its way.'],
-    attract: ['Attract a crowd', 'Particles gather from all around and are pulled into each point. For pull and attention, not for people.'],
-    gravity: ['Crowd on the streets', 'People walk to each point along the street network, more to the places that pull harder.'],
-    timeline: ['Through time', 'Plays the layer through time: features appear when their date comes, or their values change from one year to the next.'],
-    sound: ['Sound', 'Points with a sound file (WAV, MP3, OGG) send out rings as they sound, like the bird-sounds demo. The table plays the sound.'],
-    network: ['Network of flows', 'The points are nodes joined by links: flows run along them, as wide and quick as a time series says, rings show which nodes give and take, and gauges fill. Energy, heat, water or people.'],
-    place: ['Place motion', 'Twenty-two ways to bring places alive, from ripples and orbiters to gravity wells that bend the streets. Pick one, then tune it.'],
-  };
-  /** The rows of a sound motion (#150): where the sounds come from, how they play and the rings. */
-  const soundRows = (look: RecipeBlock, p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void): HTMLElement[] => {
-    const rows: HTMLElement[] = [];
-    const source = el('select');
-    source.setAttribute('aria-label', 'Sound from');
-    const file = el('select');
-    file.setAttribute('aria-label', 'Sound file');
-    const status = el('p', 'lb-hint');
-    const fileRow = field('Sound', file);
-    const showFile = () => (fileRow.style.display = p.column ? 'none' : '');
-    showFile();
-    let rowsOf: Record<string, unknown>[] = [];
-    const describe = (sounds: string[]) => {
-      const have = new Set(sounds);
-      const wanted = rowsOf.map((r) => soundPath(r, { column: p.column ?? null, file: p.file ?? null }));
-      const named = wanted.filter(Boolean).length;
-      const found = wanted.filter((w) => w && have.has(w)).length;
-      status.textContent = named === 0 ? 'No point names a sound yet.' : found === named ? `${found} of ${rowsOf.length} points have a sound.` : `${named - found} of ${named} sounds are not in this table yet. Add them with "Add sounds".`;
-    };
-    const fill = async () => {
-      const sounds = ((await fetch('/api/data/sounds').then((r) => r.json()).catch(() => ({ sounds: [] }))) as { sounds: string[] }).sounds ?? [];
-      file.replaceChildren(...sounds.map((path) => Object.assign(el('option'), { value: path.replace(/^data\/sounds\//, ''), textContent: path.replace(/^data\/sounds\//, ''), selected: path.endsWith(`/${p.file}`) })));
-      if (!p.column && !p.file && sounds[0]) set('file', sounds[0].replace(/^data\/sounds\//, ''));
-      describe(sounds);
-    };
-    void shapes(look).then((s) => {
-      rowsOf = (s?.spots ?? []).map((x) => (x.properties ?? {}) as Record<string, unknown>);
-      const columns = soundColumns(rowsOf);
-      if (p.column === undefined) p.column = columns[0] ?? null;
-      source.replaceChildren(
-        ...columns.map((c) => Object.assign(el('option'), { value: c, textContent: `Column: ${c}`, selected: c === p.column })),
-        Object.assign(el('option'), { value: '', textContent: 'One sound for every point', selected: !p.column }),
-      );
-      showFile();
-      void fill();
-    });
-    source.addEventListener('change', () => {
-      set('column', source.value || null);
-      showFile();
-      void fill();
-    });
-    file.addEventListener('change', () => set('file', file.value || null));
-    const add = button('action', 'Add sounds', 'plus');
-    add.title = 'WAV, MP3, OGG or M4A files, kept in this table as they are';
-    const picker = Object.assign(el('input'), { type: 'file', multiple: true, accept: 'audio/*,.wav,.mp3,.ogg,.m4a', hidden: true });
-    add.addEventListener('click', () => picker.click());
-    picker.addEventListener('change', async () => {
-      for (const f of picker.files ?? []) {
-        const response = await fetch(`/api/data/sounds?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
-        if (!response.ok) status.textContent = `${f.name}: ${((await response.json().catch(() => ({}))) as { error?: string }).error ?? response.status}`;
-      }
-      picker.value = '';
-      await fill();
-      // The table loads the new files on its next restyle.
-      set('column', p.column ?? null);
-    });
-    rows.push(field('Sound from', source), fileRow, field('', add, picker), status);
-    rows.push(field('Plays', segmented([['chorus', 'A few at a time'], ['loop', 'All, looping'], ['tap', 'When tapped']] as const, p.trigger === 'loop' || p.trigger === 'tap' ? p.trigger : 'chorus', (v) => {
-      set('trigger', v);
-      redraw();
-    }, 'Plays')));
-    if (p.trigger !== 'loop' && p.trigger !== 'tap') {
-      rows.push(field('At once', slider(p.voices ?? 3, 1, 8, 1, '', (v) => set('voices', v))));
-      rows.push(field('Quiet between', slider(p.gap_s ?? 1.5, 0, 10, 0.5, ' s', (v) => set('gap_s', v))));
-    }
-    rows.push(field('Volume', slider(Math.round((p.volume ?? 0.8) * 100), 0, 100, 5, ' %', (v) => set('volume', v / 100))));
-    rows.push(field('Ring reach', slider(p.reach_mm ?? 45, 10, 150, 5, ' mm', (v) => set('reach_mm', v))));
-    rows.push(field('Ring width', slider(p.width_mm ?? 2, 0.4, 5, 0.1, ' mm', (v) => set('width_mm', v))));
-    rows.push(field('Rings on', segmented([['0.2', 'Strong calls'], ['0.5', 'Calls'], ['0.85', 'Every note']] as const, (p.sensitivity ?? 0.5) < 0.35 ? '0.2' : (p.sensitivity ?? 0.5) > 0.7 ? '0.85' : '0.5', (v) => set('sensitivity', Number(v)), 'Rings on')));
-    rows.push(field('Waveform', toggle(p.waveform !== false, (on) => {
-      set('waveform', on);
-      redraw();
-    }, 'Waveform')));
-    if (p.waveform !== false) rows.push(field('Waveform swing', slider(p.wave_mm ?? 10, 1, 30, 0.5, ' mm', (v) => set('wave_mm', v))));
-    let listening = false;
-    try {
-      listening = localStorage.getItem(LISTEN_KEY) === '1';
-    } catch {
-      // No storage: the editor stays quiet.
-    }
-    rows.push(field('Listen here', toggle(listening, (on) => {
-      try {
-        localStorage.setItem(LISTEN_KEY, on ? '1' : '0');
-      } catch {
-        // Nothing to remember it in.
-      }
-    }, 'Listen here')), el('p', 'lb-hint', 'The table plays the sounds. Turn this on to hear them in the editor too; the first click on the page lets the browser play sound.'));
-    return rows;
-  };
-
-  /** The rows of a place motion (#160-163): which motion, its files, ? help and its knobs. */
-  const placeRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void, dataset?: string): HTMLElement[] => {
-    const rows: HTMLElement[] = [];
-    const def = placeMotion(p.motion) ?? PLACE_MOTIONS[0]!;
-    const pick = el('select');
-    pick.setAttribute('aria-label', 'Place motion');
-    for (const group of [...new Set(PLACE_MOTIONS.map((m) => m.group))]) {
-      const og = Object.assign(el('optgroup'), { label: group });
-      for (const m of PLACE_MOTIONS.filter((m) => m.group === group)) og.append(Object.assign(el('option'), { value: m.id, textContent: m.label, selected: m.id === def.id }));
-      pick.append(og);
-    }
-    pick.addEventListener('change', () => {
-      // A new motion starts from its own defaults; the shared speed and glow carry over.
-      for (const knob of def.knobs) delete p[knob.key];
-      set('motion', pick.value);
-      redraw();
-    });
-    const help = button('lb-help-btn', '', 'info');
-    help.title = 'How to set up the data for this motion';
-    help.setAttribute('aria-label', help.title);
-    const panel = el('div', 'lb-place-help');
-    panel.hidden = true;
-    help.addEventListener('click', () => {
-      panel.hidden = !panel.hidden;
-      help.classList.toggle('on', !panel.hidden);
-    });
-    const kind = PLACE_DATA_HELP[def.data];
-    panel.append(
-      el('strong', undefined, kind.file),
-      el('p', undefined, kind.what),
-      el('pre', undefined, kind.example),
-      el('p', undefined, `Columns it reads: ${def.columns.join(', ')}.`),
-      ...(def.extra ? [el('p', undefined, def.extra)] : []),
-    );
-    rows.push(field('Motion', pick, help), el('p', 'lb-hint', def.about), panel);
-
-    // Its other files.
-    const datasets = vectorDatasets(host.store);
-    const choose = (label: string, key: string, list: { name: string }[], none: string | null, preferred: string[]) => {
-      const select = el('select');
-      if (none) select.append(Object.assign(el('option'), { value: '', textContent: none }));
-      if (p[key] === undefined || (p[key] && !list.some((d) => d.name === p[key]))) p[key] = preferred.find((n) => list.some((d) => d.name === n)) ?? (none ? null : list[0]?.name ?? null);
-      for (const d of list) select.append(Object.assign(el('option'), { value: d.name, textContent: d.name, selected: d.name === p[key] }));
-      select.addEventListener('change', () => set(key, select.value || null));
-      rows.push(field(label, select));
-    };
-    const csvs = datasets.filter((d) => /\.csv$/i.test(d.path));
-    // Tables named after the places come first: test places bring `test-places-activity` and the like (#308).
-    const own = (table: string) => (dataset ? [`${dataset}-${table}`, `${dataset}_${table}`] : []);
-    if (def.uses?.includes('streets')) choose('Streets', 'streets', datasets, null, ['roads', 'walkways', 'streets']);
-    if (def.uses?.includes('buildings')) choose('Buildings', 'buildings', datasets, null, ['buildings', 'buildings_2d']);
-    if (def.data === 'targets' || def.data === 'raster' || def.data === 'links') choose(def.data === 'links' ? 'Stars' : 'Targets', 'targets', datasets, 'None', []);
-    if (def.data === 'activity' || def.data === 'audio') choose('Activity', 'activity', csvs, 'Ambient (no file)', [...own('activity'), 'activity']);
-    if (def.data === 'activity' && p.activity) rows.push(field('Plays through in', slider(p.cycle_s ?? 24, 6, 120, 1, ' s', (v) => set('cycle_s', v))));
-    if (def.data === 'flows') choose('Flows', 'flows', csvs, 'Made up from weights', [...own('flows'), 'flows']);
-    if (def.data === 'links') choose('Links', 'links', csvs, 'By category', [...own('links'), 'links']);
-    rows.push(field('Colours', segmented([['each', 'One each'], ['category', 'By category']] as const, p.colours === 'category' ? 'category' : 'each', (v) => set('colours', v), 'Colours')));
-
-    // Next steps it (#341): the places appear one by one, then the motion starts, as in the old Cultural Gravity.
-    rows.push(field('Next shows the places, then starts it', toggle(p.reveal === true, (on) => set('reveal', on), 'Next shows the places, then starts the motion')));
-    // Knobs: the shared speed, glow and scale (fitted to the places' spacing, #341), then the motion's own.
-    for (const knob of [...SHARED_KNOBS, ...def.knobs]) rows.push(field(knob.label, slider(p[knob.key] ?? knob.value, knob.min, knob.max, knob.step, knob.unit ?? '', (v) => set(knob.key, v))));
-    return rows;
-  };
-
-  /** The rows of a network motion (#280): its links, series and streets, then how it looks. */
-  const networkRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, dataset?: string): HTMLElement[] => {
-    const rows: HTMLElement[] = [];
-    const datasets = vectorDatasets(host.store);
-    const csvs = datasets.filter((d) => /\.csv$/i.test(d.path));
-    const own = (table: string) => (dataset ? [`${dataset}-${table}`, `${dataset}_${table}`, table] : [table]);
-    const choose = (label: string, key: string, list: { name: string }[], none: string | null, preferred: string[]) => {
-      const select = el('select');
-      select.setAttribute('aria-label', label);
-      if (none) select.append(Object.assign(el('option'), { value: '', textContent: none }));
-      if (p[key] === undefined || (p[key] && !list.some((d) => d.name === p[key]))) p[key] = preferred.find((n) => list.some((d) => d.name === n)) ?? (none ? null : list[0]?.name ?? null);
-      for (const d of list) select.append(Object.assign(el('option'), { value: d.name, textContent: d.name, selected: d.name === p[key] }));
-      select.addEventListener('change', () => set(key, select.value || null));
-      rows.push(field(label, select));
-    };
-    choose('Links', 'links', datasets.filter((d) => d.name !== dataset), 'None', own('links'));
-    rows.push(el('p', 'lb-hint', 'A table with from and to columns naming the points by id (or name), or lines with from and to.'));
-    choose('Series', 'series', csvs, 'None: each link keeps its value', own('series'));
-    rows.push(el('p', 'lb-hint', 'Long format: id, time, then a column per series. Links take flow (positive runs from → to); points take level, 0 to 1, for their gauge.'));
-    choose('Links follow', 'streets', datasets.filter((d) => !/\.csv$/i.test(d.path) && d.name !== dataset), 'Straight lines', ['roads', 'walkways', 'streets']);
-    rows.push(field('Each step takes', slider(p.step_s ?? 2, 0.5, 10, 0.5, ' s', (v) => set('step_s', v))));
-    rows.push(field('Busiest width', slider(p.width_mm ?? 3, 1, 8, 0.5, ' mm', (v) => set('width_mm', v))));
-    rows.push(field('Lights per link', slider(p.heads ?? 2, 0, 6, 1, '', (v) => set('heads', v))));
-    rows.push(field('Light speed', slider(p.speed_mm ?? 40, 5, 120, 5, ' mm/s', (v) => set('speed_mm', v))));
-    rows.push(field('Give and take rings', toggle(p.rings ?? true, (v) => set('rings', v), 'Give and take rings')));
-    rows.push(field('Gauges', toggle(p.gauges ?? true, (v) => set('gauges', v), 'Gauges')));
-    // Changes and arrivals ride on the series (#338).
-    rows.push(field('Announce changes', toggle(Boolean(p.note), (v) => set('note', v ? 'note' : ''), 'Announce changes')));
-    rows.push(el('p', 'lb-hint', "A note column in the series announces a change at that step: the table dims round the row's point for a few seconds, and the words go to the controller. An arrivals column sends that many movers along the streets to the point during the step."));
-    rows.push(el('p', 'lb-hint', 'The controller gets Play and Time, so a visitor can pause the day and scrub through it. The time shown is published as network_time for ribbons and dashboards.'));
-    return rows;
-  };
-
-  const motionTab = (): HTMLElement[] => {
-    const nodes: HTMLElement[] = [el('p', 'lb-lead', 'Motion is the strongest thing on the table: keep one kind in focus, and make any second one quieter.')];
-    for (const look of recipe.look!) {
-      const card = el('div', 'lb-card');
-      const data = recipe.data!.find((d) => d.id === look.data);
-      const head = el('header', 'lb-card-head');
-      head.append(icon(KIND_ICON[look.block as GeometryKind] ?? 'layers', 16), el('strong', undefined, `${KIND_LABEL[look.block as GeometryKind] ?? look.block} · ${data?.dataset ?? look.id}`));
-      card.append(head);
-      for (const name of MOTIONS_FOR[look.block as GeometryKind] ?? []) {
-        const existing = recipe.motion!.find((m) => m.on === look.id && m.block === name);
-        const [title, about] = MOTION_LABEL[name]!;
-        const sub = el('div', 'lb-sub');
-        const draw = () => {
-          const motion = recipe.motion!.find((m) => m.on === look.id && m.block === name);
-          sub.hidden = !motion;
-          if (!motion) return sub.replaceChildren();
-          const p = (motion.props ??= {}) as Record<string, any>;
-          const set = (key: string, value: unknown) => {
-            p[key] = value;
-            save();
-          };
-          const rows: HTMLElement[] = [];
-          if (name === 'pulse') {
-            rows.push(field('Every', slider(p.period_s ?? 2, 1, 4, 0.1, ' s', (v) => set('period_s', v))));
-            rows.push(field('Reach', slider(p.size_mm ?? 14, 4, 40, 1, ' mm', (v) => set('size_mm', v))));
-            if (look.block === 'points') rows.push(field('Rings', slider(p.rings ?? 2, 1, 4, 1, '', (v) => set('rings', v))));
-            rows.push(field('Direction', segmented([['out', 'Outward'], ['in', 'Inward']] as const, (p.direction ?? 1) > 0 ? 'out' : 'in', (v) => set('direction', v === 'out' ? 1 : -1), 'Direction')));
-          } else if (name === 'draw-in') {
-            rows.push(field('Takes', slider(p.duration_s ?? 1.2, 0.6, 8, 0.1, ' s', (v) => set('duration_s', v))));
-            rows.push(field('One by one', toggle(p.stagger ?? true, (v) => set('stagger', v), 'One by one')));
-          } else if (name === 'flow') {
-            rows.push(field('Speed', slider(p.speed_mm ?? 12, 2, 60, 1, ' mm/s', (v) => set('speed_mm', v))));
-          } else if (name === 'particles') {
-            rows.push(field('Per line', slider(p.per_line ?? 2, 1, 8, 1, '', (v) => set('per_line', v))));
-            rows.push(field('Speed', slider(p.speed_mm ?? 20, 2, 80, 1, ' mm/s', (v) => set('speed_mm', v))));
-            rows.push(field('Size', slider(p.size_mm ?? 2.5, 0.5, 6, 0.1, ' mm', (v) => set('size_mm', v))));
-          } else if (name === 'attract' || name === 'gravity') {
-            if (name === 'gravity') {
-              // The streets the crowd walks on: a dataset of lines.
-              const streets = el('select');
-              const lines = vectorDatasets(host.store);
-              const preferred = ['roads', 'walkways', 'streets'].find((n) => lines.some((d) => d.name === n));
-              if (!p.network || !lines.some((d) => d.name === p.network)) p.network = preferred ?? lines[0]?.name ?? 'roads';
-              for (const d of lines) streets.append(Object.assign(el('option'), { value: d.name, textContent: d.name, selected: d.name === p.network }));
-              streets.addEventListener('change', () => set('network', streets.value));
-              rows.push(field('Streets', streets));
-            }
-            rows.push(field('How many', slider(p.count ?? 240, 20, 1000, 10, '', (v) => set('count', v))));
-            rows.push(field('Speed', slider(p.speed_mm ?? 10, 2, 50, 1, ' mm/s', (v) => set('speed_mm', v))));
-            if (name === 'attract') rows.push(field('From', slider(p.reach_mm ?? 60, 10, 200, 5, ' mm', (v) => set('reach_mm', v))));
-            rows.push(field('Size', slider(p.size_mm ?? 2, 0.5, 5, 0.1, ' mm', (v) => set('size_mm', v))));
-            if (name === 'gravity') rows.push(field('Trail', toggle(p.trail ?? true, (v) => set('trail', v), 'Trail')));
-            // Pull by a column: places with more of it draw more of the crowd.
-            const weight = el('select');
-            weight.append(Object.assign(el('option'), { value: '', textContent: 'All alike' }));
-            void shapes(look).then((s) => {
-              for (const c of profileColumns((s?.spots ?? []).map((x) => x.properties)).filter((c) => c.kind === 'number')) weight.append(Object.assign(el('option'), { value: c.name, textContent: c.name, selected: c.name === p.weight }));
-            });
-            weight.addEventListener('change', () => set('weight', weight.value || null));
-            rows.push(field('Pull by', weight));
-          } else if (name === 'timeline') {
-            // Two ways through time (#95): features appear when their date comes, or their values
-            // change from one column to the next (pop_2000, pop_2010…) and the colour or size follows.
-            const column = el('select');
-            const series = el('select');
-            const columnRow = field('Time from', column);
-            const seriesRow = field('Values from', series);
-            const seriesHint = el('p', 'lb-hint', 'The colour or size by one of these columns follows the time, blending from one to the next.');
-            const changes = Array.isArray(p.series) && p.series.length > 1;
-            // Rows that only a reveal has (Stay, Come and go), hidden while values change.
-            const revealOnly: HTMLElement[] = [];
-            let mode: 'appear' | 'change' = 'appear';
-            const showMode = (next: 'appear' | 'change') => {
-              mode = next;
-              columnRow.hidden = mode !== 'appear';
-              seriesRow.hidden = seriesHint.hidden = mode !== 'change';
-              for (const row of revealOnly) row.hidden = mode !== 'appear';
-            };
-            /** Colours the look by the first column of the series, unless it is coloured by one already. */
-            const paintBySeries = (columns: string[]) => {
-              const props = (look.props ??= {});
-              const by = (props.color as { by?: string } | undefined)?.by;
-              if (!by || !columns.includes(by)) props.color = { by: columns[0], kind: 'number', ramp: 'sun', classes: 'continuous' };
-            };
-            void shapes(look).then((s) => {
-              const features = look.block === 'points' ? s?.spots : look.block === 'lines' ? s?.paths : s?.areas;
-              const props = (features ?? []).map((f) => f.properties ?? {});
-              const found = timeColumns(props);
-              if (found.length === 0) column.append(Object.assign(el('option'), { value: '', textContent: 'No date or year column' }));
-              if (!p.column && found[0] && !changes) set('column', found[0]);
-              for (const c of found) column.append(Object.assign(el('option'), { value: c, textContent: c, selected: c === p.column }));
-              const runs = seriesColumns(props);
-              if (runs.length === 0) series.append(Object.assign(el('option'), { value: '', textContent: 'No columns for successive times, such as pop_2000, pop_2010' }));
-              for (const run of runs) {
-                const key = run.join(',');
-                series.append(Object.assign(el('option'), { value: key, textContent: `${run[0]} \u2192 ${run.at(-1)} (${run.length})`, selected: changes && key === (p.series as string[]).join(',') }));
-              }
-              series.dataset.runs = String(runs.length);
-            });
-            column.addEventListener('change', () => set('column', column.value || null));
-            series.addEventListener('change', () => {
-              const columns = series.value ? series.value.split(',') : null;
-              if (columns) paintBySeries(columns);
-              set('series', columns);
-            });
-            rows.push(
-              field('Through time', segmented([['appear', 'Features appear'], ['change', 'Values change']] as const, changes ? 'change' : 'appear', (next) => {
-                showMode(next);
-                if (next === 'appear') return set('series', null);
-                const first = series.value || [...series.options].find((o) => o.value)?.value;
-                if (!first) return;
-                series.value = first;
-                paintBySeries(first.split(','));
-                set('series', first.split(','));
-              }, 'Through time')),
-              columnRow,
-              seriesRow,
-              seriesHint,
-            );
-            showMode(changes ? 'change' : 'appear');
-            rows.push(field('Takes', slider(p.duration_s ?? 12, 4, 60, 1, ' s', (v) => set('duration_s', v))));
-            rows.push(field('Hold at the end', slider(p.hold_s ?? 3, 0, 15, 0.5, ' s', (v) => set('hold_s', v))));
-            const windowRow = el('div', 'lb-sub');
-            const drawWindow = () => {
-              windowRow.hidden = (p.keep ?? true) || mode !== 'appear';
-              windowRow.replaceChildren(field('Stays for', slider(Math.round((p.window ?? 0.15) * 100), 2, 50, 1, ' %', (v) => set('window', v / 100))));
-            };
-            const keepRow = field('Features', segmented([['keep', 'Stay'], ['window', 'Come and go']] as const, (p.keep ?? true) ? 'keep' : 'window', (v) => {
-              set('keep', v === 'keep');
-              drawWindow();
-            }, 'Features'));
-            revealOnly.push(keepRow);
-            showMode(mode);
-            drawWindow();
-            rows.push(keepRow, windowRow);
-            rows.push(el('p', 'lb-hint', 'No date is written on the map. The controller shows the year or date on show, with Play and When to hold it at a moment.'));
-          } else if (name === 'sound') {
-            rows.push(...soundRows(look, p, set, () => draw()));
-          } else if (name === 'place') {
-            rows.push(...placeRows(p, set, () => draw(), data?.dataset));
-          } else if (name === 'network') {
-            rows.push(...networkRows(p, set, data?.dataset));
-          }
-          sub.replaceChildren(...rows);
-        };
-        const on = toggle(Boolean(existing), (checked) => {
-          recipe.motion = recipe.motion!.filter((m) => !(m.on === look.id && m.block === name));
-          if (checked) recipe.motion!.push({ id: `${look.id}-${name}`, block: name, on: look.id, props: name === 'place' ? { motion: 'ripples' } : name === 'sound' ? { trigger: 'chorus' } : name === 'network' ? {} : { ...(MOTION_DEFAULTS as Record<string, object>)[name] } });
-          save();
-          draw();
-        }, title);
-        const row = el('div', 'lb-motion');
-        const text = el('div', 'lb-motion-text');
-        text.append(el('strong', undefined, title), el('span', undefined, about));
-        row.append(text, on);
-        card.append(row, sub);
-        draw();
-      }
-      nodes.push(card);
-    }
-    const replay = button('action', 'Play the entrance again', 'play');
-    replay.title = 'Turns the layer off and on, so draw-in and fade play again on the table';
-    replay.addEventListener('click', async () => {
-      const instances = Object.entries(host.store.state.layers).filter(([, s]) => s.layer === id && s.active);
-      for (const [instance] of instances) await host.send('layer.activate', { layer: instance, active: false });
-      for (const [instance] of instances) await host.send('layer.activate', { layer: instance, active: true });
-    });
-    nodes.push(replay);
-    return nodes;
-  };
-
-  // -- Interaction (#38): what a visitor can do with this layer. Everything here is plain recipe:
-  // a `tap-info` interaction block, and controls with a `bind` the player reads.
-  const interactionTab = (): HTMLElement[] => {
-    const nodes: HTMLElement[] = [el('p', 'lb-lead', 'What a visitor can do with this layer. It all shows on the controller, beside the table; the map itself stays free of words.')];
-    if (recipe.look!.length === 0) nodes.push(el('p', 'ed-empty', 'Give the layer a look first.'));
-    for (const block of recipe.look!) nodes.push(interactionCard(block));
-    recipe.interaction ??= [];
-    return nodes;
-  };
-
-  /** Controls of this layer that this look owns, by what they do. */
-  const controlsOf = (block: RecipeBlock, stage: 'filter' | 'look') => (recipe.controls ??= []).filter((c) => (c.bind ?? '').startsWith(`${stage}.${block.id}.`));
-  const dropControls = (keep: (c: NonNullable<CustomLayer['controls']>[number]) => boolean) => {
-    recipe.controls = (recipe.controls ?? []).filter(keep);
-    if (recipe.controls.length === 0) delete recipe.controls;
-  };
-
-  const interactionCard = (block: RecipeBlock): HTMLElement => {
-    const card = el('div', 'lb-card lb-interaction');
-    const data = recipe.data!.find((d) => d.id === block.data);
-    const head = el('header', 'lb-card-head');
-    head.append(icon(KIND_ICON[block.block as GeometryKind] ?? 'layers', 16), el('strong', undefined, data?.dataset ?? data?.path ?? block.id));
-    const content = el('div', 'lb-card-body');
-    content.append(el('p', 'lb-hint', 'Reading the data…'));
-    card.append(head, content);
-    if (block.block === 'raster') {
-      // A raster has no features to tap or filter; visitors move its cuts (#601).
-      content.replaceChildren(...changePart(block));
-      return card;
-    }
-    void shapes(block).then((s) => {
-      const kind = block.block as GeometryKind;
-      const rows = s ? (kind === 'points' ? s.spots : kind === 'lines' ? s.paths : s.areas).map((x) => x.properties as Record<string, unknown>) : [];
-      const columns = profileColumns(rows);
-      content.replaceChildren(...tapPart(block, data, columns), ...onlyPart(block, columns, rows), ...changePart(block));
-    });
-    return card;
-  };
-
-  // Tap to read: a tap on a feature picks it, and the controller shows its name and facts.
-  const tapPart = (block: RecipeBlock, data: RecipeData | undefined, columns: { name: string; kind: 'number' | 'category' }[]): HTMLElement[] => {
-    const nodes: HTMLElement[] = [el('h4', undefined, 'Tap to read')];
-    if (!data?.dataset) {
-      nodes.push(el('p', 'lb-hint', 'Only a dataset of the table can be tapped. Bring this file in with Add data to use it.'));
-      return nodes;
-    }
-    const tapId = `${block.id}-tap`;
-    let tap = recipe.interaction!.find((b) => b.block === 'tap-info' && b.data === block.data);
-    const body = el('div', 'lb-tap');
-    const draw = () => {
-      body.replaceChildren();
-      if (!tap) return;
-      const props = (tap.props ??= {});
-      const label = el('select');
-      label.append(Object.assign(el('option'), { value: '', textContent: 'Its number in the file' }));
-      for (const c of columns) label.append(Object.assign(el('option'), { value: c.name, textContent: c.name, selected: c.name === props.label }));
-      label.addEventListener('change', () => {
-        if (label.value) props.label = label.value;
-        else delete props.label;
-        save();
-      });
-      const called = el('input');
-      called.type = 'text';
-      called.placeholder = 'Item';
-      called.value = String(props.name ?? '');
-      called.addEventListener('change', () => {
-        if (called.value.trim()) props.name = called.value.trim();
-        else delete props.name;
-        save();
-      });
-      const facts = el('div', 'lb-facts');
-      // A fact is a column, or a column with its own words (#410): { column, label, unit, scale }.
-      type Fact = { column: string; label?: string; unit?: string; scale?: number };
-      const given = new Map<string, Fact>(
-        (Array.isArray(props.facts) ? (props.facts as (string | Fact)[]) : []).map((f) => (typeof f === 'string' ? [f, { column: f }] : [f.column, f])),
-      );
-      const tidy = (name: string) => name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
-      const words = el('div', 'lb-fact-words');
-      const store = () => {
-        // Kept in the data's column order, at most eight: the controller is read from across the room.
-        props.facts = columns
-          .map((x) => given.get(x.name))
-          .filter((f): f is Fact => Boolean(f))
-          .slice(0, 8)
-          .map((f) => (f.label || f.unit || f.scale ? Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== '')) : f.column));
-        save();
-      };
-      const drawWords = () => {
-        const rows = columns.filter((c) => given.has(c.name)).slice(0, 8);
-        words.hidden = rows.length === 0;
-        words.replaceChildren(
-          ...(rows.length ? [el('span', 'lb-field-label', 'How each fact reads')] : []),
-          ...rows.map((c) => {
-            const fact = given.get(c.name)!;
-            const row = el('div', 'lb-fact-word');
-            row.title = c.name;
-            const name = el('input');
-            Object.assign(name, { type: 'text', value: fact.label ?? '', placeholder: tidy(c.name), maxLength: 24 });
-            name.setAttribute('aria-label', `Name for ${c.name}`);
-            name.addEventListener('change', () => {
-              fact.label = name.value.trim() || undefined;
-              store();
-            });
-            const unit = el('input');
-            Object.assign(unit, { type: 'text', value: fact.unit ?? '', placeholder: 'unit', maxLength: 8 });
-            unit.setAttribute('aria-label', `Unit for ${c.name}`);
-            unit.addEventListener('change', () => {
-              fact.unit = unit.value.trim() || undefined;
-              store();
-            });
-            // A share stored as 0 to 1 reads as a percentage.
-            const percent = el('label', 'lb-fact');
-            const box = el('input');
-            Object.assign(box, { type: 'checkbox', checked: fact.scale === 100 });
-            box.addEventListener('change', () => {
-              fact.scale = box.checked ? 100 : undefined;
-              if (box.checked && !fact.unit) fact.unit = unit.value = '%';
-              store();
-            });
-            percent.append(box, el('span', undefined, '×100'));
-            row.append(el('span', 'lb-fact-column', c.name), name, unit, percent);
-            return row;
-          }),
-        );
-      };
-      for (const c of columns) {
-        const row = el('label', 'lb-fact');
-        const box = el('input');
-        box.type = 'checkbox';
-        box.checked = given.has(c.name);
-        box.addEventListener('change', () => {
-          if (box.checked) given.set(c.name, { column: c.name });
-          else given.delete(c.name);
-          store();
-          drawWords();
-        });
-        row.append(box, el('span', undefined, c.name));
-        facts.append(row);
-      }
-      drawWords();
-      body.append(
-        field('Its name', label),
-        field('One is called', called),
-        el('span', 'lb-field-label', 'Facts on the controller'),
-        columns.length ? facts : el('p', 'lb-hint', 'This data has no columns to show.'),
-        words,
-        ...logPart(props, data, columns),
-      );
-    };
-    const switchRow = el('label', 'lb-fact lb-switch-row');
-    nodes.push(switchRow, body);
-    switchRow.append(
-      toggle(Boolean(tap), (on) => {
-        recipe.interaction = recipe.interaction!.filter((b) => b !== tap);
-        tap = undefined;
-        if (on) {
-          const name = columns.find((c) => /^(name|namn|title|label)$/i.test(c.name))?.name;
-          tap = { id: tapId, block: 'tap-info', data: block.data, on: block.id, props: { ...(name ? { label: name } : {}), facts: columns.filter((c) => c.name !== name).slice(0, 4).map((c) => c.name) } };
-          recipe.interaction!.push(tap);
-        }
-        if (recipe.interaction!.length === 0) delete recipe.interaction;
-        draw();
-        save();
-      }, 'A tap on one shows it on the controller'),
-      el('span', undefined, 'A tap on one shows it on the controller'),
-    );
-    draw();
-    return nodes;
-  };
-
-  // A log under each one (#602): a well's or a borehole's layers from another dataset, drawn as a
-  // column on the controller. The rows are matched to the tapped one by a shared column.
-  type LogProps = { data: string; key: string; from: string; to: string; material: string; note?: string; title?: string };
-  const logPart = (props: Record<string, unknown>, tapped: RecipeData, columns: { name: string; kind: 'number' | 'category' }[]): HTMLElement[] => {
-    const box = el('div', 'lb-log');
-    const vectors = vectorDatasets(host.store)
-      .map((d) => d.name)
-      .filter((name) => name !== tapped.dataset);
-    const source = el('select');
-    source.append(Object.assign(el('option'), { value: '', textContent: 'No log' }));
-    const current = props.log as LogProps | undefined;
-    const currentSet = current ? recipe.data!.find((d) => d.id === current.data)?.dataset : undefined;
-    for (const name of vectors) source.append(Object.assign(el('option'), { value: name, textContent: name, selected: name === currentSet }));
-    const columnsBox = el('div', 'lb-log-columns');
-    const pick = (label: string, options: string[], value: string | undefined, change: (v: string) => void, none?: string) => {
-      const select = el('select');
-      if (none !== undefined) select.append(Object.assign(el('option'), { value: '', textContent: none }));
-      for (const o of options) select.append(Object.assign(el('option'), { value: o, textContent: o, selected: o === value }));
-      select.addEventListener('change', () => change(select.value));
-      return field(label, select);
-    };
-    const drawColumns = async () => {
-      columnsBox.replaceChildren();
-      const log = props.log as LogProps | undefined;
-      const entry = log && recipe.data!.find((d) => d.id === log.data);
-      const url = entry && dataUrl(entry, host.store.state.site);
-      if (!log || !url) return;
-      columnsBox.append(el('p', 'lb-hint', 'Reading the log…'));
-      const rows = await loadData(url)
-        .then((c) => c.features.map((f) => (f.properties ?? {}) as Record<string, unknown>))
-        .catch(() => []);
-      const theirs = profileColumns(rows);
-      const numbers = theirs.filter((c) => c.kind === 'number').map((c) => c.name);
-      const all = theirs.map((c) => c.name);
-      const set = (key: keyof LogProps) => (v: string) => {
-        if (v) (log as Record<string, string>)[key] = v;
-        else delete (log as Record<string, string>)[key];
-        save();
-      };
-      const matched = new Set(rows.map((r) => String(r[log.key] ?? ''))).size;
-      columnsBox.replaceChildren(
-        pick('Matched by its', columns.map((c) => c.name), typeof props.key === 'string' ? props.key : undefined, (v) => {
-          if (v) props.key = v;
-          else delete props.key;
-          save();
-        }, 'Its number in the file'),
-        pick('… and the log’s', all, log.key, set('key')),
-        pick('Layer top (depth)', numbers, log.from, set('from')),
-        pick('Layer bottom (depth)', numbers, log.to, set('to')),
-        pick('What the layer is', all, log.material, set('material')),
-        pick('Remarks', all, log.note, set('note'), 'None'),
-        el('p', 'lb-hint', `${rows.length} layers for ${matched} places. Each picked one shows its layers from the top down, coloured by what they are: clay, sand, rock.`),
-      );
-    };
-    source.addEventListener('change', () => {
-      const name = source.value;
-      const old = props.log as LogProps | undefined;
-      // The log's data entry is the layer's own, so it goes with the log.
-      if (old) recipe.data = recipe.data!.filter((d) => d.id !== old.data || recipe.look!.some((b) => b.data === d.id));
-      delete props.log;
-      if (name) {
-        let entry = recipe.data!.find((d) => d.dataset === name);
-        if (!entry) {
-          entry = { id: `log-${name}`.replace(/[^a-z0-9-]+/gi, '-').toLowerCase(), dataset: name };
-          recipe.data!.push(entry);
-        }
-        const entryId = entry.id;
-        void loadData(dataUrl(entry, host.store.state.site) ?? '')
-          .then((c) => profileColumns(c.features.map((f) => (f.properties ?? {}) as Record<string, unknown>)))
-          .catch(() => [] as { name: string; kind: 'number' | 'category' }[])
-          .then((theirs) => {
-            const names = theirs.map((c) => c.name);
-            const numbers = theirs.filter((c) => c.kind === 'number').map((c) => c.name);
-            const words = theirs.filter((c) => c.kind === 'category').map((c) => c.name);
-            // A first guess: the column both share, then top/bottom and material by their names.
-            const shared = columns.find((c) => names.includes(c.name))?.name ?? names[0] ?? '';
-            const find = (list: string[], pattern: RegExp, fallback = 0) => list.find((n) => pattern.test(n)) ?? list[fallback] ?? '';
-            props.log = {
-              data: entryId,
-              key: shared,
-              from: find(numbers, /fr[åa]n|from|top|start|upper/i),
-              to: find(numbers, /till|^to|bottom|bot|end|lower/i, 1),
-              material: find(words, /jord|berg|material|soil|rock|lith|type/i),
-            } satisfies LogProps;
-            if (shared && columns.some((c) => c.name === shared)) props.key = shared;
-            save();
-            void drawColumns();
-          });
-        return;
-      }
-      save();
-      void drawColumns();
-    });
-    void drawColumns();
-    box.append(field('A log of layers under each one', source), columnsBox);
-    return [el('span', 'lb-field-label', 'Layers underneath'), box];
-  };
-
-  // Show only: one control on the controller that keeps the features of a category, or at least a value.
-  const onlyPart = (block: RecipeBlock, columns: { name: string; kind: 'number' | 'category'; distinct: number }[], rows: readonly Record<string, unknown>[]): HTMLElement[] => {
-    const nodes: HTMLElement[] = [el('h4', undefined, 'Show only…')];
-    const current = controlsOf(block, 'filter')[0];
-    const column = current?.bind?.split('.').slice(2).join('.') ?? '';
-    const select = el('select');
-    select.append(Object.assign(el('option'), { value: '', textContent: 'Everything, always' }));
-    for (const c of columns) {
-      if (c.kind === 'category' && c.distinct > 12) continue;
-      select.append(Object.assign(el('option'), { value: c.name, textContent: c.kind === 'number' ? `${c.name}: at least…` : `${c.name}: one at a time`, selected: c.name === column }));
-    }
-    const words = el('input');
-    words.type = 'text';
-    words.value = current?.label ?? '';
-    words.placeholder = 'Show';
-    const hint = el('p', 'lb-hint');
-    const make = () => {
-      dropControls((c) => !(c.bind ?? '').startsWith(`filter.${block.id}.`));
-      const name = select.value;
-      const c = columns.find((x) => x.name === name);
-      if (!c) {
-        hint.textContent = 'Visitors see every feature.';
-        save();
-        return;
-      }
-      const id = `${block.id}-only`;
-      const bind = `filter.${block.id}.${name}`;
-      if (c.kind === 'number') {
-        const values = columnNumbers(rows, name);
-        const min = Math.min(...values);
-        const max = Math.max(...values);
-        const span = max - min || 1;
-        const step = Number((10 ** Math.floor(Math.log10(span / 20))).toPrecision(1));
-        (recipe.controls ??= []).push({ id, type: 'range', label: words.value.trim() || `${tidy(name)} at least`, min, max: max > min ? max : min + 1, step, default: min, bind } as never);
-        hint.textContent = `A slider on the controller. Only features with ${name} at or above it stay on the table.`;
-      } else {
-        const values = columnCategories(rows, name).slice(0, 12);
-        (recipe.controls ??= []).push({
-          id,
-          type: 'select',
-          label: words.value.trim() || 'Show',
-          options: [{ value: '', label: 'All' }, ...values.map((v) => ({ value: v, label: v }))],
-          default: '',
-          tier: 'primary',
-          bind,
-        } as never);
-        hint.textContent = `Buttons on the controller: All, then each ${name}. A press shows only that one; a presentation can step through them.`;
-      }
-      save();
-    };
-    select.addEventListener('change', make);
-    words.addEventListener('change', () => {
-      const control = controlsOf(block, 'filter')[0];
-      if (!control) return;
-      control.label = words.value.trim() || (control.type === 'range' ? `${tidy(column)} at least` : 'Show');
-      save();
-    });
-    hint.textContent = current ? (current.type === 'range' ? `A slider on the controller. Only features with ${column} at or above it stay on the table.` : `Buttons on the controller: All, then each ${column}.`) : 'Visitors see every feature.';
-    nodes.push(field('By', select), field('Its words', words), hint);
-    return nodes;
-  };
-
-  /** Each raster look's values, low and high, for its cut sliders (#601). */
+  // The tabs live in builder-look.ts, builder-motion.ts and builder-interaction.ts (#542).
   const rasterRanges = new Map<string, [number, number]>();
-  // Sliders for the look: size, glow and how solid, each a control bound to the look's prop.
-  const LIVE: Record<GeometryKind, [string, string, number, number, number, string][]> = {
-    points: [
-      ['radius_mm', 'Size', 1, 12, 0.5, 'mm'],
-      ['glow', 'Glow', 0, 1, 0.05, ''],
-      ['opacity', 'Strength', 0.1, 1, 0.05, ''],
-    ],
-    lines: [
-      ['width_mm', 'Width', 0.3, 6, 0.1, 'mm'],
-      ['glow', 'Glow', 0, 1, 0.05, ''],
-      ['opacity', 'Strength', 0.1, 1, 0.05, ''],
-    ],
-    fill: [
-      ['opacity', 'Strength', 0.05, 1, 0.05, ''],
-      ['edge_glow', 'Edge glow', 0, 1, 0.05, ''],
-    ],
-    // Rasters (#601): the cut's range is the data's own, filled in from the raster below.
-    raster: [
-      ['hide_below', 'Dig', 0, 0, 0, ''],
-      ['hide_above', 'Cut from above', 0, 0, 0, ''],
-      ['opacity', 'Strength', 0.05, 1, 0.05, ''],
-    ],
-  };
-  const changePart = (block: RecipeBlock): HTMLElement[] => {
-    const kind = block.block as GeometryKind;
-    const nodes: HTMLElement[] = [el('h4', undefined, 'Visitors can change')];
-    const list = el('div', 'lb-facts');
-    let rows = LIVE[kind] ?? [];
-    if (kind === 'raster') {
-      // A cut moves over the raster's own values: wait for them, then draw the rows.
-      const range = rasterRanges.get(block.id);
-      if (!range) {
-        void rasterField(block).then((f) => {
-          rasterRanges.set(block.id, f ? [f.min, f.max] : [0, 100]);
-          show('interaction');
-        });
-        return nodes;
-      }
-      const [lo, hi] = range;
-      const unit = String(block.props?.unit ?? '');
-      rows = rows.map(([prop, label, min, max, step, u]) => (prop.startsWith('hide_') ? [prop, label, lo, hi, niceStep(hi - lo), unit] : [prop, label, min, max, step, u]));
-    }
-    for (const [prop, label, min, max, step, unit] of rows) {
-      const bind = `look.${block.id}.${prop}`;
-      const row = el('label', 'lb-fact');
-      const box = el('input');
-      box.type = 'checkbox';
-      box.checked = (recipe.controls ?? []).some((c) => c.bind === bind);
-      box.addEventListener('change', () => {
-        dropControls((c) => c.bind !== bind);
-        if (box.checked) {
-          const raw = block.props?.[prop] ?? (LOOK_DEFAULTS[kind] as Record<string, unknown>)[prop];
-          const now = raw === null || raw === undefined ? (prop === 'hide_above' ? max : min) : Number(raw);
-          const value = Math.min(max, Math.max(min, Number.isFinite(now) ? now : min));
-          (recipe.controls ??= []).push({ id: `${block.id}-${prop.replace(/_/g, '-')}`, type: 'range', label, min, max, step, default: value, ...(unit ? { unit } : {}), bind } as never);
-        }
-        save();
-      });
-      row.append(box, el('span', undefined, label));
-      list.append(row);
-    }
-    nodes.push(list, el('p', 'lb-hint', 'Each becomes a slider in the centre of the controller while this layer is open. It starts where the look is now.'));
-    return nodes;
-  };
+  const context = (): BuilderContext => ({ host, manifest, id, recipe, palette, save, shapes, rasterField, legendBox, drawLegend, updateLegend, show, body, rasterRanges });
+  const lookTab = () => buildLookTab(context());
+  const motionTab = () => buildMotionTab(context());
+  const interactionTab = () => buildInteractionTab(context());
 
   section.append(tabs, body);
   show(lastTabs.get(id) ?? 'look');
