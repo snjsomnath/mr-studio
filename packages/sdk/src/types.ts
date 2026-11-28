@@ -1,5 +1,8 @@
 // Shared types. These mirror docs/contracts/*.md; change them together.
 
+import type { EntityGlyph } from './glyphs.ts';
+import type { PeriodUnit } from './period.ts';
+
 export const PROTOCOL = 1;
 export const LAYER_API = 1;
 
@@ -58,6 +61,18 @@ export interface DateControl extends ControlBase {
   /** Days offered as one-tap choices: `MM-DD` in the year shown, or `today`. */
   presets?: { label: string; value: string }[];
 }
+/**
+ * A year, month, day or hour a visitor steps through with ‹ and › (#678): `2024`, `2024-03`,
+ * `2024-03-15` or `2024-03-15T14`, kept between `min` and `max`. Layers and panels read it from
+ * params like any value; a data query can filter on it.
+ */
+export interface PeriodControl extends ControlBase {
+  type: 'period';
+  unit: PeriodUnit;
+  default: string;
+  min?: string;
+  max?: string;
+}
 export interface ColorControl extends ControlBase {
   type: 'color';
   default: string;
@@ -101,7 +116,7 @@ export interface ActionControl extends ControlBase {
    */
   words?: { prompt?: string; max?: number };
 }
-export type Control = RangeControl | SelectControl | ToggleControl | DateControl | ColorControl | TextControl | ActionControl;
+export type Control = RangeControl | SelectControl | ToggleControl | DateControl | PeriodControl | ColorControl | TextControl | ActionControl;
 
 export interface ToolSpec {
   id: string;
@@ -144,6 +159,11 @@ export interface EntitySet {
    * the top down, drawn as a column on the controller for the picked entity.
    */
   log?: EntityLog;
+  /**
+   * Small flat bars or rings drawn at each entity on the table and on map panels (#678), from a
+   * property, the entity's own control value or a value the layer publishes per entity.
+   */
+  glyph?: EntityGlyph;
   /** Milliseconds of quiet before the table's `entities` handler runs, for layers that call a model on change. Default 0. */
   debounce_ms?: number;
 }

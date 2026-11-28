@@ -52,3 +52,5 @@ export * from './readiness.ts';
 export * from './widgets.ts';
 export * from './expression.ts';
 export * from './data-query.ts';
+export * from './period.ts';
+export * from './glyphs.ts';

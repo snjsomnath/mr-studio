@@ -1,10 +1,12 @@
+import { clampPeriod, isPeriod, periodLabel, stepPeriod } from '@mrstudio/sdk';
+
 import { formatValue } from '../bind.ts';
 import { defineWidget } from '../registry.ts';
 import { TEXT } from '../rules.ts';
 import { h, setText } from './dom.ts';
 
 /**
- * One of the layer's controls on a panel (#354): a slider, a toggle, a choice or a button, drawn
+ * One of the layer's controls on a panel (#354): a slider, a toggle, a choice, a period or a button, drawn
  * from the control's own definition in layer.json, so its label, range and choices are written once.
  * It changes the layer exactly as the controller's control does (the host checks it). Where a panel
  * can't be touched (the table's ribbon) it shows the value and does nothing.
@@ -68,6 +70,40 @@ export const control = defineWidget({
       const shown = h('span', 'mrs-control-value');
       head.append(name, shown);
       box.append(head);
+      if (found.type === 'period') {
+        // A year, month, day or hour (#678): ‹ and › on either side of it.
+        const { unit, min, max } = found;
+        let now = found.default;
+        const row = h('div', 'mrs-control-period');
+        const step = (by: number, glyph: string, words: string) => {
+          const press = h('button', 'mrs-control-step', glyph);
+          press.type = 'button';
+          press.disabled = !touch;
+          press.setAttribute('aria-label', words);
+          press.addEventListener('click', () => {
+            const next = clampPeriod(stepPeriod(now, unit, by), min, max);
+            if (!touch || next === now) return;
+            setValue(next);
+            controls?.set(id, next);
+          });
+          return press;
+        };
+        const back = step(-1, '‹', 'Earlier');
+        const on = step(1, '›', 'Later');
+        const when = h('span', 'mrs-control-when');
+        row.append(back, when, on);
+        box.append(row);
+        setValue = (value) => {
+          if (!isPeriod(value, unit)) return;
+          now = value;
+          setText(when, periodLabel(value, unit));
+          setText(shown, '');
+          back.disabled = !touch || (min !== undefined && now <= min);
+          on.disabled = !touch || (max !== undefined && now >= max);
+        };
+        setValue(now);
+        return;
+      }
       if (found.type === 'range') {
         const slider = h('input', 'mrs-control-slider');
         slider.type = 'range';

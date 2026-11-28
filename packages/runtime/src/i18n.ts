@@ -70,6 +70,8 @@ const SV: Record<string, string> = {
   '{name} turned on from a phone': '{name} slogs på från en mobil',
   '{name} turned off from a phone': '{name} slogs av från en mobil',
   'Another {thing}': 'En annan {thing}',
+  Earlier: 'Tidigare',
+  Later: 'Senare',
   'Turn a layer on to see it here': 'Slå på ett lager för att se det här',
   'Language': 'Språk',
   'On': 'På',

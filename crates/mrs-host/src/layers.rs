@@ -13,13 +13,91 @@ pub const CATEGORIES: [&str; 4] = ["base", "ambient", "analysis", "media"];
 
 #[derive(Debug, Clone)]
 pub enum ControlKind {
-    Range { min: f64, max: f64, step: f64 },
-    Select { options: Vec<Value> },
+    Range {
+        min: f64,
+        max: f64,
+        step: f64,
+    },
+    Select {
+        options: Vec<Value>,
+    },
     Toggle,
     Date,
+    /// A year, month, day or hour (#678), as `2024`, `2024-03`, `2024-03-15` or `2024-03-15T14`,
+    /// kept between `min` and `max` (same-length periods sort as text).
+    Period {
+        unit: PeriodUnit,
+        min: Option<String>,
+        max: Option<String>,
+    },
     Color,
     Text,
     Action,
+}
+
+/// How long one step of a period control is (#678).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeriodUnit {
+    Year,
+    Month,
+    Day,
+    Hour,
+}
+
+impl PeriodUnit {
+    fn parse(name: Option<&str>) -> Option<Self> {
+        Some(match name? {
+            "year" => Self::Year,
+            "month" => Self::Month,
+            "day" => Self::Day,
+            "hour" => Self::Hour,
+            _ => return None,
+        })
+    }
+
+    fn form(self) -> &'static str {
+        match self {
+            Self::Year => "YYYY",
+            Self::Month => "YYYY-MM",
+            Self::Day => "YYYY-MM-DD",
+            Self::Hour => "YYYY-MM-DDTHH",
+        }
+    }
+
+    /// Whether a text is a real period of this unit.
+    pub fn holds(self, s: &str) -> bool {
+        let b = s.as_bytes();
+        let len = match self {
+            Self::Year => 4,
+            Self::Month => 7,
+            Self::Day => 10,
+            Self::Hour => 13,
+        };
+        let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+        if b.len() != len || !digits(0..4) {
+            return false;
+        }
+        if len >= 7 && !(b[4] == b'-' && digits(5..7) && (1..=12).contains(&s[5..7].parse::<u32>().unwrap_or(0))) {
+            return false;
+        }
+        if len >= 10 {
+            let (year, month): (u32, u32) = (s[0..4].parse().unwrap_or(0), s[5..7].parse().unwrap_or(0));
+            let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+            let days = match month {
+                2 if leap => 29,
+                2 => 28,
+                4 | 6 | 9 | 11 => 30,
+                _ => 31,
+            };
+            if !(b[7] == b'-' && digits(8..10) && (1..=days).contains(&s[8..10].parse::<u32>().unwrap_or(0))) {
+                return false;
+            }
+        }
+        if len == 13 && !(b[10] == b'T' && digits(11..13) && s[11..13].parse::<u32>().unwrap_or(99) < 24) {
+            return false;
+        }
+        true
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -380,6 +458,24 @@ impl Control {
             }
             Some("toggle") => ControlKind::Toggle,
             Some("date") => ControlKind::Date,
+            Some("period") => {
+                let unit = PeriodUnit::parse(c["unit"].as_str())
+                    .ok_or_else(|| anyhow!("control '{cid}' needs a unit: year, month, day or hour"))?;
+                let bound = |key: &str| -> anyhow::Result<Option<String>> {
+                    match &c[key] {
+                        Value::Null => Ok(None),
+                        Value::String(s) if unit.holds(s) => Ok(Some(s.clone())),
+                        _ => bail!("control '{cid}' {key} must be a {} period", unit.form()),
+                    }
+                };
+                let (min, max) = (bound("min")?, bound("max")?);
+                if let (Some(a), Some(b)) = (&min, &max) {
+                    if a > b {
+                        bail!("control '{cid}' has min after max");
+                    }
+                }
+                ControlKind::Period { unit, min, max }
+            }
             Some("color") => ControlKind::Color,
             Some("text") => ControlKind::Text,
             Some("action") => ControlKind::Action,
@@ -425,6 +521,17 @@ impl Control {
                     return Err("must be a YYYY-MM-DD date".into());
                 }
                 Ok(value.clone())
+            }
+            ControlKind::Period { unit, min, max } => {
+                let s = value.as_str().filter(|s| unit.holds(s)).ok_or_else(|| format!("must be a {} period", unit.form()))?;
+                let mut s = s.to_string();
+                if let Some(min) = min.as_ref().filter(|min| s < **min) {
+                    s = min.clone();
+                }
+                if let Some(max) = max.as_ref().filter(|max| s > **max) {
+                    s = max.clone();
+                }
+                Ok(Value::from(s))
             }
             ControlKind::Color => {
                 let s = value.as_str().ok_or("must be a #rrggbb string")?;
@@ -820,6 +927,30 @@ mod tests {
         assert!(d.validate(&patch(json!({ "go": true })), false).is_err());
         assert!(d.validate(&patch(json!({ "date": "21 June" })), false).is_err());
         assert!(d.validate(&patch(json!({ "date": "2026-12-01" })), false).is_ok());
+    }
+
+    #[test]
+    fn a_period_is_a_real_year_month_day_or_hour_kept_in_bounds() {
+        let d = LayerDef::parse(json!({
+            "api": 1, "id": "t", "name": "T",
+            "controls": [
+                { "id": "month", "type": "period", "unit": "month", "label": "Month", "default": "2024-03", "min": "2023-01", "max": "2024-12" },
+                { "id": "hour", "type": "period", "unit": "hour", "label": "Hour", "default": "2024-02-29T23" }
+            ]
+        }))
+        .unwrap();
+        let month = |v: Value| d.validate(&patch(json!({ "month": v })), false).map(|p| p["month"].clone());
+        assert_eq!(month(json!("2024-06")).unwrap(), json!("2024-06"));
+        assert_eq!(month(json!("2030-01")).unwrap(), json!("2024-12"), "kept to max");
+        assert_eq!(month(json!("2019-05")).unwrap(), json!("2023-01"), "kept to min");
+        assert!(month(json!("2024-13")).is_err());
+        assert!(month(json!("2024-03-01")).is_err(), "a day is not a month");
+        assert!(d.validate(&patch(json!({ "hour": "2023-02-29T10" })), false).is_err(), "2023 has no 29 February");
+        assert!(d.validate(&patch(json!({ "hour": "2024-02-29T24" })), false).is_err());
+        let bad = |c: Value| LayerDef::parse(json!({ "api": 1, "id": "t", "name": "T", "controls": [c] })).is_err();
+        assert!(bad(json!({ "id": "p", "type": "period", "label": "P", "default": "2024" })), "a unit is needed");
+        assert!(bad(json!({ "id": "p", "type": "period", "unit": "week", "label": "P", "default": "2024" })));
+        assert!(bad(json!({ "id": "p", "type": "period", "unit": "year", "label": "P", "default": "2024", "min": "2025", "max": "2020" })));
     }
 
     #[test]

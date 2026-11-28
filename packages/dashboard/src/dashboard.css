@@ -960,6 +960,33 @@
   border: var(--mrs-stroke) solid var(--mrs-line);
   border-radius: var(--mrs-radius);
 }
+/* A period (#678): ‹ March 2024 › */
+.mrs-control-period {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(0.6 * var(--mrs-u));
+}
+.mrs-control-step {
+  min-width: calc(5 * var(--mrs-u));
+  min-height: calc(5 * var(--mrs-u));
+  border: var(--mrs-stroke) solid var(--mrs-line);
+  border-radius: var(--mrs-radius);
+  background: none;
+  font-size: calc(2.4 * var(--mrs-u));
+  line-height: 1;
+}
+.mrs-control-step:disabled {
+  opacity: 0.35;
+}
+.mrs-control-when {
+  text-align: center;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
 .mrs-control-chip .mrs-control-head,
 .mrs-control-chip .mrs-control-value {
   display: none;
