@@ -73,6 +73,8 @@ fn main() {
         "table_from_git",
         "table_git_state",
         "table_git_update",
+        "table_git_publish",
+        "table_git_take_theirs",
         "recording_import",
         "recording_export",
         "open_sources",

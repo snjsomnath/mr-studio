@@ -216,21 +216,33 @@ async function load(fresh) {
             if (!git) return;
             const from = el('small', { className: 'path git-from', title: git.problem ?? '' }, `From ${git.remote}${git.problem ? ' · could not reach it' : ''}`);
             open.querySelector('.text')?.append(from);
-            if (!git.behind) return;
-            const update = el('button', { type: 'button', className: 'git-update', title: 'Take the newest version from the repository' }, `Update from the repository (${git.behind} new)`);
-            update.addEventListener('click', async () => {
-              update.disabled = true;
-              showError();
-              try {
-                await invoke('table_git_update', { path: site.path });
-                showNotice(`“${site.name}” is now the repository's newest version.`);
-                await load();
-              } catch (e) {
-                showError(e);
-                update.disabled = false;
-              }
-            });
-            open.after(update);
+            const changed = git.changed_here.length > 0 || git.ahead > 0;
+            const buttons = [];
+            // Publish (#776): what changed here goes back to the repository.
+            if (changed) {
+              const publish = el('button', { type: 'button', className: 'git-update git-publish', title: 'Send what changed on this computer to the repository' }, 'Publish to the repository');
+              publish.addEventListener('click', () => (git.behind ? chooseKeep(site, git) : publishTable(site, git)));
+              buttons.push(publish);
+            }
+            if (git.behind) {
+              const update = el('button', { type: 'button', className: 'git-update', title: 'Take the newest version from the repository' }, `Update from the repository (${git.behind} new)`);
+              update.addEventListener('click', async () => {
+                // Changed here too: never mixed, the author chooses what to keep.
+                if (changed) return chooseKeep(site, git);
+                update.disabled = true;
+                showError();
+                try {
+                  await invoke('table_git_update', { path: site.path });
+                  showNotice(`“${site.name}” is now the repository's newest version.`);
+                  await load();
+                } catch (e) {
+                  showError(e);
+                  update.disabled = false;
+                }
+              });
+              buttons.push(update);
+            }
+            open.after(...buttons);
           })
           .catch(() => {});
       }
@@ -426,6 +438,76 @@ $('recordings-open').addEventListener('click', async () => {
     showError(e);
   }
 });
+
+/** Publish to the repository (#776): a short note, then git's own commit and push. */
+function publishTable(site, git) {
+  const dialog = $('publish-dialog');
+  const files = git.changed_here;
+  $('publish-what').textContent = files.length
+    ? `${files.length === 1 ? 'This file' : `These ${files.length} files`} changed on this computer and go to “${git.remote}”:`
+    : `A version made on this computer has not reached “${git.remote}” yet. Publish sends it.`;
+  $('publish-files').replaceChildren(...files.slice(0, 12).map((f) => el('li', {}, f)), ...(files.length > 12 ? [el('li', {}, `and ${files.length - 12} more`)] : []));
+  const note = /** @type {HTMLInputElement} */ ($('publish-note'));
+  note.value = '';
+  note.closest('label').hidden = !files.length;
+  showError(undefined, 'publish-error');
+  $('publish-progress').hidden = true;
+  $('publish-cancel').onclick = () => dialog.close();
+  $('publish-confirm').onclick = async () => {
+    if (files.length && !note.value.trim()) return showError('Write a few words on what changed, so others know.', 'publish-error');
+    $('publish-confirm').toggleAttribute('disabled', true);
+    $('publish-progress').hidden = false;
+    showError(undefined, 'publish-error');
+    try {
+      await invoke('table_git_publish', { path: site.path, note: note.value });
+      dialog.close();
+      showNotice(`“${site.name}” is published. Other computers see it when they press Update.`);
+      await load();
+    } catch (e) {
+      const said = String(e);
+      if (said.startsWith('newer:')) {
+        dialog.close();
+        return chooseKeep(site, { ...git, behind: Number(said.slice(6)) || 1 });
+      }
+      showError(said === 'nothing' ? 'Nothing changed here since the last version, so there is nothing to publish.' : e, 'publish-error');
+    } finally {
+      $('publish-progress').hidden = true;
+      $('publish-confirm').toggleAttribute('disabled', false);
+    }
+  };
+  dialog.showModal();
+  if (files.length) note.focus();
+}
+
+/** The repository is newer and this table changed here too: keep both, or take theirs. Never merged. */
+function chooseKeep(site, git) {
+  const dialog = $('keep-dialog');
+  const newer = git.behind === 1 ? 'a newer version' : `${git.behind} newer versions`;
+  $('keep-text').textContent = `“${git.remote}” has ${newer} than this computer, and “${site.name}” was also changed here. MR Studio does not mix the two. Choose what to keep.`;
+  showError(undefined, 'keep-error');
+  $('keep-cancel').onclick = () => dialog.close();
+  $('keep-confirm').onclick = async () => {
+    const both = /** @type {HTMLInputElement} */ (document.querySelector('input[name="keep-choice"]:checked'))?.value !== 'theirs';
+    $('keep-confirm').toggleAttribute('disabled', true);
+    showError(undefined, 'keep-error');
+    try {
+      const copy = both ? await invoke('duplicate_table', { path: site.path }) : undefined;
+      await invoke('table_git_take_theirs', { path: site.path });
+      dialog.close();
+      showNotice(
+        both
+          ? `“${site.name}” is now the repository's version. Yours is kept as a separate table beside it.`
+          : `“${site.name}” is now the repository's version. Your changes here were set aside.`,
+      );
+      await load(copy);
+    } catch (e) {
+      showError(e, 'keep-error');
+    } finally {
+      $('keep-confirm').toggleAttribute('disabled', false);
+    }
+  };
+  dialog.showModal();
+}
 
 /** Get a table from a git repository… (#570). */
 $('git-get').addEventListener('click', () => {

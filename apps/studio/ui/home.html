@@ -124,6 +124,30 @@
           <button type="button" id="git-confirm" class="primary">Get the table</button>
         </div>
       </dialog>
+      <dialog id="publish-dialog" class="confirm" aria-labelledby="publish-title">
+        <h2 id="publish-title">Publish to the repository</h2>
+        <p id="publish-what">These files changed on this computer and go to the repository:</p>
+        <ul id="publish-files" class="publish-files"></ul>
+        <label class="field">What changed, in a few words <input id="publish-note" maxlength="200" placeholder="Moved the sun study to June" spellcheck="true" autocomplete="off" /></label>
+        <p class="hint">Calibration and this computer's history stay here. Signing in is git's own. Publish from one computer per table; the others press Update.</p>
+        <p id="publish-progress" class="hint" hidden>Publishing… a table with large files takes a while.</p>
+        <p id="publish-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="publish-cancel">Cancel</button>
+          <button type="button" id="publish-confirm" class="primary">Publish</button>
+        </div>
+      </dialog>
+      <dialog id="keep-dialog" class="confirm" aria-labelledby="keep-title">
+        <h2 id="keep-title">Both changed</h2>
+        <p id="keep-text">The repository has a newer version, and this table was also changed on this computer. MR Studio does not mix the two. Choose what to keep.</p>
+        <label class="choice"><input type="radio" name="keep-choice" value="both" checked /> Keep mine as a separate table, and take the repository's here</label>
+        <label class="choice"><input type="radio" name="keep-choice" value="theirs" /> Take the repository's, and set mine aside</label>
+        <p id="keep-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="keep-cancel">Cancel</button>
+          <button type="button" id="keep-confirm" class="primary">Continue</button>
+        </div>
+      </dialog>
       <dialog id="recording-export-dialog" class="confirm" aria-labelledby="recording-export-title">
         <h2 id="recording-export-title">Export this recording</h2>
         <p>One .mrsession file with the recording and a copy of its table as it was, so it plays on a computer that never had the table. Keys and passwords never go in it.</p>
