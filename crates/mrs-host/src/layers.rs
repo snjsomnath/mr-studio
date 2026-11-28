@@ -93,10 +93,7 @@ impl PeriodUnit {
                 return false;
             }
         }
-        if len == 13 && !(b[10] == b'T' && digits(11..13) && s[11..13].parse::<u32>().unwrap_or(99) < 24) {
-            return false;
-        }
-        true
+        len != 13 || (b[10] == b'T' && digits(11..13) && s[11..13].parse::<u32>().unwrap_or(99) < 24)
     }
 }
 
