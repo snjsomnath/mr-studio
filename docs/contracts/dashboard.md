@@ -8,7 +8,7 @@ The reasoning and the full tables of rules are in [../DASHBOARD.md](../DASHBOARD
 ```ts
 interface PanelSpec {
   id: string;                      // lower-case letters, digits, dashes; unique in its layer or page
-  widget: string;                  // stat | gauge | bars | list | donut | compare | balance | control | map | media | legend | series | ramp | timeline | text | svg | custom, or a team's <layer>/<type>
+  widget: string;                  // stat | gauge | bars | list | donut | compare | balance | control | map | media | legend | series | ramp | timeline | text | svg | chart | custom, or a team's <layer>/<type>
   size: PanelSize;                 // chip | tile | wide | tall | block | hero | band | strip
   title: string;                   // required, at most 28 characters
   props?: Record<string, unknown>; // per the widget's schema; literals or bindings
@@ -250,6 +250,34 @@ handler, `<image>`, `<foreignObject>` or any element not on that list, a link or
 leaves the file, `@import`, `<!DOCTYPE>`, filters, `drop-shadow` or blur, or weigh more than
 200 kB. A drawing that breaks a rule is not cleaned: it is not shown, and the panel says why. The
 MCP's file list reports the same problems (`svgProblems` in `@mrstudio/sdk`).
+
+### Charts from a description (#675)
+
+The `chart` widget draws a small subset of Vega-Lite: a `mark` and its `encoding`, or a `layer` of
+up to three marks on the same scales. It is drawn by our own renderer, so it takes only the
+theme's type sizes and data colours and needs no library.
+
+```json
+{
+  "id": "power", "widget": "chart", "size": "block", "title": "Where the power came from",
+  "props": {
+    "unit": "kWh",
+    "rows": { "bind": "shared.hourly" },
+    "spec": { "layer": [
+      { "mark": "bar", "encoding": { "x": { "field": "hour", "type": "ordinal" }, "y": { "field": "kwh" }, "color": { "field": "source" } } },
+      { "mark": "rule", "encoding": { "y": { "field": "target" }, "color": { "value": "warn" } } }
+    ] }
+  }
+}
+```
+
+| | |
+| --- | --- |
+| Marks | `bar` (stacked when a colour field splits it), `line`, `area`, `point`, `rule` (a line at x or y), `arc` (a ring by `theta`), `rect` (heat cells: x and y bands, strength from `color.field`) |
+| Channels | `x`, `y`, `color`, `theta`: `{ "field", "type", "aggregate" }`. `type` is `quantitative`, `nominal`, `ordinal` or `temporal` (numbers or ISO dates). `aggregate` is `sum`, `mean`, `count`, `min` or `max`, and groups the rows by the other channels |
+| Colour | A colour field gives each value a data colour (six at most). `color.value` is a theme colour: `data-1`..`data-6`, `good`, `warn`, `bad`, `accent`, `muted`. Raw colours, fonts, sizes and anything else are refused |
+| Rows | `rows` is bound (`shared.x`, a dataset query of #670) or listed: plain values only, 200 rows at most |
+| Cost | 1 for the scale, then 1 per mark, or 3 per mark that a colour field splits, so a block (8 reads) holds two split marks and a rule |
 
 ### A map on a panel (#355)
 

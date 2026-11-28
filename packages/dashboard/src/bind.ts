@@ -92,6 +92,14 @@ function resolve(spec: PropSpec, raw: unknown, source: BindSource, limit?: numbe
       return clip(String(value), TEXT.value);
     case 'numbers':
       return Array.isArray(value) ? value.filter((v) => typeof v === 'number' && Number.isFinite(v)).slice(-spec.maxLength) : undefined;
+    case 'rows':
+      // Plain values only: anything else in a row is left out.
+      return Array.isArray(value)
+        ? value
+            .slice(0, spec.max)
+            .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null && !Array.isArray(row))
+            .map((row) => Object.fromEntries(Object.entries(row).filter(([, v]) => v === null || ['number', 'string', 'boolean'].includes(typeof v))))
+        : undefined;
     case 'list': {
       if (!Array.isArray(value)) return undefined;
       return value.slice(0, limit ?? spec.max).map((item) => resolveAll(spec.item, item, source));

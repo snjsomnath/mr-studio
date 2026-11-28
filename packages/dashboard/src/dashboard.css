@@ -685,6 +685,68 @@
   color: var(--mrs-accent);
 }
 
+/* ---- Chart (#675) ---- */
+
+.mrs-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(3 * var(--mrs-u));
+  row-gap: calc(0.4 * var(--mrs-u));
+  margin-bottom: calc(1 * var(--mrs-u));
+  font-size: var(--mrs-type-label);
+  white-space: nowrap;
+}
+.mrs-chart .mrs-plot svg rect {
+  shape-rendering: crispEdges;
+}
+.mrs-chart-area {
+  fill-opacity: 0.22;
+  stroke: none;
+}
+.mrs-chart-rule {
+  stroke-width: var(--mrs-stroke);
+  stroke-dasharray: 6 5;
+}
+.mrs-chart-dots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mrs-chart-dot {
+  position: absolute;
+  width: calc(1.6 * var(--mrs-u));
+  height: calc(1.6 * var(--mrs-u));
+  margin: calc(-0.8 * var(--mrs-u)) 0 0 calc(-0.8 * var(--mrs-u));
+  border-radius: 50%;
+}
+.mrs-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-left: var(--mrs-plot-gutter, calc(11 * var(--mrs-u)));
+  color: var(--mrs-muted);
+  font-size: var(--mrs-type-label);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mrs-chart-axis-bands {
+  justify-content: space-around;
+}
+.mrs-chart-axis-bands > span {
+  flex: 1 1 0;
+  text-align: center;
+  min-width: 0;
+}
+.mrs-chart-pie {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.mrs-chart-arc .mrs-chart-pie {
+  max-height: 100%;
+}
+
 /* ---- Drawing (#673) ---- */
 
 .mrs-svg {

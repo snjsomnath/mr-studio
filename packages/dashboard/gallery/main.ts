@@ -90,6 +90,23 @@ if (which === 'fit') {
     { id: `chip-${value * 100}`, widget: 'gauge', size: 'chip', title: `Chip`, props: { value, max: 1, format: 'percent' } },
   ]) as PanelSpec[];
   view.setPanels(gauges.map((spec) => input('demo', spec)));
+} else if (which === 'charts') {
+  // Charts from a description (#675): stacked bars with a target, an area and line, points, heat cells and an arc.
+  const hours = ['06', '08', '10', '12', '14', '16', '18', '20'];
+  const energy = hours.flatMap((hour, i) => [
+    { hour, kwh: Math.round(solarAt(6 + i * 2) / 2), source: 'Solar', target: 70 },
+    { hour, kwh: Math.round(demandAt(6 + i * 2) / 3), source: 'Grid', target: 70 },
+  ]);
+  const curves = Array.from({ length: 25 }, (_, h) => [{ h, kw: Math.round(solarAt(h)), what: 'Solar' }, { h, kw: Math.round(demandAt(h)), what: 'Demand' }]).flat();
+  const blocks = ['A', 'B', 'C', 'D', 'E', 'F'].map((b, i) => ({ block: b, area: 800 + i * 420, kwh: 90 + ((i * 37) % 70) }));
+  const week = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].flatMap((day, d) => ['Morning', 'Midday', 'Evening'].map((part, p) => ({ day, part, people: Math.round(20 + 60 * Math.abs(Math.sin(d * 0.9 + p * 1.3))) })));
+  view.setPanels([
+    input('demo', { id: 'stack', widget: 'chart', size: 'block', title: 'Where the power came from', props: { unit: 'kWh', rows: energy, spec: { layer: [{ mark: 'bar', encoding: { x: { field: 'hour', type: 'ordinal' }, y: { field: 'kwh', type: 'quantitative' }, color: { field: 'source' } } }, { mark: 'rule', encoding: { y: { field: 'target' }, color: { value: 'warn' } } }] } } }),
+    input('demo', { id: 'day', widget: 'chart', size: 'wide', title: 'Solar and demand', props: { unit: 'kW', rows: curves, spec: { mark: 'area', encoding: { x: { field: 'h', type: 'quantitative' }, y: { field: 'kw', type: 'quantitative' }, color: { field: 'what' } } } } }),
+    input('demo', { id: 'heat', widget: 'chart', size: 'wide', title: 'Visitors by time of day', props: { rows: week, spec: { mark: 'rect', encoding: { x: { field: 'day', type: 'ordinal' }, y: { field: 'part', type: 'nominal' }, color: { field: 'people', type: 'quantitative' } } } } }),
+    input('demo', { id: 'scatter', widget: 'chart', size: 'tall', title: 'Use by size', props: { unit: 'kWh', rows: blocks, spec: { mark: 'point', encoding: { x: { field: 'area', type: 'quantitative' }, y: { field: 'kwh', type: 'quantitative' } } } } }),
+    input('demo', { id: 'split', widget: 'chart', size: 'tall', title: 'Energy by source', props: { rows: energy, spec: { mark: 'arc', encoding: { theta: { field: 'kwh', aggregate: 'sum' }, color: { field: 'source' } } } } }),
+  ]);
 } else if (which === 'drawing') {
   // Drawings (#673): one SVG whose needle, number, ring colour and pulse follow live values, and one refused.
   view.setPanels([
