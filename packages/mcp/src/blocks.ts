@@ -181,6 +181,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function drawIconFile',
   },
   {
+    id: 'chart-spec', group: 'visual', name: 'Chart from a description',
+    description: "A chart panel from JSON (#675): a Vega-Lite subset of marks (bar, line, area, point, rule, arc, rect heat cells) and encodings (x, y, color, theta with field, type and aggregate), up to three layered marks, drawn in the theme's type and data colours by our own renderer. Rows are bound or listed; raw colours and fonts are refused; the spec sets its reading cost.",
+    usage: "panel { widget: 'chart', props: { rows: { bind: 'shared.hourly' }, spec: { mark: 'bar', encoding: { x: { field: 'hour', type: 'ordinal' }, y: { field: 'kwh' } } } } } (docs/contracts/dashboard.md, Charts from a description)",
+    detect: 'export function chartProblems',
+  },
+  {
     id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
     usage: "a custom layer look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",

@@ -6,6 +6,7 @@ import { compileExpression, dataQueryProblems, isDataQuery, isExpressionValue } 
 import type { Binding, PanelSize, PanelSpec } from '@mrstudio/sdk';
 
 import type { PropSpec, WidgetDefinition, WidgetRegistry } from './registry.ts';
+import { chartProblems } from './widgets/chart.ts';
 import { DATA_SLOTS, GRID, PANEL_SIZES, PANEL_TONES, RIBBON, SCREEN, SIZES, TEXT } from './rules.ts';
 import { templateProblems, worstText } from './widgets/text.ts';
 
@@ -90,6 +91,13 @@ function checkProp(path: string, spec: PropSpec, value: unknown, limit: number |
       else if (by!.categories !== undefined && (typeof by!.categories !== 'object' || by!.categories === null || Array.isArray(by!.categories))) fail('schema', 'categories must map values to colours');
       break;
     }
+    case 'rows':
+      if (!Array.isArray(value) || value.some((row) => typeof row !== 'object' || row === null || Array.isArray(row))) fail('schema', 'must be a list of rows, each an object of plain values');
+      else if (value.length > spec.max) fail('budget', `has ${value.length} rows, the limit is ${spec.max}`);
+      break;
+    case 'chart':
+      for (const problem of chartProblems(value)) fail('schema', problem);
+      break;
     case 'geojson': {
       const type = (value as { type?: unknown } | null)?.type;
       if (typeof type !== 'string') fail('schema', 'must be GeoJSON: a FeatureCollection, a Feature or a geometry');

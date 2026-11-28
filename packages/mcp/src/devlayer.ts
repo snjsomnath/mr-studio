@@ -117,7 +117,7 @@ export interface LayerIssue {
 const PANEL_READS: Record<string, number> = { chip: 1, tile: 3, wide: 5, tall: 6, block: 8, hero: 10, band: 3, strip: 6 };
 const TEXT = { title: 28, label: 20 };
 /** The core widgets (docs/contracts/dashboard.md); anything else is a team's own (#353). */
-const CORE_WIDGETS = new Set(['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'custom']);
+const CORE_WIDGETS = new Set(['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'chart', 'custom']);
 /** The layer API this server's core speaks (packages/sdk/src/types.ts LAYER_API). */
 export const LAYER_API = 1;
 

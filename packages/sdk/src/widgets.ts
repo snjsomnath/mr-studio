@@ -27,6 +27,10 @@ export type PropSpec = (
   | { kind: 'geojson' }
   /** How a map colours its features by data (#374): see `ColourBy`. */
   | { kind: 'colourBy' }
+  /** Rows of plain values (numbers, text, yes/no), such as a chart's data (#675). `max` is the most it reads. */
+  | { kind: 'rows'; max: number }
+  /** A chart description (#675): marks and encodings, checked by the chart widget's rules. */
+  | { kind: 'chart' }
 ) & {
   /** Shown in the editor. */
   label: string;

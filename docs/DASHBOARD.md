@@ -118,6 +118,7 @@ A widget is a kind of panel content. Each has a schema for its props, the sizes 
 | `timeline` | A span of hours, the part played, daylight shaded, a marker on now | band | 2 |
 | `text` | One or two sentences, with up to four live values written in: `{{name}}` is a value, `**words**` are bold (#671). A tile holds 64 characters, a wide box 128, counting each value at its longest | tile (2 values), wide (4 values) | 2, +1 per two values |
 | `svg` | A drawing from the table folder whose shapes follow live values, with its own animation and shapes that act as buttons (#673) | tile, wide, tall, block, hero | 2, +1 for a caption |
+| `chart` | A chart from a JSON description: bars (stacked by a colour field), lines, areas, points, rules, arcs and heat cells, up to three marks on shared scales (#675) | wide, tall, block, hero, strip | 1 for the scale, +1 per mark, or +3 when a colour field splits it |
 | `custom` | Whatever the layer's own code draws | all | Declared by the layer, 1 to 10 |
 
 Things that are deliberately missing: tables, pie charts, a second y-axis, free HTML and icons-as-data.

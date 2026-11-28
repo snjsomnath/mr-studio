@@ -13,6 +13,8 @@ import { defineWidget } from '../src/registry.ts';
 import { colourFeatures, rampColour, valueOf } from '../src/widgets/map.ts';
 import { coreWidgets, donutParts, entityAt, gaugeArc, gaugeShare, mediaUrl } from '../src/widgets/index.ts';
 import { parseTemplate, writeValue } from '../src/widgets/text.ts';
+import { chartProblems, chartReads, chartRows } from '../src/widgets/chart.ts';
+import type { ChartSpec } from '../src/widgets/chart.ts';
 import { parseParam, SVG_BOUND_ATTRIBUTES, toneColour } from '../src/widgets/svg.ts';
 
 const json = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -177,7 +179,7 @@ test('a site can restyle but not break the rules', () => {
 
 test('the registry is plain data an editor can read', () => {
   const described = registry.describe();
-  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'custom']);
+  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'chart', 'custom']);
   assert.deepEqual(JSON.parse(JSON.stringify(described)), described);
   for (const widget of described) for (const prop of Object.values(widget.props)) assert.ok(prop.label, `${widget.type} props need labels`);
 });
@@ -508,4 +510,27 @@ test('a drawing panel: clickable params, tone colours and the safe attributes (#
   assert.equal(toneColour('data-3'), 'var(--mrs-data-3)');
   assert.equal(toneColour('#ff0000'), undefined);
   assert.ok(!SVG_BOUND_ATTRIBUTES.has('href'));
+});
+
+test('a chart is described in JSON, checked against the subset, and costs what it draws (#675)', () => {
+  const registry = coreWidgets();
+  const rows = [{ hour: '06', kwh: 12, source: 'Solar' }, { hour: '06', kwh: 30, source: 'Grid' }, { hour: '09', kwh: 48, source: 'Solar' }];
+  const bars = { mark: 'bar', encoding: { x: { field: 'hour', type: 'ordinal' }, y: { field: 'kwh', type: 'quantitative' }, color: { field: 'source' } } };
+  assert.deepEqual(validatePanel({ id: 'c', widget: 'chart', size: 'block', title: 'Power', props: { spec: bars, rows } }, registry), []);
+  assert.deepEqual(validatePanel({ id: 'c', widget: 'chart', size: 'wide', title: 'Power', props: { spec: bars, rows: { bind: 'shared.rows' } } }, registry), []);
+  // The subset only: no raw colours, fonts or unknown marks.
+  assert.match(chartProblems({ mark: 'pie', encoding: {} }).join(' | '), /mark 'pie'/);
+  assert.match(chartProblems({ mark: 'bar', encoding: { x: { field: 'a', type: 'nominal' }, y: { field: 'b' }, color: { value: '#f00' } } }).join(' | '), /never a raw colour/);
+  assert.match(chartProblems({ mark: 'bar', encoding: { x: { field: 'a', fontSize: 30 }, y: { field: 'b' } } }).join(' | '), /fontSize is not allowed/);
+  assert.match(chartProblems({ mark: 'line', encoding: { x: { field: 'a' } } }).join(' | '), /needs x and y/);
+  assert.match(chartProblems({ layer: [bars, bars, bars, bars] }).join(' | '), /at most 3/);
+  assert.deepEqual(chartProblems({ mark: 'arc', encoding: { theta: { field: 'kwh', aggregate: 'sum' }, color: { field: 'source' } } }), []);
+  // What it costs: the scale, and each mark once per series (up to three).
+  assert.equal(chartReads(bars as ChartSpec), 4);
+  assert.equal(chartReads({ layer: [bars, { mark: 'rule', encoding: { y: { field: 't' } } }] } as ChartSpec), 5);
+  // Aggregating groups the rows by the other channels.
+  assert.deepEqual(chartRows(rows, { mark: 'arc', encoding: { theta: { field: 'kwh', aggregate: 'sum' }, color: { field: 'source' } } }), [{ source: 'Solar', kwh: 60 }, { source: 'Grid', kwh: 30 }]);
+  // Rows keep plain values only.
+  const resolved = resolveProps(registry.get('chart')!, { spec: bars, rows: [{ a: 1, b: { nested: true }, c: 'x' }, 'not a row'] }, 'block', { params: {}, shared: {}, site: {} });
+  assert.deepEqual(resolved.rows, [{ a: 1, c: 'x' }]);
 });
