@@ -4,6 +4,22 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.62.0 (2026-11-28)
+
+### New
+
+#### Text boxes that read live numbers (#671)
+
+A Note panel can now write live values into its sentence: "The roofs made **{{kwh}}** today, {{delta}} more than a year ago." Each value is bound, worked out with an expression or typed in, and written with its unit, decimals or as a percent, in the visitors' number style (5,0 in Swedish). Words between `**` are bold, and a value can take the accent colour. The box size sets how much it holds (a tile 64 characters and two values, a wide box 128 and four), and longer text is refused when the panel is checked instead of being drawn smaller.
+
+![A tile and a wide text box with live values](docs/screenshots/671-text-values.png)
+
+#### Panels that change colour by rule (#672)
+
+A panel can now take a colour from the theme by rule: green while the load is under 80 %, amber above it, red over 100 %. One rule written as an expression covers all of it, and only the theme's colours are allowed. A toned panel gets a tint and a stripe, and its number or gauge takes the colour. A panel can also be held back while a rule is false, such as "Exporting now" only while the roofs export. It keeps its place, so nothing else on the screen moves.
+
+![Three feeder gauges in green, amber and red, a self-sufficiency figure in green, and an empty cell where a held-back panel waits](docs/screenshots/672-panel-tones.png)
+
 ## 0.61.0 (2026-11-28)
 
 ### New
