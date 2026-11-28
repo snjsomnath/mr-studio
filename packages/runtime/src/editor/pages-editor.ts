@@ -8,7 +8,7 @@
  * cell at a time with the arrow buttons or keys, or goes where a highlighted empty cell is clicked.
  * Every change is saved at once (`site.tv`), and the dashboard's own rules say what is wrong.
  */
-import { DATA_SLOTS, GRID, ROTATE_S, SCREEN, SIZES, TEXT, validatePage } from '@mrstudio/dashboard';
+import { artworkLimit, DATA_SLOTS, GRID, ROTATE_S, SCREEN, SIZES, TEXT, validatePage } from '@mrstudio/dashboard';
 import type { PropSpec, WidgetDefinition } from '@mrstudio/dashboard';
 import type { PageFollow, PanelSize, PanelSpec } from '@mrstudio/sdk';
 
@@ -17,6 +17,7 @@ import { widgets } from '../registry.ts';
 import { freeId, moved, newPanel, pageBudget, resized } from './pages-model.ts';
 import type { Page } from './pages-model.ts';
 import { setting } from './settings-list.ts';
+import { siteMedia } from './slides.ts';
 import type { TableSettingsHost } from './table-settings.ts';
 
 /** What each size is called in the editor. */
@@ -183,7 +184,30 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
       });
       const comes = field('Comes up', follows, 'With a layer or a step, the page comes up when the table gets there and stays while it is there. The guide’s phone can pin any page.');
       comes.classList.add('pe-follows');
-      side.append(field('Page title', title), comes, tools);
+      // Artwork behind the page (#679): one of the table's pictures, held soft enough to read over.
+      const art = setting('controller.artwork', 'dialog:pages', el('select'));
+      const none = el('option', undefined, 'None');
+      none.value = '';
+      art.append(none);
+      const known = p.artwork?.picture;
+      void siteMedia().then((files) => {
+        const pictures = files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f));
+        if (known && !pictures.includes(known)) pictures.unshift(known);
+        for (const file of pictures) {
+          const option = el('option', undefined, file.replace(/^data\/media\//, ''));
+          option.value = file;
+          option.selected = file === known;
+          art.append(option);
+        }
+      });
+      art.addEventListener('change', () => {
+        if (art.value) p.artwork = { ...p.artwork, picture: art.value };
+        else delete p.artwork;
+        save();
+      });
+      const artwork = field('Artwork behind', art, `Shown at most ${Math.round(artworkLimit(store.state.site.tv?.theme) * 100)} % strong with this theme, so the numbers still read over it. Add pictures in the Media tab.`);
+      artwork.classList.add('pe-follows');
+      side.append(field('Page title', title), comes, artwork, tools);
     }
     const rotate = setting('controller.rotate', 'dialog:pages', el('div', 'ed-number'));
     const seconds = el('input');
@@ -310,7 +334,18 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
       spec.title = title.value.trim();
       save();
     });
-    right.append(field('Title', title));
+    // No card (#679): the widget straight on the page, for an artistic page.
+    const card = el('input');
+    Object.assign(card, { type: 'checkbox', checked: spec.frame === 'none' });
+    card.addEventListener('change', () => {
+      if (card.checked) spec.frame = 'none';
+      else delete spec.frame;
+      save();
+    });
+    const bare = el('label', 'pe-bind');
+    bare.title = 'No box and no title: the panel sits straight on the page, over its artwork.';
+    bare.append(card, el('span', undefined, 'No card, straight on the page'));
+    right.append(field('Title', title), bare);
     if (widget) {
       const size = el('select');
       for (const s of widget.sizes) {

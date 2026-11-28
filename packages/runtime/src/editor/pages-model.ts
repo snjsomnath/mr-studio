@@ -8,7 +8,7 @@
  */
 import { GRID, panelReads, SCREEN, SIZES, TEXT } from '@mrstudio/dashboard';
 import type { WidgetDefinition, WidgetRegistry } from '@mrstudio/dashboard';
-import type { PageFollow, PanelSize, PanelSpec } from '@mrstudio/sdk';
+import type { PageFollow, PanelSize, PanelSpec, TvArtwork } from '@mrstudio/sdk';
 
 export interface Page {
   id: string;
@@ -16,6 +16,8 @@ export interface Page {
   panels: PanelSpec[];
   /** When the page comes up by itself (#677). */
   follows?: PageFollow;
+  /** Artwork behind the page (#679). */
+  artwork?: TvArtwork;
 }
 
 export interface Cell {

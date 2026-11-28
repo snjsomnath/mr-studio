@@ -199,6 +199,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export class PageChooser',
   },
   {
+    id: 'artistic-pages', group: 'visual', name: 'Artistic controller pages',
+    description: "A controller page that reads like a poster (#679): a picture from the Media tab behind it, held soft enough that the numbers still read (the theme decides how strong), panels with no card or title sitting straight on it, and decorative shapes (rings, arc, dots, waves, stripes, a circle or a line) in the theme's colours.",
+    usage: "tv.pages[] \"artwork\": { \"picture\": \"data/media/<file>\", \"fit\"?: \"cover\" | \"contain\", \"opacity\"? } (or tv.artwork for every page); panel \"frame\": \"none\"; widget \"decor\" { \"shape\", \"tone\"?, \"strength\"?, \"stretch\"? } (docs/contracts/dashboard.md, Artistic pages)",
+    detect: 'export function applyArtwork',
+  },
+  {
     id: 'period-control', group: 'interaction', name: 'Period picker',
     description: "A year, month, day or hour visitors step through with ‹ and › on the controller, a phone or a control panel (#678). Panels and data queries read it like any param, so a chart or a headline shows that month.",
     usage: "control { \"type\": \"period\", \"unit\": \"month\", \"default\": \"2024-03\", \"min\"?, \"max\"? }; a query's \"where\": [\"in\", [\"bind\", \"params.month\"], [\"get\", \"date\"]] (docs/contracts/layer.md, Control types)",

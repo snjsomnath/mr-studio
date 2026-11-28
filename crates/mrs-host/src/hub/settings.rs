@@ -141,6 +141,8 @@ impl Hub {
                 // dashboard's own rules; the host keeps the shape and the size in bounds.
                 "pages" => valid_pages(value),
                 "rotate_s" => value.as_f64().is_some_and(|s| (6.0..=60.0).contains(&s)),
+                // Artwork behind every page (#679): the controller holds its opacity to what the text allows.
+                "artwork" => value["picture"].as_str().is_some_and(|p| !p.is_empty() && p.len() <= 200) && value.to_string().len() <= 400,
                 _ => return Err(format!("'{key}' is not a controller setting that can be changed here")),
             };
             if value.is_null() {
