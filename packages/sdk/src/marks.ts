@@ -4,6 +4,7 @@
 
 import type { Point } from './blocks/geo.ts';
 import type { Pen } from './blocks/view.ts';
+import { drawIconFile, isIconFile } from './icon-files.ts';
 
 /** Point marks a look can draw. `icon` draws the pictogram named by the `icon` prop. */
 export const POINT_SHAPES = ['circle', 'square', 'diamond', 'triangle', 'ring', 'icon'] as const;
@@ -75,9 +76,13 @@ export function traceShape(pen: Pen, shape: PointShape, x: number, y: number, r:
   }
 }
 
-/** Fills a pictogram of radius `r` at x, y. Unknown names draw a circle. */
+/**
+ * Fills a pictogram of radius `r` at x, y: a built-in one by name, or a table's own SVG file by its
+ * path (#674). Unknown names, and a file still loading or refused, draw a circle.
+ */
 export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number): void {
-  const path = iconPath(name);
+  if (isIconFile(name) && drawIconFile(pen, name, x, y, r)) return;
+  const path = isIconFile(name) ? null : iconPath(name);
   if (!path) {
     pen.beginPath();
     pen.arc(x, y, r, 0, Math.PI * 2);
