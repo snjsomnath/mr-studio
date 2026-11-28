@@ -51,9 +51,23 @@ const SV: Record<string, string> = {
   'Recorded session, read only': 'Inspelad session, kan inte ändras',
   'Just watch': 'Bara titta',
   'This session is being recorded': 'Det här passet spelas in',
-  'The organisers record this session to look at it again afterwards.': 'Arrangörerna spelar in passet för att kunna titta på det igen efteråt.',
-  'What is kept: what you draw, vote and write, and your photos and sounds, under your animal name. Nothing about your phone itself.':
-    'Det som sparas: det du ritar, röstar och skriver, och dina foton och ljud, under ditt djurnamn. Inget om själva telefonen.',
+  'The organisers record this session to look at it again afterwards and for research. Results may be published in research articles, never in a way that shows who you are.':
+    'Arrangörerna spelar in passet för att kunna titta på det igen efteråt och för forskning. Resultat kan publiceras i vetenskapliga artiklar, aldrig så att det går att se vem du är.',
+  'If you join, we keep what you draw, vote and write, and any photos and sounds you add, with the time. You appear only as your animal name. We keep nothing about your phone, and no place except a spot you put on a field walk yourself.':
+    'Om du är med sparar vi det du ritar, röstar och skriver, och foton och ljud du lägger till, med tidpunkt. Du syns bara som ditt djurnamn. Vi sparar inget om din telefon och ingen plats, utom en plats du själv sätter ut på en fältvandring.',
+  'If you join, we keep what you draw, vote and write, and any photos and sounds you add, with the time. The name you type is kept too. We keep nothing about your phone, and no place except a spot you put on a field walk yourself.':
+    'Om du är med sparar vi det du ritar, röstar och skriver, och foton och ljud du lägger till, med tidpunkt. Namnet du skriver sparas också. Vi sparar inget om din telefon och ingen plats, utom en plats du själv sätter ut på en fältvandring.',
+  'Only the organisers can see the recording. It is kept for one year and then deleted, unless the organisers need it longer for the research.':
+    'Bara arrangörerna kan se inspelningen. Den sparas i ett år och raderas sedan, om inte arrangörerna behöver den längre för forskningen.',
+  'Taking part is voluntary. You can change your mind at any time, also afterwards: ask the organisers to show you or remove what you sent.':
+    'Det är frivilligt att vara med. Du kan ändra dig när som helst, även efteråt: be arrangörerna visa eller ta bort det du skickat.',
+  'Please do not photograph other people’s faces. If you are under 13, ask a parent or guardian before you join.':
+    'Fotografera inte andras ansikten. Är du under 13 år, fråga en förälder eller vårdnadshavare innan du är med.',
+  'Responsible and contact: {contact}': 'Ansvarig och kontakt: {contact}',
+  'Your rights': 'Dina rättigheter',
+  'We record only with your consent (GDPR article 6.1 a). You may withdraw it at any time, see what was kept and have it removed. You can also complain to the Swedish Authority for Privacy Protection (IMY), imy.se.':
+    'Vi spelar bara in med ditt samtycke (GDPR artikel 6.1 a). Du kan när som helst ta tillbaka det, få se vad som sparats och få det borttaget. Du kan också klaga hos Integritetsskyddsmyndigheten (IMY), imy.se.',
+  'I agree, join': 'Jag godkänner, var med',
   'Just watch: look around without a seat. Nothing from this phone is kept.': 'Bara titta: titta runt utan plats. Inget från den här telefonen sparas.',
   'You are watching. Nothing from this phone is recorded.': 'Du tittar. Inget från den här telefonen spelas in.',
   'Ribbon': 'Remsa',

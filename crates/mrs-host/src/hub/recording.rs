@@ -33,6 +33,13 @@ pub const MAX_RECORDING: Duration = Duration::from_secs(8 * 60 * 60);
 /// How often a checkpoint of the session state is written while requests come in (#524).
 pub const CHECKPOINT_EVERY: Duration = Duration::from_secs(60);
 
+/// How long a recording is kept before Home asks what to do with it (#530): one year.
+pub const KEEP_DAYS: u64 = 365;
+
+/// The version of the wording phones agree to (#530). Raise it whenever the notice's standard
+/// words change, so a recording says which words its participants saw.
+pub const CONSENT_VERSION: u32 = 1;
+
 /// Requests that only read, or that are about recording itself: not in the log.
 const NOT_LOGGED: &[&str] = &["site.sources", "history.list", "phones.log"];
 
@@ -50,6 +57,14 @@ pub struct RecordingInfo {
     /// The organiser's own words for the notice, shown under the standard ones. Empty: none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub notice: String,
+    /// Who is responsible and how to reach them (#530), shown on the notice.
+    pub contact: String,
+    /// The day the recording will be kept until, `YYYY-MM-DD`.
+    pub keep_until: String,
+    /// The version of the notice's standard words (#530).
+    pub consent_version: u32,
+    /// Whether the names people type are kept (#530): the notice says so.
+    pub keep_names: bool,
 }
 
 /// A chapter mark: milliseconds since the start, and an optional title.
@@ -89,6 +104,22 @@ pub struct Catalogue {
     /// The organiser's own words shown to phones with the notice.
     #[serde(default)]
     pub notice: String,
+    /// The responsible organiser and how to reach them, shown on the notice (#530).
+    #[serde(default)]
+    pub contact: String,
+    /// The version of the notice's standard words the phones saw (#530). 0: before versions.
+    #[serde(default)]
+    pub consent_version: u32,
+    /// Kept until this day, `YYYY-MM-DD` (#530). After it Home asks to delete it, keep it one
+    /// more year with a reason, or export it for research and delete it. Empty: never set.
+    #[serde(default)]
+    pub keep_until: String,
+    /// Each time it was kept longer: `{ date, until, reason }`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_longer: Vec<Value>,
+    /// Each participant taken out on request: `{ date, items }`, never what was removed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removals: Vec<Value>,
     /// Unix milliseconds.
     pub started: u64,
     /// Length in milliseconds; 0 while it runs.
@@ -181,6 +212,10 @@ impl Recording {
             chapters: self.catalogue.chapters.clone(),
             consent: self.catalogue.consent,
             notice: self.catalogue.notice.clone(),
+            contact: self.catalogue.contact.clone(),
+            keep_until: self.catalogue.keep_until.clone(),
+            consent_version: self.catalogue.consent_version,
+            keep_names: self.catalogue.keep_names,
         }
     }
 
@@ -200,12 +235,12 @@ fn seats(inner: &Inner, keep_names: bool) -> Value {
     json!(list)
 }
 
-fn unix_ms() -> u64 {
+pub(super) fn unix_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 /// `YYYY-MM-DD` for Unix milliseconds, in UTC.
-fn day(ms: u64) -> String {
+pub(super) fn day(ms: u64) -> String {
     let days = (ms / 86_400_000) as i64;
     // Howard Hinnant's civil-from-days.
     let z = days + 719_468;
@@ -237,7 +272,7 @@ pub fn default_recordings_dir() -> PathBuf {
     data.join("app.mrstudio.studio").join("recordings")
 }
 
-fn text(p: &Value, key: &str, max: usize) -> Result<String, String> {
+pub(super) fn text(p: &Value, key: &str, max: usize) -> Result<String, String> {
     match &p[key] {
         Value::Null => Ok(String::new()),
         Value::String(s) if s.chars().count() <= max => Ok(s.trim().to_string()),
@@ -246,7 +281,7 @@ fn text(p: &Value, key: &str, max: usize) -> Result<String, String> {
     }
 }
 
-fn write_json(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
+pub(super) fn write_json(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(value).map_err(std::io::Error::other)? + "\n";
     let partial = path.with_extension("json.partial");
     std::fs::write(&partial, text)?;
@@ -387,6 +422,10 @@ impl Hub {
         {
             let mut recording = self.recording.lock();
             let recording = recording.as_mut().ok_or("nothing is being recorded")?;
+            // A record of consent (#530): which seat answered what, to which words. Just watch
+            // leaves only this line: nothing the phone does is kept.
+            let version = recording.catalogue.consent_version;
+            recording.write(json!({ "k": "consent", "slot": slot, "join": join, "version": version }));
             if join {
                 let slot = slot.ok_or("this phone has no seat")?;
                 if recording.joined.insert(slot) {
@@ -467,9 +506,17 @@ impl Hub {
     fn start_recording(&self, p: &Value) -> Result<Value, String> {
         let name = text(p, "name", 120)?;
         let keep_names = p["keep_names"].as_bool().unwrap_or(false);
-        // Phones are asked first unless the organiser turns it off (#530).
-        let consent = p["consent"].as_bool().unwrap_or(true);
+        // Phones are always asked first (#530): nothing from a phone is kept without its yes.
+        if p["consent"] == false {
+            return Err("phones are always asked before they are recorded".into());
+        }
+        let consent = true;
         let notice = text(p, "notice", 600)?;
+        // The notice must say who is responsible and how to reach them (#530).
+        let contact = text(p, "contact", 200)?;
+        if contact.is_empty() {
+            return Err("say who is responsible for the recording and how to reach them (contact)".into());
+        }
         let (facilitator, purpose, notes) = (text(p, "facilitator", 120)?, text(p, "purpose", 400)?, text(p, "notes", 4000)?);
         let started = unix_ms();
         let date = match text(p, "date", 10)? {
@@ -527,6 +574,11 @@ impl Hub {
             keep_names,
             consent,
             notice,
+            contact,
+            consent_version: CONSENT_VERSION,
+            keep_until: day(started + KEEP_DAYS * 86_400_000),
+            kept_longer: Vec::new(),
+            removals: Vec::new(),
             started,
             length: 0,
             events: 0,
@@ -698,6 +750,9 @@ mod tests {
     use super::*;
     use crate::hub::test_support::*;
 
+    /// Who is responsible for a test recording (#530).
+    const C: &str = "Test organiser, test@example.org";
+
     fn scratch_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("mrs-recordings-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -721,7 +776,8 @@ mod tests {
         let phone_a = hub.join(Role::Phone, Some(&code), None).unwrap().surface;
 
         assert!(hub.request(Role::Phone, phone_a, "recording.start", &json!({})).is_err(), "phones do not record");
-        let started = hub.request(Role::Tv, 1, "recording.start", &json!({ "facilitator": "Sanjay", "purpose": "Test" })).unwrap();
+        let started =
+            hub.request(Role::Tv, 1, "recording.start", &json!({ "facilitator": "Sanjay", "purpose": "Test", "contact": C })).unwrap();
         let id = started["recording"]["id"].as_str().unwrap().to_string();
         assert!(hub.session().recording.is_some(), "the controller shows the red dot");
         assert!(hub.request(Role::Tv, 1, "recording.start", &json!({})).is_err(), "one at a time");
@@ -801,7 +857,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(3));
             hub.request(Role::Tv, 1, method, &p).unwrap()
         };
-        let id = tv("recording.start", json!({}))["recording"]["id"].as_str().unwrap().to_string();
+        let id = tv("recording.start", json!({ "contact": C }))["recording"]["id"].as_str().unwrap().to_string();
         tv("layer.activate", json!({ "layer": "sunlight", "active": true }));
         tv("layer.set", json!({ "layer": "sunlight", "params": { "hour": 9.5 } }));
         tv("recording.chapter", json!({ "title": "Morning" }));
@@ -850,7 +906,7 @@ mod tests {
             let code = hub.session().code;
             let early = hub.join(Role::Phone, Some(&code), None).unwrap().surface;
             hub.request(Role::Phone, early, "participant.profile", &json!({ "name": "Ada Lovelace" })).unwrap();
-            let id = hub.request(Role::Tv, 1, "recording.start", &json!({ "keep_names": keep })).unwrap()["recording"]["id"]
+            let id = hub.request(Role::Tv, 1, "recording.start", &json!({ "keep_names": keep, "contact": C })).unwrap()["recording"]["id"]
                 .as_str()
                 .unwrap()
                 .to_string();
@@ -877,7 +933,8 @@ mod tests {
         let mut hub = scratch_hub("consent");
         hub.options.recordings_dir = Some(dir.clone());
         let code = hub.session().code;
-        let started = hub.request(Role::Tv, 1, "recording.start", &json!({ "notice": "Workshop for the new square" })).unwrap();
+        let started =
+            hub.request(Role::Tv, 1, "recording.start", &json!({ "notice": "Workshop for the new square", "contact": C })).unwrap();
         assert_eq!(started["recording"]["consent"], true, "asked by default");
         assert_eq!(hub.session().recording.unwrap().notice, "Workshop for the new square");
         let id = started["recording"]["id"].as_str().unwrap().to_string();
@@ -901,11 +958,85 @@ mod tests {
         assert_eq!(phone_lines.len(), 2, "the Join and the one change: {phone_lines:?}");
         assert!(phone_lines.iter().all(|l| l.contains(&format!("\"surface\":{joins}"))), "nothing from the watcher");
 
-        // Without asking, phones are kept as before.
-        let quiet = hub.request(Role::Tv, 1, "recording.start", &json!({ "consent": false })).unwrap();
-        assert_eq!(quiet["recording"]["consent"], false);
-        on(joins).unwrap();
+        // A record of consent: each answer, to which words, and nothing else from the watcher.
+        let consents: Vec<Value> = log.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).filter(|l| l["k"] == "consent").collect();
+        assert_eq!(consents.len(), 2);
+        assert!(consents.iter().all(|c| c["version"] == CONSENT_VERSION && c.get("surface").is_none()));
+        assert_eq!(consents.iter().filter(|c| c["join"] == false).count(), 1);
+
+        // Phones are always asked, and a recording says who is responsible (#530).
+        assert!(hub
+            .request(Role::Tv, 1, "recording.start", &json!({ "consent": false, "contact": C }))
+            .unwrap_err()
+            .contains("always asked"));
+        assert!(hub.request(Role::Tv, 1, "recording.start", &json!({})).unwrap_err().contains("contact"));
+        let catalogue: Catalogue = serde_json::from_str(&std::fs::read_to_string(dir.join(&id).join("recording.json")).unwrap()).unwrap();
+        assert_eq!(catalogue.contact, C);
+        assert_eq!(catalogue.keep_until, day(catalogue.started + KEEP_DAYS * 86_400_000), "kept one year");
+    }
+
+    #[test]
+    fn a_participant_can_be_taken_out_and_research_exports_are_anonymous() {
+        // #530: Remove this participant, keep longer with a reason, and the research export.
+        let dir = scratch_dir("privacy");
+        let mut hub = scratch_hub("privacy");
+        hub.options.recordings_dir = Some(dir.clone());
+        let code = hub.session().code;
+        let id = hub.request(Role::Tv, 1, "recording.start", &json!({ "contact": C, "keep_names": true })).unwrap()["recording"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let (a, b) = (hub.join(Role::Phone, Some(&code), None).unwrap().surface, hub.join(Role::Phone, Some(&code), None).unwrap().surface);
+        for phone in [a, b] {
+            hub.request(Role::Phone, phone, "recording.consent", &json!({ "join": true })).unwrap();
+        }
+        hub.request(Role::Phone, a, "participant.profile", &json!({ "name": "Ada Lovelace" })).unwrap();
+        hub.request(Role::Phone, a, "layer.activate", &json!({ "layer": "trees", "active": false })).unwrap();
+        hub.request(Role::Tv, 1, "recording.chapter", &json!({ "title": "Trees" })).unwrap();
+        hub.request(Role::Phone, b, "layer.activate", &json!({ "layer": "trees", "active": true })).unwrap();
         hub.request(Role::Tv, 1, "recording.stop", &json!({})).unwrap();
+        let folder = dir.join(&id);
+        let seats = super::super::recording_seats(&folder).unwrap();
+        assert_eq!(seats.len(), 2);
+        let log = std::fs::read_to_string(folder.join("log.jsonl")).unwrap();
+        let slot_a = log.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).find(|l| l["m"] == "participant.profile").unwrap()
+            ["slot"]
+            .as_u64()
+            .unwrap();
+        let research = folder.with_extension("zip");
+        super::super::research_export(&folder, &research, super::super::ResearchExport::default()).unwrap();
+        let removed = super::super::remove_participant(&folder, slot_a).unwrap();
+        assert!(removed >= 3, "consent, join, profile and the change: {removed}");
+        let all: String =
+            ["log.jsonl", "checkpoints.jsonl", "recording.json"].iter().map(|f| std::fs::read_to_string(folder.join(f)).unwrap()).collect();
+        assert!(!all.contains("Ada Lovelace"), "their name is gone even though names were kept");
+        assert!(!all.contains(&format!("\"slot\":{slot_a},")), "nothing of theirs is left");
+        let catalogue: Catalogue = serde_json::from_str(&std::fs::read_to_string(folder.join("recording.json")).unwrap()).unwrap();
+        assert_eq!(catalogue.removals.len(), 1);
+        assert_eq!(catalogue.phones, 1);
+        // Playback still works from what is left.
+        let start: Value = serde_json::from_str(&std::fs::read_to_string(folder.join("start.json")).unwrap()).unwrap();
+        let player = scratch_hub_with("privacy-player", |d: &std::path::Path| {
+            std::fs::write(d.join("site.json"), start["site"].to_string()).unwrap()
+        });
+        seek(&player, &folder, catalogue.length).unwrap();
+        assert_eq!(layer_of(&player, "trees")["active"], true, "the other phone's change is still there");
+
+        // The research export: numbered participants, no names, no contact, no facilitator.
+        let zip = std::fs::read(&research).unwrap();
+        let text = String::from_utf8_lossy(&zip);
+        assert!(!text.contains("Ada") && !text.contains("example.org"));
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&research).unwrap()).unwrap();
+        let mut events = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name("events.csv").unwrap(), &mut events).unwrap();
+        assert!(events.contains("\"Participant 1\"") && events.contains("\"Participant 2\""), "{events}");
+        assert!(!events.contains("participant.profile"));
+
+        // Kept longer only with a reason, which is saved.
+        assert!(super::super::keep_recording_longer(&folder, " ").is_err());
+        let longer = super::super::keep_recording_longer(&folder, "Paper under review").unwrap();
+        assert!(longer.keep_until > catalogue.keep_until);
+        assert_eq!(longer.kept_longer[0]["reason"], "Paper under review");
     }
 
     fn layer_of(hub: &Hub, id: &str) -> Value {

@@ -23,6 +23,7 @@ mod custom;
 pub mod feeds;
 mod load;
 mod playback;
+mod privacy;
 mod recording;
 mod requests;
 mod scene;
@@ -39,9 +40,12 @@ use settings::*;
 use tools::*;
 
 pub use playback::{playback_table, PlaybackInfo};
+pub use privacy::{
+    export_checks, keep_recording_longer, log_without_media, recording_seats, remove_participant, research_export, ResearchExport,
+};
 pub use recording::{
     default_recordings_dir, edit_recording, list_recordings, recording_folder, replay, seek, Catalogue, Chapter, RecordingInfo,
-    MAX_RECORDING, RECORDING_FORMAT,
+    CONSENT_VERSION, KEEP_DAYS, MAX_RECORDING, RECORDING_FORMAT,
 };
 
 pub const PROTOCOL: u32 = 1;

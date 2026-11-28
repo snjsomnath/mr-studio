@@ -167,6 +167,24 @@
         "notice": {
           "type": "string",
           "description": "The organiser's own words for the notice, shown under the standard ones. Empty: none."
+        },
+        "contact": {
+          "type": "string",
+          "description": "Who is responsible and how to reach them (#530), shown on the notice."
+        },
+        "keep_until": {
+          "type": "string",
+          "description": "The day the recording will be kept until, `YYYY-MM-DD`."
+        },
+        "consent_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The version of the notice's standard words (#530)."
+        },
+        "keep_names": {
+          "type": "boolean",
+          "description": "Whether the names people type are kept (#530): the notice says so."
         }
       },
       "required": [
@@ -174,7 +192,11 @@
         "name",
         "started",
         "chapters",
-        "consent"
+        "consent",
+        "contact",
+        "keep_until",
+        "consent_version",
+        "keep_names"
       ],
       "description": "What the controller shows while a recording runs: the red dot and the time (#522)."
     },

@@ -47,8 +47,9 @@ use tower_http::set_header::SetResponseHeader;
 pub use calibration::Calibration;
 pub use engine_bridge::EngineHandle;
 pub use hub::{
-    default_recordings_dir, edit_recording, list_recordings, playback_table, protocol_schema, recording_folder, replay, seek, Catalogue,
-    Chapter, Hub, RecordingInfo, Role, SessionOptions, MAX_RECORDING, PROTOCOL, RECORDING_FORMAT,
+    default_recordings_dir, edit_recording, export_checks, keep_recording_longer, list_recordings, log_without_media, playback_table,
+    protocol_schema, recording_folder, recording_seats, remove_participant, replay, research_export, seek, Catalogue, Chapter, Hub,
+    RecordingInfo, ResearchExport, Role, SessionOptions, CONSENT_VERSION, KEEP_DAYS, MAX_RECORDING, PROTOCOL, RECORDING_FORMAT,
 };
 pub use layers::{Control, ControlKind, LayerDef, Tool, ToolKind};
 pub use sources::Sources;

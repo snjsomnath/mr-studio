@@ -280,7 +280,7 @@ export function recordingNotice(store: Store, connection: Connection): HTMLEleme
     if (!overlay.hidden && overlay.dataset.id === recording.id) return;
     overlay.dataset.id = recording.id;
     const card = el('div', 'recording-notice-card');
-    const join = el('button', 'action is-primary', t('Join')) as HTMLButtonElement;
+    const join = el('button', 'action is-primary', t('I agree, join')) as HTMLButtonElement;
     const watch = el('button', 'action', t('Just watch')) as HTMLButtonElement;
     const problem = el('p', 'recording-notice-problem');
     problem.hidden = true;
@@ -302,11 +302,29 @@ export function recordingNotice(store: Store, connection: Connection): HTMLEleme
     watch.addEventListener('click', () => void answer(false));
     const row = el('div', 'recording-notice-row');
     row.append(join, watch);
+    // The standard words, version CONSENT_VERSION in the host (#530). Change them only with a
+    // new version there, so each recording says which words its participants agreed to.
+    const rights = el('details', 'recording-notice-rights');
+    rights.append(
+      el('summary', '', t('Your rights')),
+      el('p', '', t('We record only with your consent (GDPR article 6.1 a). You may withdraw it at any time, see what was kept and have it removed. You can also complain to the Swedish Authority for Privacy Protection (IMY), imy.se.')),
+    );
     card.append(
       el('h2', '', t('This session is being recorded')),
-      el('p', '', t('The organisers record this session to look at it again afterwards.')),
-      el('p', '', t('What is kept: what you draw, vote and write, and your photos and sounds, under your animal name. Nothing about your phone itself.')),
+      el('p', '', t('The organisers record this session to look at it again afterwards and for research. Results may be published in research articles, never in a way that shows who you are.')),
+      el(
+        'p',
+        '',
+        recording.keep_names
+          ? t('If you join, we keep what you draw, vote and write, and any photos and sounds you add, with the time. The name you type is kept too. We keep nothing about your phone, and no place except a spot you put on a field walk yourself.')
+          : t('If you join, we keep what you draw, vote and write, and any photos and sounds you add, with the time. You appear only as your animal name. We keep nothing about your phone, and no place except a spot you put on a field walk yourself.'),
+      ),
+      el('p', '', t('Only the organisers can see the recording. It is kept for one year and then deleted, unless the organisers need it longer for the research.')),
+      el('p', '', t('Taking part is voluntary. You can change your mind at any time, also afterwards: ask the organisers to show you or remove what you sent.')),
+      el('p', '', t('Please do not photograph other people’s faces. If you are under 13, ask a parent or guardian before you join.')),
+      ...(recording.contact ? [el('p', 'recording-notice-contact', t('Responsible and contact: {contact}', { contact: recording.contact }))] : []),
       ...(recording.notice ? [el('p', 'recording-notice-own', recording.notice)] : []),
+      rights,
       el('p', 'recording-notice-hint', t('Just watch: look around without a seat. Nothing from this phone is kept.')),
       row,
       problem,

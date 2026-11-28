@@ -1108,7 +1108,11 @@ declare module "@mrstudio/sdk/types" {
                     title?: string;
                 }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */
                 consent: boolean; /** The organiser's own words for that notice. */
-                notice?: string;
+                notice?: string; /** Who is responsible and how to reach them (#530). */
+                contact?: string; /** Kept until this day, YYYY-MM-DD. */
+                keep_until?: string; /** The version of the notice's standard words. */
+                consent_version?: number; /** Whether the names people type are kept. */
+                keep_names?: boolean;
             } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */
             playback?: {
                 id: string;

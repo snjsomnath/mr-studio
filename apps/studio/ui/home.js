@@ -318,7 +318,7 @@ function showRecordings() {
       // Pressing a recording plays it back, read only (#526).
       const card = el(
         'button',
-        { type: 'button', className: 'open', title: `Play back${r.purpose ? `: ${r.purpose}` : ''}` },
+        { type: 'button', className: 'open', title: `Play back${r.purpose ? `: ${r.purpose}` : ''}${r.keep_until ? `\nKept until ${r.keep_until}` : ''}` },
         el('span', { className: 'thumb recording-thumb' }, el('span', { className: 'rec-dot' }), el('span', { className: 'play-glyph', ariaHidden: 'true' }, '▶')),
         el('span', { className: 'text' }, el('b', {}, r.name), el('small', { className: 'facts' }, facts), el('small', {}, who), tags),
         el('span', { className: 'tag' }, r.wrapped ? '' : r.finished ? 'Needs its notes' : 'Cut short'),
@@ -345,12 +345,132 @@ function showRecordings() {
       del.addEventListener('click', () => deleteRecording(r));
       const share = el('button', { type: 'button', className: 'remove', title: 'Save as one .mrsession file to take to another computer' }, 'Export…');
       share.addEventListener('click', () => exportRecording(r));
-      tools.append(edit, share, reveal, del);
+      const people = el('button', { type: 'button', className: 'remove', title: 'Remove what one participant sent, on their request' }, 'Participants…');
+      people.addEventListener('click', () => recordingPeople(r));
+      tools.append(edit, share, people, reveal, del);
       row.append(tools);
       return row;
     }),
   );
   if (recordings.length && !shown.length) $('recordings').append(el('li', { className: 'none' }, 'No recorded session matches.'));
+  showDue();
+}
+
+/** Today as YYYY-MM-DD, in UTC like the recordings' dates. */
+const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Recordings past their keep-until date (#530). Nothing is deleted without a person saying so:
+ * Delete, Keep one more year with a reason, or Export for research, then delete.
+ */
+function showDue() {
+  const box = $('recordings-due');
+  const due = recordings.filter((r) => r.finished && r.keep_until && r.keep_until < today());
+  box.hidden = due.length === 0;
+  if (!due.length) return box.replaceChildren();
+  box.replaceChildren(
+    el('b', {}, `${due.length} recorded session${due.length === 1 ? ' is' : 's are'} past the date ${due.length === 1 ? 'it' : 'they'} would be kept until.`),
+    el('span', {}, ' The people in them were told how long. Decide for each one:'),
+    el(
+      'ul',
+      {},
+      ...due.map((r) => {
+        const remove = el('button', { type: 'button', className: 'danger' }, 'Delete…');
+        remove.addEventListener('click', () => deleteRecording(r));
+        const keep = el('button', { type: 'button' }, 'Keep one more year…');
+        keep.addEventListener('click', () => keepLonger(r));
+        const research = el('button', { type: 'button' }, 'Export for research, then delete…');
+        research.addEventListener('click', () => researchExport(r, true));
+        return el('li', {}, el('span', {}, `${r.name} (${r.date}, kept until ${r.keep_until})`), remove, keep, research);
+      }),
+    ),
+  );
+}
+
+function keepLonger(r) {
+  const dialog = $('recording-keep-dialog');
+  $('recording-keep-reason').value = '';
+  showError(undefined, 'recording-keep-error');
+  $('recording-keep-cancel').onclick = () => dialog.close();
+  $('recording-keep-save').onclick = async () => {
+    try {
+      await invoke('recording_keep_longer', { id: r.id, reason: $('recording-keep-reason').value });
+      dialog.close();
+      await loadRecordings();
+    } catch (e) {
+      showError(e, 'recording-keep-error');
+    }
+  };
+  dialog.showModal();
+  $('recording-keep-reason').focus();
+}
+
+/** Export for research (#530); `thenDelete` moves the recording to the Trash after it is written. */
+function researchExport(r, thenDelete = false) {
+  const dialog = $('recording-research-dialog');
+  $('recording-research-title').textContent = thenDelete ? `Export “${r.name}” for research, then delete it` : `Export “${r.name}” for research`;
+  $('recording-research-words').checked = false;
+  $('recording-research-spots').checked = false;
+  showError(undefined, 'recording-research-error');
+  $('recording-research-cancel').onclick = () => dialog.close();
+  $('recording-research-save').onclick = async () => {
+    try {
+      const done = await invoke('recording_research_export', { id: r.id, words: $('recording-research-words').checked, spots: $('recording-research-spots').checked });
+      if (!done) return;
+      if (thenDelete) await invoke('recording_delete', { id: r.id });
+      dialog.close();
+      showNotice(thenDelete ? `Exported “${r.name}” for research and moved the recording to the ${TRASH}.` : `Exported “${r.name}” for research.`);
+      await loadRecordings();
+    } catch (e) {
+      showError(e, 'recording-research-error');
+    }
+  };
+  dialog.showModal();
+  $('recording-research-save').focus();
+}
+
+/** Participants (#530): remove everything one seat sent, for good, on their request. */
+async function recordingPeople(r) {
+  const dialog = $('recording-people-dialog');
+  $('recording-people-title').textContent = `Participants in “${r.name}”`;
+  showError(undefined, 'recording-people-error');
+  $('recording-people-close').onclick = () => dialog.close();
+  const draw = async () => {
+    const seats = await invoke('recording_seats', { id: r.id }).catch((e) => (showError(e, 'recording-people-error'), []));
+    const list = $('recording-people');
+    if (!seats.length) return list.replaceChildren(el('li', { className: 'none' }, 'No phone left anything in this recording.'));
+    list.replaceChildren(
+      ...seats.map((seat) => {
+        const media = seat.media ? `, ${seat.media} photo${seat.media === 1 ? '' : 's'} or sound${seat.media === 1 ? '' : 's'}` : '';
+        const what = `${seatName(seat)}: ${seat.items} item${seat.items === 1 ? '' : 's'}${media}${seat.joined ? '' : ' (chose Just watch)'}`;
+        const remove = el('button', { type: 'button', className: 'danger' }, 'Remove…');
+        remove.addEventListener('click', async () => {
+          if (remove.dataset.sure !== 'yes') {
+            remove.dataset.sure = 'yes';
+            remove.textContent = 'Remove for good';
+            return;
+          }
+          try {
+            const removed = await invoke('recording_remove_seat', { id: r.id, slot: seat.slot });
+            showNotice(`Removed ${removed} item${removed === 1 ? '' : 's'} from “${r.name}”.`);
+            await draw();
+            await loadRecordings();
+          } catch (e) {
+            showError(e, 'recording-people-error');
+          }
+        });
+        return el('li', {}, el('span', {}, what), remove);
+      }),
+    );
+  };
+  dialog.showModal();
+  await draw();
+}
+
+/** A seat's fun name as its phone showed it, "Seat 2, Sunny Fox" (#339). */
+function seatName(seat) {
+  const cap = (/** @type {string} */ w) => w.charAt(0).toUpperCase() + w.slice(1);
+  return `Seat ${seat.slot + 1}, ${cap(seat.mood)} ${cap(seat.avatar)}`;
 }
 
 function editRecording(r) {
@@ -408,11 +528,31 @@ function exportRecording(r) {
   $('recording-export-title').textContent = `Export “${r.name}”`;
   showError(undefined, 'recording-export-error');
   $('recording-export-cancel').onclick = () => dialog.close();
+  $('recording-export-research').onclick = () => {
+    dialog.close();
+    researchExport(r);
+  };
+  // Checks before it leaves this computer (#530).
+  $('recording-export-restricted').hidden = true;
+  $('recording-export-field').hidden = true;
+  $('recording-export-field-media').checked = false;
+  invoke('recording_export_checks', { id: r.id })
+    .then((checks) => {
+      if (checks.restricted.length) {
+        $('recording-export-restricted').textContent = `The table copy inside holds data that is not to be shared: ${checks.restricted.join(', ')}. Only send this file where those terms allow.`;
+        $('recording-export-restricted').hidden = false;
+      }
+      if (checks.media) {
+        $('recording-export-field-text').textContent = `Include the field walk’s ${checks.media} photo${checks.media === 1 ? '' : 's'} and sound${checks.media === 1 ? '' : 's'} (left out unless ticked, as they can show people)`;
+        $('recording-export-field').hidden = false;
+      }
+    })
+    .catch(() => {});
   $('recording-export-save').onclick = async () => {
     const chosen = /** @type {HTMLInputElement | null} */ (document.querySelector('input[name="recording-export-media"]:checked'));
     const media = chosen?.value !== 'lean';
     try {
-      const done = await invoke('recording_export', { id: r.id, media });
+      const done = await invoke('recording_export', { id: r.id, media, fieldMedia: $('recording-export-field-media').checked });
       if (!done) return;
       dialog.close();
       const size = done.bytes > 1048576 ? `${(done.bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(done.bytes / 1024))} KB`;
