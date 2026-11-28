@@ -176,7 +176,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'icon-files', group: 'visual', name: "The table's own pictograms",
-    description: "SVG files in the table folder (data/media/icons/*.svg) used as point pictograms on the table (#674), beside the 12 built-in ones. Checked against the drawings' safe list, drawn once into a mask and tinted by the look's colour, so they follow the palette and cost one image draw per point. The styler's Pictogram row lists them.",
+    description: "SVG files in the table folder (data/media/icons/*.svg) used as point pictograms on the table (#674), beside the 12 built-in ones. Checked against the drawings' safe list, drawn once into a mask and tinted by the look's colour, so they follow the palette and cost one image draw per point. The styler's Pictogram row lists them. An SVG with {{column}} placeholders is a marker template: filled per point (as escaped text), {{color}} is the look's colour, drawn once per distinct filling.",
     usage: "custom layer look 'points' with shape 'icon' and icon 'data/media/icons/bench.svg'",
     detect: 'export function drawIconFile',
   },

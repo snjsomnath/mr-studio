@@ -727,7 +727,7 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
         pen.stroke();
       }
       pen.fillStyle = css(colour, alpha);
-      fillIcon(pen, o.props.icon, x, y, r * 0.95);
+      fillIcon(pen, o.props.icon, x, y, r * 0.95, spot.properties);
     } else if (shape === 'ring') {
       pen.strokeStyle = css(colour, alpha);
       pen.lineWidth = Math.max(1, r * 0.35);

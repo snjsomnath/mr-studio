@@ -78,10 +78,11 @@ export function traceShape(pen: Pen, shape: PointShape, x: number, y: number, r:
 
 /**
  * Fills a pictogram of radius `r` at x, y: a built-in one by name, or a table's own SVG file by its
- * path (#674). Unknown names, and a file still loading or refused, draw a circle.
+ * path (#674), a marker template filled from `item`, the point's data. Unknown names, and a file
+ * still loading or refused, draw a circle.
  */
-export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number): void {
-  if (isIconFile(name) && drawIconFile(pen, name, x, y, r)) return;
+export function fillIcon(pen: Pen, name: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): void {
+  if (isIconFile(name) && drawIconFile(pen, name, x, y, r, item)) return;
   const path = isIconFile(name) ? null : iconPath(name);
   if (!path) {
     pen.beginPath();
