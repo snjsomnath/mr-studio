@@ -247,6 +247,27 @@ export function placeSettings(host: TableSettingsHost): HTMLElement[] {
   intro.value = t.intro ?? 'build';
   intro.addEventListener('change', () => table({ table: { intro: intro.value === 'build' ? null : intro.value } }));
   physical.append(field('Opening', setting('table.intro', 'dialog:place', intro), 'How the projected table comes in when it starts and after Reset on the controller: the place building itself on a dark table from its own streets, buildings and trees (#697), the layers at rest fading in one after another, bottom first, or the map zooming in from the city around the table. A table without streets or buildings fades in.'));
+  // The opening's music (#784), with a button to hear it here.
+  const music = el('div', 'ed-music');
+  const sound = el('select');
+  sound.ariaLabel = 'Opening music';
+  for (const [v, text] of [
+    ['reveal', 'Grand reveal'],
+    ['bloom', 'Bloom'],
+    ['sunrise', 'Sunrise'],
+  ]) sound.append(Object.assign(el('option'), { value: v, textContent: text }));
+  sound.value = t.intro_sound ?? 'reveal';
+  sound.addEventListener('change', () => table({ table: { intro_sound: sound.value === 'reveal' ? null : sound.value } }));
+  const listen = el('button', 'ed-button', 'Listen');
+  listen.type = 'button';
+  listen.title = 'Play the opening music on this computer';
+  listen.addEventListener('click', () => {
+    void import('../ui-sounds.ts').then(({ playOpening, openingSoundOf, uiVolume }) =>
+      playOpening(openingSoundOf({ intro_sound: sound.value }), Math.max(0.35, uiVolume(store.state.site.display as { sounds?: number } | null))),
+    );
+  });
+  music.append(setting('table.intro_sound', 'dialog:place', sound), listen);
+  physical.append(group('Opening music', music, 'What the table’s speakers play as it opens: a long swell and rising harp that bloom into a full chord as the place is revealed, one warm chord struck at once like a computer starting, or a hushed chord that opens into a bright one. It is made live, timed to the opening, at the volume of the interface sounds, and only while the controller’s sound is on.'));
   return [about, physical];
 }
 

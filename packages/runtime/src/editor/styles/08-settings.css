@@ -347,3 +347,14 @@
   margin-top: 4px;
   font-variant-numeric: tabular-nums;
 }
+
+/* Table size and place › Opening music (#784): the choice and a Listen button on one row. */
+.ed-music {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ed-music select {
+  flex: 1;
+  min-width: 0;
+}
