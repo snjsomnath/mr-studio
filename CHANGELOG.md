@@ -4,6 +4,22 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.65.0 (2026-11-28)
+
+### New
+
+#### Charts described in a few lines of JSON (#675)
+
+A new Chart panel draws stacked bars, lines, areas, points, target lines, rings and heat cells from a short description, without code. It takes the rows a layer publishes or a dataset query. Up to three marks share one set of axes, such as bars with a target line. It is drawn by MR Studio itself, so it always uses the theme's type and colours. A description that asks for raw colours or fonts is refused, and its reading cost comes from what it draws, so a chart can't overload its panel.
+
+![Stacked bars with a target line, solar and demand areas, visitors as heat cells, a scatter of use by size and a ring by source](docs/screenshots/675-chart-spec.png)
+
+#### Panels linked with the table (#676)
+
+A bars, list, donut or chart panel can now set `"link": "buildings"` (one of the layer's entity sets). Tapping a bar picks that building on the table, where it is outlined and the attention cue plays, and a building picked on the table lights up its bar on every linked panel while the rest step back. A dataset panel can follow the pick (`follow_pick`), so a headline shows the picked building's own number, and `label_by` names grouped bars by a column such as `name`. A layer made only of layer.json now gets its entities picked and outlined on the table too.
+
+![A bar tapped on the TV, and the same building outlined on the table](docs/screenshots/676-linked-panels.png)
+
 ## 0.64.0 (2026-11-28)
 
 ### New
