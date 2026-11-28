@@ -3,14 +3,16 @@
 use super::*;
 
 /// Get a table from a repository…: clones it into the sites folder; Home lists it from there.
+/// `token` is an access token pasted for a private repository (#780), kept for its server once
+/// the table is here.
 #[tauri::command]
-pub(crate) async fn table_from_git(shell: State<'_, Shell>, remote: String) -> Result<SiteEntry, String> {
+pub(crate) async fn table_from_git(shell: State<'_, Shell>, remote: String, token: Option<String>) -> Result<SiteEntry, String> {
     let remote = remote.trim().to_string();
     if remote.is_empty() {
         return Err("Paste the repository's address, as its Clone button shows it.".into());
     }
     let into = shell.sites_folders.first().cloned().ok_or("There is no sites folder to keep the table in.")?;
-    let path = tokio::task::spawn_blocking(move || git_tables::clone(&remote, &into)).await.map_err(text)??;
+    let path = tokio::task::spawn_blocking(move || git_tables::clone(&remote, &into, token.as_deref())).await.map_err(text)??;
     let entry = sites::describe(sites::canonical(path), "sites folder");
     tracing::info!("got table '{}' from a repository into {}", entry.name, entry.path.display());
     Ok(entry)
@@ -72,4 +74,21 @@ pub(crate) async fn table_git_take_theirs(app: AppHandle, shell: State<'_, Shell
         app.state::<Shell>().operator.note(format!("'{}' is now the repository's version.", running.name));
     }
     Ok(taken)
+}
+
+/// Sign in… on a table's card (#780): keeps an access token for the repository's server in the
+/// keychain, replacing the one there was. Home asks the repository again afterwards.
+#[tauri::command]
+pub(crate) async fn git_signin_save(host: String, token: String) -> Result<(), String> {
+    let host = host.trim().to_ascii_lowercase();
+    if host.is_empty() || host.contains(['/', ' ', '@']) {
+        return Err("That is not a git server's name.".into());
+    }
+    tokio::task::spawn_blocking(move || mrs_host::git_signin::save(&host, &token)).await.map_err(text)?
+}
+
+/// Forget the sign-in: this computer no longer keeps a token for the server.
+#[tauri::command]
+pub(crate) async fn git_signin_forget(host: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || mrs_host::git_signin::forget(host.trim())).await.map_err(text)?
 }

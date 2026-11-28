@@ -78,3 +78,10 @@ Home says when a new version is out. Press **Download**, open the file it saves,
 ## Still stuck
 
 Note what you did, what you expected and what happened. Then choose **Help › Copy diagnostics** in the app's menu (or **Copy diagnostics** on the editor's Help tab): it copies one report with the version, the table, how each layer is doing, errors in the windows, the displays and the end of the app's log, ready to paste into an issue or an email to whoever looks after your MR Studio. Keys are never in it. **Save diagnostics…** writes the same report to a file, and **Open log folder** shows the app's log and the day's operator log.
+
+## A table from GitHub or GitLab says it wants a sign-in, or will not publish
+
+1. The repository is private. Press **Sign in…** on the table's card on Home and paste an access token from the website.
+2. If the card says the token was not accepted, it has expired or was made for another repository. Make a new one and paste it with **Signed in**, then the new token.
+3. If it may read but not publish, the token is read-only: make one that may write.
+4. *Keep a table on GitHub or GitLab* says which boxes to tick on each website.

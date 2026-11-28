@@ -116,13 +116,27 @@
       </dialog>
       <dialog id="git-dialog" class="confirm" aria-labelledby="git-title">
         <h2 id="git-title">Get a table from a git repository</h2>
-        <p>Paste the repository's address, as its Clone button shows it. The table is kept in your tables folder and follows the repository: press Update on its card when a new version is published. Signing in is git's own.</p>
+        <p>Paste the repository's address, as its Clone button shows it (the HTTPS one). The table is kept in your tables folder and follows the repository: press Update on its card when a new version is published.</p>
         <label class="field">Address <input id="git-remote" placeholder="https://git.chalmers.se/group/chalmers-table.git" spellcheck="false" autocomplete="off" /></label>
+        <label class="field">Access token <small>(only for a private repository)</small> <input id="git-token" type="password" placeholder="Paste it here" spellcheck="false" autocomplete="off" /></label>
+        <p class="hint">The token is kept in this computer's keychain for that server and never goes into the table. <button type="button" class="link git-guide">How do I make one?</button></p>
         <p id="git-progress" class="hint" hidden>Getting the table… a large one with videos takes a while.</p>
         <p id="git-error" class="error" role="alert" hidden></p>
         <div class="actions">
           <button type="button" id="git-cancel">Cancel</button>
           <button type="button" id="git-confirm" class="primary">Get the table</button>
+        </div>
+      </dialog>
+      <dialog id="signin-dialog" class="confirm" aria-labelledby="signin-title">
+        <h2 id="signin-title">Sign in to the repository</h2>
+        <p id="signin-text"></p>
+        <label class="field">Access token <input id="signin-token" type="password" placeholder="Paste it here" spellcheck="false" autocomplete="off" /></label>
+        <p class="hint">Kept in this computer's keychain, never in the table. <button type="button" class="link git-guide">How do I make one?</button></p>
+        <p id="signin-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="signin-forget" class="danger" hidden>Forget the sign-in</button>
+          <button type="button" id="signin-cancel">Cancel</button>
+          <button type="button" id="signin-confirm" class="primary">Sign in</button>
         </div>
       </dialog>
       <dialog id="publish-dialog" class="confirm" aria-labelledby="publish-title">

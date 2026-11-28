@@ -6,9 +6,12 @@
 //! When both happened, the author chooses: keep this computer's version as a separate table
 //! (Duplicate) and take the repository's, or just take the repository's. One computer authors a
 //! table; the others follow it. Nothing happens while the table is on the screens, and only
-//! when someone presses a button. Signing in is git's own (Git Credential Manager, an SSH key
-//! or a token in the address), so no password passes through MR Studio. What belongs to this
-//! computer (calibration, .mrstudio, .cache) is never published and is left as it is.
+//! when someone presses a button. Signing in (#780) is an access token pasted once in Home and
+//! kept in the keychain (`mrs_host::git_signin`), handed to git for that server only through a
+//! credential helper that reads it from the environment, so it never lands in the table's
+//! repository address, its .git/config or a log. Without one, git's own sign-in still works
+//! (Git Credential Manager, an SSH key). What belongs to this computer (calibration,
+//! .mrstudio, .cache) is never published and is left as it is.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,12 +33,75 @@ pub struct GitState {
     pub ahead: u32,
     /// Why the repository could not be reached, in words.
     pub problem: Option<String>,
+    /// The server a token signs in to (`git.chalmers.se`), for an https address. None for an
+    /// SSH address, which signs in with its key.
+    pub host: Option<String>,
+    /// Whether this computer keeps a token for that server.
+    pub signed_in: bool,
+}
+
+/// A sign-in for one git server (#780): the token pasted in Home, and the user name git sends
+/// with it. GitHub and GitLab both take any user name with a token; these are the ones their
+/// own guides use.
+#[derive(Clone)]
+pub struct Signin {
+    user: String,
+    token: String,
+}
+
+impl Signin {
+    fn new(host: &str, token: &str) -> Self {
+        let user = if host == "github.com" { "x-access-token" } else { "oauth2" };
+        Self { user: user.into(), token: token.trim().into() }
+    }
+}
+
+/// The server of an https address: `https://git.chalmers.se/group/table.git` → `git.chalmers.se`.
+/// None for SSH (`git@github.com:...`) and anything else a token does not work with.
+pub fn host_of(remote: &str) -> Option<String> {
+    let rest = remote.trim().strip_prefix("https://")?;
+    let authority = rest.split('/').next()?;
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host).to_ascii_lowercase();
+    (!host.is_empty()).then_some(host)
+}
+
+/// Gives git the token on stdin when it asks (`get`), and nothing for `store` or `erase`. The
+/// token itself comes from the environment, never the command line, which others can see.
+const HELPER: &str =
+    r#"credential.helper=!f() { test "$1" = get && printf 'username=%s\npassword=%s\n' "$MRS_GIT_USER" "$MRS_GIT_TOKEN"; }; f"#;
+
+/// What reaches the repository's server (or, for merge and reset, may fetch Git LFS files).
+fn reaches_server(args: &[&str]) -> bool {
+    matches!(args.first(), Some(&("clone" | "fetch" | "push" | "pull" | "ls-remote" | "lfs" | "merge" | "reset" | "checkout")))
+}
+
+/// The token kept for the repository this git command reaches, if there is one.
+fn kept_signin(dir: Option<&Path>, args: &[&str]) -> Option<Signin> {
+    if !reaches_server(args) {
+        return None;
+    }
+    let remote = if args.first() == Some(&"clone") {
+        args.iter().find(|a| a.contains("://"))?.to_string()
+    } else {
+        run(dir, &["config", "--get", "remote.origin.url"], Duration::from_secs(10), None).ok()?
+    };
+    let host = host_of(&remote)?;
+    mrs_host::git_signin::token(&host).map(|token| Signin::new(&host, &token))
 }
 
 fn git(dir: Option<&Path>, args: &[&str], timeout: Duration) -> Result<String, String> {
+    let signin = kept_signin(dir, args);
+    run(dir, args, timeout, signin.as_ref())
+}
+
+fn run(dir: Option<&Path>, args: &[&str], timeout: Duration, signin: Option<&Signin>) -> Result<String, String> {
     let mut command = Command::new("git");
     if let Some(dir) = dir {
         command.current_dir(dir);
+    }
+    if let Some(signin) = signin {
+        // Only this token for this command: the empty helper clears any others first.
+        command.args(["-c", "credential.helper=", "-c", HELPER]).env("MRS_GIT_USER", &signin.user).env("MRS_GIT_TOKEN", &signin.token);
     }
     // Never stop to ask for a password in a terminal nobody sees.
     command.args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(std::process::Stdio::null());
@@ -60,29 +126,44 @@ fn git(dir: Option<&Path>, args: &[&str], timeout: Duration) -> Result<String, S
         Ok(String::from_utf8_lossy(&output.stdout).trim_end().to_string())
     } else {
         let said = String::from_utf8_lossy(&output.stderr);
-        Err(plain(said.trim()))
+        Err(plain(said.trim(), signin.is_some()))
     }
 }
 
-/// Git's own words, made into advice where we know what they mean.
-fn plain(said: &str) -> String {
+/// Git's own words, made into advice where we know what they mean. `signed` says whether a
+/// token from Home went with the command.
+fn plain(said: &str, signed: bool) -> String {
     let lower = said.to_ascii_lowercase();
-    if lower.contains("authentication") || lower.contains("could not read username") || lower.contains("permission denied") {
-        "The repository wants a sign-in. Sign in once with git on this computer (or use an address with a read-only token), then try again."
-            .into()
+    if lower.contains("authentication")
+        || lower.contains("could not read username")
+        || lower.contains("permission denied")
+        || lower.contains("access denied")
+        || lower.contains("invalid username or")
+    {
+        if signed {
+            "The repository did not accept this computer's access token. It may have expired or may not include this repository. Make a new one and press Sign in… on the table."
+                .into()
+        } else {
+            "The repository is private and wants a sign-in. Paste an access token with Sign in… on the table (or in Get a table from a git repository…). Help, Keep a table on GitHub or GitLab, shows how to make one."
+                .into()
+        }
     } else if lower.contains("403")
         || lower.contains("write access")
         || lower.contains("not allowed to push")
         || lower.contains("protected branch")
         || lower.contains("read-only")
     {
-        "This computer may read the repository but not publish to it. Ask its owner for write access, or sign in with an account that has it."
+        "This computer may read the repository but not publish to it. Press Sign in… on the table and paste an access token that may write (Contents: Read and write on GitHub, write_repository on GitLab), or ask the repository's owner for write access."
             .into()
     } else if lower.contains("exceeds") || lower.contains("file size limit") || lower.contains("too large") {
         "A file is too large for the repository. Keep large videos and rasters with Git LFS (see the table template's README), then publish again."
             .into()
     } else if lower.contains("not found") || lower.contains("does not exist") {
-        "There is no repository at that address, or this computer may not read it.".into()
+        if signed {
+            "There is no repository at that address, or this computer's access token does not include it.".into()
+        } else {
+            "There is no repository at that address, or it is private: paste an access token with it.".into()
+        }
     } else if lower.contains("could not resolve host") || lower.contains("unable to access") {
         "The repository could not be reached. Check the network.".into()
     } else {
@@ -111,7 +192,19 @@ pub fn follows(table: &Path) -> bool {
 
 /// Gets the table at `remote` into a new folder in `into`. Large files kept with Git LFS come
 /// too when Git LFS is installed; a table that needs it says so when it is not.
-pub fn clone(remote: &str, into: &Path) -> Result<PathBuf, String> {
+///
+/// `token` is one pasted in Home for a private repository: it goes with this clone and, once the
+/// table is here, is kept for the server so Update and Publish use it too.
+pub fn clone(remote: &str, into: &Path, token: Option<&str>) -> Result<PathBuf, String> {
+    let fresh = match token.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(token) => {
+            let host = host_of(remote).ok_or(
+                "An access token works with an address that starts with https://. Copy the address from the HTTPS choice of the repository's Clone button.",
+            )?;
+            Some((host.clone(), Signin::new(&host, token)))
+        }
+        None => None,
+    };
     let name = folder_for(remote).ok_or("That does not look like a repository's address.")?;
     let mut target = into.join(&name);
     let mut n = 2;
@@ -121,10 +214,19 @@ pub fn clone(remote: &str, into: &Path) -> Result<PathBuf, String> {
     }
     std::fs::create_dir_all(into).map_err(|e| e.to_string())?;
     let target_text = target.to_string_lossy().to_string();
-    git(None, &["clone", "--", remote, &target_text], Duration::from_secs(600))?;
+    let args = ["clone", "--", remote, &target_text];
+    match &fresh {
+        Some((_, signin)) => run(None, &args, Duration::from_secs(600), Some(signin)),
+        None => git(None, &args, Duration::from_secs(600)),
+    }?;
     if !target.join("site.json").is_file() {
         let _ = std::fs::remove_dir_all(&target);
         return Err("That repository is not a table: it has no site.json at the top.".into());
+    }
+    if let Some((host, signin)) = &fresh {
+        mrs_host::git_signin::save(host, &signin.token).map_err(|e| {
+            format!("The table is here, but this computer could not keep the access token ({e}). Press Sign in… on its card.")
+        })?;
     }
     lfs_check(&target)?;
     Ok(target)
@@ -157,7 +259,9 @@ pub fn state(table: &Path) -> GitState {
     };
     let behind = count("HEAD..@{u}");
     let ahead = count("@{u}..HEAD").unwrap_or(0);
-    GitState { remote: shown(&remote), behind, changed_here, ahead, problem: fetched.err() }
+    let host = host_of(&remote);
+    let signed_in = host.as_deref().is_some_and(mrs_host::git_signin::has);
+    GitState { remote: shown(&remote), behind, changed_here, ahead, problem: fetched.err(), host, signed_in }
 }
 
 /// What belongs to this computer and is never published: calibration, history, caches.
@@ -381,7 +485,7 @@ mod tests {
         run(&dir, &["clone", "-q", "--bare", "work", "chalmers-table.git"]);
         run(&work, &["remote", "add", "origin", remote.to_str().unwrap()]);
 
-        let here = clone(remote.to_str().unwrap(), &dir.join("sites")).unwrap();
+        let here = clone(remote.to_str().unwrap(), &dir.join("sites"), None).unwrap();
         assert_eq!(here.file_name().unwrap(), "chalmers-table");
         assert!(follows(&here));
         assert_eq!(state(&here).behind, Some(0));
@@ -405,7 +509,7 @@ mod tests {
         let refused = update(&here).unwrap_err();
         assert!(refused.contains("site.json"), "{refused}");
 
-        assert!(clone(dir.join("nothing.git").to_str().unwrap(), &dir.join("sites")).is_err());
+        assert!(clone(dir.join("nothing.git").to_str().unwrap(), &dir.join("sites"), None).is_err());
         assert_eq!(shown("https://oauth2:secret@git.chalmers.se/group/table.git"), "git.chalmers.se/group/table");
         assert_eq!(folder_for("git@github.com:me/lindholmen.git").as_deref(), Some("lindholmen"));
         assert_eq!(folder_for(r"C:\Users\me\chalmers-table.git").as_deref(), Some("chalmers-table"));
@@ -428,8 +532,8 @@ mod tests {
         let remote = dir.join("lindholmen.git");
         let remote = remote.to_str().unwrap();
         // The author's computer and the studio computer.
-        let author = clone(remote, &dir.join("author")).unwrap();
-        let studio = clone(remote, &dir.join("studio")).unwrap();
+        let author = clone(remote, &dir.join("author"), None).unwrap();
+        let studio = clone(remote, &dir.join("studio"), None).unwrap();
         let edit = |table: &Path, text: &str| std::fs::write(table.join("notes.md"), text).unwrap();
 
         assert_eq!(publish(&author, "nothing yet"), Err(NotPublished::Nothing));
@@ -481,5 +585,50 @@ mod tests {
         let back = state(&author);
         assert_eq!((back.changed_here.as_slice(), back.ahead), (["notes.md".to_string()].as_slice(), 0));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_token_signs_in_to_its_https_server_only() {
+        assert_eq!(host_of("https://git.chalmers.se/group/table.git").as_deref(), Some("git.chalmers.se"));
+        assert_eq!(host_of("https://oauth2:abc@GitHub.com/team/table").as_deref(), Some("github.com"));
+        assert_eq!(host_of("git@github.com:team/table.git"), None);
+        assert_eq!(host_of("http://example.com/table.git"), None);
+        assert_eq!(Signin::new("github.com", " t ").user, "x-access-token");
+        assert_eq!(Signin::new("git.chalmers.se", "t").user, "oauth2");
+        assert!(reaches_server(&["fetch", "--quiet", "origin"]) && !reaches_server(&["status"]));
+        // A token pasted for an SSH address is refused before anything runs.
+        let into = std::env::temp_dir().join(format!("mrs-git-ssh-{}", std::process::id()));
+        assert!(clone("git@github.com:team/table.git", &into, Some("token")).unwrap_err().contains("https://"));
+    }
+
+    #[test]
+    fn git_gets_the_token_from_the_helper_and_not_the_command_line() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let signin = Signin::new("git.chalmers.se", "glpat-secret");
+        let mut child = Command::new("git")
+            .args(["-c", "credential.helper=", "-c", HELPER, "credential", "fill"])
+            .env("MRS_GIT_USER", &signin.user)
+            .env("MRS_GIT_TOKEN", &signin.token)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::Write as _;
+        child.stdin.take().unwrap().write_all(b"protocol=https\nhost=git.chalmers.se\n\n").unwrap();
+        let said = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
+        assert!(said.contains("username=oauth2\n") && said.contains("password=glpat-secret\n"), "{said}");
+        assert!(!HELPER.contains("glpat"));
+    }
+
+    #[test]
+    fn sign_in_failures_say_what_to_do() {
+        let without = plain("fatal: could not read Username for 'https://git.chalmers.se': terminal prompts disabled", false);
+        assert!(without.contains("Sign in…") && without.contains("access token"));
+        let refused = plain("remote: HTTP Basic: Access denied\nfatal: Authentication failed", true);
+        assert!(refused.contains("did not accept"));
+        assert!(plain("remote: Repository not found.", true).contains("token does not include it"));
     }
 }

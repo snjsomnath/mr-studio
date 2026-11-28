@@ -116,6 +116,9 @@ dialog .choice { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0
 .tables button.git-update { all: unset; cursor: pointer; margin: -6px 12px 9px; color: var(--accent); font-size: 12px; font-weight: 600; }
 .tables button.git-update:hover { text-decoration: underline; }
 .tables .git-from { color: var(--muted); }
+.tables button.git-signin { color: var(--muted); font-weight: 500; }
+.tables button.git-signin.wants { color: var(--accent); font-weight: 600; }
+.tables button.git-update + button.git-signin { margin-top: -3px; }
 .hint button.link { all: unset; cursor: pointer; color: var(--accent); }
 .hint button.link:hover { text-decoration: underline; }
 dialog .field { display: grid; gap: 4px; margin: 10px 0; }
