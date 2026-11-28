@@ -94,6 +94,10 @@ declare module "@mrstudio/sdk/expression" {
             params?: Record<string, unknown>;
             shared?: Record<string, unknown>;
             site?: Record<string, unknown>;
+            pick?: {
+                set: string;
+                id: string;
+            } | null;
         }>;
     }
     /** A panel prop or look setting worked out by an expression: `{ "expr": [...] }`. */
@@ -571,6 +575,12 @@ declare module "@mrstudio/sdk/types" {
          * Only small sizes (`chip`, `tile`, `wide`); rules in docs/contracts/present.md, Ribbon.
          */
         ribbon?: boolean;
+        /**
+         * Links the panel with the table (#676): the id of one of the layer's entity sets. Tapping a bar,
+         * row or part whose `id` is an entity picks it on the table; a pick on the table or another panel
+         * lights up its bar here. Only widgets that list things link (bars, list, donut, chart).
+         */
+        link?: string;
     }
     /** `tv` in site.json. */
     /**
@@ -2029,6 +2039,11 @@ declare module "@mrstudio/sdk/widgets" {
             shared: Record<string, unknown>;
             site: Record<string, unknown>;
         };
+        /**
+         * The panel's link with the table (#676), when it sets `link`: the entity set, which one is
+         * picked now, and a way to pick one (null: none). Absent when the panel has no link.
+         */
+        link?: PanelLink;
         /** For `custom` only: hands the element to the layer's `panel` function. */
         custom?: (el: HTMLElement) => {
             update?(): void;
@@ -2038,6 +2053,17 @@ declare module "@mrstudio/sdk/widgets" {
          * then the runtime's; `{name}` is filled from `vars`. Absent outside the runtime: say the text as it is.
          */
         say?: (text: string, vars?: Record<string, string | number>) => string;
+    }
+    /** A panel's link with the table (#676). */
+    export interface PanelLink {
+        /** The entity set the panel's items stand for. */
+        readonly set: string;
+        /** False where the panel can't be touched (the table's ribbon): it shows the pick, nothing more. */
+        readonly touch: boolean;
+        /** The id of the entity of this set picked now, or null. */
+        picked(): string | null;
+        /** Picks an entity for every surface, or none. */
+        pick(id: string | null): void;
     }
     /** A layer's controls as a panel reaches them: the host checks every change as it does the controller's. */
     export interface PanelControls {
@@ -2075,6 +2101,8 @@ declare module "@mrstudio/sdk/widgets" {
         props: Record<string, PropSpec>;
         /** Stricter limits on a list prop for a size, such as fewer bars in a `wide` panel. */
         listMax?: (prop: string, size: PanelSize) => number | undefined;
+        /** Whether a panel of it may set `link` (#676): its items stand for table entities by their `id`. */
+        links?: boolean;
         /** What the panel costs: the number of separate things a visitor has to read. */
         reads(props: Record<string, any>, size: PanelSize): number;
         /** Builds the widget inside a panel body. Only called in a browser. */
@@ -3133,6 +3161,16 @@ declare module "@mrstudio/sdk/data-query" {
         group_by?: string;
         /** With group_by: the order of the list. */
         order?: (typeof DATA_ORDERS)[number];
+        /**
+         * With group_by: a column whose value names each group on the screen, such as a building's name
+         * when `group_by` is its id (#676). The group's own value stays its `id`, which links it to the table.
+         */
+        label_by?: string;
+        /**
+         * A column holding the id of a table entity (#676): while one is picked on the table or on a
+         * panel, only its rows count; with nothing picked, all rows do.
+         */
+        follow_pick?: string;
         /** A column holding time (an hour, a year, a step): only rows at or before `at` count. */
         time?: string;
         /** Where the time is now, usually the shared play head: `["bind", "params.hour"]`. */
@@ -3142,6 +3180,7 @@ declare module "@mrstudio/sdk/data-query" {
     export type DataResult = number | string | {
         label: string;
         value: number;
+        id: string;
     }[] | null;
     /** Whether a prop is a data query: an object with `data`. */
     export function isDataQuery(value: unknown): value is DataQuery;

@@ -75,6 +75,11 @@ export interface WidgetEnv {
    * the site. For widgets whose own content is bound, such as a drawing's `data-bind`.
    */
   source?: () => { params: Record<string, unknown>; shared: Record<string, unknown>; site: Record<string, unknown> };
+  /**
+   * The panel's link with the table (#676), when it sets `link`: the entity set, which one is
+   * picked now, and a way to pick one (null: none). Absent when the panel has no link.
+   */
+  link?: PanelLink;
   /** For `custom` only: hands the element to the layer's `panel` function. */
   custom?: (el: HTMLElement) => { update?(): void } | void;
   /**
@@ -82,6 +87,18 @@ export interface WidgetEnv {
    * then the runtime's; `{name}` is filled from `vars`. Absent outside the runtime: say the text as it is.
    */
   say?: (text: string, vars?: Record<string, string | number>) => string;
+}
+
+/** A panel's link with the table (#676). */
+export interface PanelLink {
+  /** The entity set the panel's items stand for. */
+  readonly set: string;
+  /** False where the panel can't be touched (the table's ribbon): it shows the pick, nothing more. */
+  readonly touch: boolean;
+  /** The id of the entity of this set picked now, or null. */
+  picked(): string | null;
+  /** Picks an entity for every surface, or none. */
+  pick(id: string | null): void;
 }
 
 /** A layer's controls as a panel reaches them: the host checks every change as it does the controller's. */
@@ -118,6 +135,8 @@ export interface WidgetDefinition {
   props: Record<string, PropSpec>;
   /** Stricter limits on a list prop for a size, such as fewer bars in a `wide` panel. */
   listMax?: (prop: string, size: PanelSize) => number | undefined;
+  /** Whether a panel of it may set `link` (#676): its items stand for table entities by their `id`. */
+  links?: boolean;
   /** What the panel costs: the number of separate things a visitor has to read. */
   reads(props: Record<string, any>, size: PanelSize): number;
   /** Builds the widget inside a panel body. Only called in a browser. */

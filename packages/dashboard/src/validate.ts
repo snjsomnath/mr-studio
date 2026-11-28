@@ -18,7 +18,7 @@ export interface Issue {
   message: string;
 }
 
-const BIND_PATH = /^(params|shared|site)\.[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+const BIND_PATH = /^((params|shared|site)\.[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*|pick\.(id|set))$/;
 
 export function isBinding(value: unknown): value is Binding {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && typeof (value as Binding).bind === 'string';
@@ -167,7 +167,11 @@ export function validatePanel(spec: PanelSpec, registry: WidgetRegistry, path = 
   else if ([...spec.title].length > TEXT.title) issues.push({ path: `${path}.title`, rule: 'text', message: `is ${[...spec.title].length} characters, the limit is ${TEXT.title}` });
 
   for (const key of Object.keys(spec)) {
-    if (!['id', 'widget', 'size', 'title', 'props', 'visibleWhen', 'hideWhenEmpty', 'tone', 'showIf', 'priority', 'at', 'layer', 'ribbon'].includes(key)) issues.push({ path: `${path}.${key}`, rule: 'schema', message: 'is not a panel field' });
+    if (!['id', 'widget', 'size', 'title', 'props', 'visibleWhen', 'hideWhenEmpty', 'tone', 'showIf', 'priority', 'at', 'layer', 'ribbon', 'link'].includes(key)) issues.push({ path: `${path}.${key}`, rule: 'schema', message: 'is not a panel field' });
+  }
+  if (spec.link !== undefined) {
+    if (typeof spec.link !== 'string' || !/^[a-z0-9_-]+$/i.test(spec.link)) issues.push({ path: `${path}.link`, rule: 'schema', message: "names one of the layer's entity sets, such as \"buildings\"" });
+    else if (!widget.links) issues.push({ path: `${path}.link`, rule: 'schema', message: `${widget.name} does not link with the table; bars, list, donut and chart do` });
   }
   // A tone is a theme slot or an expression that works one out; showIf is an expression (#672).
   if (spec.tone !== undefined) {

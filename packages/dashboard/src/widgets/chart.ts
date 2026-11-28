@@ -6,6 +6,7 @@ import { formatValue } from '../bind.ts';
 import { defineWidget } from '../registry.ts';
 import { PANEL_TONES, TEXT } from '../rules.ts';
 import { h, setText } from './dom.ts';
+import { itemEntity, linker } from './link.ts';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -186,9 +187,20 @@ export const chart = defineWidget({
     unit: { kind: 'text', max: TEXT.unit, label: 'Unit of the values' },
     decimals: { kind: 'number', min: 0, max: 2, label: 'Decimals' },
   },
+  links: true,
   reads: (props) => chartReads((props.spec ?? {}) as ChartSpec),
-  mount(el) {
+  mount(el, env) {
     const wrap = h('div', 'mrs-series mrs-chart');
+    // Bars and points stand for table entities by their row's `id`, else their x value (#676).
+    const link = linker(env);
+    const linked: HTMLElement[] = [];
+    const entityOf = (r: Record<string, unknown>, field: string | undefined) => itemEntity({ id: r.id ?? (field ? r[field] : undefined) });
+    const tie = (node: Element, id: string | undefined) => {
+      const el = node as unknown as HTMLElement;
+      link.mark(el, id);
+      link.wire(el);
+      linked.push(el);
+    };
     const legend = h('div', 'mrs-chart-legend');
     const plot = h('div', 'mrs-plot');
     const top = h('span', 'mrs-plot-max');
@@ -330,6 +342,7 @@ export const chart = defineWidget({
               const y1 = Y(base + v);
               const bar = svg('rect', { x: X(r[enc.x.field!]) - band * 0.36, width: band * 0.72, y: Math.min(y0, y1), height: Math.abs(y0 - y1) });
               bar.style.fill = colour;
+              tie(bar, entityOf(r, enc.x.field));
               area.append(bar);
             }
           } else if ((layer.mark === 'line' || layer.mark === 'area') && enc.x && enc.y) {
@@ -350,6 +363,7 @@ export const chart = defineWidget({
               dot.style.left = `${X(r[enc.x.field!])}%`;
               dot.style.top = `${Y(r[enc.y.field!])}%`;
               dot.style.background = colour;
+              tie(dot, entityOf(r, enc.x.field));
               dots.append(dot);
             }
           } else if (layer.mark === 'rect' && enc.x && enc.y) {
@@ -393,7 +407,9 @@ export const chart = defineWidget({
       fit,
       update(props) {
         last = props;
+        linked.length = 0;
         draw(last);
+        link.show(linked, wrap);
         fit();
       },
     };

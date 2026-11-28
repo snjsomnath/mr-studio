@@ -3,7 +3,7 @@
 // one, and the ones whose values were changed, on the table. No layer code takes part.
 
 import { entityFeatures, entityOverrides, loadSiteData, pickEntity } from '@mrstudio/sdk';
-import type { CanvasOverlay, Connection, EntityFeature, EntitySet, MapHandle, Position, SiteInfo, TablePointer } from '@mrstudio/sdk';
+import type { CanvasOverlay, Connection, EntityFeature, EntitySet, MapHandle, Position, SiteInfo, TablePointer, ToolGeometry } from '@mrstudio/sdk';
 
 import type { Store } from './store.ts';
 
@@ -43,12 +43,18 @@ export function entitiesOnTable(options: {
   map: MapHandle;
   pointer: TablePointer;
   onFrame(callback: () => void): void;
+  /** Plays the attention cue (#105) where an entity picked somewhere else is (#676). */
+  cue?(geometry: ToolGeometry): void;
 }): void {
   const { layer, sets, store, connection } = options;
   const features = new Map<string, EntityFeature[]>();
   for (const set of sets) void loadEntities(store.state.site, set).then((list) => features.set(set.id, list));
 
   const presses = new Map<string, { at: [number, number]; time: number }>();
+  // A pick made on the table is seen where it was tapped; one made on a panel or the controller's
+  // list gets the attention cue, so the eye finds it on the model (#676).
+  let tapped = '';
+  let heard = JSON.stringify(store.state.layers[layer]?.selection ?? null);
   options.pointer.on((sample) => {
     if (sample.phase === 'down') presses.set(sample.id, { at: sample.point, time: sample.time });
     if (sample.phase !== 'up') return;
@@ -61,6 +67,7 @@ export function entitiesOnTable(options: {
       if (!hit) continue;
       const now = store.state.layers[layer]?.selection;
       if (now?.set !== set.id || now.id !== hit.id) {
+        tapped = `${set.id}/${hit.id}`;
         connection.request('layer.select', { layer, set: set.id, id: hit.id }).catch((error) => console.warn(`[${layer}] ${error.message}`));
       }
       return;
@@ -74,6 +81,16 @@ export function entitiesOnTable(options: {
     const state = store.state.layers[layer];
     if (!state) return;
     const selection = state.selection ?? null;
+    const now = JSON.stringify(selection);
+    if (now !== heard) {
+      heard = now;
+      const picked = selection ? (features.get(selection.set) ?? []).find((f) => f.id === selection.id) : undefined;
+      if (picked && `${selection!.set}/${selection!.id}` !== tapped) {
+        const shape = cueShape(picked.geometry);
+        if (shape) options.cue?.(shape);
+      }
+      tapped = '';
+    }
     const changed = sets.map((set) => Object.keys(entityOverrides(state.params, set.id)));
     const key = JSON.stringify([canvas.revision, canvas.width, selection, changed, features.size]);
     // The picked one breathes, so the eye finds it; the rest is redrawn only when it changes.
@@ -141,4 +158,16 @@ export function entitiesOnTable(options: {
       g.shadowBlur = 0;
     });
   });
+}
+
+/** An entity's shape as the attention cue takes it: one point, line or area (the first part of a multi). */
+export function cueShape(geometry: EntityFeature['geometry']): ToolGeometry | undefined {
+  switch (geometry.type) {
+    case 'MultiPolygon':
+      return geometry.coordinates[0] ? { type: 'Polygon', coordinates: geometry.coordinates[0] } : undefined;
+    case 'MultiLineString':
+      return geometry.coordinates[0] ? { type: 'LineString', coordinates: geometry.coordinates[0] } : undefined;
+    default:
+      return geometry as ToolGeometry;
+  }
 }

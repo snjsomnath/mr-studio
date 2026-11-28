@@ -409,8 +409,8 @@ test('a panel may read a table dataset and reduce it (#670)', () => {
   const bars: PanelSpec = { id: 'by', widget: 'bars', size: 'wide', title: 'By building', props: { items: { data: 'energy', sum: 'kwh', group_by: 'building' }, unit: 'kWh' } };
   assert.deepEqual(validatePanel(bars, registry), []);
   assert.deepEqual(resolveProps(registry.get('bars')!, bars.props, 'wide', source).items, [
-    { label: 'School', value: 210 },
-    { label: 'Library', value: 200 },
+    { label: 'School', value: 210, id: 'School' },
+    { label: 'Library', value: 200, id: 'Library' },
   ]);
   // Counted as full for the budget, like a bound list.
   assert.equal(panelReads(bars, registry.get('bars')!), 4);
@@ -533,4 +533,34 @@ test('a chart is described in JSON, checked against the subset, and costs what i
   // Rows keep plain values only.
   const resolved = resolveProps(registry.get('chart')!, { spec: bars, rows: [{ a: 1, b: { nested: true }, c: 'x' }, 'not a row'] }, 'block', { params: {}, shared: {}, site: {} });
   assert.deepEqual(resolved.rows, [{ a: 1, c: 'x' }]);
+});
+
+test('a panel links with the table through an entity set (#676)', async () => {
+  const registry = coreWidgets();
+  const bars: PanelSpec = { id: 'by', widget: 'bars', size: 'wide', title: 'By building', link: 'buildings', props: { items: { data: 'energy', sum: 'kwh', group_by: 'id', label_by: 'name' } } };
+  assert.deepEqual(validatePanel(bars, registry), []);
+  assert.deepEqual(validatePanel({ ...bars, widget: 'list', size: 'wide' }, registry), []);
+  assert.deepEqual(validatePanel({ ...bars, widget: 'donut', size: 'wide' }, registry), []);
+  assert.ok(registry.get('chart')!.links, 'a chart links by its rows');
+  assert.ok(validatePanel({ ...bars, widget: 'stat', size: 'tile', props: { value: 3 } }, registry).some((i) => i.path.endsWith('.link') && i.message.includes('does not link')));
+  assert.ok(validatePanel({ ...bars, link: 'two words' } as PanelSpec, registry).some((i) => i.path.endsWith('.link')));
+  // Literal bars may name their entity.
+  assert.deepEqual(validatePanel({ ...bars, props: { items: [{ label: 'Library', value: 3, id: 'b1' }] } }, registry), []);
+  // pick.id is a live value bindings and expressions may read.
+  const picked: PanelSpec = { id: 'p', widget: 'stat', size: 'tile', title: 'Picked', props: { value: { data: 'energy', sum: 'kwh', follow_pick: 'id' } } };
+  assert.deepEqual(validatePanel(picked, registry), []);
+  assert.deepEqual(validatePanel({ ...picked, props: { value: { bind: 'pick.id' } } }, registry), []);
+  const rows = [{ id: 'b1', name: 'Library', kwh: 200 }, { id: 'b2', name: 'School', kwh: 50 }];
+  const source = { params: {}, shared: {}, site: {}, rows: () => rows, pick: { set: 'buildings', id: 'b2' } };
+  assert.equal(resolveProps(registry.get('stat')!, picked.props, 'tile', source).value, 50);
+  assert.equal(resolveProps(registry.get('stat')!, picked.props, 'tile', { ...source, pick: null }).value, 250);
+  const { panelLink } = await import('../src/view.ts');
+  let asked: [string, string | null] | undefined;
+  const layer = { touch: true, selection: { set: 'buildings', id: 'b1' }, select: (set: string, id: string | null) => (asked = [set, id]) } as never;
+  const link = panelLink(bars, layer)!;
+  assert.equal(link.picked(), 'b1');
+  link.pick('b2');
+  assert.deepEqual(asked, ['buildings', 'b2']);
+  assert.equal(panelLink({ link: 'other' }, layer)!.picked(), null);
+  assert.equal(panelLink({}, layer), undefined);
 });
