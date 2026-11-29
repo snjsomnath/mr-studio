@@ -4,6 +4,58 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.70.0 (2026-11-29)
+
+### New
+
+#### A recorded session plays back the same every time (#523)
+
+Playing back a recording now runs on the recording's own time, so the sun, the next tram and every layer's play head show the moment being played rather than today. Layers that scatter things by chance (the wind's streaks, for one) are seeded by the session, so a replay starts the way the session did. While a session records, the projected table keeps a small picture of itself every 30 seconds and at each chapter, and the playback room shows the nearest one in a corner of the table (click to make it bigger). A layer that cannot be replayed the same, such as a live camera, can say `"replay": false`, and the room then shows the kept picture over the table with a note why.
+
+![The playback room with a kept picture of the table in the corner](docs/screenshots/523-same-playback.png)
+
+#### Recorded sessions look after the people in them (#530)
+
+Phones are now always asked before they are recorded, and the notice says plainly what is kept, why, who sees it, for how long (one year), that results may be published for research without identifying anyone, how to change your mind, and who to contact. Starting a recording asks for that contact. On Home, **Participants…** removes everything one person sent when they ask, a recording past its year asks whether to delete it, keep it another year with a reason, or export it for research first, and **Export for research** makes an anonymised CSV and JSON. Exporting warns about data that is not to be shared and leaves field walk photos and sounds out unless you tick them.
+
+![The phone's recording notice, removing a participant, and the export checks](docs/screenshots/530-recording-privacy.png)
+
+#### Add a pictogram or a drawing right where it is used (#763)
+
+A point look's marks now end with a **+** that adds a pictogram from an SVG file: it is checked against the drawings' safe list, kept in the table's `data/media/icons/` and picked straight away. In Controller pages, a Drawing panel chooses its file from the table's drawings, with a **+** beside it that adds one the same way. A file that cannot be used says why and is not copied. Plan drawings still come in through Add media.
+
+![The + beside the point marks, and the Drawing panel's file choice with its +](docs/screenshots/763-add-drawings.png)
+
+#### The opening has a grand reveal, with its own music (#784)
+
+When Present starts, the table now plays music that rises with the build: a long swell and a harp run climbing faster and faster under the streets, then a full warm chord, a soft low boom and bells falling through a hall just as the dark lifts. It is made live, so there is no file to add and it always follows the build. Two other takes, **Bloom** (one chord struck at once, like a computer starting) and **Sunrise** (a hushed chord that opens into a bright one), are under Design › Table size and place › **Opening music**, with **Listen** to hear them there. The build itself has more flourish too: a spark of light at the tip of each street as it traces, a bright edge on each building as it lands, trees that pop in, and a warm wave of light running out from the middle at the reveal. It now lasts 7.5 seconds instead of 6, so the music has time to rise.
+
+![The opening at the reveal: light sparks on the streets and the wave of light](docs/screenshots/784-opening-flourish.png)
+
+#### Publish a table back to its git repository (#776)
+
+A table got from a git repository now has **Publish to the repository** on its Home card once it is changed in the app. It lists the changed files, asks for a few words on what changed, and sends them with git's own sign-in, so no password passes through MR Studio. Calibration and the app's history on this computer are never sent.
+
+It never mixes two versions. When the repository has something newer, Publish waits for Update. When both the repository and this computer changed the table, Home asks what to keep: yours as a separate table beside the repository's, or just the repository's (yours is set aside, not deleted). A repository this computer may only read says so plainly. Make a table on one computer and let the others press Update. **Share** by email stays the way to send a table without git.
+
+![The Publish button on a table's card, the Publish dialog, and the choice when both changed](docs/screenshots/776-publish.jpg)
+
+### Fixes
+
+#### The Drawing panel shows a just-added drawing as chosen straight away (#763)
+
+After **+** adds a drawing, the Drawing panel's file list shows it as chosen at once, instead of briefly showing nothing while the table's drawings are listed again. An older listing that answers late no longer replaces a newer one.
+
+![The Drawing panel's file choice with its +](docs/screenshots/763-add-drawings.png)
+
+#### Home sees a new table version without a restart, and a dropped download says Try again (#570)
+
+Home asks a git-linked table's repository again whenever MR Studio comes back to the front (at most every 20 seconds), every five minutes while Home is shown, and when you pick **Check the repository now** from the card's ⋯ menu. A version pushed while Home is open no longer waits for a restart.
+
+When a download from the repository is cut off partway, Home says so in plain words instead of git's own message, and the button becomes **Try again**.
+
+![A card checked again after a push, and Get a table saying the download was cut off](docs/screenshots/570-recheck-try-again.jpg)
+
 ## 0.69.0 (2026-11-28)
 
 ### New
