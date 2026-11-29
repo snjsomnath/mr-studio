@@ -7,6 +7,7 @@ import { ROLE_WORDS, columnRoles } from './column-roles.ts';
 import { icon } from './icons.ts';
 import { middleInput, stopsInput } from './number-inputs.ts';
 import { dataFormat } from '../data-formats.ts';
+import { duration, fetchOsm } from './osm-fetch.ts';
 import { Picker, type Choice } from '../picker.ts';
 
 /** What a check can offer to change about the file, and the words on its button. */
@@ -380,6 +381,8 @@ export class Importer {
   /** When the work in hand began, and whether it writes, for the progress line. */
   private busySince = 0;
   private writing = false;
+  /** What the host says it is doing while OpenStreetMap is slow (#794), such as "Asking overpass-api.de, try 2 of 4". */
+  private osmWords = '';
   private failed?: string;
   private help = false;
   /** In Add data: what the file is, and the name of a dataset of the author's own. */
@@ -610,7 +613,8 @@ export class Importer {
       else if (heights) words.textContent = seconds < 15 ? `Downloading free elevation…${time}` : `The elevation service is slow, so this can take a minute. It tries each piece again if it has to…${time}`;
       else if (!osm) words.textContent = `Reading ${what}…${time}`;
       else if (seconds < 15) words.textContent = `Asking OpenStreetMap…${time}`;
-      else words.textContent = `OpenStreetMap is busy, so this can take a minute. It tries again, on other servers if it has to…${time}`;
+      // Busy servers can take two or three minutes (#794): say how long, and what the host is trying now.
+      else words.textContent = `Still asking OpenStreetMap, ${duration(seconds)}. Its servers are busy, so this can take a few minutes; it tries other servers if it has to.${this.osmWords ? ` ${this.osmWords}…` : ''}`;
     };
     say();
     const timer = setInterval(() => {
@@ -811,11 +815,13 @@ export class Importer {
 
   /** Fetches one dataset from OpenStreetMap ahead of its check; its refusal, or null when it came. */
   private async askOsm(target: string): Promise<ImportReport | null> {
-    const response = await fetch(`/api/data/osm?${new URLSearchParams({ targets: target })}`, { method: 'POST', body: '' });
-    if (!response.ok) return null;
-    const answer = (await response.json()) as { datasets?: { ok: boolean; report?: ImportReport }[] };
-    const dataset = answer.datasets?.[0];
-    return dataset && !dataset.ok && dataset.report ? dataset.report : null;
+    this.osmWords = '';
+    try {
+      const [dataset] = await fetchOsm([target], ({ words }) => (this.osmWords = words));
+      return dataset && !dataset.ok && dataset.report ? dataset.report : null;
+    } finally {
+      this.osmWords = '';
+    }
   }
 
   /** The columns of the file, each with what MR Studio reads it as: the row's name, a value, kinds, when, where. */

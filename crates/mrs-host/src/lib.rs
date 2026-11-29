@@ -16,6 +16,7 @@ mod hub;
 pub mod kept;
 pub mod layers;
 mod model;
+mod osm_fetch;
 pub mod rasters;
 mod recording_pictures;
 pub mod relay;
@@ -98,6 +99,8 @@ pub struct AppState {
     /// What an OpenStreetMap fetch is doing now, in words ("Asking OpenStreetMap, part 2 of 4"), for
     /// `GET /api/data/osm/status` (#424). Empty when nothing is being asked.
     osm_status: parking_lot::Mutex<String>,
+    /// `POST /api/data/osm` fetches running on the host, so a request can leave and come back (#794).
+    osm_jobs: osm_fetch::Jobs,
     /// The join page's WebRTC bridge (#275): at most one surface carries phones at a time.
     bridge: bridge::BridgeSlot,
     /// The host's own router, for answering phones that come through a relay or the bridge.
@@ -680,6 +683,7 @@ pub async fn start(config: HostConfig) -> anyhow::Result<RunningHost> {
         imports: Default::default(),
         osm_cache: Default::default(),
         osm_status: Default::default(),
+        osm_jobs: Default::default(),
         health: Default::default(),
         bridge: Default::default(),
         views: Default::default(),
@@ -811,7 +815,7 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/model", get(model))
         .route("/api/data/inspect", post(inspect_data))
         .route("/api/data/import", post(import_data))
-        .route("/api/data/osm", post(fetch_osm_all))
+        .route("/api/data/osm", post(osm_fetch::post))
         .route(
             "/api/data/osm/status",
             get(|State(state): State<Arc<AppState>>| async move { Json(json!({ "words": state.osm_status() })) }),
@@ -1328,67 +1332,6 @@ async fn import_data(
 ) -> axum::response::Response {
     data_request(state, from, query, headers, body, true).await
 }
-
-#[derive(serde::Deserialize)]
-struct OsmAllQuery {
-    /// Comma-separated import targets, such as `buildings,trees,walkways,data:roads`.
-    targets: String,
-}
-
-/// `POST /api/data/osm?targets=buildings,trees,walkways,data:roads` (#310): asks OpenStreetMap
-/// once for every target and keeps each answer for the `source=osm` import that follows, which
-/// then asks nothing more. Writes nothing. Answers `{ datasets: [{ dataset, ok, count } | { dataset,
-/// ok: false, report }] }` (`dataset` as layers know it: `roads` for `data:roads`), in the order asked.
-async fn fetch_osm_all(
-    State(state): State<Arc<AppState>>,
-    ConnectInfo(from): ConnectInfo<SocketAddr>,
-    Query(query): Query<OsmAllQuery>,
-) -> axum::response::Response {
-    if !from.ip().is_loopback() {
-        return (StatusCode::FORBIDDEN, Json(json!({ "error": "data can only be added from this computer" }))).into_response();
-    }
-    let mut targets = Vec::new();
-    for name in query.targets.split(',').map(str::trim).filter(|t| !t.is_empty()) {
-        match Target::parse(name) {
-            Ok(target) if !targets.contains(&target) => targets.push(target),
-            Ok(_) => {}
-            Err(error) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response(),
-        }
-    }
-    if targets.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "targets must name at least one dataset" }))).into_response();
-    }
-    // The fetch can take minutes when OpenStreetMap is busy. The answer starts at once and a space
-    // goes out every few seconds until the JSON follows (JSON allows leading spaces), so the app
-    // window's web view, which gives up on a request that is silent for a minute, keeps waiting
-    // (#706). The fetch goes on, and is kept, even if the page goes away.
-    let fetch = tokio::spawn(async move {
-        let datasets: Vec<Value> = state
-            .fetch_osm_all(&targets)
-            .await
-            .into_iter()
-            .map(|(target, result)| match result {
-                Ok(count) => json!({ "dataset": target.name(), "ok": true, "count": count }),
-                Err(report) => json!({ "dataset": target.name(), "ok": false, "report": report }),
-            })
-            .collect();
-        json!({ "datasets": datasets })
-    });
-    let body = futures_util::stream::unfold(Some(fetch), |fetch| async move {
-        let mut fetch = fetch?;
-        tokio::select! {
-            answer = &mut fetch => {
-                let answer = answer.unwrap_or_else(|e| json!({ "error": format!("the fetch stopped: {e}") }));
-                Some((Ok::<_, std::convert::Infallible>(Bytes::from(answer.to_string())), None))
-            }
-            _ = tokio::time::sleep(OSM_KEEP_ALIVE) => Some((Ok(Bytes::from_static(b" ")), Some(fetch))),
-        }
-    });
-    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], axum::body::Body::from_stream(body)).into_response()
-}
-
-/// How often a long OpenStreetMap fetch sends a space to say it is still working (#706).
-const OSM_KEEP_ALIVE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// `POST /api/site/place`, `{ name?, origin: { lon, lat }, extent: { width_m, height_m, rotation_deg } }`:
 /// renames, moves, resizes or turns the table. Answers with the site as surfaces see it.

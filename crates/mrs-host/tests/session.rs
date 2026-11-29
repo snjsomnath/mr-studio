@@ -1019,6 +1019,9 @@ async fn a_new_table_takes_its_buildings_without_a_restart() {
 
 /// A stand-in for Overpass that is busy (502) for the first `busy` queries, then answers
 /// each with `answer`; and the queries it got.
+/// How long the mock Overpass takes to answer, in milliseconds (#794: a slow server).
+static OVERPASS_SLOW_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 async fn overpass(answer: Value, busy: usize) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let log = asked.clone();
@@ -1027,6 +1030,12 @@ async fn overpass(answer: Value, busy: usize) -> (String, std::sync::Arc<std::sy
         axum::routing::post(move |body: String| {
             let (log, answer) = (log.clone(), answer.clone());
             async move {
+                let slow = OVERPASS_SLOW_MS.load(std::sync::atomic::Ordering::Relaxed);
+                if slow > 0 {
+                    log.lock().unwrap().push(body.clone());
+                    tokio::time::sleep(std::time::Duration::from_millis(slow)).await;
+                    return axum::response::IntoResponse::into_response(axum::Json(answer));
+                }
                 let mut log = log.lock().unwrap();
                 log.push(body);
                 if log.len() <= busy {
@@ -1116,6 +1125,23 @@ async fn buildings_come_from_openstreetmap_when_asked() {
     let (status, report) = http_post(&host, "/api/data/inspect?target=trips&source=osm", "", b"").await;
     assert_eq!(status, 422);
     assert_eq!(report["issues"][0]["code"], "osm.unavailable");
+
+    // A slow server (#794): with `wait`, each request comes back within its wait and says the
+    // fetch is still going; asking again joins the same fetch instead of asking Overpass again.
+    OVERPASS_SLOW_MS.store(2500, std::sync::atomic::Ordering::Relaxed);
+    let before = asked.lock().unwrap().len();
+    let started = std::time::Instant::now();
+    let (status, pending) = http_post(&host, "/api/data/osm?targets=data:water&wait=1", "", b"").await;
+    assert_eq!(status, 202, "{pending}");
+    assert_eq!(pending["pending"], true);
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "the request did not wait for Overpass");
+    let (status, _) = http_post(&host, "/api/data/osm?targets=data:water&wait=0", "", b"").await;
+    assert_eq!(status, 202);
+    let (status, answer) = http_post(&host, "/api/data/osm?targets=data:water&wait=5", "", b"").await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["datasets"][0]["dataset"], "water", "{answer}");
+    assert_eq!(asked.lock().unwrap().len(), before + 1, "one query for every request about the same fetch");
+    OVERPASS_SLOW_MS.store(0, std::sync::atomic::Ordering::Relaxed);
     host.shutdown().await;
     let _ = std::fs::remove_dir_all(&base);
 }
