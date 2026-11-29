@@ -8,30 +8,55 @@
  *   chord, a soft low boom and falling bells at the moment the dark lifts.
  * - `sunrise`: two chords. A hushed one swells under the build and opens into the home chord at the lift.
  *
- * Everything is in D flat major, voiced wide, through one generated hall, so the takes sound
- * like the same instrument. The chord is our own: no borrowed jingle.
+ * Everything is in A flat major, through one generated hall, so the takes sound like the same
+ * instrument. The chord is our own: no borrowed jingle. It sits low (#790, Sanjay: "the chord
+ * could be a lower chord"): the tonic a fourth under the first take's D flat, and voiced the way
+ * an orchestra voices a low chord, with only octaves and fifths in the bass and the third and the
+ * ninth no lower than middle C's neighbourhood, so it is deep without turning to mud. The grand
+ * reveal arrives by a cadence: the swell is the dominant with the four above it (E flat eleven,
+ * the "gospel" dominant), each upper voice stepping down into the home chord at the reveal.
  */
+
+import { buildTimeOf, LIFT_AT } from './opening-time.ts';
 
 export type OpeningSound = 'bloom' | 'reveal' | 'sunrise';
 export const OPENING_SOUNDS: readonly OpeningSound[] = ['bloom', 'reveal', 'sunrise'];
 export const DEFAULT_OPENING_SOUND: OpeningSound = 'reveal';
 
-/** When the dark starts to lift, as a part of the build (matches PHASES.lift in opening.ts). */
-const LIFT = 0.72;
+/** When the dark starts to lift, as a part of the build (PHASES.lift in opening.ts). */
+const LIFT = LIFT_AT;
 
 /** Note frequencies, from a MIDI number. */
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
-// D flat major, add nine, voiced from the bass up: Db1 Db2 Ab2 Db3 F3 Ab3 Eb4 F4 Ab4 Db5.
-const HOME = [37, 49, 56, 61, 65, 68, 75, 77, 80, 85];
-// G flat add nine (the four chord), for the sunrise's first breath: Gb1 Gb2 Db3 Gb3 Bb3 Db4 Ab4 Bb4.
-const FOUR = [42, 54, 61, 66, 70, 73, 80, 82];
-// The harp's rising run: the major pentatonic of D flat over two and a half octaves.
-const RUN = [61, 63, 65, 68, 70, 73, 75, 77, 80, 82, 85, 87, 89, 92];
+// A flat major, add nine, from the bass up: Ab1 Ab2 Eb3 Ab3 C4 Eb4 Bb4. Octave and fifth below,
+// the third (C4) and the ninth (Bb4) above them, nothing over B flat 4.
+const HOME = [32, 44, 51, 56, 60, 63, 70];
+
+/**
+ * The chords the grand reveal can land on, all on A flat and voiced low (#790), to choose by ear.
+ * `add9` is HOME. `grand` is the plain major triad doubled in octaves, like an organ or a brass
+ * section. `major9` adds the major seventh under the ninth, soft and dreamy. `lydian` adds the
+ * raised fourth (D natural) to the major seventh and ninth: the film-score chord of wonder.
+ */
+export const REVEAL_CHORDS = {
+  add9: HOME,
+  grand: [32, 44, 51, 56, 60, 63, 68],
+  major9: [32, 44, 51, 55, 60, 63, 70],
+  lydian: [32, 44, 51, 58, 60, 62, 67],
+} as const;
+export type RevealChord = keyof typeof REVEAL_CHORDS;
+// The dominant eleven that leads into it: Eb2 Bb2 under Ab3 Db4 F4, which step to Ab3 C4 Eb4.
+const DOMINANT_LOW = [39, 46];
+const DOMINANT_HIGH = [56, 61, 65];
+// D flat add nine (the four chord), for the sunrise's first breath: Db2 Db3 Ab3 Db4 Eb4 F4.
+const FOUR = [37, 49, 56, 61, 63, 65];
+// The harp's rising run: the major pentatonic of A flat, from A flat 3 to A flat 5.
+const RUN = [56, 58, 60, 63, 65, 68, 70, 72, 75, 77, 80];
 
 export function soundLength(kind: OpeningSound, buildMs: number): number {
   const lift = (buildMs / 1000) * LIFT;
-  return kind === 'bloom' ? Math.max(7, buildMs / 1000 + 2) : lift + 5.5;
+  return kind === 'bloom' ? Math.max(7, buildMs / 1000 + 2) : kind === 'reveal' ? lift + 9.5 : lift + 5.5;
 }
 
 /** A hall: stereo noise falling away, darker as it falls, so the tail is soft. */
@@ -215,7 +240,7 @@ function pluck(bus: Bus, midi: number, at: number, level: number, pan: number): 
 function boom(bus: Bus, at: number, level: number): void {
   const { ctx } = bus;
   const osc = ctx.createOscillator();
-  osc.frequency.setValueAtTime(hz(37) * 1.6, at);
+  osc.frequency.setValueAtTime(hz(32) * 1.6, at);
   osc.frequency.exponentialRampToValueAtTime(hz(25), at + 1.4);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, at);
@@ -262,7 +287,7 @@ function rise(bus: Bus, at: number, until: number, level: number): void {
  * Plays the opening's music on `ctx`, starting at `at` (seconds of the context's clock), for a
  * build `buildMs` long, at `volume` (0 to 1). Returns when it will have finished, in the same clock.
  */
-export function playOpeningSound(ctx: BaseAudioContext, kind: OpeningSound, at: number, buildMs: number, volume: number, out: AudioNode = ctx.destination): number {
+export function playOpeningSound(ctx: BaseAudioContext, kind: OpeningSound, at: number, buildMs: number, volume: number, out: AudioNode = ctx.destination, chord: RevealChord = 'add9'): number {
   const master = ctx.createGain();
   master.gain.value = volume;
   const squash = ctx.createDynamicsCompressor();
@@ -281,32 +306,34 @@ export function playOpeningSound(ctx: BaseAudioContext, kind: OpeningSound, at: 
   if (kind === 'bloom') {
     // One chord, struck: bright at once, mellowing as it rings, long and warm.
     pad(bus, HOME, at, { attack: 0.05, hold: 0.4, release: 5.5, from: 900, to: 5200, settle: 1100, level: 0.42 });
-    for (const [i, midi] of [77, 80, 85, 89].entries()) bell(bus, midi, at + 0.02 + i * 0.012, 0.05, 3.2, i * 0.3 - 0.45);
+    for (const [i, midi] of [68, 72, 75, 80].entries()) bell(bus, midi, at + 0.02 + i * 0.012, 0.05, 3.2, i * 0.3 - 0.45);
     // A breath of shimmer as the dark lifts.
-    for (const [i, midi] of [92, 89, 85].entries()) bell(bus, midi, lift + i * 0.16, 0.025, 2.6, 0.4 - i * 0.4);
+    for (const [i, midi] of [80, 75, 72].entries()) bell(bus, midi, lift + i * 0.16, 0.03, 2.6, 0.4 - i * 0.4);
   } else if (kind === 'reveal') {
-    // A long swell under the streets (Sanjay: let it rise longer before the chord): the low
-    // strings come in at once and grow all the way to the reveal, opening as the place fills,
-    // with the upper voices joining halfway.
-    swell(bus, [37, 49, 56], at, lift, { from: 140, to: 1100, level: 0.2 });
-    swell(bus, [61, 65, 68], at + (lift - at) * 0.45, lift, { from: 300, to: 1800, level: 0.11 });
-    rise(bus, lift - Math.min(3.5, (lift - at) * 0.7), lift, 0.12);
-    // The harp climbs, quicker as it nears the reveal.
+    // A long swell on the dominant (Sanjay: let it rise longer before the chord): the low
+    // strings come in out of the quiet at once and grow all the way to the reveal, opening as
+    // the place fills, with the upper voices joining halfway.
+    swell(bus, DOMINANT_LOW, at, lift, { from: 120, to: 900, level: 0.22 });
+    swell(bus, DOMINANT_HIGH, at + (lift - at) * 0.45, lift, { from: 260, to: 1500, level: 0.12 });
+    rise(bus, lift - Math.min(3.5, (lift - at) * 0.7), lift, 0.1);
+    // The harp climbs with the build (#790): its first note starts the streets after the quiet
+    // start, and each note lands as the build reaches its share, quicker as it nears the reveal.
+    const length = buildMs / 1000;
     RUN.forEach((midi, i) => {
-      const f = i / (RUN.length - 1);
-      const when = at + 1.2 + (lift - at - 1.32) * (1 - (1 - f) ** 1.7);
-      pluck(bus, midi, when, 0.09 + 0.05 * f, f * 1.2 - 0.6);
+      const f = (i / (RUN.length - 1)) * 0.97;
+      pluck(bus, midi, at + length * buildTimeOf(f), 0.1 + 0.06 * f, f * 1.2 - 0.6);
     });
-    // The reveal: the full chord, a soft boom, and bells falling through the hall.
-    pad(bus, HOME, lift, { attack: 0.07, hold: 0.6, release: 4.6, from: 1200, to: 6000, settle: 1300, level: 0.5 });
-    boom(bus, lift, 0.4);
-    [97, 92, 89, 85, 80, 77].forEach((midi, i) => bell(bus, midi, lift + 0.05 + i * 0.11, 0.05 - i * 0.004, 3, i % 2 ? -0.5 : 0.5));
+    // The reveal, once the place is whole: the home chord, warm rather than bright, held and
+    // ringing long, a soft boom, and bells falling through the hall.
+    pad(bus, [...REVEAL_CHORDS[chord]], lift, { attack: 0.09, hold: 2.4, release: 7, from: 700, to: 3600, settle: 1000, level: 0.55 });
+    boom(bus, lift, 0.42);
+    [80, 75, 72, 68, 63, 60].forEach((midi, i) => bell(bus, midi, lift + 0.05 + i * 0.12, 0.055 - i * 0.004, 3.2, i % 2 ? -0.5 : 0.5));
   } else {
     // A hushed four chord breathes in under the build, then opens into home as the dark lifts.
     pad(bus, FOUR, at, { attack: lift - at - 0.3, hold: 0.25, release: 0.9, from: 250, to: 2200, level: 0.32 });
-    [80, 82, 85].forEach((midi, i) => bell(bus, midi, at + 1.2 + i * 1, 0.02, 2.6, i - 1));
+    [68, 70, 72].forEach((midi, i) => bell(bus, midi, at + 1.2 + i * 1, 0.025, 2.6, i - 1));
     pad(bus, HOME, lift - 0.12, { attack: 0.5, hold: 0.6, release: 4.2, from: 800, to: 5000, settle: 1600, level: 0.48 });
-    [85, 89, 92].forEach((midi, i) => bell(bus, midi, lift + 0.25 + i * 0.22, 0.04, 3.2, (i - 1) * 0.5));
+    [72, 75, 80].forEach((midi, i) => bell(bus, midi, lift + 0.25 + i * 0.22, 0.045, 3.2, (i - 1) * 0.5));
   }
   return at + soundLength(kind, buildMs);
 }

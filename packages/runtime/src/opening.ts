@@ -1,7 +1,7 @@
 import { sunPosition } from '@mrstudio/sdk';
 import type { SiteInfo, SunPosition } from '@mrstudio/sdk';
 
-import { LIFT_AT } from './opening-time.ts';
+import { buildClock, LIFT_AT, PRELUDE_SHARE } from './opening-time.ts';
 
 export { DEFAULT_LENGTH_MS } from './opening-time.ts';
 
@@ -24,6 +24,8 @@ export interface Opening {
   /** Each building's outline, its part of the build, and its height in metres for its shadow. */
   buildings: { ring: Position[]; at: number; height: number }[];
   trees: { point: Position; at: number }[];
+  /** The table's corners, for the light that traces its border in the quiet start (#790): top left, top right, bottom right, bottom left. */
+  corners?: Position[];
 }
 
 /** The build's phases, as parts of its length. The dark lifts over the last part. */
@@ -33,7 +35,7 @@ export const PHASES = {
   trees: [0.55, 0.8],
   lift: [LIFT_AT, 1],
   /** The reveal's flourish (#784): a wave of light running out from the middle as the dark lifts. */
-  wave: [0.7, 0.9],
+  wave: [0.8, 0.97],
 } as const;
 
 /** Features drawn at most of each kind, so a city stays smooth on the studio projector. */
@@ -75,6 +77,7 @@ function pointsOf(geometry: Geometry): Position[] {
 export function planOpening(
   centre: Position,
   data: { streets: Geometry[]; buildings: Geometry[]; trees: Geometry[]; heights?: (number | undefined)[] },
+  corners?: Position[],
 ): Opening {
   const k = Math.cos((centre[1] * Math.PI) / 180);
   const away = (p: Position) => Math.hypot((p[0] - centre[0]) * k, p[1] - centre[1]);
@@ -109,6 +112,7 @@ export function planOpening(
     streets: streets.map(({ line, d }) => ({ line, at: d / far })),
     buildings: buildings.map(({ ring, d, height }) => ({ ring, at: d / far, height })),
     trees: trees.map(({ point, d }) => ({ point, at: d / far })),
+    ...(corners?.length === 4 ? { corners } : {}),
   };
 }
 
@@ -151,7 +155,7 @@ export async function loadOpening(site: SiteInfo): Promise<Opening> {
   const [streets, buildings, trees] = await Promise.all([load(['roads', 'walkways']), load(['buildings'], heights), load(['trees'])]);
   const [a, , b] = site.corners;
   const centre: Position = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  return planOpening(centre, { streets, buildings, trees, heights });
+  return planOpening(centre, { streets, buildings, trees, heights }, site.corners.map(([x, y]) => [x, y] as Position));
 }
 
 const STREET = 'rgb(214 228 255)';
@@ -193,6 +197,72 @@ function pointAlong(pts: Position[], length: number, along: number): Position {
   return pts[pts.length - 1]!;
 }
 
+/** How strongly the table's border glows at time `t` (0 to 1 of the build), and how far round its light has run (#790). */
+export function borderAt(t: number): { traced: number; glow: number } {
+  const traced = Math.min(1, Math.max(0, t / PRELUDE_SHARE));
+  const eased = 1 - (1 - traced) ** 2;
+  // It breathes up with the swell to the reveal, flares as the dark lifts, then hands over to the ambient glow.
+  const swell = t <= PRELUDE_SHARE ? 0.55 : 0.55 + 0.35 * Math.min(1, (t - PRELUDE_SHARE) / (LIFT_AT - PRELUDE_SHARE)) ** 1.5;
+  const flare = t < LIFT_AT ? 0 : Math.sin(Math.PI * Math.min(1, (t - LIFT_AT) / 0.14)) * 0.9;
+  const out = 1 - Math.min(1, Math.max(0, (t - LIFT_AT - 0.07) / (1 - LIFT_AT - 0.07))) ** 0.8;
+  return { traced: eased, glow: (swell + flare) * out };
+}
+
+/**
+ * The light around the table's border (#790). In the quiet start two sparks leave the middle
+ * of the front edge and run round both ways, meeting at the back as the harp's first note
+ * starts the streets; the border then breathes up with the swell, flares at the reveal and fades
+ * as the ambient glow outside the table takes over.
+ */
+function drawBorder(context: CanvasRenderingContext2D, corners: Position[], t: number, sprite: HTMLCanvasElement | OffscreenCanvas | null): void {
+  const { traced, glow: strength } = borderAt(t);
+  if (strength <= 0.001 || corners.length !== 4) return;
+  const [tl, tr, br, bl] = corners as [Position, Position, Position, Position];
+  // From the middle of the front (bottom) edge, round each way to the middle of the back edge.
+  const front: Position = [(bl[0] + br[0]) / 2, (bl[1] + br[1]) / 2];
+  const back: Position = [(tl[0] + tr[0]) / 2, (tl[1] + tr[1]) / 2];
+  const ways: Position[][] = [
+    [front, br, tr, back],
+    [front, bl, tl, back],
+  ];
+  // Sized by the table, not in metres: the border reads the same on a small model and a large one.
+  const width = Math.max(1.5, Math.hypot(br[0] - tl[0], br[1] - tl[1]) * 0.004);
+  const heads: Position[] = [];
+  for (const way of ways) {
+    let total = 0;
+    for (let i = 1; i < way.length; i++) total += Math.hypot(way[i]![0] - way[i - 1]![0], way[i]![1] - way[i - 1]![1]);
+    const head = pointAlong(way, total, traced);
+    // The traced part: walk the way up to the head.
+    const drawn: Position[] = [way[0]!];
+    let left = total * traced;
+    for (let i = 1; i < way.length && left > 0; i++) {
+      const step = Math.hypot(way[i]![0] - way[i - 1]![0], way[i]![1] - way[i - 1]![1]);
+      drawn.push(left >= step ? way[i]! : head);
+      left -= step;
+    }
+    // A wide soft band and a fine bright line over it.
+    for (const [w, alpha, colour] of [
+      [width * 12, 0.12, 'rgb(255 190 120)'],
+      [width * 4, 0.3, 'rgb(255 218 170)'],
+      [width * 1.3, 0.9, 'rgb(255 246 230)'],
+    ] as const) {
+      context.globalAlpha = alpha * Math.min(1, strength);
+      context.strokeStyle = colour;
+      context.lineWidth = w;
+      context.beginPath();
+      drawn.forEach(([x, y], i) => (i ? context.lineTo(x, y) : context.moveTo(x, y)));
+      context.stroke();
+    }
+    if (traced < 1) heads.push(head);
+  }
+  if (sprite && heads.length) {
+    const s = Math.max(24, width * 22);
+    context.globalAlpha = 0.9;
+    for (const [x, y] of heads) context.drawImage(sprite, x - s / 2, y - s / 2, s, s);
+  }
+  context.globalAlpha = 1;
+}
+
 /** How far the reveal's wave of light has run, 0 to 1, at time `t`; past 1 it has gone. */
 export function wave(t: number): number {
   const [from, to] = PHASES.wave;
@@ -213,6 +283,8 @@ export function drawOpening(
   context.fillStyle = `rgb(4 6 12 / ${lift})`;
   context.fillRect(0, 0, size.width, size.height);
   const shown = Math.min(1, lift * 1.4);
+  // The build follows the music (#790): nothing in the quiet start, then gathering speed with the harp.
+  const b = buildClock(t);
   context.globalAlpha = shown;
   // Streets trace in: a line's drawn length grows with its progress, a spark of light at its tip.
   context.strokeStyle = STREET;
@@ -221,7 +293,7 @@ export function drawOpening(
   context.lineJoin = 'round';
   const tips: Position[] = [];
   for (const street of opening.streets) {
-    const p = progress(t, PHASES.streets, street.at);
+    const p = progress(b, PHASES.streets, street.at);
     if (p <= 0) continue;
     const pts = street.line.map(project);
     let length = 0;
@@ -238,7 +310,7 @@ export function drawOpening(
   context.strokeStyle = 'rgb(240 246 255)';
   context.lineWidth = Math.max(1, pixelsPerMetre * 0.8);
   for (const building of opening.buildings) {
-    const p = progress(t, PHASES.buildings, building.at);
+    const p = progress(b, PHASES.buildings, building.at);
     if (p <= 0) continue;
     context.beginPath();
     building.ring.map(project).forEach(([x, y], i) => (i ? context.lineTo(x, y) : context.moveTo(x, y)));
@@ -254,7 +326,7 @@ export function drawOpening(
   context.fillStyle = TREE;
   const r = Math.max(1.5, pixelsPerMetre * 2.5);
   for (const tree of opening.trees) {
-    const p = progress(t, PHASES.trees, tree.at);
+    const p = progress(b, PHASES.trees, tree.at);
     if (p <= 0) continue;
     context.globalAlpha = shown * p;
     const [x, y] = project(tree.point);
@@ -263,9 +335,10 @@ export function drawOpening(
     context.arc(x, y, r * (0.6 + 0.4 * p) * pop, 0, Math.PI * 2);
     context.fill();
   }
-  // The light: sparks at the tips of the tracing streets, and the wave of the reveal.
+  // The light: the table's border, sparks at the tips of the tracing streets, and the wave of the reveal.
   const sprite = glow();
   context.globalCompositeOperation = 'lighter';
+  if (opening.corners) drawBorder(context, opening.corners.map(project), t, sprite);
   if (sprite && tips.length) {
     const s = Math.max(10, pixelsPerMetre * 14);
     context.globalAlpha = shown * 0.8;
