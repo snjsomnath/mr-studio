@@ -307,6 +307,24 @@ pub(crate) fn close_surfaces(app: &AppHandle) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// How long the screens take to fade to dark when Present stops (#775).
+const STOP_CURTAIN_MS: u64 = 600;
+
+/// Stops presenting softly (#775): every surface fades to dark first, then they close, so the
+/// projector goes out gently instead of cutting to the desktop.
+pub(crate) async fn close_surfaces_softly(app: &AppHandle) -> anyhow::Result<()> {
+    let mut asked = false;
+    for (label, window) in app.webview_windows() {
+        if label.starts_with("surface-") {
+            asked |= window.eval(format!("window.__mrsCurtain && window.__mrsCurtain({STOP_CURTAIN_MS})")).is_ok();
+        }
+    }
+    if asked {
+        tokio::time::sleep(Duration::from_millis(STOP_CURTAIN_MS + 50)).await;
+    }
+    close_surfaces(app)
+}
+
 pub(crate) fn is_presenting(app: &AppHandle) -> bool {
     app.webview_windows().keys().any(|label| label.starts_with("surface-"))
 }
@@ -494,6 +512,8 @@ pub(crate) fn open_surfaces(app: &AppHandle, port: u16, displays: &Displays) -> 
         let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title(format!("MR Studio · {}", spec.role))
             .inner_size(1400.0, 840.0)
+            // Black before the page draws, so Present never flashes white on the projector (#775).
+            .background_color(tauri::window::Color(0, 0, 0, 255))
             .visible(false);
         // The window is made on its own display, already its size when it is to fill it, so
         // the system knows its screen before full screen starts (#270). A move afterwards is
@@ -767,7 +787,7 @@ pub(crate) fn shell_action(app: &AppHandle, action: &str) {
         "edit" => drop(tauri::async_runtime::spawn(async move {
             // The editor first: with the surfaces gone and no other window, the app would quit.
             report(open_editor(&app, "edit").or_else(|_| open_home_window(&app)));
-            report(close_surfaces(&app));
+            report(close_surfaces_softly(&app).await);
         })),
         // A page asked for a view of its own (the editor's "Open in a window").
         view if view.starts_with("window/") => {

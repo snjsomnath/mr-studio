@@ -289,7 +289,20 @@ impl Hub {
     /// welcome. One timer for the whole table: a controller page that nobody touches does not
     /// reset a table that people are using from another screen, the editor or their phones.
     /// It runs only while a controller is connected.
+    ///
+    /// The table's curtain closes first (#775): the screens are told, and the table goes home
+    /// under it on the first tick after it has closed, so the projector never cuts from the last
+    /// visitor's layer.
     pub(super) fn idle_reset(&self, scene: &mut [Instance], now: Instant) {
+        let closed = self.curtain_due.lock().take_if(|due| *due <= now).is_some();
+        if closed {
+            self.reset(scene);
+            self.emit("table.intro", json!({}));
+            return;
+        }
+        if self.curtain_due.lock().is_some() {
+            return;
+        }
         let seconds = self.info.read().tv.as_ref().and_then(|tv| tv["idle_reset_s"].as_f64()).unwrap_or(DEFAULT_IDLE_RESET_S);
         if seconds <= 0.0 || self.controllers.lock().is_empty() {
             return;
@@ -305,8 +318,8 @@ impl Hub {
         let open = scene.iter().any(|i| i.parent.is_none() && i.state.active && !at_rest(&catalog[i.def], i));
         if open {
             tracing::info!("nobody used the table for {seconds} s: back to the welcome");
-            self.reset(scene);
-            self.emit("table.intro", json!({}));
+            self.emit("table.curtain", json!({ "ms": CURTAIN_MS }));
+            *self.curtain_due.lock() = Some(now + Duration::from_millis(CURTAIN_MS));
         }
     }
 
@@ -384,9 +397,12 @@ mod tests {
         let _ = hub.request(Role::Table, 0, "layer.set", &json!({ "layer": "sunlight", "params": { "hour": 10 } }));
         let mut events = hub.subscribe();
         hub.tick_at(quiet + Duration::from_secs(181));
+        assert!(open(&hub), "the curtain closes first (#775)");
+        hub.tick_at(quiet + Duration::from_secs(182));
         assert!(!open(&hub), "nobody for 3 minutes: home");
         let sent: Vec<Value> = std::iter::from_fn(|| events.try_recv().ok()).map(|e| serde_json::from_str(&e).unwrap()).collect();
-        assert!(sent.iter().any(|e| e["m"] == "table.intro"), "the table plays its opening zoom");
+        assert!(sent.iter().any(|e| e["m"] == "table.curtain"), "the curtain closes over the table");
+        assert!(sent.iter().any(|e| e["m"] == "table.intro"), "the table plays its opening");
         // 0 is never.
         dev("site.tv", json!({ "tv": { "idle_reset_s": 0 } })).unwrap();
         dev("layer.activate", json!({ "layer": "sunlight", "active": true })).unwrap();

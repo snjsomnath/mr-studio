@@ -523,6 +523,17 @@
             }
           ],
           "description": "The music the opening plays on the table's speakers (#784): the grand reveal (the default),\na startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`."
+        },
+        "intro_length": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntroLength"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long the opening lasts (#775): short, normal (the default) or long. The music keeps\ntime with it, so its big moment still lands as the dark lifts."
         }
       },
       "required": [
@@ -698,6 +709,26 @@
         }
       ],
       "description": "The opening's music (present.md, Opening), made live on the table, timed to the build."
+    },
+    "IntroLength": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "short",
+          "description": "A 4.5 s build: for a table that restarts often."
+        },
+        {
+          "type": "string",
+          "const": "normal",
+          "description": "A 7.5 s build, long enough for the music to rise before the reveal."
+        },
+        {
+          "type": "string",
+          "const": "long",
+          "description": "An 11 s build: for a grand start in front of an audience."
+        }
+      ],
+      "description": "The opening's length (present.md, Opening): the build, then the sun's sweep."
     },
     "Basemap": {
       "type": "object",

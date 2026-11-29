@@ -1,11 +1,17 @@
-import type { SiteInfo } from '@mrstudio/sdk';
+import { sunPosition } from '@mrstudio/sdk';
+import type { SiteInfo, SunPosition } from '@mrstudio/sdk';
+
+import { LIFT_AT } from './opening-time.ts';
+
+export { DEFAULT_LENGTH_MS } from './opening-time.ts';
 
 
 /**
  * The signature opening (#697): the place builds itself on a dark table. Streets trace in as
  * light lines from the middle of the site outwards, then the buildings fill in, then the trees,
- * and the dark lifts as the layers at rest fade in. It is drawn from the table's own streets,
- * buildings and trees, so every table has one without authoring. 2D, top down.
+ * and the dark lifts as the layers at rest fade in. Then the sun sweeps across the table once and
+ * the buildings' shadows settle where they are now (#775). It is drawn from the table's own
+ * streets, buildings and trees, so every table has one without authoring. 2D, top down.
  */
 
 type Position = [number, number];
@@ -15,7 +21,8 @@ export interface Opening {
   centre: Position;
   /** Each street as a line, with the part of the build (0 to 1) at which it starts tracing. */
   streets: { line: Position[]; at: number }[];
-  buildings: { ring: Position[]; at: number }[];
+  /** Each building's outline, its part of the build, and its height in metres for its shadow. */
+  buildings: { ring: Position[]; at: number; height: number }[];
   trees: { point: Position; at: number }[];
 }
 
@@ -24,18 +31,18 @@ export const PHASES = {
   streets: [0, 0.45],
   buildings: [0.3, 0.7],
   trees: [0.55, 0.8],
-  lift: [0.72, 1],
+  lift: [LIFT_AT, 1],
   /** The reveal's flourish (#784): a wave of light running out from the middle as the dark lifts. */
   wave: [0.7, 0.9],
 } as const;
-
-/** How long the build lasts: long enough for the music to rise before the reveal (#784). */
-export const DEFAULT_LENGTH_MS = 7500;
 
 /** Features drawn at most of each kind, so a city stays smooth on the studio projector. */
 const MOST = 6000;
 
 type Geometry = { type: string; coordinates: unknown } | null | undefined;
+
+/** A building's height when its footprint has none, as the scene's buildings default to. */
+const DEFAULT_HEIGHT_M = 12;
 
 function linesOf(geometry: Geometry): Position[][] {
   if (!geometry) return [];
@@ -67,7 +74,7 @@ function pointsOf(geometry: Geometry): Position[] {
  */
 export function planOpening(
   centre: Position,
-  data: { streets: Geometry[]; buildings: Geometry[]; trees: Geometry[] },
+  data: { streets: Geometry[]; buildings: Geometry[]; trees: Geometry[]; heights?: (number | undefined)[] },
 ): Opening {
   const k = Math.cos((centre[1] * Math.PI) / 180);
   const away = (p: Position) => Math.hypot((p[0] - centre[0]) * k, p[1] - centre[1]);
@@ -86,16 +93,21 @@ export function planOpening(
     .flatMap(outwards)
     .map((line) => ({ line, d: nearest(line) }));
   const buildings = data.buildings
-    .flatMap((g) => (g?.type === 'Polygon' ? [linesOf(g)[0]!] : g?.type === 'MultiPolygon' ? linesOf(g) : []))
-    .filter((r) => r && r.length > 2)
+    .flatMap((g, i) => {
+      const h = data.heights?.[i];
+      const height = typeof h === 'number' && Number.isFinite(h) && h > 0 ? h : DEFAULT_HEIGHT_M;
+      const rings = g?.type === 'Polygon' ? [linesOf(g)[0]!] : g?.type === 'MultiPolygon' ? linesOf(g) : [];
+      return rings.map((ring) => ({ ring, height }));
+    })
+    .filter(({ ring }) => ring && ring.length > 2)
     .slice(0, MOST)
-    .map((ring) => ({ ring, d: middle(ring) }));
+    .map(({ ring, height }) => ({ ring, height, d: middle(ring) }));
   const trees = data.trees.flatMap(pointsOf).slice(0, MOST).map((point) => ({ point, d: away(point) }));
   const far = Math.max(1e-9, ...streets.map((s) => s.d), ...buildings.map((b) => b.d), ...trees.map((t) => t.d));
   return {
     centre,
     streets: streets.map(({ line, d }) => ({ line, at: d / far })),
-    buildings: buildings.map(({ ring, d }) => ({ ring, at: d / far })),
+    buildings: buildings.map(({ ring, d, height }) => ({ ring, at: d / far, height })),
     trees: trees.map(({ point, d }) => ({ point, at: d / far })),
   };
 }
@@ -118,23 +130,28 @@ export const hasShape = (opening: Opening): boolean => opening.streets.length + 
 
 /** Loads the table's streets, buildings and trees. A missing file is just left out. */
 export async function loadOpening(site: SiteInfo): Promise<Opening> {
-  const load = async (names: string[]): Promise<Geometry[]> => {
+  const heights: (number | undefined)[] = [];
+  const load = async (names: string[], keep?: (number | undefined)[]): Promise<Geometry[]> => {
     const all = await Promise.all(
       names.map((name) => {
         const path = site.data?.[name];
         if (typeof path !== 'string') return Promise.resolve([]);
         return fetch(`/site/${path}`)
-          .then((r) => (r.ok ? (r.json() as Promise<{ features?: { geometry: Geometry }[] }>) : { features: [] }))
-          .then((c) => (Array.isArray(c.features) ? c.features.map((f) => f.geometry) : []))
+          .then((r) => (r.ok ? (r.json() as Promise<{ features?: { geometry: Geometry; properties?: Record<string, unknown> | null }[] }>) : { features: [] }))
+          .then((c) => {
+            const features = Array.isArray(c.features) ? c.features : [];
+            if (keep) for (const f of features) keep.push(Number(f.properties?.height) || undefined);
+            return features.map((f) => f.geometry);
+          })
           .catch(() => []);
       }),
     );
     return all.flat();
   };
-  const [streets, buildings, trees] = await Promise.all([load(['roads', 'walkways']), load(['buildings']), load(['trees'])]);
+  const [streets, buildings, trees] = await Promise.all([load(['roads', 'walkways']), load(['buildings'], heights), load(['trees'])]);
   const [a, , b] = site.corners;
   const centre: Position = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  return planOpening(centre, { streets, buildings, trees });
+  return planOpening(centre, { streets, buildings, trees, heights });
 }
 
 const STREET = 'rgb(214 228 255)';
@@ -275,4 +292,160 @@ export function drawOpening(
   }
   context.globalCompositeOperation = 'source-over';
   context.globalAlpha = 1;
+}
+
+/**
+ * The sun's sweep after the build (#775): today's sun from its morning to its evening, then
+ * back to where it is now, where the shadows settle before the table at rest takes over.
+ * `morning` and `evening` are when the sun is high enough to cast a clear shadow; a day with
+ * no such sun (a polar night) has no sweep.
+ */
+export interface SunSweep {
+  centre: Position;
+  morning: number;
+  evening: number;
+  now: number;
+}
+
+/** The sun is this high, in degrees, before a shadow reads on the table. */
+const CLEAR_SUN = 4;
+
+/** Today's sweep at `centre` ([longitude, latitude]), around the time `now` (milliseconds, UTC). */
+export function sunSweep(centre: Position, now: number): SunSweep | null {
+  const [lon, lat] = centre;
+  // The day by the sun at this place: from its midnight, in steps of ten minutes.
+  const noon = now - (((now / 3_600_000 + lon / 15) % 24) + 24) % 24 * 3_600_000 + 12 * 3_600_000;
+  const step = 600_000;
+  let morning: number | null = null;
+  let evening: number | null = null;
+  for (let at = noon - 12 * 3_600_000; at <= noon + 12 * 3_600_000; at += step) {
+    if (sunPosition(at, lat, lon).altitude < CLEAR_SUN) continue;
+    morning ??= at;
+    evening = at;
+  }
+  return morning === null || evening === null ? null : { centre, morning, evening, now };
+}
+
+/** Eased both ways. */
+const smooth = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+/** Where the sweep's sun is at `u` (0 to 1 of the sweep), and how strongly the shadows show. */
+export function sweepAt(sweep: SunSweep, u: number): { sun: SunPosition; strength: number } {
+  const [lon, lat] = sweep.centre;
+  // Morning to evening over most of the sweep, then a glide back to now (or the evening, at night).
+  const settle = Math.min(sweep.evening, Math.max(sweep.morning, sweep.now));
+  const cross = 0.62;
+  const time = u < cross ? sweep.morning + (sweep.evening - sweep.morning) * smooth(u / cross) : sweep.evening + (settle - sweep.evening) * smooth((u - cross) / (0.86 - cross));
+  const sun = sunPosition(time, lat, lon);
+  // In from nothing, out to the table at rest, and fainter as the sun sinks (so a night ends dark).
+  const shown = smooth(u / 0.12) * (1 - smooth((u - 0.86) / 0.14));
+  const light = smooth(sun.altitude / 10);
+  const now = sunPosition(sweep.now, lat, lon).altitude;
+  const tonight = u > cross && now < CLEAR_SUN ? 1 - smooth((u - cross) / (0.86 - cross)) : 1;
+  return { sun, strength: shown * light * tonight };
+}
+
+/** Signed area of a ring of pixels: its winding, so every shadow piece can be drawn the same way round. */
+function wound(pts: Position[]): Position[] {
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, ay] = pts[i]!;
+    const [bx, by] = pts[(i + 1) % pts.length]!;
+    area += ax * by - bx * ay;
+  }
+  return area < 0 ? pts.slice().reverse() : pts;
+}
+
+const SUN = 'rgb(255 206 140)';
+
+/** A sheet the size of the table for the sun's light, made once and reused every frame. */
+let lightSheet: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null;
+function sheet(size: { width: number; height: number }): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null {
+  const width = Math.max(1, Math.round(size.width));
+  const height = Math.max(1, Math.round(size.height));
+  if (lightSheet && lightSheet.canvas.width === width && lightSheet.canvas.height === height) return lightSheet;
+  const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(width, height) : typeof document === 'object' ? Object.assign(document.createElement('canvas'), { width, height }) : null;
+  lightSheet = (canvas?.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined) ?? null;
+  return lightSheet;
+}
+
+/**
+ * Draws the sweep at `u` (0 to 1): each building's shadow on the ground, cast away from the sun
+ * and as long as the sun is low, and the sun's warm light coming in over the table's edge. The
+ * shadows are one shape, so where two meet they are no darker, and the roofs stay in the light.
+ */
+export function drawSweep(
+  context: CanvasRenderingContext2D,
+  size: { width: number; height: number },
+  opening: Opening,
+  project: (p: Position) => Position,
+  sweep: SunSweep,
+  u: number,
+): void {
+  context.clearRect(0, 0, size.width, size.height);
+  const { sun, strength } = sweepAt(sweep, u);
+  if (strength <= 0.002 || sun.altitude <= 0) return;
+  // A metre east and a metre north, in pixels, at the middle: the map does not turn during the opening.
+  const [lon, lat] = opening.centre;
+  const k = Math.cos((lat * Math.PI) / 180);
+  const [cx, cy] = project(opening.centre);
+  const [ex, ey] = project([lon + 1 / (111_320 * k), lat]);
+  const [nx, ny] = project([lon, lat + 1 / 110_540]);
+  const east: Position = [ex - cx, ey - cy];
+  const north: Position = [nx - cx, ny - cy];
+  // A shadow falls away from the sun, a building's height over the tangent of its altitude long.
+  const az = (sun.azimuth * Math.PI) / 180;
+  const reach = Math.min(8, 1 / Math.tan((Math.max(1, sun.altitude) * Math.PI) / 180));
+  const away: Position = [-Math.sin(az) * reach, -Math.cos(az) * reach];
+  const shadow = new Path2D();
+  const roofs = new Path2D();
+  for (const building of opening.buildings) {
+    const ring = building.ring.map(project);
+    const dx = (away[0] * east[0] + away[1] * north[0]) * building.height;
+    const dy = (away[0] * east[1] + away[1] * north[1]) * building.height;
+    const moved = wound(ring.map(([x, y]) => [x + dx, y + dy] as Position));
+    for (const piece of [moved, ...ring.map((a, i) => wound([a, ring[(i + 1) % ring.length]!, [ring[(i + 1) % ring.length]![0] + dx, ring[(i + 1) % ring.length]![1] + dy], [a[0] + dx, a[1] + dy]]))]) {
+      piece.forEach(([x, y], i) => (i ? shadow.lineTo(x, y) : shadow.moveTo(x, y)));
+      shadow.closePath();
+    }
+    ring.forEach(([x, y], i) => (i ? roofs.lineTo(x, y) : roofs.moveTo(x, y)));
+    roofs.closePath();
+  }
+  context.globalAlpha = 0.5 * strength;
+  context.fillStyle = 'rgb(4 6 12)';
+  context.fill(shadow, 'nonzero');
+  context.globalAlpha = 1;
+  context.globalCompositeOperation = 'destination-out';
+  context.fill(roofs, 'nonzero');
+  // The sun's light: a warm wash over everything in the sun, strongest on the side it shines
+  // from and crossing with it, so the shadows read on a dark table as well as a light one.
+  const light = sheet(size);
+  if (light) {
+    light.globalCompositeOperation = 'source-over';
+    light.clearRect(0, 0, size.width, size.height);
+    const far = Math.hypot(size.width, size.height) / 2;
+    const toward: Position = [Math.sin(az) * east[0] + Math.cos(az) * north[0], Math.sin(az) * east[1] + Math.cos(az) * north[1]];
+    const length = Math.hypot(toward[0], toward[1]) || 1;
+    const lowness = 1 - smooth((sun.altitude - 10) / 40);
+    const sx = size.width / 2 + (toward[0] / length) * far * (0.7 + 0.5 * lowness);
+    const sy = size.height / 2 + (toward[1] / length) * far * (0.7 + 0.5 * lowness);
+    const wash = light.createRadialGradient(sx, sy, 0, sx, sy, far * 2.2);
+    wash.addColorStop(0, SUN.replace(')', ` / ${0.5 * strength})`));
+    wash.addColorStop(0.5, SUN.replace(')', ` / ${0.22 * strength})`));
+    wash.addColorStop(1, SUN.replace(')', ` / ${0.1 * strength})`));
+    light.fillStyle = wash;
+    light.fillRect(0, 0, size.width, size.height);
+    light.globalCompositeOperation = 'destination-out';
+    light.fill(shadow, 'nonzero');
+    // The roofs stand in the sun.
+    light.globalCompositeOperation = 'source-over';
+    light.fillStyle = SUN.replace(')', ` / ${0.18 * strength})`);
+    light.fill(roofs, 'nonzero');
+    context.globalCompositeOperation = 'lighter';
+    context.drawImage(light.canvas, 0, 0);
+  }
+  context.globalCompositeOperation = 'source-over';
 }

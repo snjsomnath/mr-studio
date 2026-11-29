@@ -1,7 +1,7 @@
 import { hearsSound } from '@mrstudio/sdk';
 import type { LayerState } from '@mrstudio/sdk';
 
-import { DEFAULT_LENGTH_MS } from './opening.ts';
+import { DEFAULT_LENGTH_MS } from './opening-time.ts';
 import { DEFAULT_OPENING_SOUND, isOpeningSound, playOpeningSound, type OpeningSound } from './opening-sound.ts';
 import type { Store } from './store.ts';
 
@@ -73,8 +73,8 @@ export function playOpening(kind: OpeningSound, volume: number, buildMs = DEFAUL
   playOpeningSound(ctx, kind, ctx.currentTime + 0.05, buildMs, volume);
 }
 
-/** Plays the table's interface sounds from now on. `opened` is called when the table plays its opening. */
-export function tableSounds(store: Store): { opened(): void } {
+/** Plays the table's interface sounds from now on. `opened` is called when the table plays its opening, `buildMs` long. */
+export function tableSounds(store: Store): { opened(buildMs?: number): void } {
   let quietUntil = performance.now() + QUIET_AFTER_OPENING_MS;
   const volume = () => (hearsSound() ? uiVolume(store.state.site.display as { sounds?: number } | null) : 0);
   store.onLayer((_id, state, previous) => {
@@ -82,9 +82,9 @@ export function tableSounds(store: Store): { opened(): void } {
     playTap(volume());
   });
   return {
-    opened() {
+    opened(buildMs = DEFAULT_LENGTH_MS) {
       quietUntil = performance.now() + QUIET_AFTER_OPENING_MS;
-      playOpening(openingSoundOf(store.state.site.table as { intro_sound?: unknown } | null), volume());
+      playOpening(openingSoundOf(store.state.site.table as { intro_sound?: unknown } | null), volume(), buildMs);
     },
   };
 }

@@ -622,12 +622,16 @@ pub struct Hub {
     last_input: Mutex<Instant>,
     /// The controller screens connected now (#604): the idle reset runs only while there is one.
     controllers: Mutex<Vec<u64>>,
+    /// When the idle reset's curtain has closed over the table (#775): the table goes home then.
+    curtain_due: Mutex<Option<Instant>>,
     /// The session being recorded (#521). Taken after `inner` when both are needed.
     recording: Mutex<Option<recording::Recording>>,
     /// The recording this host plays back (#526), when it was opened on one.
     playback: Mutex<Option<playback::Playback>>,
 }
 
+/// How long the table's curtain takes to close before the idle reset puts it back (#775), as `CURTAIN_MS` in opening-time.ts.
+pub(crate) const CURTAIN_MS: u64 = 700;
 /// The controller goes home after this many seconds with nobody at the table (#74), unless `tv.idle_reset_s` says otherwise.
 const DEFAULT_IDLE_RESET_S: f64 = 180.0;
 
@@ -737,6 +741,7 @@ impl Hub {
             slow_saves: Default::default(),
             last_input: Mutex::new(Instant::now()),
             controllers: Mutex::new(Vec::new()),
+            curtain_due: Mutex::new(None),
             recording: Mutex::new(None),
             playback: Mutex::new(None),
         };

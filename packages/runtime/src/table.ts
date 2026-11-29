@@ -12,8 +12,9 @@ import { MapFlowOverlay } from './flow-overlay.ts';
 import { MapSpriteOverlay } from './sprite-overlay.ts';
 import { MapStrokeOverlay } from './stroke-overlay.ts';
 import { ModelView } from './model/view.ts';
-import { drawOpening, PHASES } from './opening.ts';
-import type { Opening } from './opening.ts';
+import { drawOpening, drawSweep, PHASES } from './opening.ts';
+import type { Opening, SunSweep } from './opening.ts';
+import { SWEEP_SHARE } from './opening-time.ts';
 import { pixelRatio } from './quality.ts';
 import { tablePointer } from './table-pointer.ts';
 
@@ -875,6 +876,7 @@ export class TableView {
    */
   playIntro(): void {
     this.endIntro();
+    this.openCurtain(CURTAIN_LIFT_MS);
     const footprint = this.footprint();
     const target = this.view();
     const projected = this.model?.calibrated ? this.model.canvas : null;
@@ -952,8 +954,9 @@ export class TableView {
    * `layers` are the layers at rest in stacking order, bottom first; a layer opened while it plays
    * shows at once.
    */
-  playFade(layers: readonly string[], hold = FADE_HOLD_MS): void {
+  playFade(layers: readonly string[], hold = FADE_HOLD_MS, curtain = CURTAIN_LIFT_MS): void {
     this.endIntro();
+    this.openCurtain(curtain);
     const start = performance.now();
     const fade = { start, hold, ranks: new Map(layers.map((id, rank) => [id, rank])), frame: 0, end: start + hold + Math.max(0, layers.length - 1) * FADE_LAYER_GAP_MS + FADE_LAYER_MS };
     this.fading = fade;
@@ -987,11 +990,13 @@ export class TableView {
   /**
    * The signature opening (#697): the place builds itself from its streets, buildings and trees
    * on a dark table, and the layers at rest fade in as the dark lifts. `length` is the build's
-   * length in milliseconds.
+   * length in milliseconds. Then, with a `sweep`, the sun crosses the table once and the
+   * buildings' shadows settle at the time it is now (#775).
    */
-  playBuild(layers: readonly string[], opening: Opening, length: number): void {
-    // The layers wait under the dark until it starts to lift.
-    this.playFade(layers, length * PHASES.lift[0]);
+  playBuild(layers: readonly string[], opening: Opening, length: number, sweep: SunSweep | null = null): void {
+    // The layers wait under the dark until it starts to lift. The build's first frame is as dark
+    // as the curtain, so the curtain goes at once.
+    this.playFade(layers, length * PHASES.lift[0], 0);
     const finishFade = this.cancelIntro;
     const overlay = new MapCanvasOverlay(this.map, this.container, 'opening', this.site, { top: true });
     overlay.element.style.zIndex = '4';
@@ -1002,10 +1007,12 @@ export class TableView {
       cancelAnimationFrame(frame);
       overlay.remove();
     };
+    const sweepMs = sweep ? length * SWEEP_SHARE : 0;
     const tick = () => {
-      const t = (performance.now() - start) / length;
-      if (t >= 1) return done();
-      drawOpening(overlay.context, overlay, opening, (p) => overlay.project(p), t, overlay.pixelsPerMetre);
+      const elapsed = performance.now() - start;
+      if (elapsed >= length + sweepMs) return done();
+      if (elapsed < length) drawOpening(overlay.context, overlay, opening, (p) => overlay.project(p), elapsed / length, overlay.pixelsPerMetre);
+      else drawSweep(overlay.context, overlay, opening, (p) => overlay.project(p), sweep!, (elapsed - length) / sweepMs);
       frame = requestAnimationFrame(tick);
     };
     tick();
@@ -1013,6 +1020,52 @@ export class TableView {
       done();
       finishFade?.();
     };
+  }
+
+  /**
+   * The curtain (#775): a dark cover over the whole projected table, so it never shows a flash
+   * of white, black or the last visitor's layer between one picture and the next. It closes
+   * before a replay of the opening (after Reset or the idle reset) and when Present stops, and
+   * the opening lifts it. Closing it again while it closes keeps the time it has left.
+   */
+  closeCurtain(ms = 0): Promise<void> {
+    const curtain = this.curtainElement();
+    const from = Number(getComputedStyle(curtain).opacity) || 0;
+    curtain.getAnimations().forEach((a) => a.cancel());
+    curtain.style.opacity = '1';
+    if (ms <= 0 || from >= 1) return Promise.resolve();
+    const animation = curtain.animate([{ opacity: from }, { opacity: 1 }], { duration: ms * (1 - from), easing: 'ease-in-out' });
+    return animation.finished.then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
+  /** Whether the curtain is closed (or closing). */
+  get curtained(): boolean {
+    return this.curtain?.style.opacity === '1';
+  }
+
+  /** Lifts the curtain over `ms`, or at once. */
+  openCurtain(ms = 0): void {
+    const curtain = this.curtain;
+    if (!curtain || curtain.style.opacity !== '1') return;
+    const from = Number(getComputedStyle(curtain).opacity) || 0;
+    curtain.getAnimations().forEach((a) => a.cancel());
+    curtain.style.opacity = '0';
+    if (ms > 0 && from > 0) curtain.animate([{ opacity: from }, { opacity: 0 }], { duration: ms, easing: 'ease-out' });
+  }
+
+  private curtain: HTMLElement | null = null;
+  private curtainElement(): HTMLElement {
+    if (this.curtain) return this.curtain;
+    const curtain = document.createElement('div');
+    curtain.className = 'table-curtain';
+    curtain.setAttribute('aria-hidden', 'true');
+    Object.assign(curtain.style, { position: 'absolute', inset: '0', zIndex: '40', pointerEvents: 'none', background: CURTAIN_COLOUR, opacity: '0' });
+    this.container.append(curtain);
+    this.curtain = curtain;
+    return curtain;
   }
 
   /** While the opening fade plays: when it started, each layer's place in it, and when it ends. */
@@ -1038,6 +1091,11 @@ const INTRO_ZOOM_OUT = 2;
 const INTRO_HOLD_MS = 900;
 const INTRO_MS = 6500;
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** The curtain's colour: the dark the opening builds on (opening.ts). */
+const CURTAIN_COLOUR = 'rgb(4 6 12)';
+/** How long the curtain takes to lift for the fade and the zoom, which start from the table's own background. */
+const CURTAIN_LIFT_MS = 500;
 
 /** The opening fade: how long the table stays empty, how far apart the layers start, and how long each takes. */
 const FADE_HOLD_MS = 600;

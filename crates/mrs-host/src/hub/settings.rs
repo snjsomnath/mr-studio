@@ -322,6 +322,18 @@ impl Hub {
                             };
                             changed.push("opening music");
                         }
+                        // How long the opening lasts (#775): normal (the default, also for null), short or long.
+                        "intro_length" => {
+                            t.intro_length = if value.is_null() {
+                                None
+                            } else {
+                                Some(
+                                    serde_json::from_value(value.clone())
+                                        .map_err(|_| "the opening's length is short, normal or long".to_string())?,
+                                )
+                            };
+                            changed.push("opening length");
+                        }
                         other => return Err(format!("'{other}' is not a table setting here; the size and tiles change with the place")),
                     }
                 }
@@ -678,6 +690,9 @@ mod tests {
         dev("site.table", json!({ "table": { "intro_sound": "bloom" } })).unwrap();
         assert_eq!(hub.site().table.unwrap().intro_sound, Some(mrs_site::IntroSound::Bloom));
         assert!(dev("site.table", json!({ "table": { "intro_sound": "fanfare" } })).is_err());
+        dev("site.table", json!({ "table": { "intro_length": "long" } })).unwrap();
+        assert_eq!(hub.site().table.unwrap().intro_length, Some(mrs_site::IntroLength::Long));
+        assert!(dev("site.table", json!({ "table": { "intro_length": "forever" } })).is_err());
     }
 
     #[test]

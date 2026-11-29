@@ -59,6 +59,9 @@ export interface Table {
   /** The music the opening plays on the table's speakers (#784): the grand reveal (the default),
    * a startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`. */
   intro_sound?: IntroSound | null;
+  /** How long the opening lasts (#775): short, normal (the default) or long. The music keeps
+   * time with it, so its big moment still lands as the dark lifts. */
+  intro_length?: IntroLength | null;
 }
 
 /** A side of the projected image. */
@@ -95,6 +98,9 @@ export type Intro = 'build' | 'fade' | 'zoom';
 
 /** The opening's music (present.md, Opening), made live on the table, timed to the build. */
 export type IntroSound = 'reveal' | 'bloom' | 'sunrise';
+
+/** The opening's length (present.md, Opening): the build, then the sun's sweep. */
+export type IntroLength = 'short' | 'normal' | 'long';
 
 export interface SceneSpec {
   cell_m: number;
