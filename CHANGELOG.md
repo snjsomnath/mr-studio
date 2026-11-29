@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.72.1 (2026-11-29)
+
+### Fixes
+
+#### Settings shows the table's saved view, not "not calibrated" (#793)
+
+A table brought from the old app keeps its calibration: the map view (centre, zoom and bearing) in `calibration.json`. Settings ▸ Calibration said "not calibrated" for it all the same, because it only looked at the projector's corners. Now a compact compass pill shows the saved view (north as it lies on the table, the bearing and the zoom), and the tab says the projector's corners can still be set on the table.
+
+![Settings ▸ Calibration for a table with a saved view](docs/screenshots/793-calibration.jpg)
+
 ## 0.72.0 (2026-11-29)
 
 ### New
