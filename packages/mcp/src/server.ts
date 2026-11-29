@@ -263,7 +263,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'read_doc',
     {
       title: 'Read an MR Studio doc',
-      description: 'Read a core document: "architecture", "roadmap", or a contract such as "contracts/site", "contracts/layer", "contracts/session", "contracts/engine". Call with no name to list them.',
+      description: 'Read a core document: "architecture", "roadmap", "changelog", a Help guide such as "guide/13-controller-pages", or a contract such as "contracts/site", "contracts/layer", "contracts/dashboard" (panels, data queries, text values, tone and showIf rules, drawings, charts, linked panels, pages that follow the table), "contracts/expressions" (safe formulas), "contracts/recording", "contracts/session" or "contracts/engine". Call with no name to list them.',
       inputSchema: { name: z.string().optional().describe('Doc name, e.g. "contracts/site"') },
     },
     async ({ name }) => {

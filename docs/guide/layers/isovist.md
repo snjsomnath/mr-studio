@@ -19,5 +19,5 @@ Views and sightlines, how open or closed a square feels, and how much greenery p
 
 ## Tips
 
-- Street View on the controller needs a Google key under **Sources and keys** on Home. Without one, the rest works.
+- Street View on the controller needs a Google key under **Settings, Sources and keys**. Without one, the rest works.
 - The green view rating counts the share of the view that ends in trees: 30% is good, 15% fair.

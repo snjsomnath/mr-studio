@@ -1,0 +1,21 @@
+# Record a workshop and play it back
+
+*Keep what happened at the table during a session, watch it again, take notes, and share it, while looking after the people in it.*
+
+1. **Start recording.** Open **View, Developer** and, under **Phones**, press **Record this session…**. Give it a name (the table's name and today's date to start with), the date, the facilitator, the purpose, a contact for the participants, and any notes. Phones are always asked before they are recorded; **Notice for phones** adds your own words to what they see. **Keep the names people type on their phones** is off by default, so the recording knows each phone only by its seat (its animal, mood and colour).
+2. **While it records**, the controller shows a small red dot with the time, and nothing shows on the table. Every phone first sees a notice: that the session is recorded, what is kept, why, who sees it, for how long (one year) and who to contact. The visitor picks **Join** or **Just watch**. Until they answer, nothing from that phone is kept; **Just watch** looks around without a seat and changes nothing. **Mark a chapter** drops a chapter mark, with a title if you type one. A recording stops by itself after 8 hours.
+3. **Stop recording** opens the wrap-up: notes, tags and the chapters to rename or remove. Then **Save the recording**, or **Discard** (pressed twice). Recordings are kept in the app's own folder, never in the table's folder, and one cut short by a crash is offered to finish next time.
+4. **Find it on Home.** **Recorded sessions**, under Your tables, lists each recording with its date, length, phones, facilitator, table and tags. Find one by name, tag or facilitator, or sort by date. A table's card says how many recordings were made on it, and that link shows just those. Each card has **Edit details**, **Export…**, **Participants…**, **Show in folder** and **Delete**.
+5. **Play it back.** Press a recording. A copy of the table as it was runs read only, beside the controller, over a timeline: play and pause, speeds from half to eight times, the chapter before and after, and a tick for each event. Space plays and pauses; the arrow keys move five seconds. The sun, the trams and every layer's play head show the moment being played, and live feeds show what they said then, even with the network off. A small picture of the table as it was sits in a corner (click to make it bigger).
+6. **Review it.** The playback room lists what happened in words ("Controller opened sunlight", "Phone 2 drew on sketch"). Show one phone or the controller only, or only layers, sketches, phones joining, settings or chapters. Press an event to go there. **Add a note** at any moment: notes are kept beside the recording, never in it, and show as red marks. **Save notes and events as text** or **Save as CSV** takes the review away.
+7. **On the real table.** **Play on the table** puts the recording on the projector and the TV, with this computer's calibration, while the timeline stays on the laptop. The controller says it is a recorded session, and its buttons change nothing. **Stop playing on the table** takes it off.
+8. **Take it to another computer.** **Export…** saves one `.mrsession` file with a copy of the table as it was, so it plays on a computer that never had the table. **Without media** leaves out videos and large pictures. On the other computer, **Open a recorded session…** on Home adds it. Keys and passwords never go in the file.
+9. **Look after the people in it.** When someone asks to be removed, **Participants…** removes everything that person's phone sent. A recording past its year asks whether to delete it, keep it another year (with a reason) or export it for research first. For a paper or a report, **export it for research** from the Export window: an anonymised CSV and JSON (Participant 1, 2, 3) with no table, which leaves out typed words and field walk photos and sounds unless you tick them, and warns about data that is not to be shared.
+
+![The Record form, recording with two chapters, and the wrap-up](docs/screenshots/522-record-panel.png)
+
+![Recorded sessions on Home](docs/screenshots/525-home-recordings.png)
+
+![The playback room](docs/screenshots/526-playback-room.png)
+
+![Events and notes](docs/screenshots/527-events-notes.png)

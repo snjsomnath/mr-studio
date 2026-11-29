@@ -571,6 +571,18 @@ function showGit(site, open, actions) {
       const from = el('small', { className: 'path git-from', title: git.problem ?? '' }, `From ${git.remote}${git.problem ? ' · could not reach it' : ''}`);
       open.querySelector('.text')?.append(from);
       const changed = git.changed_here.length > 0 || git.ahead > 0;
+      // Sign in… (#780): an access token for the repository's server, kept in the keychain.
+      if (git.host) {
+        const wants = !!git.problem && /sign-in|access token/.test(git.problem);
+        const signin = el(
+          'button',
+          { type: 'button', className: `git-update git-signin${wants ? ' wants' : ''}`, title: git.signed_in ? `Change or forget this computer's access token for ${git.host}` : `Paste an access token for ${git.host}` },
+          wants ? 'Sign in…' : git.signed_in ? 'Signed in' : 'Sign in…',
+        );
+        signin.addEventListener('click', () => signIn(git));
+        // Shown when it is needed or kept, and wherever Publish is, which needs write access.
+        if (wants || git.signed_in || git.problem || changed) open.after(signin);
+      }
       const buttons = [];
       // Publish (#776): what changed here goes back to the repository.
       if (changed) {
@@ -687,6 +699,49 @@ function chooseKeep(site, git) {
   dialog.showModal();
 }
 
+/** The guide to keeping a table on GitHub or GitLab without coding (#780). */
+const GIT_GUIDE = 'https://github.com/snjsomnath/mr-studio/blob/main/docs/guide/12-git.md';
+document.querySelectorAll('.git-guide').forEach((b) => b.addEventListener('click', () => void invoke('open_link', { url: GIT_GUIDE })));
+
+/** Sign in… on a git table's card (#780): paste an access token for its server, or forget it. */
+function signIn(git) {
+  const dialog = $('signin-dialog');
+  const token = /** @type {HTMLInputElement} */ ($('signin-token'));
+  token.value = '';
+  showError(undefined, 'signin-error');
+  $('signin-title').textContent = `Sign in to ${git.host}`;
+  $('signin-text').textContent = git.signed_in
+    ? `This computer keeps an access token for ${git.host}. Paste a new one to replace it (when it has expired, or to publish as well as read), or forget it.`
+    : `“${git.remote}” is private. Paste an access token from ${git.host} and MR Studio uses it for every table from there.`;
+  $('signin-forget').hidden = !git.signed_in;
+  $('signin-cancel').onclick = () => dialog.close();
+  $('signin-forget').onclick = async () => {
+    try {
+      await invoke('git_signin_forget', { host: git.host });
+      dialog.close();
+      showNotice(`This computer no longer keeps a sign-in for ${git.host}.`);
+      await load();
+    } catch (e) {
+      showError(e, 'signin-error');
+    }
+  };
+  $('signin-confirm').onclick = async () => {
+    $('signin-confirm').toggleAttribute('disabled', true);
+    try {
+      await invoke('git_signin_save', { host: git.host, token: token.value });
+      dialog.close();
+      showNotice(`Signed in to ${git.host}. Asking the repository again…`);
+      await load();
+    } catch (e) {
+      showError(e, 'signin-error');
+    } finally {
+      $('signin-confirm').toggleAttribute('disabled', false);
+    }
+  };
+  dialog.showModal();
+  token.focus();
+}
+
 /** Get a table from a git repository… (#570). */
 $('git-get').addEventListener('click', () => {
   const dialog = $('git-dialog');
@@ -700,7 +755,9 @@ $('git-get').addEventListener('click', () => {
     $('git-progress').hidden = false;
     showError(undefined, 'git-error');
     try {
-      const got = await invoke('table_from_git', { remote });
+      const token = /** @type {HTMLInputElement} */ ($('git-token')).value.trim();
+      const got = await invoke('table_from_git', { remote, token: token || null });
+      /** @type {HTMLInputElement} */ ($('git-token')).value = '';
       dialog.close();
       await load(got.path);
       showNotice(`Got “${got.name}” from its repository.`);

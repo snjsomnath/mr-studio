@@ -269,6 +269,8 @@ fn main() -> anyhow::Result<()> {
             table_git_update,
             table_git_publish,
             table_git_take_theirs,
+            git_signin_save,
+            git_signin_forget,
             recording_import,
             recording_export,
             recording_export_checks,

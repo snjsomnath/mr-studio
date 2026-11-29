@@ -10,6 +10,7 @@ pub mod diagnostics;
 mod drawings;
 mod engine_bridge;
 pub mod field;
+pub mod git_signin;
 pub mod health;
 mod hub;
 pub mod kept;
