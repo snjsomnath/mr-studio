@@ -57,8 +57,8 @@ Pick one place for the repository. At Chalmers that is usually **Chalmers GitLab
 ## When something goes wrong
 
 - **"The repository is private and wants a sign-in"**: press **Sign in…** on the table's card and paste a token.
-- **"The repository did not accept this computer's access token"**: the token has expired, or it was made for another repository. Make a new one and paste it with **Sign in…** (the card says **Signed in** when there is one already).
-- **"This computer may read the repository but not publish to it"**: the token is read-only. Make one with **Read and write** (GitHub) or **write_repository** (GitLab), or ask the repository's owner to give you write access.
+- **"The repository did not accept this computer's access token"**: the token has expired, or it was made for another repository. Make a new one and paste it with **Replace the access token…** on the card.
+- **"This computer may read the repository but not publish to it"**: the token is read-only. Make one with **Read and write** (GitHub) or **write_repository** (GitLab), or ask the repository's owner to give you write access. Paste the new token with **Sign in to …** in the card's ⋯ menu.
 - **"A file is too large for the repository"**: GitHub refuses files over 100 MB. Make the video smaller, keep it with Git LFS, or use **Share** for that table.
 - **"Git is not installed on this computer"**: install it as above, then quit and reopen MR Studio.
-- **Forget a token** (a shared computer, or someone left the team): **Signed in** on the card, then **Forget the sign-in**. Delete it on the website too, under the same Access tokens page.
+- **Forget a token** (a shared computer, or someone left the team): the **Signed in to …** pill on the card, then **Forget the sign-in**. Delete it on the website too, under the same Access tokens page.
