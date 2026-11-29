@@ -15,6 +15,31 @@ export const DEFAULT_LENGTH_MS = OPENING_LENGTHS.normal;
 /** When the dark starts to lift, as a part of the build (PHASES.lift in opening.ts, LIFT in opening-sound.ts). */
 export const LIFT_AT = 0.72;
 
+/**
+ * The quiet start (#790), as a part of the build: the music swells in from nothing and a light
+ * traces the table's border; the streets start with the harp's first note when it ends.
+ */
+export const PRELUDE_SHARE = 0.16;
+
+/** How the build gathers speed with the music between the quiet start and the lift (#790): progress is time to this power. */
+export const BUILD_CURVE = 1.6;
+
+/**
+ * Where the build is (0 to 1 of its phases) at time `t` (0 to 1 of its length): held at 0
+ * through the quiet start, then gathering speed with the harp, so it reaches the lift exactly
+ * when the dark starts to lift; after that, time runs as it is.
+ */
+export function buildClock(t: number): number {
+  if (t >= LIFT_AT) return t;
+  if (t <= PRELUDE_SHARE) return 0;
+  return LIFT_AT * ((t - PRELUDE_SHARE) / (LIFT_AT - PRELUDE_SHARE)) ** BUILD_CURVE;
+}
+
+/** When the build reaches `f` (0 to 1) of the way to the lift, as a part of its length: the time each harp note is played (#790). */
+export function buildTimeOf(f: number): number {
+  return PRELUDE_SHARE + (LIFT_AT - PRELUDE_SHARE) * Math.min(1, Math.max(0, f)) ** (1 / BUILD_CURVE);
+}
+
 /** The sun's sweep after the build (#775), as a part of the build's length. */
 export const SWEEP_SHARE = 0.4;
 

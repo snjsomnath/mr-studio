@@ -60,3 +60,22 @@ test('buildings keep their height for their shadow, or the scene default', () =>
   const plan = planOpening([0, 0], { streets: [], buildings: [square, square], trees: [], heights: [30, undefined] });
   assert.deepEqual(plan.buildings.map((b) => b.height), [30, 12]);
 });
+
+test('the build waits out the quiet start, then gathers speed with the harp to reach the lift on time (#790)', async () => {
+  const { buildClock, buildTimeOf, PRELUDE_SHARE, LIFT_AT } = await import('../src/opening-time.ts');
+  const { borderAt } = await import('../src/opening.ts');
+  assert.equal(buildClock(PRELUDE_SHARE / 2), 0, 'no streets in the quiet start');
+  assert.equal(buildClock(LIFT_AT), LIFT_AT, 'the build reaches the lift when the dark lifts');
+  assert.equal(buildClock(0.9), 0.9);
+  const early = buildClock(PRELUDE_SHARE + 0.1) - buildClock(PRELUDE_SHARE);
+  const late = buildClock(LIFT_AT) - buildClock(LIFT_AT - 0.1);
+  assert.ok(late > early * 3, 'slow at first, quick near the reveal');
+  // Each harp note lands as the build reaches its share.
+  for (const f of [0, 0.3, 0.8]) assert.ok(Math.abs(buildClock(buildTimeOf(f)) - f * LIFT_AT) < 1e-9);
+  assert.equal(buildTimeOf(0), PRELUDE_SHARE, 'the first note starts the streets');
+  // The border is traced by the end of the quiet start, flares at the reveal and is gone at the end.
+  assert.equal(borderAt(PRELUDE_SHARE).traced, 1);
+  assert.ok(borderAt(0.05).traced < 1);
+  assert.ok(borderAt(LIFT_AT + 0.07).glow > borderAt(LIFT_AT - 0.01).glow);
+  assert.ok(borderAt(1).glow < 0.01);
+});
