@@ -176,6 +176,9 @@ pub(crate) struct CalibrationState {
     table: bool,
     /// The saved projector calibration, or null when the table is shown flat.
     projector: serde_json::Value,
+    /// The table's saved map view (calibration.json `table`: centre, zoom, bearing), which a
+    /// table brought from the old app carries too (#793). None when there is none.
+    view: Option<mrs_site::TableCalibration>,
 }
 
 /// The surface window that shows the table, if any.
@@ -187,12 +190,19 @@ pub(crate) fn table_window(app: &AppHandle) -> Option<WebviewWindow> {
 
 #[tauri::command]
 pub(crate) async fn calibration_state(app: AppHandle, shell: State<'_, Shell>) -> Result<CalibrationState, String> {
-    let site = shell.running.lock().as_ref().map(|r| r.name.clone());
+    let (site, folder) = shell.running.lock().as_ref().map(|r| (r.name.clone(), r.site.clone())).unzip();
     let projector = match shell.host.lock().await.as_ref() {
         Some(host) => host.state.calibration.projector(),
         None => serde_json::Value::Null,
     };
-    Ok(CalibrationState { site, table: table_window(&app).is_some(), projector })
+    let view = folder.and_then(|folder| saved_view(&folder));
+    Ok(CalibrationState { site, table: table_window(&app).is_some(), projector, view })
+}
+
+/// The map view saved in the table's calibration.json, if any.
+fn saved_view(folder: &std::path::Path) -> Option<mrs_site::TableCalibration> {
+    let text = std::fs::read_to_string(folder.join("calibration.json")).ok()?;
+    serde_json::from_str::<mrs_site::Calibration>(&text).ok()?.table
 }
 
 /// Opens or closes the calibration tool on the table.

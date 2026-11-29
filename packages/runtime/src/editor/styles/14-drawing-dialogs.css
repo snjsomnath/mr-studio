@@ -980,6 +980,80 @@
   font-size: 12px;
 }
 
+/* The panel's rules (#788): colour by rule, show only when, hide when empty, linked. */
+.pe-rule-group {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ed-line);
+}
+
+.pe-rule-group h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ed-text-2);
+}
+
+.pe-steps {
+  display: grid;
+  grid-template-columns: auto 56px minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--ed-window);
+  font-size: 12px;
+}
+
+.pe-steps .pe-rule-row {
+  display: contents;
+}
+
+.pe-steps .pe-rule-row > span:first-child {
+  color: var(--ed-text-2);
+}
+
+/* "Follow" and "Below the first step" take the rest of their line. */
+.pe-steps .pe-rule-head > :last-child {
+  grid-column: 2 / -1;
+}
+
+.pe-steps > .ed-button,
+.pe-steps > .ed-hint {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.pe-steps input,
+.pe-steps select,
+.pe-rule-value,
+.pe-rule-value input {
+  width: 100%;
+  min-width: 0;
+}
+
+.pe-show {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  gap: 6px;
+}
+
+.pe-show .pe-rule-value {
+  grid-column: 1 / -1;
+}
+
+.pe-rule-remove {
+  min-width: 0;
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+.pe-inspector .ed-field-wrap .ed-hint {
+  margin-left: 0;
+}
+
 .pe-nudge .ed-button {
   min-width: 32px;
   justify-content: center;

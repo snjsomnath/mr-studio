@@ -55,6 +55,12 @@ const SETUPS = {
     fs.writeFileSync(path.join(site, 'data', 'growth.geojson'), JSON.stringify(zones));
     json.data.growth = 'data/growth.geojson';
   },
+  // A layer with a set of buildings (samples/map-stage-example), for panels linked with the table (#788).
+  pages(json, site) {
+    fs.cpSync(path.join(root, 'samples', 'map-stage-example', 'layers'), path.join(site, 'layers'), { recursive: true });
+    json.data = { ...(json.data ?? {}), buildings: 'data/buildings.geojson' };
+    json.layers.push({ use: './layers/building-uses', id: 'building-uses' });
+  },
 };
 
 function freePort() {
