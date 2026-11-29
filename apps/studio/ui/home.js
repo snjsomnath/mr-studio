@@ -583,15 +583,16 @@ function showGit(site, open, actions) {
             className: `git-update git-signin${wants ? ' wants' : ''}${pill ? ' pill' : ''}`,
             title: git.signed_in ? `Change or forget this computer's access token for ${git.host}` : `Paste an access token for ${git.host}`,
           },
-          pill ? `Signed in to ${git.host}` : 'Sign in…',
+          pill ? `Signed in to ${git.host}` : git.signed_in ? 'Replace the access token…' : 'Sign in…',
         );
         signin.addEventListener('click', () => signIn(git));
         // Shown when a token is kept or the repository could not be reached. Git's own sign-in
-        // (a credential helper, an SSH key) needs none, so a change alone does not ask for one;
-        // the ⋯ menu always has it, for a token that may read but not publish.
+        // (a credential helper, an SSH key) needs none, so a change alone does not ask for one.
+        // With no token kept, the ⋯ menu has Sign in, for a repository that may be read but not
+        // published to. With one kept, only the pill leads to it, so nobody overwrites it unawares.
         if (wants || git.signed_in || git.problem) open.after(signin);
         const label = `Sign in to ${git.host}…`;
-        if (actions && !actions.some(([l]) => l === label)) actions.splice(actions.length - 1, 0, [label, () => signIn(git)]);
+        if (actions && !git.signed_in && !actions.some(([l]) => l === label)) actions.splice(actions.length - 1, 0, [label, () => signIn(git)]);
       }
       const buttons = [];
       // Publish (#776): what changed here goes back to the repository.
@@ -719,10 +720,12 @@ function signIn(git) {
   const token = /** @type {HTMLInputElement} */ ($('signin-token'));
   token.value = '';
   showError(undefined, 'signin-error');
-  $('signin-title').textContent = `Sign in to ${git.host}`;
+  // Signed in already: say so first, so a working token is not replaced by mistake (#748).
+  $('signin-title').textContent = git.signed_in ? `Signed in to ${git.host}` : `Sign in to ${git.host}`;
   $('signin-text').textContent = git.signed_in
-    ? `This computer keeps an access token for ${git.host}. Paste a new one to replace it (when it has expired, or to publish as well as read), or forget it.`
+    ? `This computer keeps an access token for ${git.host}, and every table from there uses it. Nothing needs doing while Publish and Update work. Paste a new one only when it has expired or may read but not publish: it replaces the old one for all of them.`
     : `“${git.remote}” is private. Paste an access token from ${git.host} and MR Studio uses it for every table from there.`;
+  $('signin-confirm').textContent = git.signed_in ? 'Replace the token' : 'Sign in';
   $('signin-forget').hidden = !git.signed_in;
   $('signin-cancel').onclick = () => dialog.close();
   $('signin-forget').onclick = async () => {
@@ -749,7 +752,7 @@ function signIn(git) {
     }
   };
   dialog.showModal();
-  token.focus();
+  (git.signed_in ? $('signin-cancel') : token).focus();
 }
 
 /** Get a table from a git repository… (#570). */
