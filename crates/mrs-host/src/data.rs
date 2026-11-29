@@ -11,18 +11,23 @@ use mrs_site::osm::{self, OsmLayer};
 use mrs_site::Site;
 use serde_json::Value;
 
-/// Where OpenStreetMap is asked, in turn, each host once. The public mirrors come first (#803):
-/// both say they have no rate limit, while the OSM wiki calls the main server, overpass-api.de,
-/// overloaded and asks for alternatives where possible, so it is asked last. (#424:
-/// `overpass.kumi.systems` now redirects to `overpass.private.coffee`; #603 added VK Maps'
-/// mirror.) `MRS_OVERPASS_URL` replaces the list (a mirror of your own, or a test); several can
-/// be given, separated by commas.
+/// Where OpenStreetMap is asked, in turn, each host once. The main server, overpass-api.de, is
+/// not first (#803): the OSM wiki calls it overloaded and asks for alternatives where possible.
+/// VK Maps' mirror says it has no request limits and was the fastest in a real Chalmers test
+/// (2026-11-29: about 30 s a dataset, against 90-110 s with 502 retries on the main server),
+/// so it comes first. overpass.private.coffee also says it has no rate limit, but it did not
+/// answer at all that day, so it comes last. (#424: `overpass.kumi.systems` redirects to
+/// `overpass.private.coffee`.) `MRS_OVERPASS_URL` replaces the list (a mirror of your own, or a
+/// test); several can be given, separated by commas.
 const OVERPASS_URLS: [&str; 3] = [
-    "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
 ];
 
+/// How long a server that did not answer at all is left alone, within one fetch (#803): a dead
+/// mirror then costs one wait, not one per try.
+const OVERPASS_REST_SILENT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 /// Tries for each part before a fetch gives up, across the servers.
 const OVERPASS_TRIES: u32 = 4;
 /// How long a server may take to accept the connection.
@@ -293,7 +298,7 @@ async fn ask_one(
         match tokio::time::timeout(OVERPASS_FIRST_BYTE, client.post(&url).form(&[("data", query)]).send()).await {
             Err(_) => {
                 last = format!("{server} did not answer within {} s", OVERPASS_FIRST_BYTE.as_secs());
-                servers.rest(index, OVERPASS_REST_BUSY);
+                servers.rest(index, OVERPASS_REST_SILENT);
             }
             Ok(Err(e)) => {
                 last = format!("{server}: {e}");
