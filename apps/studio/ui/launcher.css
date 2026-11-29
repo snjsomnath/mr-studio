@@ -151,6 +151,7 @@ body.identify #number { font-size: 150px; font-weight: 700; line-height: 1; }
 .licence-facts dd { margin: 0; display: flex; align-items: center; gap: 6px; }
 .licence-facts code { font-size: 13px; letter-spacing: 0.04em; }
 .status-pill.is-good { background: #e6f4ea; color: #1e6b34; }
+.compass-pill { display: flex; width: fit-content; margin-bottom: 8px; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .status-pill.is-warn { background: #fff3d6; color: #7a5a00; }
 .licence-uses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .licence-use { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 10px 12px; text-align: left; white-space: normal; }
