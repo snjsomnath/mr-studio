@@ -11,14 +11,16 @@ use mrs_site::osm::{self, OsmLayer};
 use mrs_site::Site;
 use serde_json::Value;
 
-/// Where OpenStreetMap is asked, in turn: the main Overpass server, then public mirrors, each
-/// host once (#424: `overpass.kumi.systems` now redirects to `overpass.private.coffee`, so
-/// listing both asked one silent server twice; #603 added VK Maps' mirror). `MRS_OVERPASS_URL`
-/// replaces the list (a mirror of your own, or a test); several can be given, separated by commas.
+/// Where OpenStreetMap is asked, in turn, each host once. The public mirrors come first (#803):
+/// both say they have no rate limit, while the OSM wiki calls the main server, overpass-api.de,
+/// overloaded and asks for alternatives where possible, so it is asked last. (#424:
+/// `overpass.kumi.systems` now redirects to `overpass.private.coffee`; #603 added VK Maps'
+/// mirror.) `MRS_OVERPASS_URL` replaces the list (a mirror of your own, or a test); several can
+/// be given, separated by commas.
 const OVERPASS_URLS: [&str; 3] = [
-    "https://overpass-api.de/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
 ];
 
 /// Tries for each part before a fetch gives up, across the servers.
