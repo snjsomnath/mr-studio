@@ -5,6 +5,7 @@ import { icon } from './icons.ts';
 import { TARGETS } from './importer.ts';
 import type { ImportReport } from './importer.ts';
 import { shell } from './editor.ts';
+import { duration, fetchOsm } from './osm-fetch.ts';
 
 /**
  * "Fetch everything from open data" (#310), at the top of the wizard's "Your place": every
@@ -203,12 +204,12 @@ export class FetchAll {
           .then((s: { words?: string } | null) => (asking = s?.words ?? ''))
           .catch(() => undefined);
       }
-      const slow = osm && seconds >= 15 ? 'OpenStreetMap is busy, so this can take a minute. It tries the next server if one does not answer. ' : '';
+      const slow = osm && seconds >= 15 ? 'OpenStreetMap is busy, so this can take a few minutes. It tries the next server if one does not answer. ' : '';
       // Each OpenStreetMap row being fetched says what is happening to it now (#712); the line under the list keeps the time.
       if (osm && asking) {
         for (const words of this.element.querySelectorAll<HTMLElement>('.fa-row.is-fetching[data-from="osm"] .fa-status > span:last-child')) words.textContent = `${asking}…`;
       }
-      line.textContent = slow ? `${slow}${seconds} s` : seconds >= 2 ? `${seconds} s` : '';
+      line.textContent = slow ? `${slow}${duration(seconds)}` : seconds >= 2 ? duration(seconds) : '';
     };
     say();
     const timer = setInterval(() => (line.isConnected && this.busy ? say() : clearInterval(timer)), 1000);
@@ -269,19 +270,13 @@ export class FetchAll {
   private async askOsm(rows: Row[]): Promise<Map<string, { ok: boolean; code?: string; words?: string }>> {
     const found = new Map<string, { ok: boolean; code?: string; words?: string }>();
     try {
-      const response = await fetch(`/api/data/osm?${new URLSearchParams({ targets: rows.map((r) => r.target).join(',') })}`, { method: 'POST', body: '' });
-      if (!response.ok) {
-        const words = ((await response.json().catch(() => null))?.error as string | undefined) ?? `The table refused the fetch (${response.status}).`;
-        for (const row of rows) found.set(row.dataset, { ok: false, words });
-        return found;
-      }
-      const answer = (await response.json()) as { datasets: { dataset: string; ok: boolean; count?: number; report?: ImportReport }[] };
-      for (const d of answer.datasets) {
+      const datasets = await fetchOsm(rows.map((r) => r.target));
+      for (const d of datasets) {
         const issue = d.report?.issues.find((i) => i.severity === 'blocker');
         found.set(d.dataset, { ok: d.ok, code: issue?.code, words: issue?.message });
       }
     } catch (error) {
-      for (const row of rows) found.set(row.dataset, { ok: false, words: `OpenStreetMap could not be asked: ${(error as Error).message}` });
+      for (const row of rows) found.set(row.dataset, { ok: false, words: (error as Error).message });
     }
     return found;
   }
