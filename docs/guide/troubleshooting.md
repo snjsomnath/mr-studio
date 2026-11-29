@@ -23,7 +23,7 @@
 
 ## OpenStreetMap takes a long time or fails
 
-OpenStreetMap's servers are shared and sometimes busy. MR Studio asks each one for a small share, waits for its turn when a server says when one frees, leaves a server alone for 30 seconds after it says "too many requests", and moves to the other public servers by itself, which can take a minute. Parts that already came back are kept, so trying again asks only for what is missing. **Fetch everything from open data** asks OpenStreetMap once for all its datasets, which is kinder to the servers than one at a time. If it still fails, press **Try again** on that line later, or bring in a file of your own instead.
+OpenStreetMap's servers are shared and sometimes busy. MR Studio asks each one for a small share, waits for its turn when a server says when one frees, leaves a server alone for 30 seconds after it says "too many requests", and moves to the other public servers by itself. When they are busy this can take two or three minutes: the dialog keeps waiting, shows how long it has been and which part it is asking for, and the fetch carries on even if you close the dialog. Parts that already came back are kept, so trying again asks only for what is missing. **Fetch everything from open data** asks OpenStreetMap once for all its datasets, which is kinder to the servers than one at a time. If it still fails, press **Try again** on that line later, or bring in a file of your own instead.
 
 ## A terminal says "mrstudio: command not found"
 
