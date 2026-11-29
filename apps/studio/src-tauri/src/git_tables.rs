@@ -274,8 +274,20 @@ fn this_computers(path: &str) -> bool {
     mrs_site::package::KEPT_ON_UPDATE.iter().any(|kept| path == *kept || path.starts_with(&format!("{kept}/")))
 }
 
-/// `git add` and `git stash` leave this computer's own files alone.
-const NOT_THIS_COMPUTERS: [&str; 5] = ["--", ".", ":(exclude)calibration.json", ":(exclude).mrstudio", ":(exclude).cache"];
+/// The pathspec arguments that name exactly `files` (from [`changed_here`], so never this
+/// computer's own), for `git add` and `git stash`. They go through a file in the repository's
+/// git folder, so a long list never meets the command line's limit, each taken literally.
+///
+/// Not `:(exclude)calibration.json` and the like: when the table's .gitignore lists those files
+/// too (the site template does), git refuses an exclude that names an ignored file that is
+/// there ("The following paths are ignored…") and stops with an error after half the work.
+fn only_these(table: &Path, files: &[String]) -> Result<Vec<String>, String> {
+    let list = git(Some(table), &["rev-parse", "--git-path", "mrs-changed-here"], Duration::from_secs(10))?;
+    let list = table.join(list.trim());
+    let named: String = files.iter().map(|f| format!(":(literal){f}\0")).collect();
+    std::fs::write(&list, named).map_err(|e| format!("could not list the changed files: {e}"))?;
+    Ok(vec![format!("--pathspec-from-file={}", list.display()), "--pathspec-file-nul".to_string()])
+}
 
 /// Files changed, added or removed here, leaving out what is this computer's own. Files the
 /// table's .gitignore leaves out (caches, node_modules) are not listed either.
@@ -388,9 +400,13 @@ pub fn publish(table: &Path, note: &str) -> Result<usize, NotPublished> {
         }
         // Only what changed here goes in, never this computer's own files.
         git(Some(table), &["reset", "-q"], Duration::from_secs(30))?;
-        let mut add = vec!["add", "--all"];
-        add.extend(NOT_THIS_COMPUTERS);
-        git(Some(table), &add, Duration::from_secs(300))?;
+        let mut add = vec!["add".to_string(), "--all".to_string()];
+        add.extend(only_these(table, &changed_here(table))?);
+        let add: Vec<&str> = add.iter().map(String::as_str).collect();
+        if let Err(said) = git(Some(table), &add, Duration::from_secs(300)) {
+            let _ = git(Some(table), &["reset", "-q"], Duration::from_secs(30));
+            return Err(said.into());
+        }
         let mut commit = who(table);
         commit.extend(["commit", "-q", "-m", note].map(str::to_string));
         let commit: Vec<&str> = commit.iter().map(String::as_str).collect();
@@ -439,12 +455,14 @@ pub fn take_theirs(table: &Path) -> Result<u32, String> {
         return Err(problem);
     }
     if !before.changed_here.is_empty() {
+        // Nothing staged, so a move shows as the file gone and the file new, both set aside.
+        git(Some(table), &["reset", "-q"], Duration::from_secs(30))?;
         let mut stash = who(table);
         stash.extend(
             ["stash", "push", "--quiet", "--include-untracked", "-m", "Set aside by MR Studio: Take the repository's version"]
                 .map(str::to_string),
         );
-        stash.extend(NOT_THIS_COMPUTERS.map(str::to_string));
+        stash.extend(only_these(table, &changed_here(table))?);
         let stash: Vec<&str> = stash.iter().map(String::as_str).collect();
         git(Some(table), &stash, Duration::from_secs(120))?;
     }
@@ -535,6 +553,11 @@ mod tests {
         run(&work, &["init", "-q"]);
         run(&work, &["add", "."]);
         run(&work, &["commit", "-qm", "first"]);
+        // As the site template has it: this computer's own files are ignored too (#748: git
+        // refused an exclude that named an ignored file, and Publish stopped).
+        std::fs::write(work.join(".gitignore"), ".cache/\ncalibration.json\n.mrstudio/\n").unwrap();
+        run(&work, &["add", "."]);
+        run(&work, &["commit", "-qm", "ignore"]);
         run(&dir, &["clone", "-q", "--bare", "work", "lindholmen.git"]);
         let remote = dir.join("lindholmen.git");
         let remote = remote.to_str().unwrap();

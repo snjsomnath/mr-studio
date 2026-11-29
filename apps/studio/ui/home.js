@@ -574,14 +574,24 @@ function showGit(site, open, actions) {
       // Sign in… (#780): an access token for the repository's server, kept in the keychain.
       if (git.host) {
         const wants = !!git.problem && /sign-in|access token/.test(git.problem);
+        // Signed in: a quiet pill naming the server, not a second button beside Publish (#748).
+        const pill = git.signed_in && !wants;
         const signin = el(
           'button',
-          { type: 'button', className: `git-update git-signin${wants ? ' wants' : ''}`, title: git.signed_in ? `Change or forget this computer's access token for ${git.host}` : `Paste an access token for ${git.host}` },
-          wants ? 'Sign in…' : git.signed_in ? 'Signed in' : 'Sign in…',
+          {
+            type: 'button',
+            className: `git-update git-signin${wants ? ' wants' : ''}${pill ? ' pill' : ''}`,
+            title: git.signed_in ? `Change or forget this computer's access token for ${git.host}` : `Paste an access token for ${git.host}`,
+          },
+          pill ? `Signed in to ${git.host}` : 'Sign in…',
         );
         signin.addEventListener('click', () => signIn(git));
-        // Shown when it is needed or kept, and wherever Publish is, which needs write access.
-        if (wants || git.signed_in || git.problem || changed) open.after(signin);
+        // Shown when a token is kept or the repository could not be reached. Git's own sign-in
+        // (a credential helper, an SSH key) needs none, so a change alone does not ask for one;
+        // the ⋯ menu always has it, for a token that may read but not publish.
+        if (wants || git.signed_in || git.problem) open.after(signin);
+        const label = `Sign in to ${git.host}…`;
+        if (actions && !actions.some(([l]) => l === label)) actions.splice(actions.length - 1, 0, [label, () => signIn(git)]);
       }
       const buttons = [];
       // Publish (#776): what changed here goes back to the repository.
