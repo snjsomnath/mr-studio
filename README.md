@@ -1,49 +1,109 @@
-# MR Studio 2.0
+<div align="center">
 
-MR Studio puts a real place on a projected table so a group can explore it together, with a TV for controls and dashboards and phones for participation.
-This repository is the ground-up rebuild: one desktop app, sites as folders, layers as packages, and a shared GPU compute engine.
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-hero-opening.gif" alt="The Chalmers campus table opening: the frame lights up, the streets draw in, then the buildings and trees" width="800">
 
-Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The interface contracts are in [docs/contracts](docs/contracts).
+# MR Studio
 
-## Try it
+**A real place on a table, for a room full of people to explore together.**
 
-You need Rust (stable), Node 22 and pnpm.
+MR Studio projects a living map onto a physical model of a neighbourhood. Sun, wind, rain, traffic and data play out on the model,
+a screen beside it holds the buttons and the story, and visitors join from their own phones.
+No code needed: you make a table in the app, and present it.
 
-```bash
-pnpm install
-pnpm dev
-```
+[**Download**](https://github.com/snjsomnath/mr-studio/releases/latest) ·
+[Guide](docs/guide/README.md) ·
+[What's new](CHANGELOG.md) ·
+[Licence](#licence)
 
-Open <http://localhost:5173/dev>. That is the layer dev mode: the table view of the sample site with the generated controls beside it, with hot reload.
+</div>
 
-Open <http://localhost:5173/edit> for the editor, the authoring window around the live table: add layers, reorder them and edit their settings. The sample site starts as a dark base map with traffic, public transport, building lights and trees. Every change is saved to the site's `site.json`.
-`/table`, `/tv` and `/phone?c=<session code>` are the real surfaces; the session code is printed when the host starts.
-To join from a real phone, run `pnpm dev -- --lan` and scan the QR code shown on `/tv` or `/dev`.
+## Three surfaces, one table
 
-```bash
-cargo run -p mrs-cli -- validate sites/sample      # check a site and report its scene
-pnpm dev -- --site ../mr-studio-site-chalmers     # the Chalmers campus (its own repository) instead of the sample
-cargo run -p mrs-cli -- new-site sites/mysite --lon 11.94 --lat 57.706
-cargo run --release -p mrs-cli -- bench sites/sample   # time the kernels on GPU and CPU (--town 4000: a city-sized made-up town)
-```
+| The table | The controller | The phones |
+| --- | --- | --- |
+| A projector draws the map over the model, top down. It stays clean and visual, with almost no words. | A screen beside the table, usually a TV. Layers are buttons down the sides; the open layer's story and controls are in the middle. | Visitors scan a QR code to join. They mark places, draw routes and areas, and the guide can lead a tour from a phone. |
+| <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-at-rest.gif" alt="The table at rest: traffic, street life and trees on the Chalmers campus" width="300"> | <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-controller.jpg" alt="The controller showing the Sun study layer" width="300"> | <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-phone.jpg" alt="A phone joined to the table, with the Sketch tools open" width="140"> |
 
-## The desktop app
+## What it can show
 
-```bash
-pnpm app          # build the surfaces and run the app from source
-pnpm app:build    # make an installer for this computer (target/release/bundle)
-```
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-sun.gif" alt="Shadows sweeping across the Chalmers campus from morning to evening">
+<h3>Sun and shadow</h3>
+Shadows at any moment of any day, hours of direct sun, the seasons side by side, and how much sun one spot gets.
+</td>
+<td width="50%" valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-wind.gif" alt="Wind ribbons flowing between the buildings at Lindholmen">
+<h3>Wind</h3>
+How the wind moves between buildings and through trees, computed live on the computer's graphics card, as speed, ribbons or particles.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-stormwater.gif" alt="Rain running off roofs and gathering along the streets at Lindholmen">
+<h3>Stormwater</h3>
+Rain running off roofs and slopes, gathering and pooling, simulated as it falls.
+</td>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-places.gif" alt="Places on the campus glowing and pulling people towards them">
+<h3>Places and stories</h3>
+Your own data brought to life: places that pulse and pull people in, routes that draw themselves, buildings revealed group by group.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-epc.gif" alt="Buildings coloured by energy class, revealed one class at a time">
+<h3>Your data, coloured and revealed</h3>
+Drop in a GeoJSON, CSV, shapefile, GeoPackage or raster. Colour it by a value and reveal it one category at a time.
+</td>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-route.gif" alt="A car-free route drawing itself across the campus">
+<h3>Routes and change</h3>
+Proposals, walks and phases told step by step, with a slideshow or a guided tour on the guide's phone.
+</td>
+</tr>
+</table>
 
-The app opens on Home: your tables, **New table** (a short wizard: name, place, size, then the editor takes you through the map, the layers and the controller) and **Open a folder**. A table opens in the editor; **Present** there puts it on the displays you chose under Displays and settings, one borderless fullscreen window each.
-The display choice is remembered, and a table can be set to start by itself. While presenting, Ctrl+Shift+E goes back to the editor, Ctrl+Shift+S brings the Settings window and Ctrl+Shift+Q quits.
-Settings (File › Settings…, or **Screens and calibration…** on the editor's Present tab) picks the screens. Its Colour page boosts or corrects the colours of each display (saturation, contrast, brightness, gamma, white balance), live on the running table, with presets and a test card.
-Its Calibration page starts the projector calibration: the table shows a cross of light, and the panel that names the corner to find, with its plan and a nudge pad, is on the controller (K shows it on the table when there is no controller). With building footprints the corners are real building corners at roof height.
-**Operator mode** (Phones and startup page, the Present tab or Home) runs an exhibition computer with a small operator window in place of the editor, behind a PIN. **Open read-only** on Home opens a copy of a table for a demo, so nothing changed reaches the table itself.
-**Share** at the top right of the editor packs the table into one `.mrstable` file and attaches it to a new email; another computer opens it and asks before it updates a table it already has. A table names the MR Studio version it needs (`mrstudio.version`) and asks before it runs programs it brought with it.
-The Command line page puts the `mrstudio` command that ships inside the app on the PATH (also MR Studio > Install command line tool on a Mac, File > Install command line tool on Windows), for validating tables, bringing data in and building site layers from a terminal, a script or an AI assistant.
-Every merge to `main` is a numbered release (see [CHANGELOG.md](CHANGELOG.md)): each pull request writes a release note with screenshots in `changes/`, and the "Desktop app" workflow raises the version, builds the Windows and macOS installers and publishes them with the notes. Home shows **What's new** when a newer version is out, each new feature with its picture, and a button that downloads the installer for this computer; after an update it shows what the new version brought, once. The Updates page in Settings has the full notes and the build stamp. See [docs/RELEASING.md](docs/RELEASING.md).
-Pull request builds attach their installers to the run as artifacts.
-The installers are not signed yet: Windows SmartScreen asks once ("More info", "Run anyway"), and on macOS open the app the first time with right click, Open.
+Plus traffic with headlights, trams and ferries (simulated or live), lit windows, swaying trees, cool walking routes, what a person can see from a spot, masterplans that trace themselves in, a magnifier glass and a reveal line people move across the table, aerial photos, WMS maps and more. The full list is under [Core layers](#core-layers).
+
+## Make a table without code
+
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-editor.jpg" alt="The editor: the layer list on the left, the table map and the controller in the middle, the selected layer's settings on the right">
+
+The editor works like the office apps you know: a ribbon on top, the layers on the left, the table and the controller in the middle, settings on the right.
+
+- **New table** asks for a name, a place on the map and the size of your model, then fetches the buildings, streets, trees and ground from open data in one go, or takes your own files.
+- **Insert** a layer or drop in a data file. Every change is saved as you make it, with undo and a full history.
+- **Present** puts the table, the controller and any dashboards on their screens, full screen. Calibrate the projector to the corners of your model from the controller.
+- **Share** packs the whole table into one `.mrstable` file you can email to the computer that runs the table.
+- Run it unattended at an exhibition: it starts by itself, resets when nobody is using it and restarts each night.
+
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/748-mac-universeum-wind.jpg" alt="Wind over central Gothenburg on the Universeum table" width="720">
+
+<sub>The Universeum table: wind over central Gothenburg.</sub>
+
+## Download
+
+| | |
+| --- | --- |
+| **Windows** (64-bit) | `MR-Studio_<version>_windows-x64-setup.exe` from the [latest release](https://github.com/snjsomnath/mr-studio/releases/latest) |
+| **macOS** (Apple silicon and Intel) | `MR-Studio_<version>_macos-universal.dmg` from the [latest release](https://github.com/snjsomnath/mr-studio/releases/latest) |
+
+The installers are not code-signed yet. On Windows, SmartScreen asks once: choose **More info**, then **Run anyway**. On a Mac, open the app the first time with right click, **Open**.
+After that, Home tells you when a new version is out, shows what it brings, and downloads it with one button.
+
+## Getting started
+
+1. Install the app and open it. Home shows your tables and a sample.
+2. Choose **New table**, name it, find your place on the map and enter the size of your physical model.
+3. The editor walks you through the map, the layers and the controller. Add a few layers from **Insert**.
+4. Plug in the projector and the TV, then **Present**. Use **Screens and calibration…** on the Present tab to pick the screens and line the projection up with the model.
+5. Phones join by scanning the QR code on the controller.
+
+The [guide](docs/guide/README.md) (also the Help tab in the app) takes each step in detail, from [your first table](docs/guide/01-new-table.md) to [calibrating the projector](docs/guide/06-display-calibrate.md) and [running an exhibition](docs/guide/07-present-run.md). Stuck? See [troubleshooting](docs/guide/troubleshooting.md).
+
+You can also build a table with an AI assistant: the app ships an MCP server for Claude Desktop and other assistants ([Build with Claude](docs/guide/10-build-with-claude.md), [docs/MCP.md](docs/MCP.md)).
 
 ## Core layers
 
@@ -76,41 +136,26 @@ The installers are not signed yet: Windows SmartScreen asks once ("More info", "
 
 Custom layers made in the editor's layer builder (data, look, motion and interaction blocks) are saved in the table itself, not as packages.
 
-## For a team at a new site
+## Documentation
 
-A table for your own place lives in a repository of your own, with no MR Studio code in it.
-Make it from the [site template repository](https://github.com/snjsomnath/mr-studio-site-template)
-(**Use this template** on GitHub): `site.json`, `data/`, `layers/` for your own code layers, a
-README for the team, and a GitHub check that runs `mrstudio validate` on every push. Then follow the [author's guide](docs/guide/README.md).
-
-## For core developers
-
-The layout of this repository, how to add a layer, a kernel or a site, and the tests are in
-[docs/core-developers.md](docs/core-developers.md).
-How work is done here (issues first, release notes, screenshots, what belongs in core) is in
-[CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Status
-
-As of 2026-11-27 (0.53.0). What changed release by release is in [CHANGELOG.md](CHANGELOG.md).
-
-| Part | State |
+| For | Read |
 | --- | --- |
-| Engine: scene, jobs, kernels on GPU and CPU with parity tests: `sunlight`, `wind`, `stormwater`; point questions (`engine.probe`) | Working |
-| Site format 3, validation, migration, bake from footprints, meshes (STL), 3D models, terrain (raw or GeoTIFF) and trees; GeoJSON, CSV, zipped shapefiles, GeoPackages and rasters of values; OpenStreetMap fetches through three Overpass servers with kept parts; one-file `.mrstable` export; starter packs for QGIS, Illustrator, Photoshop and PowerPoint (`mrstudio starter-pack`) | Working |
-| Host: session state, roles, validated params, field streaming, revision history with undo and redo, one idle timer for the whole table, a shared play head (`layer.clock`) | Working |
-| Phones: QR join on the local network, through the join page on GitHub Pages over WebRTC (eduroam, mobile data; no server of our own), or through the relay, point, line and polygon tools, field walk spots with a photo or a sound, the guide's phone | Working; tested in desktop browsers, not yet on a real phone |
-| Controller: layer rails, stage with heroes and legends, attract loop and idle reset, map controls, credits, Swedish and English | Working |
-| Table: projector calibration (panel on the controller, footprint corners), colour per display, ribbons in the blank margins, table grid; everything that moves drawn on the GPU (`addSprites`, `addStrokes`) | Working; on a Mac the presented Chalmers table is still to be measured after 0.53.0 |
-| Editor (`/edit`): Home, New table wizard, layers, buttons, slideshows and tours, custom layer builder (incl. raster looks with Dig, well logs, two-stack X-rays), media library, styling, history, Screens and calibration, Table settings, Share | Working; the main authoring tool |
-| Core layers (table above) | Working |
-| Base map tiles: free styles, Sources maps (Mapbox, CARTO, Lantmäteriet, WMS, ArcGIS), offline tile store | Working |
-| Sources and keys (OS keychain, host-signed requests) | Working |
-| Desktop app: Home, editor window, fullscreen per display, unattended running (watchdog, nightly restart, start at login), operator mode, read-only open, What's new | Working on Linux and on macOS (Apple M4 Pro); the first run on the Windows studio PC is still to do |
-| Releases: a version per merge to main, notes with screenshots, installers for Windows and macOS | Working; the installers are not code-signed |
-| MCP server for building sites with an LLM | Working; CI runs it on Linux, Windows and macOS |
-| Lindholmen and Universeum tables | Built as tables of their own (`.mrstable`), outside this repository; the Chalmers campus has its own repository too (`mr-studio-site-chalmers`, #740); only the sample is in `sites/` |
-| Python services gateway (ECOM) | Not started; ECOM is left for later |
+| People who make and run tables | [The guide](docs/guide/README.md), [every layer](docs/guide/features.md), [troubleshooting](docs/guide/troubleshooting.md) |
+| Teams keeping a table's files in a repository | The [site template](https://github.com/snjsomnath/mr-studio-site-template) (**Use this template** on GitHub) |
+| Layer and dashboard authors | [Building blocks](docs/blocks.md), [visualisation](docs/visualisation.md), [dashboards](docs/DASHBOARD.md), [contracts](docs/contracts) |
+| Core developers | [For core developers](docs/core-developers.md) (running from source, layout, tests, status), [architecture](docs/ARCHITECTURE.md), [contributing](CONTRIBUTING.md), [releasing](docs/RELEASING.md) |
+
+### Run it from source
+
+You need Rust (stable), Node 22 and pnpm.
+
+```bash
+pnpm install
+pnpm dev        # the sample table: open http://localhost:5173/edit for the editor, /table, /tv and /dev
+pnpm app        # the desktop app from source
+```
+
+More in [docs/core-developers.md](docs/core-developers.md).
 
 ## Licence
 
