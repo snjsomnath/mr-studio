@@ -32,6 +32,20 @@ const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 // A flat major, add nine, from the bass up: Ab1 Ab2 Eb3 Ab3 C4 Eb4 Bb4. Octave and fifth below,
 // the third (C4) and the ninth (Bb4) above them, nothing over B flat 4.
 const HOME = [32, 44, 51, 56, 60, 63, 70];
+
+/**
+ * The chords the grand reveal can land on, all on A flat and voiced low (#790), to choose by ear.
+ * `add9` is HOME. `grand` is the plain major triad doubled in octaves, like an organ or a brass
+ * section. `major9` adds the major seventh under the ninth, soft and dreamy. `lydian` adds the
+ * raised fourth (D natural) to the major seventh and ninth: the film-score chord of wonder.
+ */
+export const REVEAL_CHORDS = {
+  add9: HOME,
+  grand: [32, 44, 51, 56, 60, 63, 68],
+  major9: [32, 44, 51, 55, 60, 63, 70],
+  lydian: [32, 44, 51, 58, 60, 62, 67],
+} as const;
+export type RevealChord = keyof typeof REVEAL_CHORDS;
 // The dominant eleven that leads into it: Eb2 Bb2 under Ab3 Db4 F4, which step to Ab3 C4 Eb4.
 const DOMINANT_LOW = [39, 46];
 const DOMINANT_HIGH = [56, 61, 65];
@@ -42,7 +56,7 @@ const RUN = [56, 58, 60, 63, 65, 68, 70, 72, 75, 77, 80];
 
 export function soundLength(kind: OpeningSound, buildMs: number): number {
   const lift = (buildMs / 1000) * LIFT;
-  return kind === 'bloom' ? Math.max(7, buildMs / 1000 + 2) : lift + 5.5;
+  return kind === 'bloom' ? Math.max(7, buildMs / 1000 + 2) : kind === 'reveal' ? lift + 9.5 : lift + 5.5;
 }
 
 /** A hall: stereo noise falling away, darker as it falls, so the tail is soft. */
@@ -273,7 +287,7 @@ function rise(bus: Bus, at: number, until: number, level: number): void {
  * Plays the opening's music on `ctx`, starting at `at` (seconds of the context's clock), for a
  * build `buildMs` long, at `volume` (0 to 1). Returns when it will have finished, in the same clock.
  */
-export function playOpeningSound(ctx: BaseAudioContext, kind: OpeningSound, at: number, buildMs: number, volume: number, out: AudioNode = ctx.destination): number {
+export function playOpeningSound(ctx: BaseAudioContext, kind: OpeningSound, at: number, buildMs: number, volume: number, out: AudioNode = ctx.destination, chord: RevealChord = 'add9'): number {
   const master = ctx.createGain();
   master.gain.value = volume;
   const squash = ctx.createDynamicsCompressor();
@@ -309,8 +323,9 @@ export function playOpeningSound(ctx: BaseAudioContext, kind: OpeningSound, at: 
       const f = (i / (RUN.length - 1)) * 0.97;
       pluck(bus, midi, at + length * buildTimeOf(f), 0.1 + 0.06 * f, f * 1.2 - 0.6);
     });
-    // The reveal: the home chord, warm rather than bright, a soft boom, and bells falling through the hall.
-    pad(bus, HOME, lift, { attack: 0.07, hold: 0.6, release: 4.8, from: 700, to: 3600, settle: 900, level: 0.55 });
+    // The reveal, once the place is whole: the home chord, warm rather than bright, held and
+    // ringing long, a soft boom, and bells falling through the hall.
+    pad(bus, [...REVEAL_CHORDS[chord]], lift, { attack: 0.09, hold: 2.4, release: 7, from: 700, to: 3600, settle: 1000, level: 0.55 });
     boom(bus, lift, 0.42);
     [80, 75, 72, 68, 63, 60].forEach((midi, i) => bell(bus, midi, lift + 0.05 + i * 0.12, 0.055 - i * 0.004, 3.2, i % 2 ? -0.5 : 0.5));
   } else {

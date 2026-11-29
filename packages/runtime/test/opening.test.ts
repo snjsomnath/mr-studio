@@ -22,7 +22,7 @@ test('the dark holds until the lift and is gone at the end; a table with no stre
 test('the reveal\'s wave of light runs as the dark lifts and is gone before the build ends (#784)', () => {
   assert.ok(wave(0.5) < 0, 'no wave while the place builds');
   assert.ok(wave(PHASES.lift[0]) > 0 && wave(PHASES.lift[0]) < 1, 'it is running when the dark starts to lift');
-  assert.ok(wave(0.95) > 1, 'gone before the end');
+  assert.ok(wave(0.99) > 1, 'gone before the end');
   assert.deepEqual(planOpening([11, 57], { streets: [], buildings: [], trees: [] }).centre, [11, 57]);
 });
 

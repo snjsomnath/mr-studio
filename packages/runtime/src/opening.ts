@@ -35,7 +35,7 @@ export const PHASES = {
   trees: [0.55, 0.8],
   lift: [LIFT_AT, 1],
   /** The reveal's flourish (#784): a wave of light running out from the middle as the dark lifts. */
-  wave: [0.7, 0.9],
+  wave: [0.8, 0.97],
 } as const;
 
 /** Features drawn at most of each kind, so a city stays smooth on the studio projector. */
@@ -204,7 +204,7 @@ export function borderAt(t: number): { traced: number; glow: number } {
   // It breathes up with the swell to the reveal, flares as the dark lifts, then hands over to the ambient glow.
   const swell = t <= PRELUDE_SHARE ? 0.55 : 0.55 + 0.35 * Math.min(1, (t - PRELUDE_SHARE) / (LIFT_AT - PRELUDE_SHARE)) ** 1.5;
   const flare = t < LIFT_AT ? 0 : Math.sin(Math.PI * Math.min(1, (t - LIFT_AT) / 0.14)) * 0.9;
-  const out = t < LIFT_AT + 0.07 ? 1 : 1 - Math.min(1, (t - LIFT_AT - 0.07) / (1 - LIFT_AT - 0.07)) ** 0.8;
+  const out = 1 - Math.min(1, Math.max(0, (t - LIFT_AT - 0.07) / (1 - LIFT_AT - 0.07))) ** 0.8;
   return { traced: eased, glow: (swell + flare) * out };
 }
 

@@ -13,7 +13,7 @@ export const OPENING_LENGTHS: Readonly<Record<IntroLength, number>> = { short: 4
 export const DEFAULT_LENGTH_MS = OPENING_LENGTHS.normal;
 
 /** When the dark starts to lift, as a part of the build (PHASES.lift in opening.ts, LIFT in opening-sound.ts). */
-export const LIFT_AT = 0.72;
+export const LIFT_AT = 0.82;
 
 /**
  * The quiet start (#790), as a part of the build: the music swells in from nothing and a light

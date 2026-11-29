@@ -15,7 +15,7 @@ test('the opening music is the grand reveal unless the table picks another (#784
 
 test('the music rings on past the reveal, and follows the build\'s length', () => {
   for (const kind of OPENING_SOUNDS) {
-    assert.ok(soundLength(kind, 7500) > 7500 * 0.72 / 1000 + 2, `${kind} has a tail after the lift`);
+    assert.ok(soundLength(kind, 7500) > 7500 * 0.82 / 1000 + 2, `${kind} has a tail after the lift`);
     assert.ok(soundLength(kind, 10000) >= soundLength(kind, 7500));
   }
 });
