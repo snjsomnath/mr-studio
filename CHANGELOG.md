@@ -4,6 +4,24 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.71.0 (2026-11-29)
+
+### New
+
+#### The opening ends with the sun, and every screen moves with it (#775)
+
+After the place has built itself, the sun now sweeps across the table once: the buildings' shadows swing round from morning to evening under a warm light that crosses with the sun, then glide back to where they fall right now before the table settles at rest. The controller follows the table: its layer buttons go out as the table goes dark and come back, top to bottom, as the place is revealed, and joined phones pulse once with a warm light at that moment. Design › Table size and place has a new **Opening length**: short (about 6 seconds), normal (about 10) or long (about 15), and the music stretches with it so its big moment still lands as the dark lifts. Finally, the projector never flashes any more: the table is black from its very first frame when Present starts, a dark curtain closes softly before the idle reset or Reset replays the opening, and when Present stops every screen fades to black before it closes.
+
+![The build, the reveal and four moments of the sun's sweep](docs/screenshots/775-opening-sun.png)
+
+#### Sign in to a private GitHub or GitLab repository from Home (#780)
+
+**Get a table from a git repository…** now has an **Access token** box for a private repository. The token is kept in this computer's keychain for that server (github.com, git.chalmers.se) and handed to git only for it, so it never lands in the table, its address or a log, and nobody has to set up git's own sign-in or paste tokens into addresses. A git table's card shows **Sign in…** when the repository asks for one, and **Signed in** to replace an expired token or forget it. Sign-in failures now say what to do.
+
+The new Help guide **Keep a table on GitHub or GitLab** goes from no account to a table the studio computer follows, for GitHub and Chalmers GitLab side by side: a private repository (GitLab picks Internal by itself), the exact token boxes to tick for the author's and the studio computer, installing Git, and what each error means. **Share** by email stays the simple way.
+
+![Get a table from a git repository, with the access token, and Sign in on a table's card](docs/screenshots/780-git-signin.png)
+
 ## 0.70.0 (2026-11-29)
 
 ### New
