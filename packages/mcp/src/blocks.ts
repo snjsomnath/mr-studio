@@ -164,7 +164,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'panel-tones', group: 'visual', name: 'Panel colour and visibility by rule',
-    description: "A panel's colour follows thresholds (#672): green under 80 %, amber above, red over 100 %, from the theme's good/warn/bad/accent/muted/data slots, never raw colours. showIf holds a panel back while a rule is false and keeps its cell, so the page never moves.",
+    description: "A panel's colour follows thresholds (#672): green under 80 %, amber above, red over 100 %, from the theme's good/warn/bad/accent/muted/data slots, never raw colours. showIf holds a panel back while a rule is false and keeps its cell, so the page never moves. Authors set both, with Hide when empty and Linked with the table, under a panel's Rules in Design › Controller pages… (#788).",
     usage: "panel { tone: { expr: ['step', ['bind', 'shared.load'], 'good', 0.8, 'warn', 1, 'bad'] }, showIf: { expr: ['>', ['bind', 'shared.kw'], 0] } } (docs/contracts/dashboard.md, Colour and visibility by rule)",
     detect: 'export function panelTone',
   },

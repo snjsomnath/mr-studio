@@ -14,6 +14,7 @@ import type { PageFollow, PanelSize, PanelSpec } from '@mrstudio/sdk';
 
 import { el, layerButton } from '../controls.ts';
 import { widgets } from '../registry.ts';
+import { panelRules } from './pages-panel-rules.ts';
 import { freeId, moved, newPanel, pageBudget, resized } from './pages-model.ts';
 import type { Page } from './pages-model.ts';
 import { setting } from './settings-list.ts';
@@ -381,6 +382,9 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
     const state = spec.layer ? store.state.layers[spec.layer] : undefined;
     const paths = state ? [...Object.keys(state.shared ?? {}).map((k) => `shared.${k}`), ...Object.keys(state.params ?? {}).filter((k) => k !== 'entities').map((k) => `params.${k}`)] : [];
     if (widget) for (const [key, prop] of Object.entries(widget.props)) right.append(propField(spec, key, prop, paths, save));
+    // The panel's own rules (#788): colour, show only when, hide when empty, linked with the table.
+    const sets = (state && store.manifest(state.layer)?.entities) ?? [];
+    right.append(panelRules({ spec, widget, paths, sets, save, redraw: draw, field }));
     const nudge = el('div', 'pe-row pe-nudge');
     for (const [label, dx, dy] of [['←', -1, 0], ['↑', 0, -1], ['↓', 0, 1], ['→', 1, 0]] as const) {
       const b = button(label, () => {
