@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-hero-opening.gif" alt="The Chalmers campus table opening: the frame lights up, the streets draw in, then the buildings and trees" width="800">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-hero-opening.gif" alt="The Chalmers campus table opening: the frame lights up, the streets draw in, then the buildings and trees" width="800">
 
 # MR Studio
 
@@ -22,43 +22,43 @@ No code needed: you make a table in the app, and present it.
 | The table | The controller | The phones |
 | --- | --- | --- |
 | A projector draws the map over the model, top down. It stays clean and visual, with almost no words. | A screen beside the table, usually a TV. Layers are buttons down the sides; the open layer's story and controls are in the middle. | Visitors scan a QR code to join. They mark places, draw routes and areas, and the guide can lead a tour from a phone. |
-| <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-at-rest.gif" alt="The table at rest: traffic, street life and trees on the Chalmers campus" width="300"> | <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-controller.jpg" alt="The controller showing the Sun study layer" width="300"> | <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-phone.jpg" alt="A phone joined to the table, with the Sketch tools open" width="140"> |
+| <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-at-rest.gif" alt="The table at rest: traffic, street life and trees on the Chalmers campus" width="300"> | <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-controller.jpg" alt="The controller showing the Sun study layer" width="300"> | <img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-phone.jpg" alt="A phone joined to the table, with the Sketch tools open" width="140"> |
 
 ## What it can show
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-sun.gif" alt="Shadows sweeping across the Chalmers campus from morning to evening">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-sun.gif" alt="Shadows sweeping across the Chalmers campus from morning to evening">
 <h3>Sun and shadow</h3>
 Shadows at any moment of any day, hours of direct sun, the seasons side by side, and how much sun one spot gets.
 </td>
 <td width="50%" valign="top">
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-wind.gif" alt="Wind ribbons flowing between the buildings at Lindholmen">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-wind.gif" alt="Wind ribbons flowing between the buildings at Lindholmen">
 <h3>Wind</h3>
 How the wind moves between buildings and through trees, computed live on the computer's graphics card, as speed, ribbons or particles.
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-stormwater.gif" alt="Rain running off roofs and gathering along the streets at Lindholmen">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-stormwater.gif" alt="Rain running off roofs and gathering along the streets at Lindholmen">
 <h3>Stormwater</h3>
 Rain running off roofs and slopes, gathering and pooling, simulated as it falls.
 </td>
 <td valign="top">
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-places.gif" alt="Places on the campus glowing and pulling people towards them">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-places.gif" alt="Places on the campus glowing and pulling people towards them">
 <h3>Places and stories</h3>
 Your own data brought to life: places that pulse and pull people in, routes that draw themselves, buildings revealed group by group.
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-epc.gif" alt="Buildings coloured by energy class, revealed one class at a time">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-epc.gif" alt="Buildings coloured by energy class, revealed one class at a time">
 <h3>Your data, coloured and revealed</h3>
 Drop in a GeoJSON, CSV, shapefile, GeoPackage or raster. Colour it by a value and reveal it one category at a time.
 </td>
 <td valign="top">
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-route.gif" alt="A car-free route drawing itself across the campus">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-route.gif" alt="A car-free route drawing itself across the campus">
 <h3>Routes and change</h3>
 Proposals, walks and phases told step by step, with a slideshow or a guided tour on the guide's phone.
 </td>
@@ -69,7 +69,7 @@ Plus traffic with headlights, trams and ferries (simulated or live), lit windows
 
 ## Make a table without code
 
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/801-editor.jpg" alt="The editor: the layer list on the left, the table map and the controller in the middle, the selected layer's settings on the right">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-editor.jpg" alt="The editor: the layer list on the left, the table map and the controller in the middle, the selected layer's settings on the right">
 
 The editor works like the office apps you know: a ribbon on top, the layers on the left, the table and the controller in the middle, settings on the right.
 
@@ -79,7 +79,7 @@ The editor works like the office apps you know: a ribbon on top, the layers on t
 - **Share** packs the whole table into one `.mrstable` file you can email to the computer that runs the table.
 - Run it unattended at an exhibition: it starts by itself, resets when nobody is using it and restarts each night.
 
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/81fde9ef99982a52854396ea7330708779767760/748-mac-universeum-wind.jpg" alt="Wind over central Gothenburg on the Universeum table">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/748-mac-universeum-wind.jpg" alt="Wind over central Gothenburg on the Universeum table" width="720">
 
 <sub>The Universeum table: wind over central Gothenburg.</sub>
 
