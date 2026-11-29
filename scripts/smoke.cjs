@@ -33,6 +33,18 @@ const CODE_FAULT = /is not a function|is not defined|is not iterable|is not a co
 let step = 'loading';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** A screenshot for the run's artifacts, tried twice. Without a frame it is said, not failed. */
+async function picture(page, file, what) {
+  for (const timeout of [20000, 40000]) {
+    try {
+      await page.screenshot({ path: path.join(shots, file), timeout });
+      return;
+    } catch (e) {
+      console.warn(`  ${what}: no frame to screenshot within ${timeout / 1000} s (${e.message.split('\n')[0]})`);
+    }
+  }
+}
+
 /** A strong colour pass, so every part of the shell's colour.js is on. */
 const COLOUR = { saturation: 1.2, contrast: 1.1, brightness: 0.95, gamma: 1.3, temperature: 0.3, tint: 0.1 };
 
@@ -199,13 +211,10 @@ function launch() {
           else console.warn(`  ${said}`);
         }
       }
-      // A page too busy to draw a frame names its layer, rather than failing the run with no name.
-      if (shots && !was) {
-        await table.screenshot({ path: path.join(shots, `${engine}-${id}.png`), timeout: 20000 }).catch((e) => {
-          problems.push(`table: no frame to screenshot with '${id}' on (${e.message.split('\n')[0]})`);
-          console.warn(`  table: no frame to screenshot with '${id}' on`);
-        });
-      }
+      // The pictures are for people to look at, not the check: a hang shows as a frame over
+      // LONGEST_FRAME_MS above. On a runner that draws in software (Edge on Windows) three pages
+      // can starve the screenshot of a frame for 20 s, so a missing picture is said, not failed.
+      if (shots && !was) await picture(table, `${engine}-${id}.png`, `table with '${id}' on`);
       await dev.request('layer.activate', { layer: id, active: was });
       await sleep(500);
     }
@@ -213,8 +222,9 @@ function launch() {
 
     step = 'in Screens and calibration';
     // Present › Screens and calibration… (#382), as an author opens it to correct the colour.
-    await editor.locator('.ed-tab[data-tab="present"]').click();
-    await editor.locator('.ed-ribbon [data-command="dialog.screens"]').click();
+    // Software drawing can keep the editor busy past Playwright's 30 s default (Edge on Windows).
+    await editor.locator('.ed-tab[data-tab="present"]').click({ timeout: 90000 });
+    await editor.locator('.ed-ribbon [data-command="dialog.screens"]').click({ timeout: 90000 });
     await sleep(LAYER_MS);
     await frames('in Screens and calibration');
 
@@ -236,8 +246,8 @@ function launch() {
     }
 
     if (shots) {
-      await tv.screenshot({ path: path.join(shots, `${engine}-controller.png`) });
-      await editor.screenshot({ path: path.join(shots, `${engine}-editor.png`) });
+      await picture(tv, `${engine}-controller.png`, 'controller');
+      await picture(editor, `${engine}-editor.png`, 'editor');
     }
     dev.close();
   } finally {
