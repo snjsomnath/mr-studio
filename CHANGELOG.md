@@ -4,6 +4,30 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.73.0 (2026-11-29)
+
+### New
+
+#### Colour rules, Show only when, Hide when empty and Linked in Controller pages (#788)
+
+A panel's own rules can now be set in **Design › Controller pages…**, under the selected panel's settings, instead of only by asking Claude or editing the table file. **Colour** is none, one of the theme's colours, or **By rule**: choose a value from the layer, the colour below the first step, and each step's number and colour, such as green under 0.8, amber from 0.8 and red from 1. **Show only when** holds a panel back while a value is not more than, less than or equal to a number, and keeps its place. **Hide when empty** leaves a panel out while it has nothing to show. **Linked with the table** picks one of the layer's sets for a Bars, List, Donut or Chart panel. A rule Claude wrote that the fields can't show is kept and edited as JSON.
+
+![A Bars panel's Rules: colour by rule in three steps, shown only while the load is above zero, linked with the buildings](docs/screenshots/788-panel-rules.png)
+
+### Fixes
+
+#### Add data waits for a slow OpenStreetMap instead of timing out (#794)
+
+**Add data ▸ From OpenStreetMap** (and **Fetch everything from open data**) gave up when OpenStreetMap's servers were busy, although the same fetch from the command line came through in two or three minutes. The app window drops a request it has waited on for about a minute, so the fetch now runs on its own in MR Studio and the editor checks on it every 15 seconds. If a check is lost, the next one picks up the same fetch instead of asking OpenStreetMap again. While it waits, the dialog says how long it has been and what is being asked now: "Still asking OpenStreetMap, 1 min 20 s… part 1 of 2".
+
+![Add data still asking OpenStreetMap after 50 s](docs/screenshots/794-still-asking.png)
+
+#### OpenStreetMap is asked on the fastest mirror first, and a silent server is skipped (#803)
+
+MR Studio now asks VK Maps' Overpass mirror first, then the main server overpass-api.de, then overpass.private.coffee. The OpenStreetMap wiki calls the main server overloaded and asks apps to use alternatives where possible. In a real test on the Chalmers campus table, VK Maps fetched each dataset in about 30 s, the main server took 90 to 110 s with retries, and private.coffee didn't answer at all. A server that doesn't answer is now left alone for the rest of the fetch, so a dead mirror costs one wait instead of one per try. The polite-client rules stay the same: small budgets, waiting for a free turn, and resting after "too many requests".
+
+![Add data still asking OpenStreetMap after 50 s](docs/screenshots/794-still-asking.png)
+
 ## 0.72.1 (2026-11-29)
 
 ### Fixes
