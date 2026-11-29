@@ -7,6 +7,9 @@
       const saved = state.projector;
       let status;
       if (!state.site) status = 'Nothing is running. Open a table from Home first.';
+      // A saved map view is a calibration too: the one a table brought from the old app carries (#793).
+      else if (!saved && state.view)
+        status = `${state.site} uses its saved table view (bearing ${state.view.bearing.toFixed(1)}°, zoom ${state.view.zoom.toFixed(2)}). The projector's corners are not set yet: calibrate on the table to fit the picture to the model.`;
       else if (!saved) status = `${state.site} is not calibrated. The table is shown flat.`;
       else {
         const when = saved.saved_at ? ` on ${new Date(saved.saved_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' })}` : '';
