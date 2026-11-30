@@ -32,7 +32,8 @@ export function lensHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
   let mode = '';
 
   // The caustic light (#415): on unless the layer turns it off or the viewer asks for less motion.
-  const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  // In the app the show ignores the computer's own reduce-motion setting (#808).
+  const still = (globalThis as { __MRS_SHELL__?: boolean }).__MRS_SHELL__ ? null : globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const lit = () => ctx.params.caustic !== false && !still?.matches && !!view?.animates;
   let frame = 0;
   const started = performance.now();

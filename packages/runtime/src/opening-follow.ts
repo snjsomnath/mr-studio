@@ -1,5 +1,6 @@
 import type { Connection } from '@mrstudio/sdk';
 
+import { asksCalm } from './calm.ts';
 import { CURTAIN_MS, CURTAIN_SEEN_MS, openingMoments } from './opening-time.ts';
 import type { Store } from './store.ts';
 
@@ -17,7 +18,7 @@ const BUTTON_GAP_MS = 70;
 /** How long the phone's pulse lasts. */
 const PULSE_MS = 1600;
 
-const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const calm = asksCalm;
 
 /** The layer buttons down the controller's rails, top to bottom, both sides together. */
 function controllerButtons(): HTMLElement[] {
