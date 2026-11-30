@@ -3169,6 +3169,49 @@ declare module "@mrstudio/sdk/time-read" {
         lang?: 'en' | 'sv';
     }): string;
 }
+declare module "@mrstudio/sdk/readers" {
+    export type RowFormat = 'json' | 'geojson' | 'csv' | 'ical' | 'jsonld';
+    export type ReadRow = Record<string, unknown>;
+    export interface RowsRead {
+        format: RowFormat;
+        rows: ReadRow[];
+        /** JSON: the lists of objects in the answer, longest first, to pick `list` from. */
+        lists?: {
+            path: string;
+            count: number;
+        }[];
+        /** JSON: the list the rows came from. */
+        list?: string;
+    }
+    export interface ReadOptions {
+        format?: RowFormat;
+        /** JSON: where the list is, as dotted keys. Default: the longest list of objects. */
+        list?: string;
+        /** Helps the guess: the answer's content type or the file's name. */
+        contentType?: string;
+        name?: string;
+    }
+    /** Which reader fits a text, from its content type, its name, then its first characters. */
+    export function detectFormat(text: string, hint?: {
+        contentType?: string;
+        name?: string;
+    }): RowFormat;
+    /** Reads rows from a text in any of the formats. Throws with a sentence when the text isn't that format. */
+    export function readRows(text: string, options?: ReadOptions): RowsRead;
+    /** The value at dotted keys; a number picks from a list. */
+    export function valueAt(value: unknown, path: string): unknown;
+    /** Every list of objects in a JSON value, by its dotted path ('' for the value itself), longest first. */
+    export function listPaths(value: unknown, depth?: number): {
+        path: string;
+        count: number;
+    }[];
+    /** Nested objects become dotted keys; lists and plain values stay as they are. */
+    export function flattenRow(item: Record<string, unknown>, prefix?: string, out?: ReadRow, depth?: number): ReadRow;
+    /** The events of an iCal calendar, one row each. RRULE, RDATE and EXDATE are kept for Occurrences (#824). */
+    export function readIcal(text: string): ReadRow[];
+    /** schema.org Events anywhere in a JSON-LD value (a list, `@graph`, nested `subEvent`), one row each. */
+    export function readJsonLdEvents(value: unknown): ReadRow[];
+}
 declare module "@mrstudio/sdk/clock" {
     import type { LayerClock, LayerManifest, RangeControl } from "@mrstudio/sdk/types";
     /** The control a layer's time runs on: its `clock: hour` or `clock: progress` range, if it has one. */
@@ -6285,6 +6328,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/flow";
     export * from "@mrstudio/sdk/time";
     export * from "@mrstudio/sdk/time-read";
+    export * from "@mrstudio/sdk/readers";
     export * from "@mrstudio/sdk/clock";
     export * from "@mrstudio/sdk/format";
     export * from "@mrstudio/sdk/controls";

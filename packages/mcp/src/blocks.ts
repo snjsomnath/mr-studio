@@ -346,6 +346,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function zonedTimeToUtc',
   },
   {
+    id: 'row-readers', group: 'data', name: 'Row readers',
+    description: "Turns a file or a web feed's answer into flat rows whatever its format (#821): JSON (a list found by dotted keys, or the longest), GeoJSON, CSV, iCal calendars (VEVENT with zoned times, GEO, RRULE kept) and schema.org Event JSON-LD such as Visit Sweden's. Nested objects become dotted keys, so field mapping can point at any value.",
+    usage: "readRows(text, { format?, list?, contentType?, name? }) → { format, rows, lists?, list? }; detectFormat(text, { contentType, name }); readIcal(text); readJsonLdEvents(value)",
+    detect: 'export function readJsonLdEvents',
+  },
+  {
     id: 'time-reader', group: 'data', name: 'Time reader',
     description: "Reads every common way data writes a time (ISO with or without a zone, iCal, day- or month-first dates, Swedish and English month and day names, 19.30 / kl 19 / 7pm, Unix seconds or ms, Excel days) into one instant, the same on Mac and Windows. Times without a zone are the table's time zone, summer time included. Also reads ranges (\"30 nov – 28 mar\", \"19:00–21:00\"), joins a date and a time column, and reports a column's day order and the rows that didn't read (#823).",
     usage: "readTime(text, { zone? }) → { value, kind: 'instant'|'date'|'time'|'year'|'number' } | null; readTimeRange(text); combineDateTime(date, time); readTimeColumn(values); describeTime(read, { lang })",
