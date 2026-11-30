@@ -3071,6 +3071,81 @@ declare module "@mrstudio/sdk/time" {
     /** Formats decimal hours as HH:MM. */
     export function formatHour(hour: number): string;
 }
+declare module "@mrstudio/sdk/time-read" {
+    /** What a text was read as. */
+    export type TimeKind = 'instant' | 'date' | 'time' | 'year' | 'number';
+    export interface TimeRead {
+        /** ms since 1970 UTC. A date is its midnight in the zone, a year its 1 January; a time of day is
+         *  minutes after midnight; a number that isn't a time is itself. */
+        value: number;
+        kind: TimeKind;
+        /** The text said its own zone (Z or an offset), so the table's zone was not used. */
+        zoned?: boolean;
+    }
+    /** Day first (05/12 = 5 December, Europe) or month first (05/12 = 12 May, US). */
+    export type DayOrder = 'dmy' | 'mdy';
+    export interface TimeReadOptions {
+        /** IANA zone for times without one. Default: the table's (`setTableTimeZone`), else this computer's. */
+        zone?: string | null;
+        /** For 05/12/2026. Default 'dmy' unless the zone is in the Americas. */
+        order?: DayOrder;
+        /** For a date without a year ("5 dec"): the year that puts it nearest this instant. Default now. */
+        near?: number;
+        /** Plain numbers: 'auto' reads 1e9..1e11 as Unix seconds and 1e11..1e14 as ms, else as numbers
+         *  (years 1000-2200 as years); 'seconds', 'ms' or 'excel' (days since 1899-12-30) force a reading. */
+        numbers?: 'auto' | 'seconds' | 'ms' | 'excel' | 'plain';
+    }
+    /** The table's time zone, which times without one are read in. The runtime sets it from the site. */
+    export function setTableTimeZone(zone: string | null | undefined): void;
+    /** The zone times are read in now: the table's, else this computer's. */
+    export function tableTimeZone(): string;
+    /** The instant of a wall-clock time in a zone. Two passes settle the offset across a summer time change. */
+    export function wallToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, zone: string): number;
+    /**
+     * Reads one time. Returns null when the text isn't a time (it never guesses).
+     * `readTime('2026-12-05 19:00', { zone: 'Europe/Stockholm' })` → `{ value: <18:00 UTC>, kind: 'instant' }`.
+     */
+    export function readTime(input: unknown, options?: TimeReadOptions): TimeRead | null;
+    /** A start and an end read from one text. `end` is null for a single time. */
+    export interface TimeRange {
+        start: TimeRead;
+        end: TimeRead | null;
+    }
+    /**
+     * Reads a range written in one field: "30 nov – 28 mar", "19:00–21:00", "5 dec 2026 19:00 - 21:30",
+     * "2026-12-05T19:00/2026-12-05T21:00". An end that is only a time takes the start's date; an end
+     * date before the start moves to the next year ("30 nov – 28 mar"). A single time gives `end: null`.
+     */
+    export function readTimeRange(input: unknown, options?: TimeReadOptions): TimeRange | null;
+    /** A date and a time from separate columns, as one instant in the zone. */
+    export function combineDateTime(date: unknown, time: unknown, options?: TimeReadOptions): TimeRead | null;
+    /** How a column of times reads, for the import step. */
+    export interface TimeColumnRead {
+        /** The kind most rows read as, or null when under half read as times. */
+        kind: TimeKind | null;
+        /** Rows that read, of rows with a value. */
+        read: number;
+        of: number;
+        /** Indexes of rows with a value that didn't read (first 20), to list instead of guessing. */
+        unreadable: number[];
+        /** Day-first and month-first both fit every row (05/04 never 25/04): ask the author. */
+        ambiguous: boolean;
+        /** The order the column reads in: 'mdy' when some row only fits month first. */
+        order: DayOrder;
+        /** Plain numbers that look like Unix seconds or milliseconds. */
+        numbers: 'seconds' | 'ms' | null;
+    }
+    /** Looks at a column's values and says how they read: the kind, the day order, and what didn't read. */
+    export function readTimeColumn(values: readonly unknown[], options?: TimeReadOptions): TimeColumnRead;
+    /**
+     * How a read time is shown back to the author: "Sat 5 Dec 2026, 19:00, Stockholm time".
+     * `lang` 'sv' gives "lör 5 dec. 2026 19:00, Stockholmstid"-style Swedish from the platform.
+     */
+    export function describeTime(read: TimeRead, options?: {
+        zone?: string | null;
+        lang?: 'en' | 'sv';
+    }): string;
+}
 declare module "@mrstudio/sdk/clock" {
     import type { LayerClock, LayerManifest, RangeControl } from "@mrstudio/sdk/types";
     /** The control a layer's time runs on: its `clock: hour` or `clock: progress` range, if it has one. */
@@ -6186,6 +6261,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/colormap";
     export * from "@mrstudio/sdk/flow";
     export * from "@mrstudio/sdk/time";
+    export * from "@mrstudio/sdk/time-read";
     export * from "@mrstudio/sdk/clock";
     export * from "@mrstudio/sdk/format";
     export * from "@mrstudio/sdk/controls";

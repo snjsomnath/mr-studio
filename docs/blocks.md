@@ -48,6 +48,7 @@ with the engine's projection and rotation.
 | Series | `sampleSeries`, `seriesPeak`, `sharedPeak`, `sumSeries`, `cumulative` | One value per step, sampled at a decimal position |
 | Clock | `Clock` | Play, pause, scrub and loop over a span. No timers; tick it from `ctx.onFrame` |
 | Shared play head | `clockAt`, `clockControl` | Where a layer's play head (`ctx.clock`, #373) is at a moment, from the host's anchor: a time of day wraps at midnight, a run stops at its end; and which control a layer's time runs on. `ctx.clock.now()` uses them, so a layer rarely needs them itself |
+| Reading times | `readTime`, `readTimeRange`, `combineDateTime`, `readTimeColumn`, `describeTime`, `setTableTimeZone` | Any way a file or feed writes a time (ISO with or without a zone, iCal, 05/12/2026 day or month first, 5.12.2026, "lör 5 dec kl 19.30", "Saturday 5 December at 7:30 pm", 19:00, kl 19, 7pm, Unix seconds or ms, Excel days, years) read into one instant, the same in WebKit and WebView2. A time without a zone is the table's (site.json `timezone`), summer time included. Ranges ("30 nov – 28 mar", "19:00–21:00"), a date and a time from two columns, a column's day order and the rows that didn't read, and a sentence to show the author what was read (#823). `timeValue` uses it |
 | Flow networks | `nodeBalance`, `nodePulse` | Which way and how hard a node is working, from its links |
 | Geometry | `measurePath`, `pointAlong`, `arc`, `centroid`, `pointInPolygon`, `distanceToLine` | |
 

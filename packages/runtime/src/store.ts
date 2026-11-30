@@ -1,4 +1,4 @@
-import { clockAt, clockControl, setSessionSound } from '@mrstudio/sdk';
+import { clockAt, clockControl, setSessionSound, setTableTimeZone } from '@mrstudio/sdk';
 import type { Connection, LayerManifest, LayerState, Participant, SessionState, TvConfig, Welcome, DisplayQuality } from '@mrstudio/sdk';
 
 /** How often a running play head moves a slider or a panel (#373). */
@@ -31,6 +31,7 @@ export class Store {
   constructor(connection: Connection, welcome: Welcome) {
     this.connection = connection;
     this.state = welcome.state;
+    setTableTimeZone(welcome.state.site?.timezone); // times without a zone read in the table's (#823)
     this.manifests = welcome.manifests;
     this.surface = welcome.surface;
     this.watching = welcome.watching === true;
@@ -71,6 +72,7 @@ export class Store {
     // The table's name, time zone or branding changed (Table settings, #73).
     connection.on('site.settings', (p: Pick<SessionState['site'], 'name' | 'timezone' | 'branding'>) => {
       this.state.site = { ...this.state.site, name: p.name, timezone: p.timezone, branding: p.branding };
+      setTableTimeZone(p.timezone);
       for (const listener of this.settingsListeners) listener();
     });
     connection.on('palette.changed', (p: { palette: SessionState['site']['palette'] }) => {
@@ -81,6 +83,7 @@ export class Store {
     const replace = (message: Welcome) => {
       this.surface = message.surface ?? this.surface;
       this.state = { ...message.state, scene: this.state.scene, layers: this.state.layers };
+      setTableTimeZone(message.state.site?.timezone);
       this.manifests = message.manifests ?? this.manifests;
       this.setScene(message.state.scene, message.state.layers);
       for (const listener of this.participantListeners) listener(this.state.participants);

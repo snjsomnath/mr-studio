@@ -346,6 +346,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function zonedTimeToUtc',
   },
   {
+    id: 'time-reader', group: 'data', name: 'Time reader',
+    description: "Reads every common way data writes a time (ISO with or without a zone, iCal, day- or month-first dates, Swedish and English month and day names, 19.30 / kl 19 / 7pm, Unix seconds or ms, Excel days) into one instant, the same on Mac and Windows. Times without a zone are the table's time zone, summer time included. Also reads ranges (\"30 nov – 28 mar\", \"19:00–21:00\"), joins a date and a time column, and reports a column's day order and the rows that didn't read (#823).",
+    usage: "readTime(text, { zone? }) → { value, kind: 'instant'|'date'|'time'|'year'|'number' } | null; readTimeRange(text); combineDateTime(date, time); readTimeColumn(values); describeTime(read, { lang })",
+    detect: 'export function readTimeRange',
+  },
+  {
     id: 'sun-position', group: 'interaction', name: 'Sun position',
     description: 'Azimuth and altitude of the sun for a time and place.',
     usage: "sunPosition(utcMs, lat, lon)",

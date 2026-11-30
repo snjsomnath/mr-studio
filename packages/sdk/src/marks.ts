@@ -2,6 +2,7 @@
 // Everything is drawn flat in 2D (the table is top-down only): a shape is an outline in the
 // plane, an arrow is a chevron lying along its line, and time shows as things appearing.
 
+import { readTime } from './time-read.ts';
 import type { Point } from './blocks/geo.ts';
 import type { Pen } from './blocks/view.ts';
 import { drawIconFile, isIconFile } from './icon-files.ts';
@@ -261,8 +262,9 @@ export function timeValue(value: unknown): number {
   if (typeof value !== 'string' || value.trim() === '') return NaN;
   const n = Number(value);
   if (Number.isFinite(n)) return n;
-  const date = Date.parse(value);
-  return Number.isFinite(date) ? date : NaN;
+  // Dates and date-times read the same on every computer, in the table's zone (#823).
+  const read = readTime(value);
+  return read && (read.kind === 'instant' || read.kind === 'date') ? read.value : NaN;
 }
 
 /**
