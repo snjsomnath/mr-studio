@@ -26,6 +26,10 @@ import {
   rasterProps,
   eventsLayer,
   feedPreset,
+  FEED_PRESETS,
+  mappingHasTimes,
+  guessMapping,
+  readRows,
 } from '@mrstudio/sdk';
 import type {
   CustomLayer,
@@ -453,15 +457,58 @@ export async function customFromDataset(host: BuilderHost, name: string, kind?: 
 }
 
 /**
- * A layer of a feed's events (#833): the ready-made Events layer, with the effect each group of a
- * preset gets (Göteborg & Co), else effects suggested from the groups' names.
+ * Whether a feed is one of things that happen at times (#842): a ready-made events feed, or one
+ * whose mapping (saved, else guessed from its kept copy) has a start, dates or a repeat rule.
+ */
+async function feedHasTimes(name: string, feed: SiteFeed): Promise<boolean> {
+  if (feedPreset(feed.preset)) return true;
+  if (feed.mapping) return mappingHasTimes(feed.mapping);
+  try {
+    const response = await fetch(`/api/feeds/${encodeURIComponent(name)}`, { cache: 'no-store' });
+    if (!response.ok) return false;
+    const read = readRows(await response.text(), { list: feed.list, contentType: response.headers.get('content-type') ?? undefined });
+    return mappingHasTimes(guessMapping(read.rows));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A layer of a feed (#833, #842). A feed of things at times gets the ready-made Events layer, with
+ * the effect each group of a preset gets (Göteborg & Co); any other feed starts like a file of
+ * points, styled on the right as usual.
  */
 export async function customFromFeed(host: BuilderHost, name: string, feed: SiteFeed): Promise<void> {
+  if (!(await feedHasTimes(name, feed))) return customFromDataset(host, name, 'points');
   const preset = feedPreset(feed.preset);
   const title = feed.name ?? name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
   const id = freeId(host.store, title);
   const saved = await host.send('custom.save', { id, recipe: eventsLayer(name, title, preset?.effects ?? {}) });
   if (saved) await host.addLayer(`custom:${id}`);
+}
+
+/**
+ * A ready-made feed's layer in one step (#840): the table's feed from that preset if it has one,
+ * else the feed is added (as Add data, From a web address would) and fetched, then its Events
+ * layer is made. No visit to Sources: a ready-made source works without adding it (#838).
+ */
+export async function customFromPreset(host: BuilderHost, presetId: string): Promise<void> {
+  const preset = feedPreset(presetId);
+  if (!preset) return;
+  const feeds = host.store.state.site.feeds ?? {};
+  const had = Object.entries(feeds).find(([, f]) => f.preset === preset.id);
+  if (had) return customFromFeed(host, had[0], had[1]);
+  let name = preset.dataset;
+  for (let n = 2; name in feeds || (host.store.state.site.data ?? {})[name] !== undefined; n++) name = `${preset.dataset}-${n}`;
+  const feed: SiteFeed = { ...structuredClone(preset.feed), source: preset.source.id };
+  if ((await host.send('feed.set', { name, feed })) === null) return;
+  host.store.state.site.feeds = { ...(host.store.state.site.feeds ?? {}), [name]: feed };
+  try {
+    await fetch(`/api/feeds/${encodeURIComponent(name)}/refresh`, { method: 'POST' });
+  } catch {
+    /* the host fetches it on its own within a minute */
+  }
+  await customFromFeed(host, name, feed);
 }
 
 /**
@@ -525,21 +572,30 @@ export function newCustomLayer(host: BuilderHost, shell: HTMLElement): void {
     });
     list.append(card);
   }
-  // Data feeds (#820, #833): a layer of events from a feed, ready to play through time with effects.
+  // Data feeds (#820, #833, #842): the table's feeds, then ready-made ones it has not added yet (#840),
+  // which add their feed and layer in one click.
   const feedList = el('div', 'lb-data-list');
-  for (const [name, feed] of Object.entries(host.store.state.site.feeds ?? {})) {
+  const feedCard = (title: string, detail: string, make: () => Promise<void>) => {
     const card = el('button', 'lb-data-card');
     card.type = 'button';
     const badge = el('span', 'lb-data-icon');
     badge.append(icon('globe', 20));
     const text = el('span', 'lb-data-text');
-    text.append(el('strong', undefined, feed.name ?? name), el('span', 'lb-data-detail', `Data feed: dots by group that show while each is on, with an effect per group`));
+    text.append(el('strong', undefined, title), el('span', 'lb-data-detail', detail));
     card.append(badge, text);
     card.addEventListener('click', async () => {
       dialog.close();
-      await customFromFeed(host, name, feed);
+      await make();
     });
     feedList.append(card);
+  };
+  const tableFeeds = Object.entries(host.store.state.site.feeds ?? {});
+  for (const [name, feed] of tableFeeds) {
+    const timed = feedPreset(feed.preset) !== undefined || mappingHasTimes(feed.mapping) || !feed.mapping;
+    feedCard(feed.name ?? name, timed ? 'Data feed: dots by group that show while each is on, with an effect per group' : 'Data feed: its points, styled like a file of points', () => customFromFeed(host, name, feed));
+  }
+  for (const preset of FEED_PRESETS.filter((p) => !tableFeeds.some(([, f]) => f.preset === p.id))) {
+    feedCard(preset.name, `Ready-made: adds the feed and a layer of what is on, with an effect per kind. ${preset.purpose}`, () => customFromPreset(host, preset.id));
   }
   const more = button('action', 'Bring in a file…', 'plus');
   more.addEventListener('click', () => {

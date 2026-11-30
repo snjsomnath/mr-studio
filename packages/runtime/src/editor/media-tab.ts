@@ -71,8 +71,8 @@ async function keptForOffline(): Promise<{ bytes: number; words: string } | null
   try {
     const response = await fetch('/api/kept');
     if (!response.ok) return null;
-    const kept = (await response.json()) as { maps?: number; services?: number; words?: string };
-    return typeof kept.words === 'string' ? { bytes: (kept.maps ?? 0) + (kept.services ?? 0), words: kept.words } : null;
+    const kept = (await response.json()) as { maps?: number; services?: number; feeds?: number; words?: string };
+    return typeof kept.words === 'string' ? { bytes: (kept.maps ?? 0) + (kept.services ?? 0) + (kept.feeds ?? 0), words: kept.words } : null;
   } catch {
     return null;
   }
@@ -288,8 +288,8 @@ export class MediaTab {
         'span',
         undefined,
         this.kept.bytes > 0
-          ? ' of map tiles, map pictures and service answers the table has fetched. The oldest are removed by themselves when there are too many.'
-          : '. Map tiles, map pictures and service answers are kept here as the table shows them, so it also runs without the internet.',
+          ? ' of map tiles, map pictures, service answers and data feeds the table has fetched. The oldest are removed by themselves when there are too many; each feed keeps its latest copy.'
+          : '. Map tiles, map pictures, service answers and data feeds are kept here as the table shows them, so it also runs without the internet.',
       ),
     );
     line.append(words);

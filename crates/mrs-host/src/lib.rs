@@ -1336,8 +1336,8 @@ async fn kept_page(State(state): State<Arc<AppState>>) -> axum::response::Respon
     (
         [(header::CACHE_CONTROL, "no-store")],
         Json(json!({
-            "maps": kept.maps, "services": kept.services, "files": kept.files,
-            "words": kept::words(kept.maps + kept.services),
+            "maps": kept.maps, "services": kept.services, "feeds": kept.feeds, "files": kept.files,
+            "words": kept::words(kept.total()),
             "limits": { "maps": kept::MAPS_LIMIT, "service": kept::SERVICE_LIMIT, "service_answers": kept::SERVICE_ANSWERS },
         })),
     )
@@ -1833,13 +1833,13 @@ async fn keep_for_service(
 }
 
 async fn write_cache(file: &std::path::Path, body: &[u8], kind: &str) -> std::io::Result<()> {
-    if let Some(dir) = file.parent() {
-        tokio::fs::create_dir_all(dir).await?;
-    }
-    let partial = file.with_extension("partial");
-    tokio::fs::write(&partial, body).await?;
-    tokio::fs::write(file.with_extension("type"), kind).await?;
-    tokio::fs::rename(&partial, file).await
+    let (file, body, kind) = (file.to_path_buf(), body.to_vec(), kind.to_string());
+    tokio::task::spawn_blocking(move || {
+        kept::replace(&file.with_extension("type"), kind.as_bytes())?;
+        kept::replace(&file, &body)
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }
 
 async fn call_service_root(

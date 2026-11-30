@@ -341,12 +341,18 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
                 nodes.push(day('from', 'From'), day('to', 'To'));
               }
               if ((p.period ?? d.period) === 'rolling') nodes.push(field('Hours ahead', slider(Number(p.rolling_h ?? d.rolling_h), 2, 72, 1, ' h', (v) => set('rolling_h', v))));
-              nodes.push(
+              // The fine-tuning waits behind More (#843), open when one of it is set away from its default.
+              const more = el('details', 'ed-more');
+              more.open = (['lead_min', 'tail_min', 'long_level'] as const).some((k) => p[k] !== undefined && p[k] !== null && Number(p[k]) !== Number(d[k]));
+              const list = el('div', 'controls');
+              list.append(
                 field('Coming up', slider(Number(p.lead_min ?? d.lead_min), 0, 180, 5, ' min', (v) => set('lead_min', v))),
                 field('Winds down', slider(Number(p.tail_min ?? d.tail_min), 0, 120, 5, ' min', (v) => set('tail_min', v))),
                 field('Long-running', slider(Math.round(Number(p.long_level ?? d.long_level) * 100), 10, 100, 5, ' %', (v) => set('long_level', v / 100))),
-                el('p', 'lb-hint', 'Items show faintly before they start, flash as they start, then wind down after they end. Items over a day (exhibitions) sit at the long-running level so the evening’s events stand out. With the play head outside the period, the table plays through it.'),
+                el('p', 'lb-hint', 'Items show faintly before they start, flash as they start, then wind down after they end. Items over a day (exhibitions) sit at the long-running level so the evening’s events stand out.'),
               );
+              more.append(el('summary', undefined, 'More'), list);
+              nodes.push(el('p', 'lb-hint', 'With the play head outside the period, the table plays through it.'), more);
               eventRows.replaceChildren(...nodes);
             };
             end.addEventListener('change', () => {

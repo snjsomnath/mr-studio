@@ -35,9 +35,12 @@ test('a data feed is added from Sources, its fields matched with pickers, and fe
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
-    const dialog = editor.locator('dialog.is-feed');
+    // Add data, From a web address (#841): one way to bring data in.
+    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    const dialog = editor.locator('dialog.is-add-data');
+    await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Address').fill('/v1/events?lang=en');
+    await studio.shot(dialog, 'feeds/841-add-data-web');
     await dialog.getByLabel('Pages').selectOption('page');
     await dialog.getByLabel('Size parameter').fill('per_page');
     await dialog.getByLabel('Items per page').fill('2');
@@ -92,8 +95,10 @@ test('places a feed only names are placed once by pasting a position (#825)', as
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
-    const dialog = editor.locator('dialog.is-feed');
+    // Add data, From a web address (#841): one way to bring data in.
+    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    const dialog = editor.locator('dialog.is-add-data');
+    await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Name on the table').fill('matches');
     await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
     await dialog.locator('.ed-hint', { hasText: '0 of 3 have a place on the map' }).waitFor();
@@ -134,8 +139,10 @@ test("a feed's categories fold into coloured groups, a seasonal one first (#826)
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
-    const dialog = editor.locator('dialog.is-feed');
+    // Add data, From a web address (#841): one way to bring data in.
+    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    const dialog = editor.locator('dialog.is-add-data');
+    await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Name on the table').fill('events');
     await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
     const groups = dialog.locator('.ed-feed-groups');
@@ -314,8 +321,10 @@ test('Göteborg & Co events: the source, the ready-made feed, then its layer fro
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
-    const dialog = editor.locator('dialog.is-feed');
+    // Add data, From a web address (#841): one way to bring data in.
+    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    const dialog = editor.locator('dialog.is-add-data');
+    await dialog.getByRole('tab', { name: 'From a web address' }).click();
     // Everything is filled in: address, pages, name, credit.
     await dialog.locator('.ed-hint', { hasText: 'Ready-made for Göteborg & Co events' }).waitFor();
     assert.equal(await dialog.getByLabel('Address').inputValue(), '/v1/events?lang=en&order_by=eventdate');
@@ -398,6 +407,63 @@ test('a weekend of Göteborg & Co events scrubbed on the Events layer: effects b
   await remote.request('layer.set', { layer: 'gbg', params: { time_at: 86.4 } });
   await count.filter({ hasText: /Sun 16:\d\d · 2 on/ }).waitFor({ timeout: 15000 });
   remote.close();
+});
+
+test('a ready-made feed and its layer in one click from New custom layer (#840)', async ({ studio }) => {
+  const server = await feedServer({ 1: { categories: ['Music & concerts'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets'] } });
+  try {
+    // The ready-made source, at a stand-in server so the test stays offline.
+    const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'goteborg-co', kind: 'feed', name: 'Göteborg & Co events', url: `http://127.0.0.1:${server.address().port}` }) });
+    assert.ok(added.ok, await added.text());
+    assert.equal(studio.saved().feeds, undefined, 'no feed on the table yet');
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
+    const pick = editor.locator('dialog.lb-new');
+    const card = pick.locator('.lb-data-card', { hasText: 'Ready-made' });
+    await card.waitFor();
+    await studio.shot(pick, 'feeds/840-one-click');
+    await card.click();
+    await until(() => studio.saved().feeds?.['goteborg-events']?.preset === 'goteborg-co', 'the feed added');
+    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'goteborg-events'), 'the Events layer saved');
+    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'goteborg-events');
+    assert.equal(recipe.motion.find((m) => m.block === 'place').props.motion, 'event-mix');
+    assert.equal(recipe.motion.find((m) => m.block === 'timeline').props.end_column, 'end');
+    await until(() => studio.savedLayers().some((l) => String(l.use).startsWith('custom:')), 'on the table');
+    // Through time's fine-tuning waits behind More (#843), closed at its defaults.
+    await editor.locator('.lb-tab[data-tab="motion"]').click();
+    const more = editor.locator('.lb details.ed-more', { has: editor.locator('summary', { hasText: /^More$/ }) });
+    await more.waitFor();
+    assert.equal(await more.evaluate((d) => d.open), false);
+    await editor.locator('.lb').getByText('Shows').first().waitFor();
+    await studio.shot(editor.locator('.lb'), 'feeds/843-more');
+    // Again: the table's feed is reused, not added twice.
+    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
+    await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).waitFor();
+    assert.equal(await pick.locator('.lb-data-card', { hasText: 'Ready-made' }).count(), 0);
+  } finally {
+    server.close();
+  }
+});
+
+test.describe('a feed without times', () => {
+  // Its source is not on this computer, so the table's request for it answers 503.
+  test.use({ consoleErrors: false });
+
+  test('a feed without times becomes a plain layer of points, not an Events layer (#842)', async ({ studio }) => {
+    const remote = await studio.join('dev');
+    await remote.request('feed.set', { name: 'sensors', feed: { source: 'city-sensors', name: 'Air sensors', mapping: { title: 'name', lon: 'lon', lat: 'lat', keep: ['pm25'] } } });
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
+    const pick = editor.locator('dialog.lb-new');
+    await pick.locator('.lb-data-card', { hasText: 'Air sensors' }).filter({ hasText: 'styled like a file of points' }).click();
+    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'sensors'), 'the layer saved');
+    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'sensors');
+    assert.equal(recipe.look[0].block, 'points');
+    assert.ok(!(recipe.motion ?? []).some((m) => m.block === 'timeline' || m.block === 'place'), 'no event time or effects');
+    remote.close();
+  });
 });
 
 test.describe('a feed not fetched yet', () => {

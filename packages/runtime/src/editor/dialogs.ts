@@ -1,7 +1,6 @@
 // The editor's dialogs (#540): the whole-table and this-computer settings dialogs (rule 5 of
 // docs/editor-ui.md), the phone preview switch and the small question dialog. Moved from editor.ts
 // as functions of the one editor state; no change in behaviour.
-import { feedEditor } from './feed-dialog.ts';
 import { el } from '../controls.ts';
 import { ModelImporter } from './model-import.ts';
 import { columns, ribbonGroup } from './ribbon-layout.ts';
@@ -76,8 +75,6 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
     body.append(phonesPanel(ed.store, ed.connection, { heading: false }));
   } else if (id === 'guide') {
     body.append(guideCard((method, params) => ed.connection.request(method, params)));
-  } else if (id === 'feed') {
-    body.append(feedEditor({ store: ed.store, send: (method, params) => ed.send(method, params) }));
   } else if (id === 'media') {
     body.append(el('div', 'ed-dialog-ribbon ed-ribbon'), ed.mediaTab.view, el('aside', 'ed-inspector ed-media-inspector'));
     void ed.mediaTab.load();

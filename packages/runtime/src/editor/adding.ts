@@ -9,6 +9,8 @@ import type { GallerySection } from './gallery.ts';
 import { ACCEPT, kindOf, mediaChanged, mediaItems, routeOf } from '../media.ts';
 import type { MediaItem } from '../media.ts';
 import { Importer } from './importer.ts';
+import { feedEditor } from './feed-dialog.ts';
+import { icon } from './icons.ts';
 import { closeDialog, openDialog } from './dialogs.ts';
 import { add, addChecked } from './file-keys.ts';
 import type { Editor } from './editor.ts';
@@ -101,8 +103,8 @@ export async function takeMedia(ed: Editor, files: File[]): Promise<MediaItem | 
 }
 
 /** The Add data dialog: the same importer as "Your place", with the kind of data left to the author. */
-export function addData(ed: Editor, file?: File, replace?: string): void {
-  const dialog = el('dialog', 'im-dialog');
+export function addData(ed: Editor, file?: File, replace?: string, tab: 'file' | 'web' = 'file'): void {
+  const dialog = el('dialog', 'im-dialog is-add-data');
   dialog.ariaLabel = 'Add data';
   const head = el('header', 'im-dialog-head');
   const close = el('button', 'ed-icon-button', '×');
@@ -133,7 +135,36 @@ export function addData(ed: Editor, file?: File, replace?: string): void {
     // A video (#194): a Video walk that plays it on the controller.
     showVideo: (dataset) => showWith('walkthrough', { video: dataset }),
   });
-  dialog.append(head, el('p', 'wz-lead', 'Bring a file into the table, or fetch it from OpenStreetMap. It is copied into the table and stays on this computer.'), importer.element);
+  // One way to bring data in (#841): a file, or a web address that changes (a data feed, #820).
+  const fileBody = el('div', 'im-tab-body');
+  fileBody.append(el('p', 'wz-lead', 'Bring a file into the table, or fetch it from OpenStreetMap. It is copied into the table and stays on this computer.'), importer.element);
+  let webBody: HTMLElement | null = null;
+  const tabs = el('div', 'lb-tabs im-tabs');
+  tabs.setAttribute('role', 'tablist');
+  const holder = el('div');
+  const show = (next: 'file' | 'web') => {
+    for (const b of tabs.children) b.setAttribute('aria-selected', String((b as HTMLElement).dataset.tab === next));
+    dialog.classList.toggle('is-web', next === 'web');
+    if (next === 'web' && !webBody) {
+      webBody = el('div', 'im-tab-body');
+      webBody.append(
+        el('p', 'wz-lead', 'Data from a web address that changes, such as an events list or a calendar, fetched again on a timer. Match its fields to what the table shows.'),
+        feedEditor({ store: ed.store, send: (method, params) => ed.send(method, params) }),
+      );
+    }
+    holder.replaceChildren(next === 'web' ? webBody! : fileBody);
+  };
+  for (const [id, label, iconName] of [['file', 'A file', 'map'], ['web', 'From a web address', 'globe']] as const) {
+    const b = el('button', 'lb-tab');
+    b.type = 'button';
+    b.dataset.tab = id;
+    b.setAttribute('role', 'tab');
+    b.append(icon(iconName, 16), el('span', undefined, label));
+    b.addEventListener('click', () => show(id));
+    tabs.append(b);
+  }
+  dialog.append(head, tabs, holder);
+  show(file || replace ? 'file' : tab);
   // From Add media: the file is already chosen, and its kind guessed from its name.
   if (file) importer.takeFile(file);
   // From the Data list (#52): a new file under the same name.

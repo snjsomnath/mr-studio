@@ -9,6 +9,10 @@
 //! - Map tiles and map pictures (`.cache/tiles`, `.cache/maps`): 500 MB together.
 //! - Each service's answers (`.mrstudio/services/<id>/`): 200 MB and 2000 answers. What a
 //!   layer asked to keep by name (`kept-…`, `ctx.service(id).remember`) is never removed here.
+//! - Each data feed's last good answer (`.mrstudio/feeds/`, #820): counted, never removed, since a
+//!   feed keeps only its latest copy and a table must always have it (#844).
+//!
+//! Every kept answer is written with [`replace`], so a reader never sees half a file.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -31,7 +35,29 @@ pub struct Kept {
     pub maps: u64,
     /// Service answers, in bytes.
     pub services: u64,
+    /// Data feeds' last good answers, in bytes (#844).
+    pub feeds: u64,
     pub files: usize,
+}
+
+impl Kept {
+    /// Everything kept, in bytes.
+    pub fn total(&self) -> u64 {
+        self.maps + self.services + self.feeds
+    }
+}
+
+/// Writes a kept answer in one step: to a side file, then renamed over the old one, so a table
+/// reading it meanwhile sees the old answer or the new one, never half of either.
+pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    std::fs::write(&part, bytes)?;
+    std::fs::rename(&part, path)
 }
 
 /// What a trim or a clear removed.
@@ -91,7 +117,10 @@ fn services(site: &Path) -> Vec<Vec<File>> {
 pub fn measure(site: &Path) -> Kept {
     let maps = maps(site);
     let services: Vec<File> = services(site).into_iter().flatten().collect();
-    Kept { maps: maps.iter().map(|f| f.bytes).sum(), services: services.iter().map(|f| f.bytes).sum(), files: maps.len() + services.len() }
+    let mut feeds = Vec::new();
+    files_in(&site.join(crate::datafeeds::DIR), &mut feeds);
+    let bytes = |files: &[File]| files.iter().map(|f| f.bytes).sum();
+    Kept { maps: bytes(&maps), services: bytes(&services), feeds: bytes(&feeds), files: maps.len() + services.len() + feeds.len() }
 }
 
 /// Removes the files fetched longest ago until `files` is within both limits. An answer's
@@ -208,7 +237,15 @@ mod tests {
         // Clear: everything fetched goes; the named value and the table stay.
         let cleared = clear(&site);
         assert_eq!(cleared.files, 4);
-        assert_eq!(measure(&site), Kept { maps: 0, services: 5000, files: 1 });
+        assert_eq!(measure(&site), Kept { maps: 0, services: 5000, feeds: 0, files: 1 });
+
+        // A feed's last good answer (#844) is counted, and neither a trim nor Clear removes it.
+        replace(&site.join(crate::datafeeds::DIR).join("events.json"), &[0; 300]).unwrap();
+        assert_eq!(measure(&site).feeds, 300);
+        assert_eq!(measure(&site).total(), 5300);
+        clear(&site);
+        assert!(site.join(crate::datafeeds::DIR).join("events.json").exists());
+        assert!(!site.join(crate::datafeeds::DIR).join("events.json.part").exists());
         assert!(site.join("site.json").exists());
         assert_eq!(words(0), "nothing");
         assert_eq!(words(327_155_712), "312 MB");

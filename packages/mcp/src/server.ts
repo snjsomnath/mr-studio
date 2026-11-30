@@ -42,7 +42,7 @@ import {
 } from './site.ts';
 import type { CustomLayer, LayerRef, Service } from './site-types.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
-import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
+import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
 import { readRows } from '../../sdk/src/readers.ts';
 import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/venues.ts';
 import { categoryCounts } from '../../sdk/src/feed-groups.ts';
@@ -1451,11 +1451,13 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         const had = Boolean(bag.feeds?.[name]);
         bag.feeds = { ...(bag.feeds ?? {}), [name]: feed };
         const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';
-        said = `${had ? 'Replaced' : 'Added'} the feed '${name}' through the source '${source}'.${words} The person needs '${source}' in Sources and keys (a Data feed) on the computer that runs the table. Layers read it as dataset "${name}".`;
+        const needs = preset ? ` '${source}' is ready-made, so it works on any computer without adding it in Sources.` : ` The person needs '${source}' in Sources and keys (a Data feed) on the computer that runs the table.`;
+        said = `${had ? 'Replaced' : 'Added'} the feed '${name}' through the source '${source}'.${words}${needs} Layers read it as dataset "${name}".`;
         return { message: said };
       });
       if (out.isError) return out;
-      const layerRecipe = preset ? eventsLayer(name, display_name ?? name, preset.effects) : undefined;
+      // Things at times get the Events layer (#842); any other feed is styled like a file of points.
+      const layerRecipe = preset || mappingHasTimes(used) ? eventsLayer(name, display_name ?? name, preset?.effects ?? {}) : undefined;
       if (!fields) return layerRecipe ? reply(said, { layer_recipe: layerRecipe, next: [`Save layer_recipe with save_custom_layer to show it on the table.`] }) : out;
       const placesNext = unknownPlaces?.length ? [`${unknownPlaces.length} places have no position (unknown_places). Ask the person where they are, or for a map link, then call add_feed again with venues. Never guess a position.`] : [];
       return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, ...(layerRecipe ? { layer_recipe: layerRecipe } : {}), next: [...(layerRecipe ? ['Save layer_recipe with save_custom_layer to show it on the table.'] : []), ...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });

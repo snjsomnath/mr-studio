@@ -1,4 +1,4 @@
-// Insert › Data feed (#820, #822): a dataset from a web feed. Pick a source from Sources, say
+// Add data › From a web address (#820, #822, #841): a dataset from a web feed. Pick a source from Sources, say
 // where the feed is on its server and how it pages, fetch a sample, then match its fields to what
 // the table needs (title, when, where, category, link) with pickers, never typed names (#306).
 // Saved to site.json `feeds` with `feed.set`; the host fetches it from then on. Items that only
@@ -99,7 +99,7 @@ function sample(role: FeedRole, item: MappedItem | undefined, raw: unknown): str
   }
 }
 
-/** The Data feed dialog's body. */
+/** The body of Add data's From a web address tab (#841). */
 export function feedEditor(host: FeedDialogHost): HTMLElement {
   const root = el('div', 'ed-feed');
   let sources: SourceView[] = [];
@@ -118,8 +118,10 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
 
   async function load() {
     try {
-      const page = (await (await fetch('/api/sources', { cache: 'no-store' })).json()) as { sources: SourceView[] };
+      const page = (await (await fetch('/api/sources', { cache: 'no-store' })).json()) as { sources: SourceView[]; presets?: { id: string; kind: string; name: string; url: string }[] };
       sources = page.sources.filter((s) => s.kind !== 'relay');
+      // Ready-made sources work without being added under Sources (#838, #840), so they are offered here too.
+      for (const p of page.presets ?? []) if (!sources.some((s) => s.id === p.id)) sources.push({ ...p, ready: true });
       statuses = ((await (await fetch('/api/feeds', { cache: 'no-store' })).json()) as { feeds: FeedStatus[] }).feeds;
     } catch {
       problem = 'MR Studio could not list the sources on this computer.';
@@ -426,7 +428,7 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
     );
     section.append(field('Name on the table', named, 'What layers call this dataset: lowercase letters, digits and dashes.'));
     const preset = feedPreset(feed.preset);
-    if (preset) section.append(el('p', 'ed-hint', `Ready-made for ${preset.name}: address, pages, groups and credit are filled in. Fetch a sample, save, then make its layer under Insert, New custom layer. Photos in the feed are never fetched or shown.`));
+    if (preset) section.append(el('p', 'ed-hint', `Ready-made for ${preset.name}: address, pages, groups and credit are filled in. Fetch a sample, save, then make its layer under Insert, New custom layer (or skip this tab: New custom layer adds this feed and its layer in one click). Photos in the feed are never fetched or shown.`));
     const go = el('button', 'ed-button', busy ? 'Fetching…' : read ? 'Fetch the sample again' : 'Fetch a sample');
     go.type = 'button';
     go.disabled = busy || !feed.source;
