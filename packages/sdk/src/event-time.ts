@@ -32,6 +32,8 @@ export interface EventTimeProps {
   long_level: number;
   /** Minutes an item without an end lasts. */
   default_min: number;
+  /** Playing, how many seconds of the play head pass each second (3600: an hour a second). 0 or 1: live when now is in the period, else through it in `duration_s`. */
+  speed: number;
 }
 
 export const EVENT_TIME_DEFAULTS: EventTimeProps = {
@@ -46,6 +48,7 @@ export const EVENT_TIME_DEFAULTS: EventTimeProps = {
   long_h: 24,
   long_level: 0.5,
   default_min: 120,
+  speed: 0,
 };
 
 export const EVENT_PERIODS: [EventPeriod, string][] = [
@@ -162,3 +165,80 @@ export function inRange(start: number, end: number | null, range: [number, numbe
 }
 
 export { DAY as EVENT_DAY_MS };
+
+/** What the controller's time strip draws (#829): items on per bin, by group, nights, and where items start. */
+export interface EventBars {
+  /** The period, ms. */
+  from: number;
+  to: number;
+  /** Each bin's share of the period where it starts, and how many items are on in it, by group. */
+  bins: { at: number; counts: Record<string, number> }[];
+  /** Group colours (CSS), in legend order. */
+  groups: { name: string; colour: string }[];
+  /** Night, as [from, to] shares of the period. */
+  nights: [number, number][];
+  /** Where items start, as shares of the period, sorted: the controller's Next start. */
+  starts: number[];
+  /** The bin's length, minutes. */
+  bin_min: number;
+}
+
+/**
+ * The time strip's numbers for some items over a period: hourly bins within eight days, else
+ * daily; night from the sun at `where` (or 22:00 to 06:00 without it).
+ */
+export function eventBars(
+  items: readonly { start: number; end: number | null; group?: string }[],
+  range: [number, number],
+  options: { colours?: Record<string, string>; where?: { lat: number; lon: number }; zone?: string; props?: Partial<EventTimeProps>; sunAltitude?: (ms: number, lat: number, lon: number) => number } = {},
+): EventBars {
+  const o = { ...EVENT_TIME_DEFAULTS, ...options.props };
+  const [from, to] = range;
+  const span = Math.max(1, to - from);
+  const bin = span <= 8 * DAY ? HOUR : DAY;
+  const count = Math.min(400, Math.ceil(span / bin));
+  const bins = Array.from({ length: count }, (_, i) => ({ at: (i * bin) / span, counts: {} as Record<string, number> }));
+  const starts: number[] = [];
+  const names = new Map<string, number>();
+  for (const item of items) {
+    const end = item.end !== null && Number.isFinite(item.end) && item.end > item.start ? item.end : item.start + o.default_min * MIN;
+    if (end <= from || item.start >= to) continue;
+    const group = item.group ?? '';
+    names.set(group, (names.get(group) ?? 0) + 1);
+    if (item.start >= from) starts.push((item.start - from) / span);
+    // Long-running items would fill every bin: they count only where they start, or once.
+    const longRunning = end - item.start > o.long_h * HOUR;
+    const first = Math.max(0, Math.floor((Math.max(item.start, from) - from) / bin));
+    const last = longRunning ? first : Math.min(count - 1, Math.floor((Math.min(end, to) - 1 - from) / bin));
+    for (let i = first; i <= last; i++) bins[i]!.counts[group] = (bins[i]!.counts[group] ?? 0) + 1;
+  }
+  const nights: [number, number][] = [];
+  const zone = options.zone ?? tableTimeZone();
+  const dark = (ms: number) => {
+    if (options.where && options.sunAltitude) return options.sunAltitude(ms, options.where.lat, options.where.lon) < -0.833;
+    const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms)));
+    return h >= 22 || h < 6;
+  };
+  if (bin === HOUR) {
+    // Every quarter hour, so the edges of night sit close to sunset and sunrise.
+    let open: number | null = null;
+    for (let t = from; t <= to; t += 15 * MIN) {
+      const d = dark(t);
+      if (d && open === null) open = (t - from) / span;
+      if (!d && open !== null) {
+        nights.push([open, (t - from) / span]);
+        open = null;
+      }
+    }
+    if (open !== null) nights.push([open, 1]);
+  }
+  return {
+    from,
+    to,
+    bins,
+    groups: [...names.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => ({ name, colour: options.colours?.[name] ?? '#8b93a7' })),
+    nights,
+    starts: [...new Set(starts.map((s) => Math.round(s * 1e4) / 1e4))].sort((a, b) => a - b),
+    bin_min: bin / MIN,
+  };
+}

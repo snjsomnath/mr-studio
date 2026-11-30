@@ -45,6 +45,11 @@ export interface RangeControl extends ControlBase {
    * Time slider is a share of its series but reads "19:00" (#338).
    */
   shows?: string;
+  /**
+   * A shared value with a time strip to draw behind the slider (#829): items per hour by group,
+   * night shaded, and where items start (`EventBars`). Tapping the strip jumps there.
+   */
+  bars?: string;
 }
 export interface SelectControl extends ControlBase {
   type: 'select';

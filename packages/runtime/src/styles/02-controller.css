@@ -1149,3 +1149,9 @@ body.is-dragging * {
     transition: none;
   }
 }
+
+/* The time strip behind a When slider (#829): items per hour by group, night shaded. */
+.control-strip { position: relative; height: 44px; margin: 6px 0 2px; border-radius: 6px; background: rgba(255, 255, 255, 0.03); cursor: pointer; overflow: hidden; }
+.control-strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.control-strip-next { margin-top: 6px; align-self: flex-start; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; color: inherit; font: inherit; font-size: 0.85em; cursor: pointer; }
+.control-range.has-strip { display: flex; flex-direction: column; }

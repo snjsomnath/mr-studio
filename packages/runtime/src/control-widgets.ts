@@ -3,7 +3,7 @@
  * editor (#542, from controls.ts): sliders, switches, choices, pickers for sources and media.
  */
 import { formatClock, formatUnit, parseNumber, profileColumns } from '@mrstudio/sdk';
-import type { Control, TextControl } from '@mrstudio/sdk';
+import type { Control, EventBars, TextControl } from '@mrstudio/sdk';
 import { t } from './i18n.ts';
 import { periodWidget } from './period-control.ts';
 import { MEDIA_KINDS, canAddMedia, mediaItems, onMediaChanged, requestAddMedia, sizeOf, titleOf, valueOf } from './media.ts';
@@ -292,6 +292,21 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
       const head = el('div', 'control-head');
       head.append(label, readout);
       row.append(head, input);
+      // A time strip behind the slider (#829): items per hour by group, night, and Next start.
+      if (control.bars) {
+        const strip = timeStrip(control, input, send);
+        row.classList.add('has-strip');
+        head.after(strip.element);
+        row.append(strip.next);
+        const plain = sync;
+        sync = (value, params, shared) => {
+          plain(value, params, shared);
+          // Playing, the marker follows the play head the table publishes; held, the slider.
+          const playing = params?.time_play !== false && typeof shared?.time_share === 'number';
+          strip.sync(shared?.[control.bars!] as EventBars | null | undefined, held ? input.valueAsNumber : playing ? (shared!.time_share as number) : typeof value === 'number' ? value : input.valueAsNumber);
+        };
+        input.addEventListener('input', () => strip.sync(undefined, input.valueAsNumber));
+      }
       if (options.exact) {
         // The number is a field in disguise: click it, type a value, Enter keeps it, Escape does not.
         readout.tabIndex = 0;
@@ -470,4 +485,79 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
     }
   }
   return { control, row, sync };
+}
+
+/**
+ * The controller's time strip (#829): a small chart of items on per hour, stacked by group, with
+ * night shaded and the play head marked. A tap jumps there; Next start goes to the next item's
+ * start after the play head.
+ */
+function timeStrip(control: Extract<Control, { type: 'range' }>, input: HTMLInputElement, send: (value: unknown) => void): { element: HTMLElement; next: HTMLElement; sync(bars: EventBars | null | undefined, value: number): void } {
+  const element = el('div', 'control-strip');
+  const canvas = el('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  element.append(canvas);
+  const next = el('button', 'control-strip-next', t('Next start'));
+  next.type = 'button';
+  let bars: EventBars | null = null;
+  let value = Number(input.value);
+  const span = control.max - control.min;
+  const share = () => (value - control.min) / span;
+  const draw = () => {
+    const rect = element.getBoundingClientRect();
+    const scale = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(rect.width * scale));
+    const h = Math.max(1, Math.round(rect.height * scale));
+    if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+    const pen = canvas.getContext('2d');
+    if (!pen) return;
+    pen.clearRect(0, 0, w, h);
+    element.hidden = !bars || !bars.bins.length;
+    next.hidden = !bars || !bars.starts.length;
+    if (!bars || !bars.bins.length) return;
+    pen.fillStyle = 'rgba(120, 140, 190, 0.14)';
+    for (const [a, b] of bars.nights) pen.fillRect(a * w, 0, (b - a) * w, h);
+    const most = Math.max(1, ...bars.bins.map((bin) => Object.values(bin.counts).reduce((x, y) => x + y, 0)));
+    const width = w / bars.bins.length;
+    for (const bin of bars.bins) {
+      let y = h;
+      for (const group of bars.groups) {
+        const n = bin.counts[group.name] ?? 0;
+        if (!n) continue;
+        const bh = (n / most) * (h - 4 * scale);
+        pen.fillStyle = group.colour;
+        pen.fillRect(bin.at * w + width * 0.12, y - bh, Math.max(1, width * 0.76), bh);
+        y -= bh;
+      }
+    }
+    pen.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    pen.fillRect(share() * w - scale, 0, 2 * scale, h);
+  };
+  element.addEventListener('click', (event) => {
+    const rect = element.getBoundingClientRect();
+    const at = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    value = control.min + at * span;
+    input.value = String(value);
+    send(Number(value.toFixed(2)));
+    draw();
+  });
+  next.addEventListener('click', () => {
+    const after = bars?.starts.find((s) => s > share() + 0.0025);
+    if (after === undefined) return;
+    // A moment before the start, so the start itself plays.
+    value = control.min + Math.max(0, after - 0.002) * span;
+    input.value = String(value);
+    send(Number(value.toFixed(2)));
+    draw();
+  });
+  new ResizeObserver(draw).observe(element);
+  return {
+    element,
+    next,
+    sync(next, now) {
+      if (next !== undefined) bars = next ?? null;
+      if (Number.isFinite(now)) value = now;
+      draw();
+    },
+  };
 }

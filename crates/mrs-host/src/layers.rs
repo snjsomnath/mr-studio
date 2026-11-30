@@ -670,6 +670,13 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
     // and put it at a moment: `time_play`, and `time_at` as a share of the span in %.
     if recipe.motion.iter().any(|m| m.block == "timeline") {
         let taken = |id: &str| recipe.controls.iter().any(|c| c.get("id").and_then(Value::as_str) == Some(id));
+        // A timeline over things that start and end (#828): its period, for the Shows choice.
+        let events = recipe
+            .motion
+            .iter()
+            .filter(|m| m.block == "timeline")
+            .find(|m| m.props.get("end_column").and_then(Value::as_str).is_some_and(|c| !c.is_empty()))
+            .map(|m| m.props.get("period").and_then(Value::as_str).unwrap_or("next7").to_string());
         if let Some(controls) = manifest["controls"].as_array_mut() {
             if !taken("time_play") {
                 controls
@@ -686,9 +693,52 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
                     .max()
                     .unwrap_or(0);
                 let step = if columns >= 2 { 100.0 / (columns - 1) as f64 } else { 1.0 };
+                if events.is_some() {
+                    // Things that start and end (#829): a time strip with items per hour, which
+                    // the guide scrubs and visitors' phones only follow.
+                    controls.push(serde_json::json!({
+                        "id": "time_at", "type": "range", "label": "When", "min": 0, "max": 100, "step": 0.1, "default": 0, "unit": "%",
+                        "shows": "time_label", "bars": "time_bars", "tier": "primary", "phone": false
+                    }));
+                } else {
+                    controls.push(serde_json::json!({
+                        "id": "time_at", "type": "range", "label": "When", "min": 0, "max": 100, "step": step, "default": 100, "unit": "%",
+                        "shows": "time_label", "tier": "primary", "visibleWhen": { "time_play": false }
+                    }));
+                }
+            }
+            if let Some(period) = events.clone().filter(|_| !taken("time_period")) {
+                let mut options = vec![
+                    serde_json::json!({ "value": "tonight", "label": "Tonight" }),
+                    serde_json::json!({ "value": "weekend", "label": "This weekend" }),
+                    serde_json::json!({ "value": "next7", "label": "Next 7 days" }),
+                ];
+                // The layer's own period, when it is another (its dates, the next hours, everything).
+                let own = match period.as_str() {
+                    "tonight" | "weekend" | "next7" => None,
+                    "custom" => Some("Its dates"),
+                    "rolling" => Some("The next hours"),
+                    "all" => Some("Everything"),
+                    _ => None,
+                };
+                if let Some(label) = own {
+                    options.push(serde_json::json!({ "value": period, "label": label }));
+                }
+                let default =
+                    if own.is_some() || matches!(period.as_str(), "tonight" | "weekend" | "next7") { period } else { "next7".to_string() };
                 controls.push(serde_json::json!({
-                    "id": "time_at", "type": "range", "label": "When", "min": 0, "max": 100, "step": step, "default": 100, "unit": "%",
-                    "shows": "time_label", "tier": "primary", "visibleWhen": { "time_play": false }
+                    "id": "time_period", "type": "select", "label": "Shows", "default": default, "tier": "primary", "phone": false, "options": options
+                }));
+            }
+            if events.is_some() && !taken("time_speed") {
+                controls.push(serde_json::json!({
+                    "id": "time_speed", "type": "select", "label": "Pace", "default": 1, "tier": "secondary", "phone": false,
+                    "options": [
+                        { "value": 1, "label": "Live" },
+                        { "value": 900, "label": "15 min/s" },
+                        { "value": 3600, "label": "1 h/s" },
+                        { "value": 10800, "label": "3 h/s" }
+                    ]
                 }));
             }
         }
@@ -1205,6 +1255,23 @@ mod tests {
         assert_eq!(def.manifest["panels"][0]["props"]["value"]["bind"], json!("shared.time_label"));
         let plain: mrs_site::CustomLayer = serde_json::from_value(json!({ "name": "Dots" })).unwrap();
         assert!(custom_def("dots", &plain).unwrap().validate(&patch(json!({ "time_at": 1 })), false).is_err());
+        // Things that start and end (#829): a time strip the guide scrubs, the period and the pace.
+        let events: mrs_site::CustomLayer = serde_json::from_value(json!({
+            "name": "Events",
+            "data": [{ "id": "data", "dataset": "events" }],
+            "look": [{ "id": "look", "block": "points", "data": "data" }],
+            "motion": [{ "id": "t", "block": "timeline", "on": "look", "props": { "column": "start", "end_column": "end", "period": "custom" } }]
+        }))
+        .unwrap();
+        let def = custom_def("events", &events).unwrap();
+        let control = |id: &str| def.manifest["controls"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap().clone();
+        assert_eq!(control("time_at")["bars"], json!("time_bars"));
+        assert_eq!(control("time_at")["phone"], json!(false));
+        assert_eq!(control("time_period")["default"], json!("custom"));
+        assert_eq!(control("time_period")["options"].as_array().unwrap().len(), 4);
+        let checked = def.validate(&patch(json!({ "time_period": "weekend", "time_speed": 3600, "time_at": 12.5 })), false).unwrap();
+        assert_eq!(checked["time_at"], json!(12.5));
+        assert!(def.validate(&patch(json!({ "time_at": 40 })), true).is_err(), "a visitor's phone only follows");
     }
 
     #[test]

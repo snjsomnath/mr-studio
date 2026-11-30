@@ -377,7 +377,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'event-time', group: 'visual', name: 'Time settings for things that start and end',
-    description: "A timeline motion with end_column (#828) shows items by start and end: faint while coming up (lead_min), a start moment (start_s), on, then winding down (tail_min); items longer than long_h hours sit at long_level. period picks the stretch: tonight, weekend, next7, rolling (rolling_h), custom (from, to) or all. Strength is a pure function of the play head's time, so scrubbing gives the same picture; works on a feed or any CSV/GeoJSON with start and end.",
+    description: "A timeline motion with end_column (#828) shows items by start and end: faint while coming up (lead_min), a start moment (start_s), on, then winding down (tail_min); items longer than long_h hours sit at long_level. period picks the stretch: tonight, weekend, next7, rolling (rolling_h), custom (from, to) or all. Strength is a pure function of the play head's time, so scrubbing gives the same picture; works on a feed or any CSV/GeoJSON with start and end. The controller gets a time strip on When (items per hour by group, night, tap to jump, Next start, #829), Shows (time_period) and Pace (time_speed); a Present step can set those params to play a stretch at a pace.",
     usage: "motion { block: 'timeline', props: { column: 'start', end_column: 'end', period: 'weekend', lead_min: 60, tail_min: 20, long_level: 0.5 } }; eventStrength(start, end, at, props, pace); periodRange(period, now, props, zone)",
     detect: 'export function eventStrength',
   },

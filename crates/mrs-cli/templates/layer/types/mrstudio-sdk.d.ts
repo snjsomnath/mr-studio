@@ -826,6 +826,11 @@ declare module "@mrstudio/sdk/types" {
          * Time slider is a share of its series but reads "19:00" (#338).
          */
         shows?: string;
+        /**
+         * A shared value with a time strip to draw behind the slider (#829): items per hour by group,
+         * night shaded, and where items start (`EventBars`). Tapping the strip jumps there.
+         */
+        bars?: string;
     }
     export interface SelectControl extends ControlBase {
         type: 'select';
@@ -4770,6 +4775,8 @@ declare module "@mrstudio/sdk/event-time" {
         long_level: number;
         /** Minutes an item without an end lasts. */
         default_min: number;
+        /** Playing, how many seconds of the play head pass each second (3600: an hour a second). 0 or 1: live when now is in the period, else through it in `duration_s`. */
+        speed: number;
     }
     export const EVENT_TIME_DEFAULTS: EventTimeProps;
     export const EVENT_PERIODS: [EventPeriod, string][];
@@ -4800,6 +4807,46 @@ declare module "@mrstudio/sdk/event-time" {
     /** Whether an item from `start` to `end` is on at some time in a range (with its lead and tail). */
     export function inRange(start: number, end: number | null, range: [number, number], props?: Partial<EventTimeProps>): boolean;
     export { DAY as EVENT_DAY_MS };
+    /** What the controller's time strip draws (#829): items on per bin, by group, nights, and where items start. */
+    export interface EventBars {
+        /** The period, ms. */
+        from: number;
+        to: number;
+        /** Each bin's share of the period where it starts, and how many items are on in it, by group. */
+        bins: {
+            at: number;
+            counts: Record<string, number>;
+        }[];
+        /** Group colours (CSS), in legend order. */
+        groups: {
+            name: string;
+            colour: string;
+        }[];
+        /** Night, as [from, to] shares of the period. */
+        nights: [number, number][];
+        /** Where items start, as shares of the period, sorted: the controller's Next start. */
+        starts: number[];
+        /** The bin's length, minutes. */
+        bin_min: number;
+    }
+    /**
+     * The time strip's numbers for some items over a period: hourly bins within eight days, else
+     * daily; night from the sun at `where` (or 22:00 to 06:00 without it).
+     */
+    export function eventBars(items: readonly {
+        start: number;
+        end: number | null;
+        group?: string;
+    }[], range: [number, number], options?: {
+        colours?: Record<string, string>;
+        where?: {
+            lat: number;
+            lon: number;
+        };
+        zone?: string;
+        props?: Partial<EventTimeProps>;
+        sunAltitude?: (ms: number, lat: number, lon: number) => number;
+    }): EventBars;
 }
 declare module "@mrstudio/sdk/svg-check" {
     /** The most a drawing may weigh. */
@@ -4833,7 +4880,7 @@ declare module "@mrstudio/sdk/icon-files" {
     export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
 }
 declare module "@mrstudio/sdk/marks" {
-    import { type EventTimeProps } from "@mrstudio/sdk/event-time";
+    import { eventBars, type EventBars, type EventTimeProps } from "@mrstudio/sdk/event-time";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
     /** Point marks a look can draw. `icon` draws the pictogram named by the `icon` prop. */
@@ -4946,6 +4993,8 @@ declare module "@mrstudio/sdk/marks" {
         /** With start and end (#828): the play head's instant, and the period on show. */
         instant?(time: number): number;
         range?: [number, number];
+        /** With start and end: the controller's time strip (#829), its groups from `group` and coloured as given. */
+        bars?(options: Parameters<typeof eventBars>[2]): EventBars;
     }
     /** Prepares a timeline over the features' rows. Features with no time are always shown. */
     export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[], props: Partial<EventTimelineProps> & {
@@ -5596,6 +5645,7 @@ declare module "@mrstudio/sdk/recipe" {
     import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
     import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
     import type { ExpressionScope } from "@mrstudio/sdk/expression";
+    import type { EventBars } from "@mrstudio/sdk/event-time";
     /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
     export type Paint = string | PaintBy;
     export interface PaintBy {
@@ -5901,6 +5951,16 @@ declare module "@mrstudio/sdk/recipe" {
         };
         /** With a Through time motion (#95): the year or date on show now, for the controller. */
         timeLabel?(time: number): string;
+        /** With start and end times: where the play head is, as a share of the period, for the time strip. */
+        timeShare?(time: number): number;
+        /** With start and end times (#829): the controller's time strip, items per hour by group. */
+        bars?(options?: {
+            where?: {
+                lat: number;
+                lon: number;
+            };
+            sunAltitude?: (ms: number, lat: number, lon: number) => number;
+        }): EventBars;
     }
     /** A point's sound as the controller shows it. */
     export interface SoundCard {

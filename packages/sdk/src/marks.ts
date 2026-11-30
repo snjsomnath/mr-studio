@@ -3,7 +3,7 @@
 // plane, an arrow is a chevron lying along its line, and time shows as things appearing.
 
 import { readTime, tableTimeZone } from './time-read.ts';
-import { eventStrength, eventTimeLabel, inRange, periodRange, type EventTimeProps } from './event-time.ts';
+import { eventBars, eventStrength, eventTimeLabel, inRange, periodRange, type EventBars, type EventTimeProps } from './event-time.ts';
 import type { Point } from './blocks/geo.ts';
 import type { Pen } from './blocks/view.ts';
 import { drawIconFile, isIconFile } from './icon-files.ts';
@@ -308,6 +308,8 @@ export interface TimeReveal {
   /** With start and end (#828): the play head's instant, and the period on show. */
   instant?(time: number): number;
   range?: [number, number];
+  /** With start and end: the controller's time strip (#829), its groups from `group` and coloured as given. */
+  bars?(options: Parameters<typeof eventBars>[2]): EventBars;
 }
 
 /** Prepares a timeline over the features' rows. Features with no time are always shown. */
@@ -390,18 +392,31 @@ function eventReveal(
     }
     return range;
   };
-  const duration = Math.max(1, o.duration_s);
-  const cycle = duration + Math.max(0, o.hold_s);
+  // Playing outside the period runs through it at `speed` (play-head seconds per second), else
+  // in `duration_s`, and from where it was held, so Play after a pause carries on from there.
+  const run = { share: 0, time: -1 };
   const head = (time: number): { at: number; pace: number } => {
     const shared = props.instant?.();
     if (shared && Number.isFinite(shared.at)) return shared;
     const now = clockNow();
     const [a, b] = rangeAt(now);
+    const span = b - a || 1;
     const held = props.position?.();
-    if (held !== null && held !== undefined && Number.isFinite(held)) return { at: a + Math.min(1, Math.max(0, held)) * (b - a), pace: 0 };
-    if (now >= a && now < b) return { at: now, pace: 1000 };
-    const share = Math.min(1, (((time % cycle) + cycle) % cycle) / duration);
-    return { at: a + share * (b - a), pace: (b - a) / duration };
+    if (held !== null && held !== undefined && Number.isFinite(held)) {
+      Object.assign(run, { share: Math.min(1, Math.max(0, held)), time });
+      return { at: a + run.share * span, pace: 0 };
+    }
+    if (now >= a && now < b && !(o.speed && o.speed > 1)) {
+      Object.assign(run, { share: (now - a) / span, time });
+      return { at: now, pace: 1000 };
+    }
+    const pace = o.speed && o.speed > 1 ? o.speed * 1000 : span / Math.max(1, o.duration_s);
+    if (run.time < 0 || time < run.time) Object.assign(run, { share: now >= a && now < b ? (now - a) / span : 0, time });
+    let share = run.share + ((time - run.time) * pace) / span;
+    // At the end it holds for `hold_s`, then starts again.
+    if (share > 1 + (Math.max(0, o.hold_s) * pace) / span) share = 0;
+    Object.assign(run, { share, time });
+    return { at: a + Math.min(1, share) * span, pace };
   };
   return {
     share: (time) => {
@@ -416,6 +431,16 @@ function eventReveal(
       const [a, b] = rangeAt(clockNow());
       return eventTimeLabel(head(time).at, zone, b - a <= 7 * 24 * 3600000);
     },
+    bars: (options) =>
+      eventBars(
+        rows.flatMap((row) => {
+          const start = timeValue(row?.[o.column]);
+          const e = timeValue(row?.[o.end_column]);
+          return Number.isFinite(start) ? [{ start, end: Number.isFinite(e) ? e : null, group: row?.group === undefined || row?.group === null ? undefined : String(row.group) }] : [];
+        }),
+        rangeAt(clockNow()),
+        { zone, props: o, ...options },
+      ),
     at(row, time) {
       const s = timeValue(row?.[o.column]);
       if (!Number.isFinite(s)) return { alpha: 1, fresh: 0 };

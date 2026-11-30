@@ -10,6 +10,7 @@ import {
   feedAt,
   feedToGeojson,
   readVenues,
+  sunPosition,
   applyLookExpressions,
   boundFilters,
   boundOverrides,
@@ -215,6 +216,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       ctx.onCleanup(() => sounds.stop());
       let dataKey = '';
       let styleKey = '';
+      /** A jump on the time strip while playing (#829), taken by the next frame. */
+      let jump: number | null = null;
       let time = 0;
       let loading: Promise<void> | null = null;
       /** Where Next is in a place motion that steps (#341), and the time it got there. */
@@ -315,7 +318,23 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             if (motion.gravity) motion.gravity = { ...motion.gravity, streets: streets.get(String(motion.gravity.network ?? 'roads')) };
             if (motion.sound) motion.sound = { ...motion.sound, stage: sounds };
             // Through time (#95): the controller's Play and When hold the sweep where it is put.
-            if (motion.timeline) motion.timeline = { ...motion.timeline, position: () => (ctx.params.time_play === false ? Number(ctx.params.time_at) / 100 : null) };
+            if (motion.timeline) {
+              // Things that start and end (#828, #829): the controller picks the period and the pace.
+              const period = typeof ctx.params.time_period === 'string' && ctx.params.time_period ? { period: ctx.params.time_period } : {};
+              const speed = Number(ctx.params.time_speed) > 0 ? { speed: Number(ctx.params.time_speed) } : {};
+              motion.timeline = {
+                ...motion.timeline,
+                ...period,
+                ...speed,
+                position: () => {
+                  if (ctx.params.time_play === false) return Number(ctx.params.time_at) / 100;
+                  // A jump on the time strip while playing: play carries on from there.
+                  const at = jump;
+                  jump = null;
+                  return at;
+                },
+              };
+            }
             if (motion.network) {
               const f = networkFiles(motion.network);
               motion.network = {
@@ -446,6 +465,9 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       if (Number(ctx.params.network_at) > 0) seek();
       let shownStep = -1;
       let shownTime: string | null = null;
+      let sinceBars = 1;
+      let shownShare: number | null = null;
+      let barsKey = '';
 
       ctx.onFrame((dt) => {
         time += dt;
@@ -464,9 +486,25 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         // The year or date on show, for the controller's Now panel (#95).
         const timed = looks.find((look) => look.timeLabel);
         const label = timed ? timed.timeLabel!(time) : null;
-        if (label !== shownTime) {
+        // Where the play head is in the period, for the time strip's marker (#829), to a tenth of a percent.
+        const share = timed?.timeShare ? Math.round(timed.timeShare(time) * 1000) / 10 : null;
+        if (label !== shownTime || share !== shownShare) {
           shownTime = label;
-          ctx.publish({ time_label: label });
+          shownShare = share;
+          ctx.publish({ time_label: label, ...(share !== null ? { time_share: share } : {}) });
+        }
+        // The controller's time strip (#829): items per hour by group, night, starts. Worked out
+        // again only when the looks or the hour change.
+        sinceBars += dt;
+        if (sinceBars >= 1) {
+          sinceBars = 0;
+          const striped = looks.find((look) => look.bars);
+          const bars = striped ? striped.bars!({ where: ctx.site.origin, sunAltitude: (ms, lat, lon) => sunPosition(ms, lat, lon).altitude }) : null;
+          const key = bars ? JSON.stringify([bars.from, bars.to, bars.starts, bars.groups]) : '';
+          if (key !== barsKey) {
+            barsKey = key;
+            ctx.publish({ time_bars: bars });
+          }
         }
         sounds.audible = hearsSound();
         const view = surface.begin(time);
@@ -503,6 +541,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           if (changed.includes('play')) wanted = String(ctx.params.play ?? '').trim();
           if (changed.includes('network_play')) clock.playing = ctx.params.network_play !== false;
           if (changed.includes('network_at')) seek();
+          const events = (recipe.motion ?? []).some((m) => m.block === 'timeline' && m.props?.end_column);
+          if (events && changed.includes('time_at') && ctx.params.time_play !== false) jump = Number(ctx.params.time_at) / 100;
           refresh();
         },
         tool: (input) => {

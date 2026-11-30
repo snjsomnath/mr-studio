@@ -205,3 +205,48 @@ test('a plain CSV of events with start and end comes up, starts, is on and winds
   assert.ok((await table.screenshot()).equals(at1930), 'back at 19:24 the table looks as it did');
   remote.close();
 });
+
+test('the controller scrubs a period on a strip of events per hour, and Next start jumps to the next (#829)', async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  fs.writeFileSync(path.join(studio.site, 'data', 'weekend.csv'), [
+    'name,start,end,lon,lat,group,group_colour',
+    'Friday jazz,2026-12-04 19:00,2026-12-04 22:00,11.9686,57.7008,Music & stage,@cat2',
+    'Christmas market,2026-12-05 11:00,2026-12-05 18:00,11.9724,57.6992,Christmas,@cat1',
+    'Julkonsert,2026-12-05 19:00,2026-12-05 21:00,11.9686,57.7008,Music & stage,@cat2',
+    'Lucia,2026-12-05 20:00,2026-12-05 20:45,11.9724,57.6992,Christmas,@cat1',
+    'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'weekend',
+    recipe: {
+      name: 'Weekend',
+      data: [{ id: 'events', path: 'data/weekend.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:weekend', id: 'weekend', button: { name: 'Weekend', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'weekend', active: true });
+  await remote.request('layer.set', { layer: 'weekend', params: { time_play: false, time_at: 0 } });
+  await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  const open = tv.locator('.layer-open[data-layer="weekend"]');
+  const strip = open.locator('.control-strip');
+  await strip.waitFor();
+  const when = open.locator('.control', { hasText: 'When' }).locator('.control-value');
+  await when.filter({ hasText: 'Fri 17:00' }).waitFor({ timeout: 15000 });
+  // Next start: Friday jazz just before 19:00, then the Christmas market on Saturday morning.
+  await open.getByRole('button', { name: 'Next start' }).click();
+  await when.filter({ hasText: /Fri 18:5\d/ }).waitFor({ timeout: 15000 });
+  await open.getByRole('button', { name: 'Next start' }).click();
+  await when.filter({ hasText: /Sat 10:5\d/ }).waitFor({ timeout: 15000 });
+  // A tap on the strip jumps: three quarters of the 55 hours is Sunday about 10:15.
+  const box = await strip.boundingBox();
+  await tv.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
+  await when.filter({ hasText: /Sun 10:[0-2]\d/ }).waitFor({ timeout: 15000 });
+  await open.locator('.control-strip-next').scrollIntoViewIfNeeded();
+  await studio.shot(open, 'feeds/829-strip');
+  remote.close();
+});

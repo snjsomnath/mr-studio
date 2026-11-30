@@ -80,3 +80,40 @@ test('a CSV of events with start and end gets the same envelope and period as a 
   assert.ok(coming > 0 && coming < 0.5, 'at 18:30 it is coming up');
   assert.equal(reveal.label(0), 'Sat 18:30');
 });
+
+test('the time strip counts items per hour by group, marks night and where items start', async () => {
+  const { eventBars } = await import('../src/event-time.ts');
+  const { sunPosition } = await import('../src/solar.ts');
+  const range = periodRange('custom', 0, { from: '2026-12-05T12:00', to: '2026-12-06T00:00' });
+  const bars = eventBars(
+    [
+      { start, end, group: 'Music' },
+      { start: start + 3600000, end: start + 2 * 3600000, group: 'Christmas' },
+      { start: T('2026-11-01T10:00:00Z'), end: T('2027-01-31T16:00:00Z'), group: 'Art' },
+      { start: T('2026-12-07T18:00:00Z'), end: null, group: 'Music' },
+    ],
+    range,
+    { colours: { Music: '#d04a7a' }, where: { lat: 57.7, lon: 11.97 }, sunAltitude: (ms, lat, lon) => sunPosition(ms, lat, lon).altitude },
+  );
+  assert.equal(bars.bins.length, 12);
+  // 19:00 is the seventh hour from noon: the concert, and from 20:00 Lucia too.
+  assert.deepEqual(bars.bins[7]!.counts, { Music: 1 });
+  assert.deepEqual(bars.bins[8]!.counts, { Music: 1, Christmas: 1 });
+  assert.deepEqual(bars.bins[0]!.counts, { Art: 1 }, 'a long-running item counts once, where the period starts');
+  assert.equal(bars.groups[0]!.name, 'Music');
+  assert.equal(bars.groups[0]!.colour, '#d04a7a');
+  // Sunset in Göteborg on 5 Dec is about 15:25: night covers the strip from about a third.
+  assert.equal(bars.nights.length, 1);
+  assert.ok(bars.nights[0]![0] > 0.25 && bars.nights[0]![0] < 0.33, String(bars.nights[0]![0]));
+  assert.deepEqual(bars.starts, [7 / 12, 8 / 12].map((s) => Math.round(s * 1e4) / 1e4));
+});
+
+test('playing at an hour a second carries on from where it was held', () => {
+  const rows = [{ name: 'Konsert', start: '2026-12-05 19:00', end: '2026-12-05 21:00' }];
+  let held: number | null = 0.25;
+  const reveal = timeReveal(rows, { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-05T17:00', to: '2026-12-06T01:00', speed: 3600, now: () => T('2026-12-01T10:00:00Z'), position: () => held })!;
+  assert.equal(reveal.label(10), 'Sat 19:00');
+  held = null;
+  assert.equal(reveal.label(10), 'Sat 19:00');
+  assert.equal(reveal.label(11.5), 'Sat 20:30', 'an hour and a half later after 1.5 s');
+});

@@ -34,6 +34,7 @@ import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from './types.ts'
 import { compileExpression, expression } from './expression.ts';
 import type { ExpressionScope } from './expression.ts';
 import { Spreader } from './spread.ts';
+import type { EventBars } from './event-time.ts';
 
 type Properties = Record<string, any>;
 
@@ -507,6 +508,10 @@ export interface CompiledLook {
   network?: { steps: number; labels: string[]; problems: string[]; /** Per step, the words of a change announced there (#338), or null. */ notes: (string | null)[] };
   /** With a Through time motion (#95): the year or date on show now, for the controller. */
   timeLabel?(time: number): string;
+  /** With start and end times: where the play head is, as a share of the period, for the time strip. */
+  timeShare?(time: number): number;
+  /** With start and end times (#829): the controller's time strip, items per hour by group. */
+  bars?(options?: { where?: { lat: number; lon: number }; sunAltitude?: (ms: number, lat: number, lon: number) => number }): EventBars;
 }
 
 /** A colour or size by a series column follows the series (#95): it reads the value on show now. */
@@ -606,6 +611,8 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
       ...(sound ? { sounds: { list: sound.list, cue: sound.cue } } : {}),
       ...(network ? { network: { steps: network.data.steps, labels: network.data.labels, problems: network.data.problems, notes: network.data.notes.map((n) => n?.text ?? null) } } : {}),
       ...(sweep || reveal ? { timeLabel: (time: number) => (sweep ?? reveal)!.label(time) } : {}),
+      ...(reveal?.bars ? { timeShare: (time: number) => reveal.share(time) } : {}),
+      ...(reveal?.bars ? { bars: (o = {}) => reveal.bars!({ colours: Object.fromEntries(paint.legend.map((l) => [l.label, l.color])), ...o }) } : {}),
       draw(view, time, alpha) {
         sweep?.apply(rows, time);
         // Crowds, networks and place motions go under the points they belong to.
