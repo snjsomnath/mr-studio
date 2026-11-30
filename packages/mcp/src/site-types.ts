@@ -460,6 +460,9 @@ export interface Feed {
   every_min?: number | null;
   /** The ready-made reading this feed was set up with (`goteborg-co`), for the editor. */
   preset?: string | null;
+  /** The table's venue list for this feed (#825), a CSV in the site folder (`name`, `aliases`,
+   * `lon`, `lat`): items without coordinates take their venue's spot. */
+  venues?: string | null;
   /** Which field fills each role of an item (#822): `{ "title": "title.rendered", "dates":
    * "information.dates", "lat": "...", "keep": ["pricing.free"] }`. Guessed when left out. */
   mapping?: FeedMapping | null;

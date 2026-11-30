@@ -346,6 +346,16 @@ impl Site {
             if feed.every_min.is_some_and(|m| !m.is_finite() || m < Feed::MIN_EVERY_MIN) {
                 out.push(format!("{at}.every_min: at least {} minutes", Feed::MIN_EVERY_MIN));
             }
+            if let Some(venues) = &feed.venues {
+                match self.resolve(venues) {
+                    None => out.push(format!("{at}.venues: '{venues}' leaves the site folder")),
+                    Some(path) if !path.is_file() => out.push(format!("{at}.venues: '{venues}' does not exist")),
+                    Some(_) if !venues.to_ascii_lowercase().ends_with(".csv") => {
+                        out.push(format!("{at}.venues: a venue list is a CSV file"))
+                    }
+                    Some(_) => {}
+                }
+            }
             if let Some(mapping) = &feed.mapping {
                 let picture = |f: &str| {
                     f.to_ascii_lowercase().split(['.', '_']).any(|p| {

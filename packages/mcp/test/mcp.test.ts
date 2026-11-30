@@ -776,6 +776,15 @@ describe('for layer developers (#284)', () => {
       const kept = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.events;
       assert.deepEqual([kept.source, kept.list, kept.mapping.dates], ['goteborg-co', 'events', 'information.dates']);
       assert.equal((await call(client, 'add_feed', { site: '.', name: 'events', source: 'goteborg-co', mapping: { when: 'x' } })).structured.error.code, 'invalid_params');
+      // Items that only name a place are listed until the person gives its position (#825).
+      writeFileSync(join(site, 'named.json'), JSON.stringify([{ id: 'm', title: 'Match', start: '2026-12-05T15:00:00+01:00', venue: 'Ullevi' }]));
+      const named = { site: '.', name: 'matches', source: 'goteborg-co', sample: 'named.json', mapping: { id: 'id', title: 'title', start: 'start', place: 'venue' } };
+      const unplaced = await call(client, 'add_feed', named);
+      assert.deepEqual(unplaced.structured.unknown_places, [{ place: 'Ullevi', count: 1 }]);
+      const placed = await call(client, 'add_feed', { ...named, venues: [{ name: 'Ullevi', lon: 11.9866, lat: 57.7058 }] });
+      assert.deepEqual(placed.structured.unknown_places, []);
+      assert.match(readFileSync(join(site, 'data', 'matches-venues.csv'), 'utf8'), /^Ullevi,,11\.986600,57\.705800$/m);
+      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.venues, 'data/matches-venues.csv');
     } finally {
       await client.close();
       rmSync(site, { recursive: true, force: true });

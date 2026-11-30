@@ -639,10 +639,51 @@ declare module "@mrstudio/sdk/occurrences" {
         exdates?: number[];
     }, options?: OccurrenceOptions): Occurrence[];
 }
+declare module "@mrstudio/sdk/venues" {
+    export interface Venue {
+        name: string;
+        aliases: string[];
+        lon: number;
+        lat: number;
+    }
+    /** A name as venues are matched: no accents, case, punctuation or words like "the". */
+    export function venueKey(name: string): string;
+    /** Reads a venue list: `name`, `aliases` (separated by `|` or `;`), `lon`, `lat`. Rows without a position are left out. */
+    export function readVenues(csv: string): Venue[];
+    /** A venue list as CSV, for the table to keep. */
+    export function venuesCsv(venues: readonly Venue[]): string;
+    /** A place that no venue matched: its name, an address if the items had one, and how many items name it. */
+    export interface UnknownPlace {
+        place: string;
+        address: string;
+        count: number;
+    }
+    /** The venue for a place or address, by name or alias; an address matches on its street part too. */
+    export function findVenue(venues: readonly Venue[], place: string, address?: string): Venue | null;
+    /**
+     * Gives items without coordinates the spot of their venue. Answers the items (with lon and lat
+     * filled where a venue matched) and the places still unknown, most named first.
+     */
+    export function placeItems<T extends {
+        lon: number | null;
+        lat: number | null;
+        place: string;
+        address: string;
+    }>(items: readonly T[], venues: readonly Venue[]): {
+        items: T[];
+        unknown: UnknownPlace[];
+    };
+    /** A position from what an author pastes: "57.70, 11.97", "11.97 57.70" (lon first when it can only be), or a map link. */
+    export function readPosition(text: string): {
+        lon: number;
+        lat: number;
+    } | null;
+}
 declare module "@mrstudio/sdk/feed-map" {
     import type { SiteFeed } from "@mrstudio/sdk/types";
     import { type ReadRow } from "@mrstudio/sdk/readers";
     import { type OccurrenceOptions } from "@mrstudio/sdk/occurrences";
+    import { type UnknownPlace, type Venue } from "@mrstudio/sdk/venues";
     /** The roles a field can fill. */
     export const FEED_ROLES: readonly ["id", "title", "start", "end", "dates", "repeat", "lon", "lat", "place", "address", "category", "link", "free"];
     export type FeedRole = (typeof FEED_ROLES)[number];
@@ -694,6 +735,7 @@ declare module "@mrstudio/sdk/feed-map" {
         type: 'FeatureCollection';
         features: unknown[];
         unplaced: number;
+        unknown?: UnknownPlace[];
     };
     /** The site's feeds, so a feed read by its address is mapped as site.json says. The runtime sets it. */
     export function setSiteFeeds(feeds: Record<string, SiteFeed> | null | undefined): void;
@@ -702,8 +744,12 @@ declare module "@mrstudio/sdk/feed-map" {
         name: string;
         feed: SiteFeed;
     } | null;
-    /** A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none). */
-    export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string, window?: OccurrenceOptions): ReturnType<typeof itemsToGeojson>;
+    /**
+     * A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none).
+     * Items without coordinates take their spot from `venues` (#825); the places still unknown are
+     * listed in `unknown`, most named first.
+     */
+    export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string, window?: OccurrenceOptions, venues?: readonly Venue[]): ReturnType<typeof itemsToGeojson>;
     /**
      * A feed's first page, as the host asks for it (`datafeeds::address` and `page_address`): the
      * path on the connection's server, with the paging parameters for page one.
@@ -1383,6 +1429,8 @@ declare module "@mrstudio/sdk/types" {
         preset?: string;
         /** Which field fills each role of an item (#822). Guessed when left out. */
         mapping?: import("@mrstudio/sdk/feed-map").FeedMapping;
+        /** The venue list (#825): a CSV in the table's folder (name, aliases, lon, lat) giving items without coordinates a spot. */
+        venues?: string;
     }
     /** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */
     export function datasetUrl(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): string | null;
@@ -6446,6 +6494,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/readers";
     export * from "@mrstudio/sdk/feed-map";
     export * from "@mrstudio/sdk/occurrences";
+    export * from "@mrstudio/sdk/venues";
     export * from "@mrstudio/sdk/clock";
     export * from "@mrstudio/sdk/format";
     export * from "@mrstudio/sdk/controls";

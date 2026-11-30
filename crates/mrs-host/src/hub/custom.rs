@@ -175,6 +175,45 @@ impl Hub {
                 self.emit("site.changed", json!({ "site": info, "feeds_only": true }));
                 Ok(json!({}))
             }
+            // A feed's venue list (#825): places for items that name a venue but give no coordinates.
+            // Written to the feed's CSV (data/<feed>-venues.csv unless it names another) in one step
+            // with the feed, so undo takes both back.
+            "feed.venues" => {
+                let name = p["name"].as_str().ok_or("missing name")?.to_string();
+                let mut feeds = self.info.read().feeds.clone();
+                let feed = feeds.get_mut(&name).ok_or_else(|| format!("this table has no feed '{name}'"))?;
+                let list = p["venues"].as_array().ok_or("venues must be a list")?;
+                let cell = |v: &str| if v.contains([',', '"', '\n']) { format!("\"{}\"", v.replace('"', "\"\"")) } else { v.to_string() };
+                let mut csv = String::from("name,aliases,lon,lat\n");
+                for v in list {
+                    let venue = v["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or("each venue needs a name")?;
+                    let (lon, lat) = (v["lon"].as_f64().ok_or("each venue needs lon")?, v["lat"].as_f64().ok_or("each venue needs lat")?);
+                    if !(-180.0..=180.0).contains(&lon) || !(-90.0..=90.0).contains(&lat) {
+                        return Err(format!("{venue}: lon and lat must be a place on Earth"));
+                    }
+                    let aliases: Vec<&str> =
+                        v["aliases"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                    csv += &format!("{},{},{lon:.6},{lat:.6}\n", cell(venue), cell(&aliases.join("|")));
+                }
+                let relative = feed.venues.clone().unwrap_or_else(|| format!("data/{name}-venues.csv"));
+                let path = self.site.resolve(&relative).ok_or("the venue list must be inside the table")?;
+                feed.venues = Some(relative);
+                let value = serde_json::to_value(&feeds).map_err(|e| format!("feeds: {e}"))?;
+                self.saving(who, format!("Placed the venues of the feed {name}"), || {
+                    if let Some(dir) = path.parent() {
+                        std::fs::create_dir_all(dir).map_err(|source| SiteError::Io { path: dir.to_path_buf(), source })?;
+                    }
+                    mrs_site::files::replace(&path, csv).map_err(|source| SiteError::Io { path: path.clone(), source })?;
+                    self.site.save_keys(&[("feeds", Some(value))])
+                })?;
+                let info = {
+                    let mut info = self.info.write();
+                    info.feeds = feeds;
+                    info.clone()
+                };
+                self.emit("site.changed", json!({ "site": info, "feeds_only": true }));
+                Ok(json!({ "venues": info.feeds[&name].venues }))
+            }
             other => Err(format!("unknown method '{other}'")),
         }
     }
@@ -272,5 +311,19 @@ mod tests {
         dev("feed.set", json!({ "name": "events", "feed": null })).unwrap();
         assert!(Site::load(&hub.site.dir).unwrap().manifest.feeds.is_empty() && hub.site().feeds.is_empty());
         assert!(dev("feed.set", json!({ "name": "events", "feed": null })).is_err());
+    }
+
+    #[test]
+    fn a_feeds_venues_are_written_with_it() {
+        let hub = scratch_hub("feed-venues");
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        dev("feed.set", json!({ "name": "malmo", "feed": { "source": "malmo-stad" } })).unwrap();
+        let venues = json!([{ "name": "Malmö Opera", "aliases": ["Malmö Opera, Stora scenen"], "lon": 13.0001, "lat": 55.5960 }, { "name": "Moriska \"Paviljongen\"", "lon": 12.99, "lat": 55.59 }]);
+        assert_eq!(dev("feed.venues", json!({ "name": "malmo", "venues": venues })).unwrap()["venues"], "data/malmo-venues.csv");
+        let csv = std::fs::read_to_string(hub.site.dir.join("data/malmo-venues.csv")).unwrap();
+        assert_eq!(csv, "name,aliases,lon,lat\nMalmö Opera,\"Malmö Opera, Stora scenen\",13.000100,55.596000\n\"Moriska \"\"Paviljongen\"\"\",,12.990000,55.590000\n");
+        assert_eq!(Site::load(&hub.site.dir).unwrap().manifest.feeds["malmo"].venues.as_deref(), Some("data/malmo-venues.csv"));
+        assert!(dev("feed.venues", json!({ "name": "malmo", "venues": [{ "name": "x", "lon": 200, "lat": 1 }] })).is_err());
+        assert!(dev("feed.venues", json!({ "name": "other", "venues": [] })).is_err());
     }
 }

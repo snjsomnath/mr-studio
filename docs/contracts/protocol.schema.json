@@ -913,6 +913,13 @@
           ],
           "description": "The ready-made reading this feed was set up with (`goteborg-co`), for the editor."
         },
+        "venues": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The table's venue list for this feed (#825), a CSV in the site folder (`name`, `aliases`,\n`lon`, `lat`): items without coordinates take their venue's spot."
+        },
         "mapping": {
           "anyOf": [
             {

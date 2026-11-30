@@ -73,3 +73,44 @@ test('a data feed is added from Sources, its fields matched with pickers, and fe
     server.close();
   }
 });
+
+test('places a feed only names are placed once by pasting a position (#825)', async ({ studio }) => {
+  const events = [
+    { id: 'a', title: 'Derby', start: '2026-12-05T15:00:00+01:00', venue: 'Ullevi' },
+    { id: 'b', title: 'Final', start: '2026-12-06T15:00:00+01:00', venue: 'Ullevi' },
+    { id: 'c', title: 'Julkonsert', start: '2026-12-05T19:00:00+01:00', venue: 'Konserthuset' },
+  ];
+  const server = http.createServer((_, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(events));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'Matches', url: at }) });
+    assert.ok(added.ok, await added.text());
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
+    const dialog = editor.locator('dialog.is-feed');
+    await dialog.getByLabel('Name on the table').fill('matches');
+    await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
+    await dialog.locator('.ed-hint', { hasText: '0 of 3 have a place on the map' }).waitFor();
+    await dialog.getByRole('button', { name: 'Add the feed' }).click();
+    await until(() => Boolean(studio.saved().feeds?.matches), 'the feed saved');
+    const places = dialog.locator('table.ed-feed-places');
+    const row = (place) => places.locator('tr', { has: editor.locator('th', { hasText: place }) });
+    await row('Ullevi').locator('td', { hasText: '2' }).first().waitFor();
+    await row('Ullevi').locator('input').fill('57.7058, 11.9866');
+    await row('Konserthuset').locator('input').fill('https://www.openstreetmap.org/#map=18/57.69670/11.97920');
+    await row('Konserthuset').locator('input').blur();
+    await places.scrollIntoViewIfNeeded();
+    await studio.shot(dialog, 'feeds/825-places');
+    await dialog.getByRole('button', { name: 'Save the places' }).click();
+    await dialog.locator('.ed-hint', { hasText: 'Every place is on the map' }).waitFor();
+    await dialog.locator('.ed-hint', { hasText: '3 of 3 have a place on the map' }).waitFor();
+    assert.equal(studio.saved().feeds.matches.venues, 'data/matches-venues.csv');
+  } finally {
+    server.close();
+  }
+});

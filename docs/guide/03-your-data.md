@@ -19,6 +19,7 @@ Events, a calendar or a sensor service change from day to day. Instead of a file
 2. On the **Insert** tab, choose **Data feed**. Pick the source, say where the feed is on its server (such as `/v1/events?lang=en`) and how it pages, and press **Fetch a sample**.
 3. Match the fields: for each of **Title**, **Starts**, **Ends** (or **Dates**, a list), **Longitude** and **Latitude**, **Place**, **Category** and **Link**, pick the field that holds it. MR Studio guesses most of them, shows the first item as it reads it ("Sat 5 Dec 2026, 19:00, Stockholm time"), and says how many items have a place on the map. Pictures from feeds are never brought to the table.
 4. Press **Add the feed**. It is a dataset of the table by its name, and a custom layer shows it like a file of points, through time included. The table keeps the last copy it fetched, so it still shows it without internet.
+5. Some feeds only name a place, such as "Ullevi", without coordinates. Those places are listed under **Places**, with how many items name each. Paste a position (`57.7058, 11.9866`) or a map link for each one (**Find on a map** opens a map search) and press **Save the places**. MR Studio never guesses a position. The places are kept with the table in `data/<feed>-venues.csv`, so each one is placed only once, and later items there show at once.
 
 ## What a good file looks like
 

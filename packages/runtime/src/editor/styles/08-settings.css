@@ -370,3 +370,7 @@
 .ed-feed-keep { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
 .ed-feed-keep > span { width: 100%; font-weight: 600; }
 .ed-feed-keep label { display: inline-flex; gap: 4px; align-items: center; }
+.ed-feed-places tr > th:first-child { width: auto; }
+.ed-feed-places td:last-child { display: flex; gap: 8px; align-items: center; }
+.ed-feed-places input { width: 200px; }
+.ed-feed-places input.ed-bad { border-color: var(--ed-warn, #b45309); }

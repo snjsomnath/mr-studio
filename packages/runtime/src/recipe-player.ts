@@ -9,6 +9,7 @@ import {
   datasetUrl,
   feedAt,
   feedToGeojson,
+  readVenues,
   applyLookExpressions,
   boundFilters,
   boundOverrides,
@@ -78,7 +79,11 @@ export function loadData(url: string): Promise<GeoJsonCollection> {
       if (!response.ok) throw new Error(`${url}: ${response.status}`);
       // A web feed (#820) is read and mapped into points as site.json says (#822).
       const feed = feedAt(url);
-      if (feed) return feedToGeojson(feed.feed, await response.text(), response.headers.get('content-type') ?? undefined) as GeoJsonCollection;
+      if (feed) {
+        // Items that only name a venue take its spot from the table's venue list (#825).
+        const venues = feed.feed.venues ? await fetch(`/site/${feed.feed.venues}`).then((r) => (r.ok ? r.text() : '')).catch(() => '') : '';
+        return feedToGeojson(feed.feed, await response.text(), response.headers.get('content-type') ?? undefined, {}, readVenues(venues)) as GeoJsonCollection;
+      }
       if (/\.csv$/i.test(url)) return csvPoints(await response.text());
       const parsed = (await response.json()) as GeoJsonCollection;
       if (parsed?.type !== 'FeatureCollection' || !Array.isArray(parsed.features)) throw new Error(`${url} is not GeoJSON`);

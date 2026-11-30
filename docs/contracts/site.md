@@ -288,6 +288,7 @@ recipe's `dataset`), and gets the host's last good copy. In a custom layer the f
 | `pages.max` | The most pages fetched, 1 to 50 (default 50). The joined answer stays under 32 MB |
 | `every_min` | Minutes between fetches, at least 5 (default 60) |
 | `mapping` | Which field of the rows fills each role of an item (#822), as dotted paths: `id`, `title`, `start`, `end` (or `dates`: a list whose items each have a start and an end), `repeat` (an iCal RRULE, or weekly opening hours such as `Tue–Sun 11–17` or `mån–fre 10–18`), `lon`, `lat`, `place`, `address`, `category`, `link`, `free`, and `keep` (other fields to carry onto the table). Guessed from the names and values when left out. Pictures are never kept: their rights are the photographer's |
+| `venues` | A CSV in the table folder (`name`, `aliases` separated by `|` or `;`, `lon`, `lat`), usually `data/<feed>-venues.csv` (#825). An item without coordinates takes the spot of the venue its place or address names, ignoring case, accents and punctuation. Places no venue matches are listed under **Insert, Data feed, Places** to be placed once; a position is never guessed |
 | `name`, `preset` | Its name for people, and the ready-made reading it was set up with (`goteborg-co`) |
 
 What the host does with them:

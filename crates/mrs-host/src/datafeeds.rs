@@ -390,6 +390,7 @@ mod tests {
             pages,
             every_min: None,
             preset: None,
+            venues: None,
             mapping: None,
         }
     }

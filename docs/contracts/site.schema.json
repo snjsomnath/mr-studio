@@ -1633,6 +1633,13 @@
             "null"
           ]
         },
+        "venues": {
+          "description": "The table's venue list for this feed (#825), a CSV in the site folder (`name`, `aliases`,\n`lon`, `lat`): items without coordinates take their venue's spot.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "mapping": {
           "description": "Which field fills each role of an item (#822): `{ \"title\": \"title.rendered\", \"dates\":\n\"information.dates\", \"lat\": \"...\", \"keep\": [\"pricing.free\"] }`. Guessed when left out.",
           "anyOf": [

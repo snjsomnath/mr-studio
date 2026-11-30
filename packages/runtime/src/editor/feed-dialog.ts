@@ -1,9 +1,10 @@
 // Insert › Data feed (#820, #822): a dataset from a web feed. Pick a source from Sources, say
 // where the feed is on its server and how it pages, fetch a sample, then match its fields to what
 // the table needs (title, when, where, category, link) with pickers, never typed names (#306).
-// Saved to site.json `feeds` with `feed.set`; the host fetches it from then on.
-import { FEED_ROLES, FEED_ROLE_WORDS, describeTime, feedFirstPage, fieldsOf, guessMapping, itemsToGeojson, mapRows, readRows, tableTimeZone } from '@mrstudio/sdk';
-import type { FeedMapping, FeedRole, MappedItem, ReadRow, RowsRead, SiteFeed } from '@mrstudio/sdk';
+// Saved to site.json `feeds` with `feed.set`; the host fetches it from then on. Items that only
+// name a place are placed once by the author under Places (#825), kept as the feed's venue list.
+import { FEED_ROLES, FEED_ROLE_WORDS, describeTime, feedFirstPage, fieldsOf, guessMapping, mapRows, placeItems, readPosition, readRows, readVenues, tableTimeZone } from '@mrstudio/sdk';
+import type { FeedMapping, FeedRole, MappedItem, ReadRow, RowsRead, SiteFeed, Venue } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import type { Store } from '../store.ts';
 
@@ -108,6 +109,9 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
   let read: RowsRead | null = null;
   let problem = '';
   let busy = false;
+  /** The feed's venue list (#825), and the positions typed for unknown places, by place. */
+  let venues: Venue[] = [];
+  let typed = new Map<string, string>();
 
   const feeds = () => host.store.state.site.feeds ?? {};
 
@@ -168,11 +172,85 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
     draw();
   }
 
+  async function loadVenues() {
+    venues = [];
+    typed = new Map();
+    if (!feed.venues) return;
+    try {
+      const response = await fetch(`/site/${feed.venues}`, { cache: 'no-store' });
+      if (response.ok) venues = readVenues(await response.text());
+    } catch {
+      /* a missing list leaves every place unknown */
+    }
+  }
+
   function edit(id: string) {
     name = id;
     feed = structuredClone(feeds()[id]!);
     read = null;
-    void fetchSample();
+    void loadVenues().then(fetchSample);
+  }
+
+  async function saveVenues(places: { place: string; lon: number; lat: number }[]) {
+    const next = [...venues, ...places.map((p) => ({ name: p.place, aliases: [], lon: p.lon, lat: p.lat }))];
+    const done = await host.send<{ venues: string }>('feed.venues', { name, venues: next });
+    if (done === null) return;
+    venues = next;
+    feed.venues = done.venues;
+    host.store.state.site.feeds = { ...feeds(), [name]: { ...feeds()[name]!, venues: done.venues } };
+    typed = new Map();
+    draw();
+  }
+
+  /** Places items name that no venue matches: each placed once by pasting a position or a map link. */
+  function places(items: MappedItem[]): HTMLElement | null {
+    const { unknown } = placeItems(items, venues);
+    if (!unknown.length && !venues.length) return null;
+    const section = el('section', 'ed-section');
+    section.append(el('h3', undefined, 'Places'));
+    if (!unknown.length) {
+      section.append(el('p', 'ed-hint', `Every place is on the map. ${venues.length} ${venues.length === 1 ? 'place is' : 'places are'} kept in ${feed.venues}.`));
+      return section;
+    }
+    const saved = Boolean(name && feeds()[name]);
+    section.append(el('p', 'ed-hint', saved
+      ? `${unknown.length} ${unknown.length === 1 ? 'place has' : 'places have'} no position. Paste one for each, such as 57.6969, 11.9866 or a map link; MR Studio never guesses. Items there show from then on.`
+      : 'Add the feed first, then place the places it names.'));
+    if (!saved) return section;
+    const table = el('table', 'ed-feed-map ed-feed-places');
+    const head = el('tr');
+    head.append(el('th', undefined, 'Place'), el('th', undefined, 'Items'), el('th', undefined, 'Position'));
+    table.append(head);
+    for (const u of unknown.slice(0, 40)) {
+      const row = el('tr');
+      const label = el('th', undefined, u.place);
+      if (u.address && u.address !== u.place) label.title = u.address;
+      const box = input(typed.get(u.place) ?? '', 'lat, lon or a map link', (v) => {
+        typed.set(u.place, v);
+        box.classList.toggle('ed-bad', Boolean(v) && !readPosition(v));
+      });
+      const find = el('a', 'ed-hint', 'Find on a map') as HTMLAnchorElement;
+      find.href = `https://www.openstreetmap.org/search?query=${encodeURIComponent([u.place, u.address].filter(Boolean).join(', '))}`;
+      find.target = '_blank';
+      find.rel = 'noopener';
+      const td = el('td');
+      td.append(box, find);
+      row.append(label, el('td', undefined, String(u.count)), td);
+      table.append(row);
+    }
+    section.append(table);
+    if (unknown.length > 40) section.append(el('p', 'ed-hint', `And ${unknown.length - 40} more, shown once these are placed.`));
+    const keep = el('button', 'ed-button', 'Save the places');
+    keep.type = 'button';
+    keep.addEventListener('click', () => {
+      const ready = unknown.flatMap((u) => {
+        const at = readPosition(typed.get(u.place) ?? '');
+        return at ? [{ place: u.place, ...at }] : [];
+      });
+      if (ready.length) void saveVenues(ready);
+    });
+    section.append(keep);
+    return section;
   }
 
   async function remove(id: string) {
@@ -312,10 +390,10 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
       }
       section.append(keep);
     }
-    const items = mapRows(rows, mapping);
-    const points = itemsToGeojson(items);
+    const items = placeItems(mapRows(rows, mapping), venues).items;
+    const located = items.filter((i) => i.lon !== null && i.lat !== null).length;
     const timed = items.filter((i) => i.start !== null).length;
-    section.append(el('p', 'ed-hint', `${points.features.length} of ${items.length} have a place on the map${points.unplaced ? ` (${points.unplaced} have no coordinates)` : ''}; ${timed} have a time.`));
+    section.append(el('p', 'ed-hint', `${located} of ${items.length} have a place on the map${located < items.length ? ` (${items.length - located} still need one, see Places)` : ''}; ${timed} have a time.`));
     const keep = el('button', 'ed-button ed-primary', name && feeds()[name] ? 'Save the feed' : 'Add the feed');
     keep.type = 'button';
     keep.addEventListener('click', () => void save());
@@ -326,7 +404,7 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
   function draw() {
     const nodes: (HTMLElement | null)[] = [listOfFeeds(), whereFrom()];
     if (problem) nodes.push(el('p', 'ed-warn', problem));
-    if (read) nodes.push(matching(read.rows));
+    if (read) nodes.push(matching(read.rows), places(mapRows(read.rows, feed.mapping ?? {})));
     root.replaceChildren(...nodes.filter((n): n is HTMLElement => n !== null));
   }
 

@@ -963,6 +963,10 @@ pub struct Feed {
     /// The ready-made reading this feed was set up with (`goteborg-co`), for the editor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
+    /// The table's venue list for this feed (#825), a CSV in the site folder (`name`, `aliases`,
+    /// `lon`, `lat`): items without coordinates take their venue's spot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venues: Option<String>,
     /// Which field fills each role of an item (#822): `{ "title": "title.rendered", "dates":
     /// "information.dates", "lat": "...", "keep": ["pricing.free"] }`. Guessed when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]

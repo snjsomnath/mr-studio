@@ -9,6 +9,7 @@ import type { SiteFeed } from './types.ts';
 import { readRows, type ReadRow } from './readers.ts';
 import { readTime, readTimeRange } from './time-read.ts';
 import { occurrencesOf, type OccurrenceOptions } from './occurrences.ts';
+import { placeItems, type UnknownPlace, type Venue } from './venues.ts';
 
 /** The roles a field can fill. */
 export const FEED_ROLES = ['id', 'title', 'start', 'end', 'dates', 'repeat', 'lon', 'lat', 'place', 'address', 'category', 'link', 'free'] as const;
@@ -228,7 +229,7 @@ export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options:
  * GeoJSON points of the items that have a place on the map, one per occurrence within the window
  * (#824), each with its `parent`; the items without a place are counted.
  */
-export function itemsToGeojson(items: readonly MappedItem[], window: OccurrenceOptions = {}): { type: 'FeatureCollection'; features: unknown[]; unplaced: number } {
+export function itemsToGeojson(items: readonly MappedItem[], window: OccurrenceOptions = {}): { type: 'FeatureCollection'; features: unknown[]; unplaced: number; unknown?: UnknownPlace[] } {
   const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
   const placed = items.filter((item) => item.lon !== null && item.lat !== null);
   const features = placed.flatMap((item) => {
@@ -267,11 +268,16 @@ export function feedAt(url: string): { name: string; feed: SiteFeed } | null {
   return feed ? { name, feed } : null;
 }
 
-/** A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none). */
-export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string, window: OccurrenceOptions = {}): ReturnType<typeof itemsToGeojson> {
+/**
+ * A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none).
+ * Items without coordinates take their spot from `venues` (#825); the places still unknown are
+ * listed in `unknown`, most named first.
+ */
+export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string, window: OccurrenceOptions = {}, venues: readonly Venue[] = []): ReturnType<typeof itemsToGeojson> {
   const read = readRows(text, { list: feed.list, contentType });
-  if (read.format === 'geojson' && !feed.mapping) return { type: 'FeatureCollection', features: (JSON.parse(text) as { features: unknown[] }).features, unplaced: 0 };
-  return itemsToGeojson(mapRows(read.rows, feed.mapping ?? guessMapping(read.rows)), window);
+  if (read.format === 'geojson' && !feed.mapping) return { type: 'FeatureCollection', features: (JSON.parse(text) as { features: unknown[] }).features, unplaced: 0, unknown: [] };
+  const placed = placeItems(mapRows(read.rows, feed.mapping ?? guessMapping(read.rows)), venues);
+  return { ...itemsToGeojson(placed.items, window), unknown: placed.unknown };
 }
 
 /**

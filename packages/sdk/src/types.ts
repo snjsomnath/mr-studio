@@ -629,6 +629,8 @@ export interface SiteFeed {
   preset?: string;
   /** Which field fills each role of an item (#822). Guessed when left out. */
   mapping?: import('./feed-map.ts').FeedMapping;
+  /** The venue list (#825): a CSV in the table's folder (name, aliases, lon, lat) giving items without coordinates a spot. */
+  venues?: string;
 }
 
 /** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */

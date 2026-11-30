@@ -44,7 +44,8 @@ import type { CustomLayer, LayerRef, Service } from './site-types.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
 import { readRows } from '../../sdk/src/readers.ts';
-import { readFileSync } from 'node:fs';
+import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/venues.ts';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // The package version (the core release it was built with), stamped in by scripts/build.mjs.
 declare const __MRSTUDIO_SERVER_VERSION__: string | undefined;
@@ -1343,7 +1344,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Add a data feed to a site',
       description:
-        "A dataset from a web feed (site.json \"feeds\", #820): the host fetches it through a connection in the app's Sources and keys (source: its id; the person adds it there as a Data feed, with any key), page by page, every every_min minutes, and keeps the last good copy so the table works offline. Layers read it by name like any dataset (a custom layer's data { dataset: name }). The mapping says which field fills each role of an item (" + FEED_ROLES.join(', ') + "), as dotted paths in the rows, plus keep (other fields to carry; pictures never are). Give sample (an open https address of the feed, or a file of one of its answers) to see its fields and a guessed mapping; leave mapping out to save the guess, then call again with corrections. Reads JSON, GeoJSON, CSV, iCal and schema.org Event JSON-LD. Replaces a feed of the same name.",
+        "A dataset from a web feed (site.json \"feeds\", #820): the host fetches it through a connection in the app's Sources and keys (source: its id; the person adds it there as a Data feed, with any key), page by page, every every_min minutes, and keeps the last good copy so the table works offline. Layers read it by name like any dataset (a custom layer's data { dataset: name }). The mapping says which field fills each role of an item (" + FEED_ROLES.join(', ') + "), as dotted paths in the rows, plus keep (other fields to carry; pictures never are). Give sample (an open https address of the feed, or a file of one of its answers) to see its fields and a guessed mapping; leave mapping out to save the guess, then call again with corrections. Reads JSON, GeoJSON, CSV, iCal and schema.org Event JSON-LD. Items with no coordinates take their spot from the feed's venue list (#825, data/<name>-venues.csv): the sample lists unknown_places, and venues adds positions for them (never guess one: ask the person or use a position they give). Replaces a feed of the same name, keeping its venue list.",
       inputSchema: {
         site: z.string(),
         name: z.string().describe('The dataset name layers use: events'),
@@ -1358,15 +1359,32 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         mapping: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional().describe('{ "title": "title.rendered", "dates": "information.dates", "lat": "...", "lon": "...", "keep": ["pricing.free"] }'),
         sample: z.string().optional().describe('An open https address of the feed, or a file of one of its answers, to read its fields from'),
         display_name: z.string().optional().describe('Its name for people'),
+        venues: z
+          .array(z.object({ name: z.string().min(1), aliases: z.array(z.string()).optional(), lon: z.number().min(-180).max(180), lat: z.number().min(-90).max(90) }))
+          .optional()
+          .describe('Positions for places the items name, added to the venue list: [{ "name": "Ullevi", "lon": 11.9866, "lat": 57.7058 }]'),
       },
     },
-    async ({ site, name, source, path, list, pages, every_min, mapping, sample, display_name }) => {
+    async ({ site, name, source, path, list, pages, every_min, mapping, sample, display_name, venues }) => {
       if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return fail(`'${name}' must be lowercase letters, digits and dashes.`, undefined, { code: 'invalid_params', next: [] });
       let fields: string[] | undefined;
       let preview: unknown[] | undefined;
       let lists: { path: string; count: number }[] | undefined;
       let counts: { items: number; on_map: number; timed: number } | undefined;
       let used = mapping as FeedMapping | undefined;
+      let unknownPlaces: { place: string; count: number }[] | undefined;
+      // The venue list: the one kept with the feed, plus any given now.
+      const venuesFile = `data/${name}-venues.csv`;
+      let known: Venue[] = [];
+      try {
+        known = readVenues(readFileSync(join(at(site), venuesFile), 'utf8'));
+      } catch {
+        /* none yet */
+      }
+      if (venues?.length) {
+        const added = new Set(venues.map((v) => v.name));
+        known = [...known.filter((v) => !added.has(v.name)), ...venues.map((v) => ({ name: v.name, aliases: v.aliases ?? [], lon: v.lon, lat: v.lat }))];
+      }
       const unknownRole = Object.keys(mapping ?? {}).find((k) => k !== 'keep' && !(FEED_ROLES as readonly string[]).includes(k));
       if (unknownRole) return fail(`'${unknownRole}' is not a role. Roles: ${FEED_ROLES.join(', ')}, and keep.`, undefined, { code: 'invalid_params', next: [] });
       if (sample) {
@@ -1384,17 +1402,23 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           lists = read.lists;
           fields = fieldsOf(read.rows);
           used ??= guessMapping(read.rows);
-          const items = mapRows(read.rows, used);
+          const placed = placeItems(mapRows(read.rows, used), known);
+          const items = placed.items;
+          unknownPlaces = placed.unknown.slice(0, 30).map((u) => ({ place: u.place, ...(u.address && u.address !== u.place ? { address: u.address } : {}), count: u.count }));
           counts = { items: items.length, on_map: itemsToGeojson(items).features.length, timed: items.filter((i) => i.start !== null).length };
           preview = items.slice(0, 3).map((i) => ({ title: i.title, start: i.start && new Date(i.start).toISOString(), end: i.end && new Date(i.end).toISOString(), dates: i.dates.length, lon: i.lon, lat: i.lat, place: i.place, category: i.category, link: i.link, free: i.free }));
         } catch (error) {
           return fail(`The sample could not be read: ${(error as Error).message}`, undefined, { code: 'sample_unreadable', next: ['Check the address or file, or leave sample out and give mapping by hand.'] });
         }
       }
+      if (venues?.length) {
+        mkdirSync(join(at(site), 'data'), { recursive: true });
+        writeFileSync(join(at(site), venuesFile), venuesCsv(known));
+      }
       let said = '';
       const out = editScene(site, (m) => {
         const bag = m as unknown as { feeds?: Record<string, SiteFeed> };
-        const feed: SiteFeed = { source, ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}) };
+        const feed: SiteFeed = { source, ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}) };
         const had = Boolean(bag.feeds?.[name]);
         bag.feeds = { ...(bag.feeds ?? {}), [name]: feed };
         const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';
@@ -1402,7 +1426,8 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         return { message: said };
       });
       if (out.isError || !fields) return out;
-      return reply(said, { fields, lists, mapping: used, preview, next: ['Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).'] });
+      const placesNext = unknownPlaces?.length ? [`${unknownPlaces.length} places have no position (unknown_places). Ask the person where they are, or for a map link, then call add_feed again with venues. Never guess a position.`] : [];
+      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, next: ['Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
     },
   );
 
