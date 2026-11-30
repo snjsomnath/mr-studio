@@ -211,6 +211,20 @@ pub const PRESETS: [Preset; 1] = [Preset {
     url: "https://api.goteborg.com",
 }];
 
+/// A ready-made source as a connection, for a computer that has not added it.
+pub fn preset_connection(id: &str) -> Option<Connection> {
+    PRESETS.iter().find(|p| p.id == id).map(|p| Connection {
+        id: p.id.into(),
+        kind: p.kind,
+        name: p.name.into(),
+        url: p.url.into(),
+        auth: Auth::None,
+        param: String::new(),
+        user: String::new(),
+        has_secret: Some(false),
+    })
+}
+
 pub fn template(kind: Kind) -> &'static Template {
     TEMPLATES.iter().find(|t| t.kind == kind).expect("every kind has a template")
 }
@@ -437,8 +451,10 @@ impl Sources {
         self.path.as_deref()
     }
 
+    /// A configured connection, or an open ready-made one (#833) by its id: a table that reads
+    /// Göteborg & Co works on any computer without adding the source there first.
     pub fn connection(&self, id: &str) -> Option<Connection> {
-        self.list.read().iter().find(|c| c.id == id).cloned()
+        self.list.read().iter().find(|c| c.id == id).cloned().or_else(|| preset_connection(id))
     }
 
     /// The key, read from the keychain once per run. The read runs off the async workers:
@@ -970,6 +986,15 @@ mod tests {
         assert!(!v.ready, "a key is still needed");
         assert_eq!(v.connection.has_secret, Some(false));
         assert!(sources.save(change(Kind::Mapbox)).is_err(), "one Mapbox per computer");
+    }
+
+    #[test]
+    fn a_ready_made_source_works_without_adding_it() {
+        let sources = Sources::in_memory();
+        let c = sources.connection("goteborg-co").expect("the preset stands in");
+        assert_eq!((c.kind, c.auth, c.url.as_str()), (Kind::Feed, Auth::None, "https://api.goteborg.com"));
+        assert!(sources.list().iter().all(|c| c.connection.id != "goteborg-co"), "the list shows only what was added");
+        assert!(sources.connection("nope").is_none());
     }
 
     #[test]
