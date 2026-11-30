@@ -405,6 +405,38 @@ pub async fn operator_restart_screens(app: AppHandle, shell: State<'_, Shell>) -
     show(&app, &usual_displays(&app).map_err(text)?).map_err(text)
 }
 
+/// Record this session from the operator window (#839): `recording.status`, `.start`,
+/// `.chapter`, `.stop`, `.wrapup`, `.list` and `.host`, asked of the open table's session as the
+/// operator's screens ask them. Nothing else goes through here.
+#[tauri::command]
+pub async fn operator_recording(
+    shell: State<'_, Shell>,
+    method: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    const ALLOWED: [&str; 7] = [
+        "recording.status",
+        "recording.start",
+        "recording.chapter",
+        "recording.stop",
+        "recording.wrapup",
+        "recording.list",
+        "recording.host",
+    ];
+    if !ALLOWED.contains(&method.as_str()) {
+        return Err(format!("the operator window does not ask '{method}'"));
+    }
+    let state = shell.host.lock().await.as_ref().map(|h| h.state.clone()).ok_or("No table is open. Press Present first.")?;
+    let params = params.unwrap_or_else(|| serde_json::json!({}));
+    let answer = state.hub.request(mrs_host::Role::Dev, 0, &method, &params)?;
+    match method.as_str() {
+        "recording.start" => shell.operator.note("Recording started from the operator window."),
+        "recording.stop" => shell.operator.note("Recording stopped from the operator window."),
+        _ => {}
+    }
+    Ok(answer)
+}
+
 /// Sets the PIN. Changing one takes the one before.
 #[tauri::command]
 pub async fn operator_set_pin(shell: State<'_, Shell>, current: Option<String>, pin: String) -> Result<(), String> {

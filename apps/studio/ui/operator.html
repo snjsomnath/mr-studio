@@ -34,6 +34,16 @@
         <p id="phones" class="hint"></p>
       </section>
 
+      <!-- Record this session (#839): the same as Present › Record in the editor. -->
+      <section id="record" class="panel" hidden>
+        <div class="head">
+          <h2>Record this session</h2>
+          <span id="record-time" class="record-time" hidden></span>
+        </div>
+        <div id="record-body"></div>
+        <p id="record-error" class="error" role="alert" hidden></p>
+      </section>
+
       <section class="panel">
         <div class="head">
           <h2>Screens</h2>
@@ -115,5 +125,6 @@
     </div>
 
     <script src="operator.js"></script>
+    <script src="operator-record.js"></script>
   </body>
 </html>

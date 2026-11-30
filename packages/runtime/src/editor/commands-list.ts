@@ -60,6 +60,8 @@ export const COMMANDS = {
   // ---- Showing it (Present) ----
   'present.check': { label: 'Ready to present?', icon: 'check', tip: 'What to check before presenting, and the way to fix each', group: 'Present', also: 'checks problems missing' },
   'present.rehearse': { label: 'Rehearse', icon: 'people', tip: 'Try the table as a visitor here: press the controller and a phone. Nothing is saved and the real displays are not used.', group: 'Present', also: 'try test practise practice preview' },
+  'present.record': { label: 'Record', icon: 'record', tip: 'Record this session to review it afterwards: who did what, on the table, the controller and the phones. Only the controller shows that it is on.', group: 'Present', also: 'recording workshop session replay capture log mrsession chapter' },
+  'present.chapter': { label: 'Mark chapter', icon: 'bookmark', tip: 'Mark this moment in the recording, to jump back to it later', group: 'Present', also: 'recording chapter mark bookmark' },
   'present.start': { label: 'Present', icon: 'tv', tip: 'Show the map on the projector and the controller on its screen', group: 'Present', also: 'start show projector' },
   'present.operator': { label: 'Operator mode', icon: 'lock', tip: 'For the exhibition computer: the table runs with a small operator window in place of this editor, and leaving it takes a PIN', group: 'Present', also: 'kiosk exhibition lock pin visitors unattended museum' },
   'dialog.screens': { label: 'Screens and calibration…', icon: 'crosshair', tip: 'Which screen shows what, lining the map up with the table, colour and quality. These belong to this computer.', group: 'Present', also: 'display projector colour calibrate quality' },

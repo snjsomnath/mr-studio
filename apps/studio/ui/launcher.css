@@ -166,3 +166,10 @@ body.identify #number { font-size: 150px; font-weight: 700; line-height: 1; }
 .notices-list summary .licence-id { margin-left: auto; color: var(--muted); }
 .notices-list pre { white-space: pre-wrap; font-size: 11px; max-height: 240px; overflow: auto; background: #f7f8fa; padding: 8px; border-radius: 6px; }
 .licence-foot { margin-top: 4px; }
+
+/* Settings › Recording (#839): the host details. */
+#tab-recording input[type='text'],
+#tab-recording textarea { display: block; width: 100%; box-sizing: border-box; }
+#tab-recording textarea { padding: 6px 10px; border: 1px solid #c9cfda; border-radius: 6px; background: #fff; color: inherit; font: inherit; resize: vertical; user-select: text; -webkit-user-select: text; }
+#tab-recording h2.spaced { margin-top: 16px; }
+#tab-recording .row { margin-top: 12px; align-items: center; }

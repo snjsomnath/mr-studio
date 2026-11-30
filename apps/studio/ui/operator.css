@@ -73,3 +73,20 @@ footer { display: flex; align-items: center; gap: 8px; padding: 12px 22px; borde
 .dialog label { display: grid; gap: 4px; font-weight: 600; }
 .dialog input { font: inherit; font-weight: 400; height: 32px; padding: 0 10px; border: 1px solid #c9cfda; border-radius: 6px; letter-spacing: 0.1em; user-select: text; -webkit-user-select: text; }
 .buttons { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+
+/* Record this session (#839). */
+#record .record-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 8px; }
+#record .field { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+#record .field:last-child { grid-column: 1 / -1; }
+#record input:not([type=checkbox]), #record textarea { font: inherit; color: var(--text); padding: 5px 8px; border: 1px solid #c9cfda; border-radius: 6px; background: #fff; user-select: text; -webkit-user-select: text; }
+#record .check { display: flex; gap: 6px; align-items: center; margin: 4px 0 10px; }
+#record .host { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+#record .host span { color: var(--muted); }
+#record .host.missing { border-color: #f5c46b; background: var(--warn-soft); }
+#record .host.missing b { color: var(--warn); }
+#record .row { margin-top: 10px; }
+#record button.stop { border-color: var(--danger); color: var(--danger); }
+.record-time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--danger); }
+.recording-name { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+.recording-name .dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }

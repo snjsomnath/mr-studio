@@ -174,6 +174,18 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       run: () => (ed.rehearsal.on ? void ed.rehearsal.finish() : ed.rehearsal.start()),
     },
     'present.start': { keys: k('Enter'), run: () => ed.presentButton.click() },
+    // Record this session (#839): the form, the time, chapters and the wrap-up are in its dialog.
+    'present.record': {
+      label: () => (ed.store.state.session.recording ? 'Recording' : 'Record'),
+      pressed: () => Boolean(ed.store.state.session.recording),
+      tip: () => (ed.store.state.session.recording ? 'A recording runs: its time, chapters and Stop' : undefined),
+      disabled: () => (ed.store.state.session.playback ? 'This is a recorded session, played back' : undefined),
+      run: () => openDialog(ed, 'record'),
+    },
+    'present.chapter': {
+      disabled: () => (ed.store.state.session.recording ? undefined : 'Starts when a recording runs'),
+      run: () => void ed.connection.request('recording.chapter', {}).catch(() => {}),
+    },
     'dialog.screens': { run: () => openDialog(ed, 'screens') },
     // Operator mode (#394): the app's own window takes over from this editor until the PIN is given.
     'present.operator': { disabled: () => (shell() ? undefined : app), run: () => void shell()?.('open_operator').catch(() => {}) },

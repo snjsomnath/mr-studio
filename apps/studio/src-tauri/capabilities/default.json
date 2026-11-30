@@ -9,6 +9,8 @@
   "permissions": [
     "core:event:default",
     "allow-launcher-state",
+    "allow-recording-host",
+    "allow-set-recording-host",
     "allow-add-site",
     "allow-remove-site",
     "allow-delete-table",

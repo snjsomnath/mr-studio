@@ -76,6 +76,8 @@ export const RIBBON: LayoutTab[] = [
     groups: [
       { name: 'Check', items: [large('present.check')] },
       { name: 'Start', items: [large('present.rehearse'), large('present.start')], keep: true },
+      // Record this session (#839): the one home for recording, while the table is shown.
+      { name: 'Record', items: [large('present.record'), 'present.chapter'] },
       { name: 'Set up', items: [large('dialog.screens'), large('present.operator')] },
       { name: 'Send', items: ['file.share', 'file.export'] },
     ],
