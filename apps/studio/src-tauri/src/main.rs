@@ -320,7 +320,7 @@ fn main() -> anyhow::Result<()> {
                 install_cli_from_menu(app.clone());
             }
             if id == about::MENU_ID {
-                report(about::show(app).map_err(anyhow::Error::from));
+                about::open_from_menu(app);
             }
         })
         .setup(|app| {

@@ -322,3 +322,15 @@ body[data-role='tv'] .layer-button-card.is-second .layer-button[aria-pressed='tr
 .recording-dot.is-playback {
   background: rgb(23 32 46 / 80%);
 }
+
+/* The Developer window's side column scrolls as a whole (#811): the layer cards, phones, the
+   Record form and the footer go one under another, and on a short window the Record form's
+   Start button was below the edge with no way to reach it. */
+body[data-role='dev'] .controller {
+  overflow-y: auto;
+}
+
+body[data-role='dev'] .controller > .cards {
+  flex: 1 0 auto;
+  overflow: visible;
+}

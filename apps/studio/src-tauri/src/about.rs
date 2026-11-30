@@ -3,7 +3,7 @@
 //! open-source licences. A table's own credits stay on its controller (`tv.about`).
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// The window's label; capabilities/about.json lets only it call the About commands.
 pub const ABOUT: &str = "about";
@@ -48,22 +48,40 @@ fn system() -> String {
     format!("{os} · {chip}")
 }
 
-/// Opens the About window, or brings it forward.
+/// Opens the About window, or brings it forward, above the window that asked.
+/// Async: on Windows a window built from a synchronous command or menu handler comes up
+/// empty or hangs (tauri#4121), so the menu opens it through a task too (#810).
 #[tauri::command]
-pub(crate) fn open_about(app: AppHandle) -> Result<(), String> {
-    show(&app).map_err(|e| e.to_string())
+pub(crate) async fn open_about(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    show(&app, Some(&window)).map_err(|e| e.to_string())
 }
 
-pub(crate) fn show(app: &AppHandle) -> tauri::Result<()> {
+/// The Help menu's About: opened on a task, above the editor's window that has the menu.
+pub(crate) fn open_from_menu(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let owner = app.get_webview_window(crate::EDITOR);
+        crate::report(show(&app, owner.as_ref()).map_err(anyhow::Error::from));
+    });
+}
+
+pub(crate) fn show(app: &AppHandle, owner: Option<&WebviewWindow>) -> tauri::Result<()> {
     let window = match app.get_webview_window(ABOUT) {
         Some(window) => window,
-        None => WebviewWindowBuilder::new(app, ABOUT, WebviewUrl::App("about.html".into()))
-            .title("About MR Studio")
-            .inner_size(520.0, 640.0)
-            .min_inner_size(440.0, 480.0)
-            .resizable(true)
-            .center()
-            .build()?,
+        None => {
+            let mut builder = WebviewWindowBuilder::new(app, ABOUT, WebviewUrl::App("about.html".into()))
+                .title("About MR Studio")
+                .inner_size(520.0, 640.0)
+                .min_inner_size(440.0, 480.0)
+                .resizable(true)
+                .center();
+            // Owned by the window that asked, Windows keeps it above that window (#810).
+            // The About window is never its own owner, and a full-screen surface is not asked.
+            if let Some(owner) = owner.filter(|w| w.label() != ABOUT) {
+                builder = builder.parent(owner)?;
+            }
+            builder.build()?
+        }
     };
     window.unminimize()?;
     window.show()?;
