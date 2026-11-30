@@ -53,7 +53,7 @@ export const RIBBON: LayoutTab[] = [
     tip: 'Add layers, data, pictures, video, sound and 3D models',
     groups: [
       { name: 'Layers', items: [large('layer.new'), large('layer.custom'), 'dialog.inside', 'layer.forget'] },
-      { name: 'Your data', items: [large('data.file'), large('data.open')] },
+      { name: 'Your data', items: [large('data.file'), large('data.open'), 'data.feed'] },
       { name: 'Media', items: ['media.picture', 'media.video', 'media.sound', 'media.model'] },
       { name: 'Draw elsewhere', items: [large('dialog.starter')] },
     ],
@@ -76,6 +76,8 @@ export const RIBBON: LayoutTab[] = [
     groups: [
       { name: 'Check', items: [large('present.check')] },
       { name: 'Start', items: [large('present.rehearse'), large('present.start')], keep: true },
+      // Running a session (#839, #847): recording, the phones and the guide's phone, while the table is shown.
+      { name: 'Session', items: [large('present.record'), 'present.chapter', large('dialog.phones'), 'present.pause', 'dialog.guide'] },
       { name: 'Set up', items: [large('dialog.screens'), large('present.operator')] },
       { name: 'Send', items: ['file.share', 'file.export'] },
     ],

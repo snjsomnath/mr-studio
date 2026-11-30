@@ -134,8 +134,11 @@ function pad(bus: Bus, notes: number[], at: number, o: { attack: number; hold: n
   });
 }
 
-/** A pad that grows steadily from almost nothing to full at `until`, then hands over to the chord. */
-function swell(bus: Bus, notes: number[], at: number, until: number, o: { from: number; to: number; level: number }): void {
+/**
+ * A pad that grows steadily to full at `until`, then hands over to the chord. It comes in at
+ * `start` of its full level (with a short fade so it does not click), or from almost nothing.
+ */
+function swell(bus: Bus, notes: number[], at: number, until: number, o: { from: number; to: number; level: number; start?: number }): void {
   const { ctx } = bus;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
@@ -146,8 +149,10 @@ function swell(bus: Bus, notes: number[], at: number, until: number, o: { from: 
   const gain = ctx.createGain();
   const peak = o.level / Math.sqrt(notes.length);
   // Heard from the start and growing evenly, rather than an exponential ramp that stays silent until the end.
+  const first = o.start ?? 0.1;
+  const fadeIn = o.start ? 0.15 : 0.8;
   gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.linearRampToValueAtTime(peak * 0.1, at + 0.8);
+  gain.gain.linearRampToValueAtTime(peak * first, at + fadeIn);
   gain.gain.linearRampToValueAtTime(peak, until);
   gain.gain.exponentialRampToValueAtTime(0.0001, until + 1.4);
   filter.connect(gain);
@@ -311,11 +316,12 @@ export function playOpeningSound(ctx: BaseAudioContext, kind: OpeningSound, at: 
     for (const [i, midi] of [80, 75, 72].entries()) bell(bus, midi, lift + i * 0.16, 0.03, 2.6, 0.4 - i * 0.4);
   } else if (kind === 'reveal') {
     // A long swell on the dominant (Sanjay: let it rise longer before the chord): the low
-    // strings come in out of the quiet at once and grow all the way to the reveal, opening as
-    // the place fills, with the upper voices joining halfway.
-    swell(bus, DOMINANT_LOW, at, lift, { from: 120, to: 900, level: 0.22 });
-    swell(bus, DOMINANT_HIGH, at + (lift - at) * 0.45, lift, { from: 260, to: 1500, level: 0.12 });
-    rise(bus, lift - Math.min(3.5, (lift - at) * 0.7), lift, 0.1);
+    // strings grow all the way to the reveal, opening as the place fills, and the upper voices
+    // join soon after. It used to come in out of near silence, which took 2 s to be heard (#816);
+    // now it starts where that was, already a third of the way up and a little brighter.
+    swell(bus, DOMINANT_LOW, at, lift, { from: 230, to: 900, level: 0.22, start: 0.3 });
+    swell(bus, DOMINANT_HIGH, at + (lift - at) * 0.185, lift, { from: 260, to: 1500, level: 0.12 });
+    rise(bus, lift - Math.min(3.5, (lift - at) * 0.85), lift, 0.1);
     // The harp climbs with the build (#790): its first note starts the streets after the quiet
     // start, and each note lands as the build reaches its share, quicker as it nears the reveal.
     const length = buildMs / 1000;

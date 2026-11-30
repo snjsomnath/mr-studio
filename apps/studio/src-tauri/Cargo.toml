@@ -38,6 +38,7 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tauri-plugin-notification = "2"
+qrcodegen = "1.8.0"
 
 
 [target.'cfg(windows)'.dependencies]

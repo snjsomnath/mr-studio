@@ -2,6 +2,8 @@
 // Everything is drawn flat in 2D (the table is top-down only): a shape is an outline in the
 // plane, an arrow is a chevron lying along its line, and time shows as things appearing.
 
+import { readTime, tableTimeZone } from './time-read.ts';
+import { eventBars, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn, type EventBars, type EventPhase, type EventTimeProps, type WhatsOn } from './event-time.ts';
 import type { Point } from './blocks/geo.ts';
 import type { Pen } from './blocks/view.ts';
 import { drawIconFile, isIconFile } from './icon-files.ts';
@@ -169,6 +171,12 @@ export interface TimelineProps {
 }
 export const TIMELINE_DEFAULTS: TimelineProps = { column: null, duration_s: 12, hold_s: 3, keep: true, window: 0.15, series: null };
 
+/** A timeline's props with the time settings for things that start and end (#828). */
+export type EventTimelineProps = TimelineProps & Partial<EventTimeProps>;
+
+/** The shared play head as an instant (#829): ms since 1970 and its pace (play-head ms per real second), or null. */
+export type TimelineInstant = () => { at: number; pace: number } | null;
+
 /** Where a timeline is held, as a share of its span, or null to let it play (the controller's Play and When). */
 export type TimelinePosition = () => number | null;
 
@@ -261,8 +269,9 @@ export function timeValue(value: unknown): number {
   if (typeof value !== 'string' || value.trim() === '') return NaN;
   const n = Number(value);
   if (Number.isFinite(n)) return n;
-  const date = Date.parse(value);
-  return Number.isFinite(date) ? date : NaN;
+  // Dates and date-times read the same on every computer, in the table's zone (#823).
+  const read = readTime(value);
+  return read && (read.kind === 'instant' || read.kind === 'date') ? read.value : NaN;
 }
 
 /**
@@ -291,17 +300,28 @@ export function timeColumns(rows: readonly Record<string, unknown>[]): string[] 
 
 export interface TimeReveal {
   /** How visible a feature is now, 0 to 1, and how freshly it appeared (1 just now, 0 long ago). */
-  at(props: Record<string, unknown> | undefined, time: number): { alpha: number; fresh: number };
+  at(props: Record<string, unknown> | undefined, time: number): { alpha: number; fresh: number; phase?: EventPhase; age?: number };
   /** Where the sweep is, as a share of the span. */
   share(time: number): number;
   /** The time the sweep has reached, for the controller: a year or a date. */
   label(time: number): string;
+  /** With start and end (#828): the play head's instant, and the period on show. */
+  instant?(time: number): number;
+  range?: [number, number];
+  /** With start and end: the controller's time strip (#829), its groups from `group` and coloured as given. */
+  bars?(options: Parameters<typeof eventBars>[2]): EventBars;
+  /** With start and end: what is on at the play head (#832), for phones and the TV. */
+  onNow?(time: number, options?: { colours?: Record<string, string>; order?: string[]; max?: number }): WhatsOn;
 }
 
 /** Prepares a timeline over the features' rows. Features with no time are always shown. */
-export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[], props: Partial<TimelineProps> & { position?: TimelinePosition }): TimeReveal | null {
+export function timeReveal(
+  rows: readonly (Record<string, unknown> | undefined)[],
+  props: Partial<EventTimelineProps> & { position?: TimelinePosition; instant?: TimelineInstant; now?: () => number },
+): TimeReveal | null {
   const o = { ...TIMELINE_DEFAULTS, ...props };
   if (!o.column) return null;
+  if (o.end_column) return eventReveal(rows, { ...o, column: o.column, end_column: o.end_column }, props);
   const column = o.column;
   let min = Infinity;
   let max = -Infinity;
@@ -337,6 +357,113 @@ export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[
       if (o.keep) return { alpha: appear, fresh };
       const fade = since > window ? Math.max(0, 1 - (since - window) / (window * 0.5)) : 1;
       return { alpha: appear * fade, fresh };
+    },
+  };
+}
+
+/**
+ * A timeline over things that start and end (#828): the play head is an instant in the period on
+ * show, each item's strength comes from its start and end (coming up, start moment, on, winding
+ * down), and items outside the period are hidden. The play head is the table's shared one when it
+ * runs (#829), else where the controller holds it in the period, else now when now is in the
+ * period, else a sweep through the period every `duration_s`.
+ */
+function eventReveal(
+  rows: readonly (Record<string, unknown> | undefined)[],
+  o: EventTimelineProps & { column: string; end_column: string },
+  props: { position?: TimelinePosition; instant?: TimelineInstant; now?: () => number },
+): TimeReveal | null {
+  const zone = tableTimeZone();
+  let min = Infinity;
+  let max = -Infinity;
+  for (const row of rows) {
+    const s = timeValue(row?.[o.column]);
+    const e = timeValue(row?.[o.end_column]);
+    if (Number.isFinite(s)) [min, max] = [Math.min(min, s), Math.max(max, Number.isFinite(e) ? e : s)];
+  }
+  if (!Number.isFinite(min)) return null;
+  const clockNow = props.now ?? (() => Date.now());
+  // The period is worked out again only when the day changes, so "tonight" moves on at midnight.
+  let rangeDay = '';
+  let range: [number, number] = [min, max];
+  const rangeAt = (now: number) => {
+    const day = new Date(now).toISOString().slice(0, 13);
+    if (day !== rangeDay) {
+      rangeDay = day;
+      range = periodRange(o.period, now, o, zone, [min, max]);
+    }
+    return range;
+  };
+  // Playing outside the period runs through it at `speed` (play-head seconds per second), else
+  // in `duration_s`, and from where it was held, so Play after a pause carries on from there.
+  const run = { share: 0, time: -1 };
+  const head = (time: number): { at: number; pace: number } => {
+    const shared = props.instant?.();
+    if (shared && Number.isFinite(shared.at)) return shared;
+    const now = clockNow();
+    const [a, b] = rangeAt(now);
+    const span = b - a || 1;
+    const held = props.position?.();
+    if (held !== null && held !== undefined && Number.isFinite(held)) {
+      Object.assign(run, { share: Math.min(1, Math.max(0, held)), time });
+      return { at: a + run.share * span, pace: 0 };
+    }
+    if (now >= a && now < b && !(o.speed && o.speed > 1)) {
+      Object.assign(run, { share: (now - a) / span, time });
+      return { at: now, pace: 1000 };
+    }
+    const pace = o.speed && o.speed > 1 ? o.speed * 1000 : span / Math.max(1, o.duration_s);
+    if (run.time < 0 || time < run.time) Object.assign(run, { share: now >= a && now < b ? (now - a) / span : 0, time });
+    let share = run.share + ((time - run.time) * pace) / span;
+    // At the end it holds for `hold_s`, then starts again.
+    if (share > 1 + (Math.max(0, o.hold_s) * pace) / span) share = 0;
+    Object.assign(run, { share, time });
+    return { at: a + Math.min(1, share) * span, pace };
+  };
+  return {
+    share: (time) => {
+      const [a, b] = rangeAt(clockNow());
+      return Math.min(1, Math.max(0, (head(time).at - a) / (b - a || 1)));
+    },
+    instant: (time) => head(time).at,
+    get range() {
+      return rangeAt(clockNow());
+    },
+    label: (time) => {
+      const [a, b] = rangeAt(clockNow());
+      return eventTimeLabel(head(time).at, zone, b - a <= 7 * 24 * 3600000);
+    },
+    bars: (options) =>
+      eventBars(
+        rows.flatMap((row) => {
+          const start = timeValue(row?.[o.column]);
+          const e = timeValue(row?.[o.end_column]);
+          return Number.isFinite(start) ? [{ start, end: Number.isFinite(e) ? e : null, group: row?.group === undefined || row?.group === null ? undefined : String(row.group) }] : [];
+        }),
+        rangeAt(clockNow()),
+        { zone, props: o, ...options },
+      ),
+    onNow: (time, options = {}) => {
+      const range = rangeAt(clockNow());
+      const text = (v: unknown) => (v === undefined || v === null || v === '' ? null : String(v));
+      const items = rows.flatMap((row, n) => {
+        const start = timeValue(row?.[o.column]);
+        const e = timeValue(row?.[o.end_column]);
+        const end = Number.isFinite(e) ? e : null;
+        if (!Number.isFinite(start) || !inRange(start, end, range, o)) return [];
+        const free = row?.free;
+        return [{ id: text(row?.id) ?? String(n), start, end, title: text(row?.name ?? row?.title) ?? '', place: text(row?.place ?? row?.venue), group: text(row?.group), free: typeof free === 'boolean' ? free : null, link: text(row?.link ?? row?.url), away_m: typeof row?.away_m === 'number' ? row.away_m : null }];
+      });
+      return whatsOn(items, head(time).at, { props: o, zone, ...options });
+    },
+    at(row, time) {
+      const s = timeValue(row?.[o.column]);
+      if (!Number.isFinite(s)) return { alpha: 1, fresh: 0 };
+      const e = timeValue(row?.[o.end_column]);
+      const end = Number.isFinite(e) ? e : null;
+      if (!inRange(s, end, rangeAt(clockNow()), o)) return { alpha: 0, fresh: 0 };
+      const { at, pace } = head(time);
+      return eventStrength(s, end, at, o, pace);
     },
   };
 }

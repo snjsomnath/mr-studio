@@ -53,7 +53,12 @@ impl Hub {
             }
             return self.set_display(p, Who::of(role, surface));
         }
-        if method.starts_with("custom.") || method == "palette.set" || method == "data.remove" {
+        if method.starts_with("custom.")
+            || method == "palette.set"
+            || method == "data.remove"
+            || method == "feed.set"
+            || method == "feed.venues"
+        {
             if !role.may_compose() {
                 return Err("this surface cannot edit the table".into());
             }
@@ -91,7 +96,9 @@ impl Hub {
             return Ok(json!({ "performance": on }));
         }
         if method == "phones.pause" || method == "phones.release" || method == "phones.log" {
-            if !matches!(role, Role::Tv | Role::Dev) {
+            // The guide's phone can pause the phones too (#847), from the table; letting one go and the log stay with the operator.
+            let guide_may = role == Role::Guide && method == "phones.pause";
+            if !matches!(role, Role::Tv | Role::Dev) && !guide_may {
                 return Err("only the operator looks after the phones".into());
             }
             return Ok(match method {

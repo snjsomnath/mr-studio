@@ -1,26 +1,32 @@
-// Recorded sessions (#520): the operator records from the Developer window, the controller
-// shows a red dot, and the recording is kept with its notes, tags and chapters.
+// Recorded sessions (#520): the operator records from Present › Record in the editor (#839), the
+// controller shows a red dot, and the recording is kept with its notes, tags and chapters.
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, assert, controller, phoneJoined, until } = require('./studio.cjs');
 
 test.describe('recorded sessions', () => {
-  test('the operator records a session, marks two chapters, stops and saves the wrap-up (#521, #522)', async ({ studio }) => {
-    const dev = await studio.open('/dev', { width: 1500, height: 900 });
+  test('the operator records a session from Present, marks two chapters, stops and saves the wrap-up (#521, #522, #839)', async ({ studio }) => {
+    const dev = await studio.open('/edit', { width: 1500, height: 900 });
     const { tv, press } = await controller(studio);
     const panel = dev.locator('.record-panel');
     const dot = tv.locator('.recording-dot');
     await dot.waitFor({ state: 'attached' });
     assert.equal(await dot.isHidden(), true, 'no dot before recording');
 
-    await panel.getByRole('button', { name: 'Record this session…' }).click();
+    await dev.getByRole('tab', { name: 'Present' }).click();
+    await dev.getByRole('button', { name: 'Record', exact: true }).click();
     assert.match(await panel.getByLabel('Name', { exact: true }).inputValue(), /\d{4}-\d{2}-\d{2}$/, 'the name starts as the table and today');
     await panel.getByLabel('Facilitator').fill('Sanjay');
-    await panel.getByLabel('Responsible and contact').fill('Chalmers ACE, studio@example.org');
     await panel.getByLabel('Purpose').fill('Where the new benches go');
     const keepNames = panel.getByLabel('Keep the names people type on their phones');
     assert.equal(await keepNames.isChecked(), false, 'names are left out unless kept (#530)');
-    await studio.shot(dev.locator('.record-panel'), 'recording/522-form');
+    // Nobody is responsible yet: Start waits for the host details, set once for this computer (#839).
+    assert.equal(await panel.getByRole('button', { name: 'Start recording' }).isDisabled(), true, 'no recording without a contact');
+    await panel.getByRole('button', { name: 'Add them…' }).click();
+    await panel.getByLabel('Responsible and contact').fill('Chalmers ACE, studio@example.org');
+    await panel.locator('.record-host').getByRole('button', { name: 'Save' }).click();
+    await panel.locator('.record-host', { hasText: 'Chalmers ACE, studio@example.org' }).getByRole('button', { name: 'Change…' }).waitFor();
+    await studio.shot(panel, 'recording/839-form');
     await panel.getByRole('button', { name: 'Start recording' }).click();
     await panel.locator('.record-on').waitFor();
     await dot.waitFor();
@@ -31,7 +37,8 @@ test.describe('recorded sessions', () => {
     await panel.getByRole('button', { name: 'Mark a chapter' }).click();
     await panel.locator('.record-chapters li', { hasText: 'Morning sun' }).waitFor();
     await press('Sunlight', false);
-    await panel.getByRole('button', { name: 'Mark a chapter' }).click();
+    // Present › Mark chapter, on the ribbon (#839).
+    await dev.getByRole('button', { name: 'Mark chapter' }).click();
     await panel.locator('.record-chapters li').nth(1).waitFor();
     await studio.shot(dev.locator('.record-panel'), 'recording/522-recording');
 

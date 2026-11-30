@@ -2,7 +2,7 @@
  * The controller screen beside the table, and the phone's layer page (#542, from controls.ts):
  * the rails of layer buttons, the open layer in the centre and the welcome loop.
  */
-import { isVisible } from '@mrstudio/sdk';
+import { feedCredits, isVisible } from '@mrstudio/sdk';
 import type { Connection, Participant, LayerManifest, LayerState, PanelContext, PanelHandlers, Role } from '@mrstudio/sdk';
 import { AttractLoop, effectOf } from './attract.ts';
 import { icon } from './editor/icons.ts';
@@ -12,6 +12,7 @@ import { mountStage } from './dashboard.ts';
 import { layerModule } from './registry.ts';
 import { customHero, hasCustomHero } from './custom-hero.ts';
 import { PHONE_SEND_INTERVAL, toolSection } from './phone-tools.ts';
+import { whatsOnSection } from './whats-on.ts';
 import type { Store } from './store.ts';
 import { avatarOf, nameOf } from './avatars.ts';
 import { canJoin, chosenLayers, joinLayer } from './two-layers.ts';
@@ -395,7 +396,9 @@ export class Controller {
     if (!entities.element.hidden && readOnly) body.append(entities.element);
     if (generated && controls.childElementCount > 0) body.append(controls);
     // A slideshow step's own layer: its hero and controls, as from its own button (#552).
-    body.append(guest.element, legend.element, sounds.element);
+    // What's on at the play head (#832): for the guide, every event the table shows, coincident ones too.
+    const whatsOn = whatsOnSection();
+    body.append(guest.element, legend.element, sounds.element, whatsOn.element);
     // "More settings" closes the primary row when there is one, so it costs no height of its own.
     if (generated && moreRows.childElementCount > 0) (primary.childElementCount > 0 ? primary : body).append(more);
 
@@ -433,7 +436,8 @@ export class Controller {
         shown = button.icon;
         about.textContent = button.description;
         about.hidden = !button.description;
-        credit.textContent = state.button?.credit ? t(state.button.credit) : '';
+        // The layer's own credit, and those of the feeds it reads (#831), with no setup.
+        credit.textContent = [state.button?.credit ? t(state.button.credit) : '', ...feedCredits(store.manifest(id)?.custom ?? manifest.custom, store.state.site.feeds)].filter(Boolean).join(' · ');
         credit.hidden = !credit.textContent;
         // A layer the slideshow is showing is part of the slideshow: its button is marked, not pressed,
         // and the slideshow's strip speaks for it in the centre.
@@ -449,6 +453,7 @@ export class Controller {
         strip.sync(state);
         strip.element.classList.toggle('legend-follows', legend.sync(state));
         sounds.sync(state);
+        whatsOn.sync(state.active ? state.shared : undefined);
         busy.sync(state);
         entities.sync(state);
         guest.sync(state);
@@ -912,6 +917,9 @@ export class Controller {
     if (phone && tools && widgets.length > 0) body.append(tabs);
     if (tools) body.append(tools.element);
     if (widgets.length > 0) body.append(controls);
+    // What's on at the play head (#832), for a layer that publishes it.
+    const whatsOn = whatsOnSection();
+    body.append(whatsOn.element);
     if (phone) body.append(off);
     showTab();
     card.append(body);
@@ -957,6 +965,7 @@ export class Controller {
           w.row.hidden = !isVisible(w.control, state.params) || (phone && Boolean(state.hide?.includes(w.control.id)));
           w.sync(clockParam(store, id, w.control, state.params), state.params, state.shared);
         }
+        whatsOn.sync(state.active ? state.shared : undefined);
         tools?.sync(state.active && (!phone || this.phoneOpen === id));
       },
     };

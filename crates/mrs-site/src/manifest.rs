@@ -53,16 +53,16 @@ pub struct Table {
     pub intro_length: Option<IntroLength>,
 }
 
-/// The opening's length (present.md, Opening): the build, then the sun's sweep.
+/// The opening's length (present.md, Opening): how long the build lasts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum IntroLength {
-    /// A 4.5 s build: for a table that restarts often.
+    /// A 3.3 s build: for a table that restarts often.
     Short,
-    /// A 7.5 s build, long enough for the music to rise before the reveal.
+    /// A 5.5 s build, long enough for the music to rise before the reveal.
     #[default]
     Normal,
-    /// An 11 s build: for a grand start in front of an audience.
+    /// An 8 s build: for a grand start in front of an audience.
     Long,
 }
 
@@ -867,6 +867,10 @@ pub struct SiteManifest {
     /// starts beside the table (a Python model in its own venv) or addresses it forwards to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<Service>,
+    /// Datasets that come from a web feed instead of a file (#820), by name: the host fetches
+    /// them through a connection in Sources, on a timer, and keeps the last good answer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub feeds: BTreeMap<String, Feed>,
     /// How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best", "sounds": 0..1 }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<Value>,
@@ -931,6 +935,152 @@ fn default_crown_radius() -> f64 {
 }
 fn default_background() -> String {
     "#0b0e14".into()
+}
+
+/// A dataset from a web feed (#820). Contract in docs/contracts/site.md, "Feeds".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Feed {
+    /// Its name for people. Default: the dataset's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The connection in Sources it is fetched through (its id), which holds the server and any key.
+    pub source: String,
+    /// The address on that server: a path such as `/v1/events?lang=en`, added to the
+    /// connection's address, or a whole address on the same server.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub path: String,
+    /// Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`).
+    /// Needed for paging; pages' lists are joined into one answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
+    /// How to ask for the next page. Without it, one request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<FeedPages>,
+    /// Minutes between fetches. Default 60; at least 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every_min: Option<f64>,
+    /// The ready-made reading this feed was set up with (`goteborg-co`), for the editor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    /// The table's venue list for this feed (#825), a CSV in the site folder (`name`, `aliases`,
+    /// `lon`, `lat`): items without coordinates take their venue's spot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venues: Option<String>,
+    /// Which field fills each role of an item (#822): `{ "title": "title.rendered", "dates":
+    /// "information.dates", "lat": "...", "keep": ["pricing.free"] }`. Guessed when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mapping: Option<FeedMapping>,
+    /// The category map (#826): the provider's categories folded into groups, tried in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<FeedGroup>,
+    /// The credit the source asks for (#831), shown while a layer reading this feed is on:
+    /// "Source: goteborg.com/Göteborg & Co".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<String>,
+    /// Its licence, named beside the credit: "CC BY 4.0".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<String>,
+    /// The group of items no group takes. Default "Other".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_group: Option<String>,
+    /// Its colour: a palette slot or `#rrggbb`. Default `@neutral`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_colour: Option<String>,
+}
+
+/// A group of a feed's category map (#826).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FeedGroup {
+    pub name: String,
+    /// A palette slot (`@cat1`) or `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    /// The provider's categories it takes, compared without case, accents or punctuation.
+    #[serde(default, rename = "match")]
+    pub matches: Vec<String>,
+    /// Only in this season, `MM-DD/MM-DD`; it may wrap the new year (`11-15/01-06`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<String>,
+}
+
+/// Which field of a feed's rows fills each role (#822). Fields are dotted paths in the rows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FeedMapping {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
+    /// A list of dates, each with its own start and end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dates: Option<String>,
+    /// When it repeats (#824): an iCal RRULE or weekly opening hours such as "Tue–Sun 11–17".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lat: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free: Option<String>,
+    /// Other fields to carry onto the table. Pictures never are (their rights are the photographer's).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keep: Vec<String>,
+}
+
+impl Feed {
+    pub const MIN_EVERY_MIN: f64 = 5.0;
+    pub const DEFAULT_EVERY_MIN: f64 = 60.0;
+    pub const MAX_PAGES: u32 = 50;
+
+    /// Minutes between fetches, as used.
+    pub fn every_min(&self) -> f64 {
+        self.every_min.unwrap_or(Self::DEFAULT_EVERY_MIN).max(Self::MIN_EVERY_MIN)
+    }
+}
+
+/// How a feed asks for its pages (#820).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FeedPages {
+    /// `page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (an address in the answer).
+    pub by: FeedPaging,
+    /// The query parameter that carries the page or offset (`page`, `offset`, `start`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub param: Option<String>,
+    /// The query parameter for the page size (`per_page`, `limit`), and the size asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_param: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u32>,
+    /// With `by: next`, where the next page's address is in the answer, as dotted keys (`links.next`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    /// The most pages fetched. Default and most: 50.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FeedPaging {
+    Page,
+    Offset,
+    Next,
 }
 
 /// One outside service (#278). Exactly one of `run` and `url`. Contract in docs/contracts/site.md.

@@ -7,6 +7,9 @@
   ],
   "permissions": [
     "allow-operator-state",
+    "allow-operator-recording",
+    "allow-operator-phones",
+    "allow-operator-guide",
     "allow-operator-present",
     "allow-operator-choose-table",
     "allow-stop-presenting",

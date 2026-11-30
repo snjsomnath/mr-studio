@@ -24,6 +24,8 @@ import {
   loadSiteField,
   rasterPicture,
   rasterProps,
+  eventsLayer,
+  feedPreset,
 } from '@mrstudio/sdk';
 import type {
   CustomLayer,
@@ -35,6 +37,7 @@ import type {
   RecipeBlock,
   ResolvedPalette,
   Shapes,
+  SiteFeed,
   SitePalette,
   TestDataDef,
 } from '@mrstudio/sdk';
@@ -450,6 +453,18 @@ export async function customFromDataset(host: BuilderHost, name: string, kind?: 
 }
 
 /**
+ * A layer of a feed's events (#833): the ready-made Events layer, with the effect each group of a
+ * preset gets (Göteborg & Co), else effects suggested from the groups' names.
+ */
+export async function customFromFeed(host: BuilderHost, name: string, feed: SiteFeed): Promise<void> {
+  const preset = feedPreset(feed.preset);
+  const title = feed.name ?? name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  const id = freeId(host.store, title);
+  const saved = await host.send('custom.save', { id, recipe: eventsLayer(name, title, preset?.effects ?? {}) });
+  if (saved) await host.addLayer(`custom:${id}`);
+}
+
+/**
  * New custom layer: pick what it shows from the table's data, and it is made, put on
  * the table and opened in the builder. The New layer gallery (#59) opens the same dialog
  * from its Custom card.
@@ -510,6 +525,22 @@ export function newCustomLayer(host: BuilderHost, shell: HTMLElement): void {
     });
     list.append(card);
   }
+  // Data feeds (#820, #833): a layer of events from a feed, ready to play through time with effects.
+  const feedList = el('div', 'lb-data-list');
+  for (const [name, feed] of Object.entries(host.store.state.site.feeds ?? {})) {
+    const card = el('button', 'lb-data-card');
+    card.type = 'button';
+    const badge = el('span', 'lb-data-icon');
+    badge.append(icon('globe', 20));
+    const text = el('span', 'lb-data-text');
+    text.append(el('strong', undefined, feed.name ?? name), el('span', 'lb-data-detail', `Data feed: dots by group that show while each is on, with an effect per group`));
+    card.append(badge, text);
+    card.addEventListener('click', async () => {
+      dialog.close();
+      await customFromFeed(host, name, feed);
+    });
+    feedList.append(card);
+  }
   const more = button('action', 'Bring in a file…', 'plus');
   more.addEventListener('click', () => {
     dialog.close();
@@ -543,6 +574,7 @@ export function newCustomLayer(host: BuilderHost, shell: HTMLElement): void {
     el('p', 'wz-lead', 'Choose what the layer shows. It starts with a look that fits the data, and you style it on the right while the map shows it live.'),
     datasets.length || rasterDatasets(host.store).length ? list : el('p', 'ed-empty', 'This table has no points, lines or areas of its own yet.'),
     more,
+    ...(feedList.childElementCount ? [el('h3', 'lb-new-sub', 'From a data feed'), feedList] : []),
     el('h3', 'lb-new-sub', 'Or try it with test data'),
     el('p', 'lb-hint lb-new-hint', 'Made up on the spot, spread over this table, with columns to colour, size and animate by. Each becomes a dataset of the table, so you can remove it later.'),
     tests,

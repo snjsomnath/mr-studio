@@ -6,6 +6,7 @@ mod basemap;
 pub mod bridge;
 mod calibration;
 pub mod data;
+pub mod datafeeds;
 pub mod diagnostics;
 mod drawings;
 mod engine_bridge;
@@ -51,9 +52,10 @@ use tower_http::set_header::SetResponseHeader;
 pub use calibration::Calibration;
 pub use engine_bridge::EngineHandle;
 pub use hub::{
-    default_recordings_dir, edit_recording, export_checks, keep_recording_longer, list_recordings, log_without_media, playback_table,
-    protocol_schema, recording_folder, recording_seats, remove_participant, replay, research_export, seek, Catalogue, Chapter, Hub,
-    RecordingInfo, ResearchExport, Role, SessionOptions, CONSENT_VERSION, KEEP_DAYS, MAX_RECORDING, PROTOCOL, RECORDING_FORMAT,
+    default_recordings_dir, edit_recording, export_checks, host_details, keep_recording_longer, list_recordings, log_without_media,
+    playback_table, protocol_schema, recording_folder, recording_seats, remove_participant, replay, research_export, save_host_details,
+    seek, Catalogue, Chapter, HostDetails, Hub, RecordingInfo, ResearchExport, Role, SessionOptions, CONSENT_VERSION, KEEP_DAYS,
+    MAX_RECORDING, PROTOCOL, RECORDING_FORMAT,
 };
 pub use layers::{Control, ControlKind, LayerDef, Tool, ToolKind};
 pub use sources::Sources;
@@ -115,6 +117,8 @@ pub struct AppState {
     pub(crate) tries: ws::Tries,
     /// Rasters laid on the grid, kept once read (#534).
     pub rasters: rasters::Rasters,
+    /// Datasets from web feeds (#820): when each is due and how the last fetch went.
+    pub feeds: datafeeds::Feeds,
 }
 
 /// A picture a layer's table sent for the controller: the Magnifier's view under its glass.
@@ -690,6 +694,7 @@ pub async fn start(config: HostConfig) -> anyhow::Result<RunningHost> {
         tries: Default::default(),
         rasters: Default::default(),
         links: Default::default(),
+        feeds: Default::default(),
         field,
     });
     // An engine that recovered from a failure (#79): noted for the operator log, and the
@@ -732,6 +737,21 @@ pub async fn start(config: HostConfig) -> anyhow::Result<RunningHost> {
                     if removed.files > 0 {
                         tracing::info!("kept for offline use: removed the {} oldest files ({})", removed.files, kept::words(removed.bytes));
                     }
+                }
+            }
+        });
+    }
+    // Fetches the site's web feeds when they are due (#820). It stops when the host is gone.
+    {
+        let state = Arc::downgrade(&state);
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(datafeeds::EVERY);
+            loop {
+                every.tick().await;
+                let Some(state) = state.upgrade() else { break };
+                let feeds = state.hub.site().feeds;
+                if !feeds.is_empty() && !state.hub.is_playing_back() {
+                    state.feeds.run(&state.site.dir, &feeds, &state.sources, None).await;
                 }
             }
         });
@@ -839,6 +859,9 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/wms/layers", get(wms_layers))
         .route("/api/basemap/{service}/{z}/{x}/{y}", get(basemap_tile))
         .route("/api/sources", get(sources_page).post(save_source))
+        .route("/api/feeds", get(feeds_page))
+        .route("/api/feeds/{id}", get(feed_answer))
+        .route("/api/feeds/{id}/refresh", post(feed_refresh))
         .route("/api/sources/{id}", axum::routing::delete(remove_source))
         .route("/api/sources/{id}/test", post(test_source))
         .route("/api/sources/{id}/tile/{z}/{x}/{y}", get(source_tile))
@@ -1180,6 +1203,56 @@ async fn source_tile(
         Ok(url) => pass_on(&state, &id, url).await,
         Err(refusal) => refused(refusal),
     }
+}
+
+/// `GET /api/feeds`: how each of the site's web feeds is doing (#820).
+async fn feeds_page(State(state): State<Arc<AppState>>) -> axum::response::Response {
+    let feeds = state.hub.site().feeds;
+    ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "feeds": state.feeds.list(&state.site.dir, &feeds, &state.sources) })))
+        .into_response()
+}
+
+/// `GET /api/feeds/<id>`: a feed's last good answer, with when it was fetched (#820). Public data,
+/// so phones may read it too. A recorded session keeps it and plays it back as it was.
+async fn feed_answer(State(state): State<Arc<AppState>>, axum::extract::Path(id): axum::extract::Path<String>) -> axum::response::Response {
+    if !state.hub.site().feeds.contains_key(&id) {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": format!("the table has no feed called '{id}'") }))).into_response();
+    }
+    let dir = state.site.dir.clone();
+    let owned = id.clone();
+    match tokio::task::spawn_blocking(move || datafeeds::kept(&dir, &owned)).await.ok().flatten() {
+        Some((body, fetched, kind)) => (
+            [
+                (header::CONTENT_TYPE, kind),
+                (header::CACHE_CONTROL, "no-store".to_string()),
+                (header::HeaderName::from_static("x-feed-fetched"), fetched.to_string()),
+            ],
+            body,
+        )
+            .into_response(),
+        None => {
+            (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": format!("the '{id}' feed has not been fetched yet") }))).into_response()
+        }
+    }
+}
+
+/// `POST /api/feeds/<id>/refresh`: fetch a feed now, and say how it went.
+async fn feed_refresh(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> axum::response::Response {
+    if let Err(no) = local(&from, &headers) {
+        return *no;
+    }
+    let feeds = state.hub.site().feeds;
+    if !feeds.contains_key(&id) {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": format!("the table has no feed called '{id}'") }))).into_response();
+    }
+    state.feeds.run(&state.site.dir, &feeds, &state.sources, Some(&id)).await;
+    let status = state.feeds.list(&state.site.dir, &feeds, &state.sources).into_iter().find(|s| s.id == id);
+    ([(header::CACHE_CONTROL, "no-store")], Json(json!(status))).into_response()
 }
 
 #[derive(serde::Deserialize)]

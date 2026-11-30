@@ -140,7 +140,7 @@ body[data-role='tv'] .layer-button-card.is-second .layer-button[aria-pressed='tr
   display: none;
 }
 
-/* Record this session (#522): the operator's panel on the Developer window. */
+/* Record this session (#522, #839): Present › Record in the editor; the guide's phone marks chapters. */
 .record-panel {
   display: grid;
   gap: 0.5rem;
@@ -333,4 +333,42 @@ body[data-role='dev'] .controller {
 body[data-role='dev'] .controller > .cards {
   flex: 1 0 auto;
   overflow: visible;
+}
+
+/* The host details on the Record form (#839): one line, set in Settings › This computer › Recording. */
+.record-host {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.record-host.is-missing {
+  border-color: #e5a50a;
+}
+
+.record-host-words {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.record-host-label,
+.record-host-notice {
+  color: var(--muted);
+}
+
+.record-host-change {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
 }

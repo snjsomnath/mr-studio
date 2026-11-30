@@ -1,6 +1,8 @@
-// Record this session (#522): the operator's switch, the catalogue form, chapter marks and the
-// wrap-up, on the Developer window beside Phones. The controller shows a red dot while a
-// recording runs (recordingDot); the table and the phones show nothing.
+// Record this session (#522, #839): the switch, the catalogue form, chapter marks and the wrap-up.
+// It lives in the editor's Present tab (Present › Record) and in the app's operator window; the
+// guide's phone can mark chapters. The controller shows a red dot while a recording runs
+// (recordingDot); the table and the phones show nothing. Who is responsible and the notice for
+// phones are this computer's host details, set once in Settings › This computer › Recording.
 import type { Connection } from '@mrstudio/sdk';
 
 import { t } from './i18n.ts';
@@ -66,13 +68,26 @@ function today(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** The operator's Record panel (#522). */
-export function recordPanel(store: Store, connection: Connection): HTMLElement {
+/** This computer's host details (#839): who is responsible and how to reach them, the notice for phones. */
+export type HostDetails = { contact: string; notice: string };
+
+export type RecordOptions = {
+  /** Opens the host details' home (Settings › This computer › Recording). Without one, they are edited here. */
+  changeHost?: () => void;
+  /** Leave out the panel's own heading, inside a dialog that has one. */
+  heading?: boolean;
+  /** Inside a dialog: it opens on the form, and Cancel or a saved recording closes it. */
+  close?: () => void;
+};
+
+/** The Record panel (#522), for Present › Record and the operator window (#839). */
+export function recordPanel(store: Store, connection: Connection, options: RecordOptions = {}): HTMLElement {
   const panel = el('section', 'record-panel');
   const body = el('div', 'record-body');
   const problem = el('p', 'record-problem');
   problem.hidden = true;
-  panel.append(el('h2', '', 'Record this session'), body, problem);
+  if (options.heading !== false) panel.append(el('h2', '', 'Record this session'));
+  panel.append(body, problem);
   let wrapping: Catalogue | null = null;
   let timer = 0;
 
@@ -92,6 +107,11 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
 
   /** Not recording: a switch that opens the catalogue form. */
   const idle = () => {
+    if (options.close) {
+      form();
+      void offerUnfinished();
+      return;
+    }
     const start = button('Record this session…', 'action record-start');
     start.addEventListener('click', form);
     body.replaceChildren(el('p', 'record-hint', 'Keeps what happens at the table, to review afterwards. Only the controller shows that it is on.'), start);
@@ -111,19 +131,13 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
     keepNames.type = 'checkbox';
     const keep = el('label', 'record-check');
     keep.append(keepNames, el('span', '', 'Keep the names people type on their phones'));
-    // #530: who is responsible and how to reach them, on every phone's notice. Required.
-    const contact = input('', 'Your name or organisation, and an email or phone number');
-    contact.required = true;
-    const notice = area('', 'Your own words for the phones’ notice (optional)');
+    // #530, #839: who is responsible, from this computer's host details. Required.
     const go = button('Start recording', 'action is-primary');
+    go.disabled = true;
+    const host = hostLine(connection, options.changeHost, (ready) => (go.disabled = !ready));
     const cancel = button('Cancel');
-    cancel.addEventListener('click', idle);
+    cancel.addEventListener('click', () => (options.close ? options.close() : idle()));
     go.addEventListener('click', async () => {
-      if (!contact.value.trim()) {
-        contact.focus();
-        contact.reportValidity();
-        return;
-      }
       go.disabled = true;
       const answer = await ask('recording.start', {
         name: name.value,
@@ -132,8 +146,6 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
         purpose: purpose.value,
         notes: notes.value,
         keep_names: keepNames.checked,
-        contact: contact.value,
-        notice: notice.value,
       });
       go.disabled = false;
       if (answer) show();
@@ -148,13 +160,12 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
       field('Context notes', notes),
       keep,
       el('p', 'record-hint', 'Without names, the recording knows each phone only by its animal and colour.'),
-      field('Responsible and contact', contact),
+      host.element,
       el(
         'p',
         'record-hint',
         'Every phone is asked before anything from it is kept, and sees this contact. Recordings are kept for one year. Your study may also need ethical approval: that is for you to check.',
       ),
-      field('Notice for phones', notice),
       row,
     );
     name.focus();
@@ -216,7 +227,7 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
       if (answer) {
         wrapping = null;
         body.replaceChildren(el('p', 'record-saved', `Saved “${catalogue.name}”, ${clock(catalogue.length)} long.`));
-        window.setTimeout(() => wrapping === null && idle(), 4000);
+        window.setTimeout(() => wrapping === null && (options.close ? options.close() : idle()), options.close ? 1500 : 4000);
       }
     });
     const discard = button('Discard');
@@ -276,6 +287,54 @@ export function recordPanel(store: Store, connection: Connection): HTMLElement {
   });
   show();
   return panel;
+}
+
+/**
+ * The host details on a Record form (#839): one read-only line with Change…, which opens their
+ * home in Settings. In a browser, with no Settings window, Change… edits them in place.
+ */
+function hostLine(connection: Connection, changeHost: (() => void) | undefined, ready: (ok: boolean) => void): { element: HTMLElement } {
+  const box = el('div', 'record-host');
+  const draw = (host: HostDetails | null) => {
+    const ok = Boolean(host?.contact.trim());
+    ready(ok);
+    const change = button(ok ? 'Change…' : 'Add them…', 'link record-host-change');
+    change.addEventListener('click', () => (changeHost ? changeHost() : edit(host)));
+    const words = el('div', 'record-host-words');
+    if (ok) {
+      words.append(el('span', 'record-host-label', 'Responsible'), el('strong', '', host!.contact));
+      if (host!.notice.trim()) words.append(el('span', 'record-host-notice', `Notice for phones: ${host!.notice}`));
+    } else {
+      words.append(el('strong', '', 'Say who is responsible for recordings on this computer first.'));
+      words.append(el('span', 'record-host-notice', 'Phones see it before they are recorded. It is set once, in Settings › This computer › Recording.'));
+    }
+    box.classList.toggle('is-missing', !ok);
+    box.replaceChildren(words, change);
+  };
+  const edit = (host: HostDetails | null) => {
+    const contact = input(host?.contact ?? '', 'Your name or organisation, and an email or phone number');
+    const notice = area(host?.notice ?? '', 'Your own words for the phones’ notice (optional)');
+    const save = button('Save', 'action is-primary');
+    save.addEventListener('click', async () => {
+      const answer = await connection
+        .request<{ host: HostDetails | null }>('recording.host', { set: { contact: contact.value, notice: notice.value } })
+        .catch(() => null);
+      if (answer) draw(answer.host);
+    });
+    box.replaceChildren(field('Responsible and contact', contact), field('Notice for phones', notice), save);
+    contact.focus();
+  };
+  let shown = false;
+  const load = () => {
+    // Back from Settings: read them again, while the form is still up.
+    if (shown && !box.isConnected) return window.removeEventListener('focus', load);
+    shown = true;
+    void connection.request<{ host: HostDetails | null }>('recording.host').then((a) => draw(a.host), () => draw(null));
+  };
+  draw(null);
+  load();
+  window.addEventListener('focus', load);
+  return { element: box };
 }
 
 /** The controller's red dot and time while a recording runs (#522). Nothing on the table or phones. */

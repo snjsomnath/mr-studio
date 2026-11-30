@@ -157,18 +157,38 @@ test.describe('phones', () => {
     await studio.shot(tv, 'tv');
   });
 
-  test('the operator pauses the phones and lets one go from the Developer window (#335)', async ({ studio }) => {
-    const dev = await studio.open('/dev', { width: 1500, height: 800 });
+  test('the operator pauses the phones from Present and lets one go from Present › Phones… (#335, #847)', async ({ studio }) => {
+    const dev = await studio.open('/edit', { width: 1500, height: 800 });
     const { phone } = await phoneJoined(studio);
     await namePhone(phone, 'Ada');
     await phone.getByRole('button', { name: 'Done' }).click();
+    await dev.getByRole('tab', { name: 'Present' }).click();
+    await dev.getByRole('button', { name: 'Phones…' }).click();
     const phones = dev.locator('.phones-panel');
     await phones.locator('li', { hasText: 'Ada' }).waitFor();
-    await phones.locator('input.switch').check();
+    // Present › Pause phones on the ribbon, and the window's own switch, are the same pause.
+    await dev.getByRole('button', { name: 'Pause phones' }).click();
     await phone.locator('.phones-paused:not([hidden])').waitFor();
+    assert.equal(await phones.locator('input.switch').isChecked(), true, 'the window shows the pause');
     await phones.locator('input.switch').uncheck();
     await phone.locator('.phones-paused[hidden]').waitFor({ state: 'attached' });
+    await studio.shot(dev, 'phones/847-present-phones');
     await phones.locator('li', { hasText: 'Ada' }).getByRole('button', { name: 'Let Ada go' }).click();
     await phone.getByText('Thanks for joining').waitFor();
+  });
+
+  test('Present › Guide’s phone… shows its QR, and the guide pauses the phones from the table (#98, #847)', async ({ studio }) => {
+    const dev = await studio.open('/edit', { width: 1500, height: 800 });
+    const { phone } = await phoneJoined(studio);
+    await dev.getByRole('tab', { name: 'Present' }).click();
+    await dev.getByRole('button', { name: 'Guide’s phone…' }).click();
+    const code = (await dev.locator('.ed-dialog.is-guide .ed-guide-code').innerText()).trim();
+    assert.match(code, /^\d+$/, 'the guide code');
+    assert.equal(await dev.locator('.ed-dialog.is-guide .ed-guide-qr svg').count(), 1, 'its QR code');
+    const guide = await studio.open(`/guide?g=${code}`, { width: 390, height: 800 });
+    await guide.getByRole('button', { name: 'Pause the visitors’ phones' }).click();
+    await phone.locator('.phones-paused:not([hidden])').waitFor();
+    await guide.getByRole('button', { name: 'Phones paused. Tap to resume' }).click();
+    await phone.locator('.phones-paused[hidden]').waitFor({ state: 'attached' });
   });
 });

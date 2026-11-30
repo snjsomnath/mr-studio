@@ -28,6 +28,9 @@
         <button type="button" role="tab" data-tab="startup" aria-selected="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2" /><path d="M11 18h2" /></svg>Phones and startup
         </button>
+        <button type="button" role="tab" data-tab="recording" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" fill="currentColor" /></svg>Recording
+        </button>
         <p class="nav-group">MR Studio</p>
         <button type="button" role="tab" data-tab="updates" aria-selected="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>Updates<span id="updates-badge" class="badge" hidden></span>
@@ -151,6 +154,25 @@
           <h2>Keys while presenting</h2>
           <p class="keys"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>E</kbd> editor · <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd> this window · <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Q</kbd> quit · <kbd>Esc</kbd> on a screen stops presenting</p>
           <p class="hint">In operator mode these keys open the operator window, and <kbd>Esc</kbd> does nothing.</p>
+        </section>
+      </main>
+
+      <!-- The host details (#839): their one home. Every Record form shows them and links here. -->
+      <main id="tab-recording" hidden>
+        <h1>Recording</h1>
+        <p class="lead">Who is responsible for the sessions recorded on this computer. Every Record form uses these details, and every phone sees them before anything from it is kept. They stay on this computer and never go into a table.</p>
+        <section class="panel">
+          <h2>Responsible and contact</h2>
+          <input id="host-contact" type="text" maxlength="200" placeholder="Your name or organisation, and an email or phone number" />
+          <p class="hint">Needed before anything can be recorded. For example: Chalmers ACE, Sanjay, name@chalmers.se</p>
+          <h2 class="spaced">Notice for phones</h2>
+          <textarea id="host-notice" rows="3" maxlength="600" placeholder="Your own words for the phones’ notice (optional), such as what the study is for"></textarea>
+          <p class="hint">Shown with the standard words. Recordings are kept for one year, and results may be published for research.</p>
+          <div class="row"><button id="host-save" type="button" class="primary">Save</button><span id="host-saved" class="hint" role="status"></span></div>
+        </section>
+        <section class="panel">
+          <h2>Where you record</h2>
+          <p class="hint">In the editor, <b>Present › Record</b>. On an exhibition computer, the operator window. A guide can mark chapters from the guide’s phone. Recordings are listed under <b>Recorded sessions</b> on Home.</p>
         </section>
       </main>
 
@@ -279,5 +301,6 @@
     <script src="cli.js"></script>
     <script src="licence.js"></script>
     <script src="sources.js"></script>
+    <script src="recording-settings.js"></script>
   </body>
 </html>

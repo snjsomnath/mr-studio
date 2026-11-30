@@ -54,6 +54,9 @@ so, since each fills the table. Default true: hold a layer's button (or Shift-cl
 to the open one, such as Wind over Sunlight. At most two are open; a third replaces the older,
 and the controller shows the newest one's controls with a chip to swap to the other.
 `help` is one or two sentences on what a control does; the editor shows it as the control's tooltip (#64).
+A layer that publishes `whats_on` (`WhatsOn` in the SDK, #832: the play head's label, how many are on by group, and the items on or coming up with their time, place, group colour, free and link) gets a **What's on** list under its controls on phones and the controller, filtered there by kind and Free, details on a tap with `shared.source` as the credit. A `bars` panel item's `slot` may be a CSS colour (`#rrggbb` or `rgb()`), such as a group's.
+
+A `range` with `bars` (#829) names a shared value holding a time strip (`EventBars` in the SDK: bins of items per hour by group, nights and starts); the controller draws it behind the slider, a tap on it jumps there, and a **Next start** button goes to the next item's start. A custom layer's timeline with `end_column` gets one on its When slider, with `shared.time_share` marking the play head while it plays.
 
 `clock` hands a control to the editor's time bar (#61), which previews any moment without changing the saved value: `"hour"` (a range in hours, 0 to 24), `"date"` (the day), `"progress"` (a range from 0 to 100 through a run, such as Mobility's trips) and `"play"` (the layer's own play switch, paused while the bar scrubs).
 

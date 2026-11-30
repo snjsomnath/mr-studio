@@ -247,6 +247,7 @@ export const PLACE_DATA_HELP = {
   links: { file: 'places.geojson + links.csv', what: 'The places, plus one row per relation. Or skip the file and link places that share a category column.', example: 'from,to\nLibrary,School\nLibrary,Station' },
   targets: { file: 'places.geojson + targets.geojson', what: 'Hubs, plus the points to reach. The targets can be any point dataset already on the site (shops, stops, trees).', example: 'targets.geojson: points, no columns required' },
   audio: { file: 'places.geojson + audio files', what: 'The places, with a column naming a sound file (#150). Until audio lands, the bars move by weight and activity.', example: '{"properties":{"name":"Park","sound":"blackbird.mp3"}}' },
+  events: { file: 'events (a feed, or any points with a start and an end)', what: 'Points with when each thing starts and ends (#830). Give the layer a Time motion that reads start and end, and each effect plays a prelude while its event is coming up, a start moment and a wind-down. Without times each place plays them in turn.', example: '{"properties":{"title":"Jazz night","start":"2026-12-05T19:00","end":"2026-12-05T22:00","group":"Music"}}' },
   raster: { file: 'places.geojson (density)', what: 'Points turned into a density surface. The places and any targets count, each by its weight.', example: 'places.geojson + targets.geojson' },
 } as const;
 export type PlaceDataKind = keyof typeof PLACE_DATA_HELP;
@@ -261,4 +262,7 @@ export const PLACE_COLUMN_HELP: Record<string, string> = {
   heading: 'heading · degrees. Optional. Where the bulge points.',
   sound: 'sound · file name. Optional (#150).',
   level: 'level · number over time (activity.csv). How hard the ring wobbles.',
+  start: 'start · date and time. When the event starts; read by the layer’s Time motion.',
+  end: 'end · date and time. When it ends; without it the Time motion gives it a default length.',
+  group: 'group · text. The kind of event (a feed’s groups, #826): Each kind its own picks the effect by it, and the place takes its colour.',
 };

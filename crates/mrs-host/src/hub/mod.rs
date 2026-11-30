@@ -44,8 +44,8 @@ pub use privacy::{
     export_checks, keep_recording_longer, log_without_media, recording_seats, remove_participant, research_export, ResearchExport,
 };
 pub use recording::{
-    default_recordings_dir, edit_recording, list_recordings, recording_folder, replay, seek, Catalogue, Chapter, RecordingInfo,
-    CONSENT_VERSION, KEEP_DAYS, MAX_RECORDING, RECORDING_FORMAT,
+    default_recordings_dir, edit_recording, host_details, list_recordings, recording_folder, replay, save_host_details, seek, Catalogue,
+    Chapter, HostDetails, RecordingInfo, CONSENT_VERSION, KEEP_DAYS, MAX_RECORDING, RECORDING_FORMAT,
 };
 
 pub const PROTOCOL: u32 = 1;

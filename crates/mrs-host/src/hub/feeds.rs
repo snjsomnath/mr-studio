@@ -39,6 +39,7 @@ pub fn is_feed(path: &str) -> bool {
         || path.starts_with("/api/transit/")
         || (path.starts_with("/api/sources/") && (path.ends_with("/proxy") || path.contains("/tile/")))
         || path.starts_with("/api/services/") && path.contains("/call")
+        || (path.starts_with("/api/feeds/") && path.matches('/').count() == 3)
 }
 
 static WRITING: Mutex<()> = Mutex::new(());
@@ -101,6 +102,11 @@ impl Hub {
     /// Whether a session is being recorded now.
     pub fn is_recording(&self) -> bool {
         self.recording.lock().is_some()
+    }
+
+    /// Whether this host plays a recording back: it then fetches nothing from outside.
+    pub fn is_playing_back(&self) -> bool {
+        self.playback.lock().is_some()
     }
 
     /// While a session records and has room for `bytes` more: its folder and the time now. The
@@ -175,6 +181,7 @@ mod tests {
         assert!(answer(&feeds, "/api/wms?x=1", 0).is_none());
         assert!(is_feed("/api/wms") && is_feed("/api/sources/lm/proxy") && is_feed("/api/services/x/call/now"));
         assert!(!is_feed("/api/sources") && !is_feed("/api/data/media"));
+        assert!(is_feed("/api/feeds/events") && !is_feed("/api/feeds") && !is_feed("/api/feeds/events/refresh"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

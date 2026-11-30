@@ -142,6 +142,7 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     },
     'data.file': { run: () => addData(ed) },
     'data.open': { run: () => openDialog(ed, 'open-data') },
+    'data.feed': { run: () => openDialog(ed, 'feed') },
     'media.picture': { run: () => void addMedia(ed, ['picture']) },
     'media.video': { run: () => void addMedia(ed, ['video']) },
     'media.sound': { run: () => void addMedia(ed, ['sound']) },
@@ -173,6 +174,26 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       run: () => (ed.rehearsal.on ? void ed.rehearsal.finish() : ed.rehearsal.start()),
     },
     'present.start': { keys: k('Enter'), run: () => ed.presentButton.click() },
+    // Record this session (#839): the form, the time, chapters and the wrap-up are in its dialog.
+    'present.record': {
+      label: () => (ed.store.state.session.recording ? 'Recording' : 'Record'),
+      pressed: () => Boolean(ed.store.state.session.recording),
+      tip: () => (ed.store.state.session.recording ? 'A recording runs: its time, chapters and Stop' : undefined),
+      disabled: () => (ed.store.state.session.playback ? 'This is a recorded session, played back' : undefined),
+      run: () => openDialog(ed, 'record'),
+    },
+    // The phones at the table and the guide's phone (#847), beside Record.
+    'dialog.phones': { run: () => openDialog(ed, 'phones') },
+    'present.pause': {
+      pressed: () => ed.store.state.session.phones_paused === true,
+      tip: () => (ed.store.state.session.phones_paused ? 'The phones look but change nothing. Press to let them change the table again.' : undefined),
+      run: () => void ed.connection.request('phones.pause', { paused: ed.store.state.session.phones_paused !== true }).catch(() => {}),
+    },
+    'dialog.guide': { run: () => openDialog(ed, 'guide') },
+    'present.chapter': {
+      disabled: () => (ed.store.state.session.recording ? undefined : 'Starts when a recording runs'),
+      run: () => void ed.connection.request('recording.chapter', {}).catch(() => {}),
+    },
     'dialog.screens': { run: () => openDialog(ed, 'screens') },
     // Operator mode (#394): the app's own window takes over from this editor until the PIN is given.
     'present.operator': { disabled: () => (shell() ? undefined : app), run: () => void shell()?.('open_operator').catch(() => {}) },

@@ -278,7 +278,7 @@ export function placeSettings(host: TableSettingsHost): HTMLElement[] {
   length.value = t.intro_length ?? 'normal';
   length.addEventListener('change', () => table({ table: { intro_length: length.value === 'normal' ? null : length.value } }));
   physical.append(group('Opening music', music, 'What the table’s speakers play as it opens: a long swell and rising harp that bloom into a full chord as the place is revealed, one warm chord struck at once like a computer starting, or a hushed chord that opens into a bright one. It is made live, timed to the opening, at the volume of the interface sounds, and only while the controller’s sound is on.'));
-  physical.append(field('Opening length', setting('table.intro_length', 'dialog:place', length), 'How long the opening lasts, from the dark table to the place at rest: the build, then the sun crossing the table once until the shadows settle at the time it is now. The music keeps time with it. Short suits a table that restarts often, long a grand start in front of an audience.'));
+  physical.append(field('Opening length', setting('table.intro_length', 'dialog:place', length), 'How long the opening lasts, from the dark table to the place at rest. The music keeps time with it. Short suits a table that restarts often, long a grand start in front of an audience.'));
   return [about, physical];
 }
 

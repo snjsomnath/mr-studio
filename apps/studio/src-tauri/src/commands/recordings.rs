@@ -255,3 +255,16 @@ pub(crate) async fn recording_research_export(app: AppHandle, id: String, words:
     tracing::info!("exported recording {id} for research");
     Ok(Some(written))
 }
+
+/// Settings › This computer › Recording (#839): who is responsible for this computer's
+/// recordings and how to reach them, and the notice for phones. Their one home: every Record
+/// form shows them and links here.
+#[tauri::command]
+pub(crate) async fn recording_host() -> Result<Option<mrs_host::HostDetails>, String> {
+    Ok(mrs_host::host_details(&mrs_host::default_recordings_dir()))
+}
+
+#[tauri::command]
+pub(crate) async fn set_recording_host(details: mrs_host::HostDetails) -> Result<(), String> {
+    mrs_host::save_host_details(&mrs_host::default_recordings_dir(), &details)
+}

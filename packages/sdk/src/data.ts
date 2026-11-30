@@ -1,4 +1,5 @@
 import type { FieldFrame, SiteInfo } from './types.ts';
+import { datasetUrl } from './types.ts';
 import { parseFrame } from './frame.ts';
 
 /** A dataset the site names that could not be read (#259). */
@@ -55,20 +56,22 @@ export async function fetchFromHost(url: string, signal?: AbortSignal, attempts 
 }
 
 /** Whether the site provides a named dataset. */
-export function hasSiteData(site: Pick<SiteInfo, 'data'>, name: string): boolean {
-  return typeof site.data?.[name] === 'string';
+export function hasSiteData(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): boolean {
+  return typeof site.data?.[name] === 'string' || !!site.feeds?.[name];
 }
 
 /**
  * Loads a named dataset from the site package as JSON. The name comes from the
  * layer's `requires.data`; the site maps it to a file under `data` in site.json.
  */
-export async function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data'>, name: string, signal?: AbortSignal): Promise<T> {
-  const path = site.data?.[name];
-  if (typeof path !== 'string') throw new Error(`the site has no '${name}' dataset; add it under "data" in site.json`);
+export async function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string, signal?: AbortSignal): Promise<T> {
+  // A feed (#820) is read from the host's last good copy; a file from the site folder.
+  const url = datasetUrl(site, name);
+  if (!url) throw new Error(`the site has no '${name}' dataset; add it under "data" in site.json`);
+  const path = site.feeds?.[name] ? `the ${site.feeds[name]!.name ?? name} feed` : site.data[name]!;
   let response: Response;
   try {
-    response = await fetchFromHost(`/site/${path}`, signal);
+    response = await fetchFromHost(url, signal);
   } catch (error) {
     if (!signal?.aborted) dataProblem({ name, reason: `couldn't reach the table's server for ${fileName(path)}` });
     throw error;

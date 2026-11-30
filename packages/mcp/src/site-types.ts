@@ -21,6 +21,9 @@ export interface SiteJson {
   /** Outside compute the table's layers reach through the host (#278): programs the host
    * starts beside the table (a Python model in its own venv) or addresses it forwards to. */
   services?: Service[];
+  /** Datasets that come from a web feed instead of a file (#820), by name: the host fetches
+   * them through a connection in Sources, on a timer, and keeps the last good answer. */
+  feeds?: Record<string, Feed>;
   /** How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best", "sounds": 0..1 }`. */
   display?: unknown;
   branding?: Branding;
@@ -99,7 +102,7 @@ export type Intro = 'build' | 'fade' | 'zoom';
 /** The opening's music (present.md, Opening), made live on the table, timed to the build. */
 export type IntroSound = 'reveal' | 'bloom' | 'sunrise';
 
-/** The opening's length (present.md, Opening): the build, then the sun's sweep. */
+/** The opening's length (present.md, Opening): how long the build lasts. */
 export type IntroLength = 'short' | 'normal' | 'long';
 
 export interface SceneSpec {
@@ -437,6 +440,92 @@ export interface ServiceRun {
   env?: Record<string, string>;
   /** Seconds the service may take to answer its health path after it starts. Default 60. */
   start_s?: number | null;
+}
+
+/** A dataset from a web feed (#820). Contract in docs/contracts/site.md, "Feeds". */
+export interface Feed {
+  /** Its name for people. Default: the dataset's name. */
+  name?: string | null;
+  /** The connection in Sources it is fetched through (its id), which holds the server and any key. */
+  source: string;
+  /** The address on that server: a path such as `/v1/events?lang=en`, added to the
+   * connection's address, or a whole address on the same server. */
+  path?: string;
+  /** Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`).
+   * Needed for paging; pages' lists are joined into one answer. */
+  list?: string | null;
+  /** How to ask for the next page. Without it, one request. */
+  pages?: FeedPages | null;
+  /** Minutes between fetches. Default 60; at least 5. */
+  every_min?: number | null;
+  /** The ready-made reading this feed was set up with (`goteborg-co`), for the editor. */
+  preset?: string | null;
+  /** The table's venue list for this feed (#825), a CSV in the site folder (`name`, `aliases`,
+   * `lon`, `lat`): items without coordinates take their venue's spot. */
+  venues?: string | null;
+  /** Which field fills each role of an item (#822): `{ "title": "title.rendered", "dates":
+   * "information.dates", "lat": "...", "keep": ["pricing.free"] }`. Guessed when left out. */
+  mapping?: FeedMapping | null;
+  /** The category map (#826): the provider's categories folded into groups, tried in order. */
+  groups?: FeedGroup[];
+  /** The credit the source asks for (#831), shown while a layer reading this feed is on:
+   * "Source: goteborg.com/Göteborg & Co". */
+  credit?: string | null;
+  /** Its licence, named beside the credit: "CC BY 4.0". */
+  licence?: string | null;
+  /** The group of items no group takes. Default "Other". */
+  other_group?: string | null;
+  /** Its colour: a palette slot or `#rrggbb`. Default `@neutral`. */
+  other_colour?: string | null;
+}
+
+/** How a feed asks for its pages (#820). */
+export interface FeedPages {
+  /** `page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (an address in the answer). */
+  by: FeedPaging;
+  /** The query parameter that carries the page or offset (`page`, `offset`, `start`). */
+  param?: string | null;
+  /** The query parameter for the page size (`per_page`, `limit`), and the size asked for. */
+  size_param?: string | null;
+  size?: number | null;
+  /** With `by: next`, where the next page's address is in the answer, as dotted keys (`links.next`). */
+  next?: string | null;
+  /** The most pages fetched. Default and most: 50. */
+  max?: number | null;
+}
+
+export type FeedPaging = 'page' | 'offset' | 'next';
+
+/** Which field of a feed's rows fills each role (#822). Fields are dotted paths in the rows. */
+export interface FeedMapping {
+  id?: string | null;
+  title?: string | null;
+  start?: string | null;
+  end?: string | null;
+  /** A list of dates, each with its own start and end. */
+  dates?: string | null;
+  /** When it repeats (#824): an iCal RRULE or weekly opening hours such as "Tue–Sun 11–17". */
+  repeat?: string | null;
+  lon?: string | null;
+  lat?: string | null;
+  place?: string | null;
+  address?: string | null;
+  category?: string | null;
+  link?: string | null;
+  free?: string | null;
+  /** Other fields to carry onto the table. Pictures never are (their rights are the photographer's). */
+  keep?: string[];
+}
+
+/** A group of a feed's category map (#826). */
+export interface FeedGroup {
+  name: string;
+  /** A palette slot (`@cat1`) or `#rrggbb`. */
+  colour?: string | null;
+  /** The provider's categories it takes, compared without case, accents or punctuation. */
+  match?: string[];
+  /** Only in this season, `MM-DD/MM-DD`; it may wrap the new year (`11-15/01-06`). */
+  season?: string | null;
 }
 
 export interface Branding {

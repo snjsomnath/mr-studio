@@ -501,7 +501,8 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
   });
 
   // Custom layers: recipes the layer editor saves.
-  const datasets = new Set([...Object.keys(manifest.data ?? {}), ...(['buildings', 'trees', 'terrain'] as const).filter((k) => manifest.scene?.[k])]);
+  // A web feed (#820) is a dataset too, read by its name.
+  const datasets = new Set([...Object.keys(manifest.data ?? {}), ...Object.keys((manifest as { feeds?: Record<string, unknown> }).feeds ?? {}), ...(['buildings', 'trees', 'terrain'] as const).filter((k) => manifest.scene?.[k])]);
   for (const [id, recipe] of Object.entries(manifest.custom ?? {})) {
     const at = `custom.${id}`;
     if (!/^[a-z0-9-]{1,40}$/.test(id)) err(at, 'a custom layer id is lowercase letters, digits and dashes');

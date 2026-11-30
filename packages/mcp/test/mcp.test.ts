@@ -764,6 +764,43 @@ describe('for layer developers (#284)', () => {
       const saved = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8'));
       assert.deepEqual(saved.services[0].run.command.at(-1), '{port}');
       assert.ok(added.structured.issues.some((i: any) => /does not exist/.test(i.message)));
+      // A data feed (#820, #822): the sample's fields are read and the mapping guessed and saved.
+      writeFileSync(join(site, 'answer.json'), JSON.stringify({ events: [
+        { id: 1, title: { rendered: 'Julkonsert' }, information: { place: 'Konserthuset', dates: [{ start: '2026-12-05 19:00', end: '2026-12-05 21:00' }], contact: { location: { lat: 57.6967, lng: 11.9792 } } }, featured_image: { url: 'x.jpg' } },
+      ] }));
+      const feed = await call(client, 'add_feed', { site: '.', name: 'events', source: 'goteborg-co', path: '/v1/events?lang=en', sample: 'answer.json' });
+      assert.equal(feed.isError, false, feed.text);
+      assert.equal(feed.structured.mapping.title, 'title.rendered');
+      assert.equal(feed.structured.preview[0].place, 'Konserthuset');
+      assert.ok(!feed.structured.fields.some((f: string) => /image/.test(f)), 'pictures are never offered');
+      const kept = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.events;
+      assert.deepEqual([kept.source, kept.list, kept.mapping.dates], ['goteborg-co', 'events', 'information.dates']);
+      assert.equal((await call(client, 'add_feed', { site: '.', name: 'events', source: 'goteborg-co', mapping: { when: 'x' } })).structured.error.code, 'invalid_params');
+      // Items that only name a place are listed until the person gives its position (#825).
+      writeFileSync(join(site, 'named.json'), JSON.stringify([{ id: 'm', title: 'Match', start: '2026-12-05T15:00:00+01:00', venue: 'Ullevi' }]));
+      const named = { site: '.', name: 'matches', source: 'goteborg-co', sample: 'named.json', mapping: { id: 'id', title: 'title', start: 'start', place: 'venue' } };
+      const unplaced = await call(client, 'add_feed', named);
+      assert.deepEqual(unplaced.structured.unknown_places, [{ place: 'Ullevi', count: 1 }]);
+      const placed = await call(client, 'add_feed', { ...named, venues: [{ name: 'Ullevi', lon: 11.9866, lat: 57.7058 }] });
+      assert.deepEqual(placed.structured.unknown_places, []);
+      assert.match(readFileSync(join(site, 'data', 'matches-venues.csv'), 'utf8'), /^Ullevi,,11\.986600,57\.705800$/m);
+      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.venues, 'data/matches-venues.csv');
+      // A category map (#826).
+      const grouped = await call(client, 'add_feed', { ...named, mapping: { ...named.mapping, category: 'title' }, groups: [{ name: 'Sport', colour: '@cat2', match: ['Match'] }], credit: 'Source: Malmö stad', licence: 'CC0' });
+      assert.deepEqual(grouped.structured.categories, [{ category: 'Match', count: 1 }]);
+      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.groups[0].colour, '@cat2');
+      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.credit, 'Source: Malmö stad');
+      // The Göteborg & Co preset (#833): one call, then its Events layer.
+      const ready = await call(client, 'add_feed', { site: '.', name: 'goteborg-events', preset: 'goteborg-co', sample: 'answer.json' });
+      assert.equal(ready.isError, false, ready.text);
+      const gbg = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds['goteborg-events'];
+      assert.deepEqual([gbg.source, gbg.preset, gbg.credit, gbg.pages.size_param], ['goteborg-co', 'goteborg-co', 'Source: goteborg.com/Göteborg & Co', 'per_page']);
+      assert.ok(gbg.groups.some((g: any) => g.name === 'Christmas' && g.season === '11-15/01-06'));
+      const recipe = ready.structured.layer_recipe;
+      assert.equal(recipe.data[0].dataset, 'goteborg-events');
+      assert.equal(recipe.motion.find((m: any) => m.block === 'place').props.effects['Music & stage'], 'light-cones');
+      const layer = await call(client, 'save_custom_layer', { site: '.', id: 'events', recipe });
+      assert.equal(layer.isError, false, layer.text);
     } finally {
       await client.close();
       rmSync(site, { recursive: true, force: true });
