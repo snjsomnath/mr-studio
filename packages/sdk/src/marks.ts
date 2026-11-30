@@ -3,7 +3,7 @@
 // plane, an arrow is a chevron lying along its line, and time shows as things appearing.
 
 import { readTime, tableTimeZone } from './time-read.ts';
-import { eventBars, eventStrength, eventTimeLabel, inRange, periodRange, type EventBars, type EventPhase, type EventTimeProps } from './event-time.ts';
+import { eventBars, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn, type EventBars, type EventPhase, type EventTimeProps, type WhatsOn } from './event-time.ts';
 import type { Point } from './blocks/geo.ts';
 import type { Pen } from './blocks/view.ts';
 import { drawIconFile, isIconFile } from './icon-files.ts';
@@ -310,6 +310,8 @@ export interface TimeReveal {
   range?: [number, number];
   /** With start and end: the controller's time strip (#829), its groups from `group` and coloured as given. */
   bars?(options: Parameters<typeof eventBars>[2]): EventBars;
+  /** With start and end: what is on at the play head (#832), for phones and the TV. */
+  onNow?(time: number, options?: { colours?: Record<string, string>; order?: string[]; max?: number }): WhatsOn;
 }
 
 /** Prepares a timeline over the features' rows. Features with no time are always shown. */
@@ -441,6 +443,19 @@ function eventReveal(
         rangeAt(clockNow()),
         { zone, props: o, ...options },
       ),
+    onNow: (time, options = {}) => {
+      const range = rangeAt(clockNow());
+      const text = (v: unknown) => (v === undefined || v === null || v === '' ? null : String(v));
+      const items = rows.flatMap((row, n) => {
+        const start = timeValue(row?.[o.column]);
+        const e = timeValue(row?.[o.end_column]);
+        const end = Number.isFinite(e) ? e : null;
+        if (!Number.isFinite(start) || !inRange(start, end, range, o)) return [];
+        const free = row?.free;
+        return [{ id: text(row?.id) ?? String(n), start, end, title: text(row?.name ?? row?.title) ?? '', place: text(row?.place ?? row?.venue), group: text(row?.group), free: typeof free === 'boolean' ? free : null, link: text(row?.link ?? row?.url) }];
+      });
+      return whatsOn(items, head(time).at, { props: o, zone, ...options });
+    },
     at(row, time) {
       const s = timeValue(row?.[o.column]);
       if (!Number.isFinite(s)) return { alpha: 1, fresh: 0 };

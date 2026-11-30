@@ -4860,6 +4860,59 @@ declare module "@mrstudio/sdk/event-time" {
         props?: Partial<EventTimeProps>;
         sunAltitude?: (ms: number, lat: number, lon: number) => number;
     }): EventBars;
+    /** One thing on (or coming up) at the play head, as phones and the controller list it (#832). */
+    export interface WhatsOnItem {
+        id: string;
+        title: string;
+        /** Its time at the table, such as "19:00–22:00", or "Fri 19:00 – Sun 17:00" across days. */
+        when: string;
+        place: string | null;
+        group: string | null;
+        /** CSS colour of its group, when known. */
+        colour: string | null;
+        free: boolean | null;
+        link: string | null;
+        /** `coming` up within its lead, or `on` (starting, on or winding down). */
+        state: 'coming' | 'on';
+        start: number;
+    }
+    /** What is on at the play head (#832): for the phones' list and the TV's count. */
+    export interface WhatsOn {
+        /** The play head, ms, and how the table says it ("Sat 20:00"). */
+        at: number;
+        label: string;
+        /** How many are on now, and by group (legend order, then the rest). */
+        total: number;
+        groups: {
+            name: string;
+            colour: string | null;
+            count: number;
+        }[];
+        /** On now first (by start), then coming up; at most `max`. */
+        items: WhatsOnItem[];
+    }
+    /** The time of one item at the table, short: the same day "19:00–22:00", else with the days. */
+    export function eventSpan(start: number, end: number | null, zone?: string): string;
+    /**
+     * What is on at `at` among `items` (#832): each item's phase from `eventStrength`, on before
+     * coming up, the count by group. Colours come from `colours` by group name.
+     */
+    export function whatsOn(items: readonly {
+        id: string;
+        start: number;
+        end: number | null;
+        title: string;
+        place?: string | null;
+        group?: string | null;
+        free?: boolean | null;
+        link?: string | null;
+    }[], at: number, o?: {
+        props?: Partial<EventTimeProps>;
+        zone?: string;
+        colours?: Record<string, string>;
+        order?: string[];
+        max?: number;
+    }): WhatsOn;
 }
 declare module "@mrstudio/sdk/svg-check" {
     /** The most a drawing may weigh. */
@@ -4893,7 +4946,7 @@ declare module "@mrstudio/sdk/icon-files" {
     export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
 }
 declare module "@mrstudio/sdk/marks" {
-    import { eventBars, type EventBars, type EventPhase, type EventTimeProps } from "@mrstudio/sdk/event-time";
+    import { eventBars, type EventBars, type EventPhase, type EventTimeProps, type WhatsOn } from "@mrstudio/sdk/event-time";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
     /** Point marks a look can draw. `icon` draws the pictogram named by the `icon` prop. */
@@ -5010,6 +5063,12 @@ declare module "@mrstudio/sdk/marks" {
         range?: [number, number];
         /** With start and end: the controller's time strip (#829), its groups from `group` and coloured as given. */
         bars?(options: Parameters<typeof eventBars>[2]): EventBars;
+        /** With start and end: what is on at the play head (#832), for phones and the TV. */
+        onNow?(time: number, options?: {
+            colours?: Record<string, string>;
+            order?: string[];
+            max?: number;
+        }): WhatsOn;
     }
     /** Prepares a timeline over the features' rows. Features with no time are always shown. */
     export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[], props: Partial<EventTimelineProps> & {
@@ -5774,7 +5833,7 @@ declare module "@mrstudio/sdk/recipe" {
     import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
     import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
     import type { ExpressionScope } from "@mrstudio/sdk/expression";
-    import type { EventBars } from "@mrstudio/sdk/event-time";
+    import type { EventBars, WhatsOn } from "@mrstudio/sdk/event-time";
     /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
     export type Paint = string | PaintBy;
     export interface PaintBy {
@@ -6090,6 +6149,8 @@ declare module "@mrstudio/sdk/recipe" {
             };
             sunAltitude?: (ms: number, lat: number, lon: number) => number;
         }): EventBars;
+        /** With start and end (#832): what is on at the play head, for phones, the controller and the TV. */
+        onNow?(time: number): WhatsOn;
     }
     /** A point's sound as the controller shows it. */
     export interface SoundCard {

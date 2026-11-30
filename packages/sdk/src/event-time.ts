@@ -244,3 +244,82 @@ export function eventBars(
     bin_min: bin / MIN,
   };
 }
+
+/** One thing on (or coming up) at the play head, as phones and the controller list it (#832). */
+export interface WhatsOnItem {
+  id: string;
+  title: string;
+  /** Its time at the table, such as "19:00–22:00", or "Fri 19:00 – Sun 17:00" across days. */
+  when: string;
+  place: string | null;
+  group: string | null;
+  /** CSS colour of its group, when known. */
+  colour: string | null;
+  free: boolean | null;
+  link: string | null;
+  /** `coming` up within its lead, or `on` (starting, on or winding down). */
+  state: 'coming' | 'on';
+  start: number;
+}
+
+/** What is on at the play head (#832): for the phones' list and the TV's count. */
+export interface WhatsOn {
+  /** The play head, ms, and how the table says it ("Sat 20:00"). */
+  at: number;
+  label: string;
+  /** How many are on now, and by group (legend order, then the rest). */
+  total: number;
+  groups: { name: string; colour: string | null; count: number }[];
+  /** On now first (by start), then coming up; at most `max`. */
+  items: WhatsOnItem[];
+}
+
+/** The time of one item at the table, short: the same day "19:00–22:00", else with the days. */
+export function eventSpan(start: number, end: number | null, zone = tableTimeZone()): string {
+  const hm = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
+  const day = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(ms));
+  if (end === null || !Number.isFinite(end) || end <= start) return hm(start);
+  return day(start) === day(end) || end - start < 6 * HOUR ? `${hm(start)}–${hm(end)}` : `${day(start)} ${hm(start)} – ${day(end)} ${hm(end)}`;
+}
+
+/**
+ * What is on at `at` among `items` (#832): each item's phase from `eventStrength`, on before
+ * coming up, the count by group. Colours come from `colours` by group name.
+ */
+export function whatsOn(
+  items: readonly { id: string; start: number; end: number | null; title: string; place?: string | null; group?: string | null; free?: boolean | null; link?: string | null }[],
+  at: number,
+  o: { props?: Partial<EventTimeProps>; zone?: string; colours?: Record<string, string>; order?: string[]; max?: number } = {},
+): WhatsOn {
+  const zone = o.zone ?? tableTimeZone();
+  const colours = o.colours ?? {};
+  const list: WhatsOnItem[] = [];
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const item of items) {
+    const { phase } = eventStrength(item.start, item.end, at, o.props, 0);
+    if (phase === 'off') continue;
+    const state = phase === 'coming' ? 'coming' : 'on';
+    const group = item.group ?? null;
+    // The same thing twice (two dates of one item at one moment cannot both be on): once.
+    const key = `${item.title}|${item.place ?? ''}|${item.start}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (state === 'on') counts.set(group ?? '', (counts.get(group ?? '') ?? 0) + 1);
+    list.push({ id: item.id, title: item.title, when: eventSpan(item.start, item.end, zone), place: item.place ?? null, group, colour: group ? (colours[group] ?? null) : null, free: item.free ?? null, link: item.link ?? null, state, start: item.start });
+  }
+  list.sort((a, b) => (a.state === b.state ? a.start - b.start : a.state === 'on' ? -1 : 1));
+  const order = o.order ?? [];
+  const names = [...counts.keys()].sort((a, b) => {
+    const ia = order.indexOf(a);
+    const ib = order.indexOf(b);
+    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || (counts.get(b)! - counts.get(a)!);
+  });
+  return {
+    at,
+    label: eventTimeLabel(at, zone, true),
+    total: [...counts.values()].reduce((a, b) => a + b, 0),
+    groups: names.map((name) => ({ name: name || 'Other', colour: name ? (colours[name] ?? null) : null, count: counts.get(name)! })),
+    items: list.slice(0, o.max ?? 60),
+  };
+}

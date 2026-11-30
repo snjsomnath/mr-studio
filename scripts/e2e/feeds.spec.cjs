@@ -1,6 +1,6 @@
 // Events on the table, phase 1 (#819): a data feed from Sources, its fields matched in the editor,
 // fetched by the host and kept for offline use (#820, #821, #822).
-const { test, assert, until } = require('./studio.cjs');
+const { test, assert, until, phoneJoined } = require('./studio.cjs');
 const http = require('node:http');
 
 test.use({ setup: 'editor' });
@@ -248,6 +248,60 @@ test('the controller scrubs a period on a strip of events per hour, and Next sta
   await when.filter({ hasText: /Sun 10:[0-2]\d/ }).waitFor({ timeout: 15000 });
   await open.locator('.control-strip-next').scrollIntoViewIfNeeded();
   await studio.shot(open, 'feeds/829-strip');
+  remote.close();
+});
+
+test("phones, the controller and the TV follow what is on as the guide scrubs (#832)", async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  fs.writeFileSync(path.join(studio.site, 'data', 'whatson.csv'), [
+    'name,start,end,lon,lat,group,group_colour,place,free,link',
+    'Friday jazz,2026-12-04 19:00,2026-12-04 22:00,11.9686,57.7008,Music & stage,@cat2,Nefertiti,false,https://example.org/jazz',
+    'Christmas market,2026-12-05 11:00,2026-12-05 18:00,11.9724,57.6992,Christmas,@cat1,Gustaf Adolfs torg,true,',
+    'Julkonsert,2026-12-05 19:00,2026-12-05 21:00,11.9686,57.7008,Music & stage,@cat2,Nefertiti,false,',
+    'Lucia,2026-12-05 20:00,2026-12-05 20:45,11.9724,57.6992,Christmas,@cat1,Gustaf Adolfs torg,true,',
+    'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3,Ullevi,false,',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'whatson',
+    recipe: {
+      name: 'Whats on',
+      data: [{ id: 'events', path: 'data/whatson.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:whatson', id: 'whatson', button: { name: 'Whats on', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'whatson', active: true });
+  // Saturday 20:15 is 51.25 h into the 55 h period: 27.3 %.
+  await remote.request('layer.set', { layer: 'whatson', params: { time_play: false, time_at: 49.5 } });
+  await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  const open = tv.locator('.layer-open[data-layer="whatson"]');
+  const count = open.locator('.whats-on-count');
+  await count.filter({ hasText: /Sat 20:\d\d · 2 on/ }).waitFor({ timeout: 15000 });
+  await open.locator('.whats-on-item', { hasText: 'Lucia' }).waitFor();
+  // The TV's count and its split by kind.
+  await tv.locator('[data-panel="whatson/on-now"]', { hasText: '2' }).waitFor({ timeout: 15000 });
+  await tv.locator('[data-panel="whatson/on-by-kind"]', { hasText: 'Christmas' }).waitFor();
+  // A visitor's phone lists the same, filters by kind, and opens the details.
+  const { phone, openApp } = await phoneJoined(studio);
+  await openApp('Whats on');
+  const list = phone.locator('.layer-card.is-open .whats-on');
+  await list.locator('.whats-on-item', { hasText: 'Julkonsert' }).waitFor({ timeout: 15000 });
+  await list.getByRole('button', { name: /^Christmas/ }).click();
+  await list.locator('.whats-on-item', { hasText: 'Julkonsert' }).waitFor({ state: 'detached' });
+  await list.locator('.whats-on-row', { hasText: 'Lucia' }).click();
+  await list.locator('.whats-on-details', { hasText: 'Gustaf Adolfs torg' }).waitFor();
+  await studio.shot(list, 'feeds/832-phone');
+  // The guide scrubs to Sunday afternoon: phones and the TV follow.
+  await remote.request('layer.set', { layer: 'whatson', params: { time_at: 85 } });
+  await list.getByRole('button', { name: 'All' }).click();
+  await list.locator('.whats-on-item', { hasText: 'Derby' }).waitFor({ timeout: 15000 });
+  await count.filter({ hasText: /Sun 1\d:\d\d · 1 on/ }).waitFor({ timeout: 15000 });
+  await tv.locator('[data-panel="whatson/on-by-kind"]', { hasText: 'Sport' }).waitFor({ timeout: 15000 });
+  await studio.shot(tv, 'feeds/832-tv');
   remote.close();
 });
 

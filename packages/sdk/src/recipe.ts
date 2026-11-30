@@ -35,7 +35,7 @@ import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from './types.ts'
 import { compileExpression, expression } from './expression.ts';
 import type { ExpressionScope } from './expression.ts';
 import { Spreader } from './spread.ts';
-import type { EventBars } from './event-time.ts';
+import type { EventBars, WhatsOn } from './event-time.ts';
 
 type Properties = Record<string, any>;
 
@@ -513,6 +513,8 @@ export interface CompiledLook {
   timeShare?(time: number): number;
   /** With start and end times (#829): the controller's time strip, items per hour by group. */
   bars?(options?: { where?: { lat: number; lon: number }; sunAltitude?: (ms: number, lat: number, lon: number) => number }): EventBars;
+  /** With start and end (#832): what is on at the play head, for phones, the controller and the TV. */
+  onNow?(time: number): WhatsOn;
 }
 
 /** A colour or size by a series column follows the series (#95): it reads the value on show now. */
@@ -614,6 +616,7 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
       ...(sweep || reveal ? { timeLabel: (time: number) => (sweep ?? reveal)!.label(time) } : {}),
       ...(reveal?.bars ? { timeShare: (time: number) => reveal.share(time) } : {}),
       ...(reveal?.bars ? { bars: (o = {}) => reveal.bars!({ colours: Object.fromEntries(paint.legend.map((l) => [l.label, l.color])), ...o }) } : {}),
+      ...(reveal?.onNow ? { onNow: (time: number) => reveal.onNow!(time, { colours: Object.fromEntries(paint.legend.map((l) => [l.label, l.color])), order: paint.legend.map((l) => l.label) }) } : {}),
       draw(view, time, alpha) {
         sweep?.apply(rows, time);
         // Crowds, networks and place motions go under the points they belong to.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventStrength, eventTimeLabel, inRange, periodRange } from '../src/event-time.ts';
+import { eventSpan, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn } from '../src/event-time.ts';
 import { timeReveal } from '../src/marks.ts';
 import { setTableTimeZone } from '../src/time-read.ts';
 
@@ -118,4 +118,22 @@ test('playing at an hour a second carries on from where it was held', () => {
   held = null;
   assert.equal(reveal.label(10), 'Sat 19:00');
   assert.equal(reveal.label(11.5), 'Sat 20:30', 'an hour and a half later after 1.5 s');
+});
+
+test('what is on at the play head: on first, then coming up, counted by group (#832)', () => {
+  const T = (s: string) => Date.parse(s);
+  const items = [
+    { id: 'a', title: 'Jazz', start: T('2026-12-05T18:00:00Z'), end: T('2026-12-05T21:00:00Z'), group: 'Music', place: 'Nefertiti', free: false, link: 'https://example.org/jazz' },
+    { id: 'b', title: 'Lucia', start: T('2026-12-05T19:30:00Z'), end: T('2026-12-05T20:15:00Z'), group: 'Christmas', free: true },
+    { id: 'c', title: 'Market', start: T('2026-12-05T10:00:00Z'), end: T('2026-12-05T17:00:00Z'), group: 'Christmas' },
+    { id: 'd', title: 'Choir', start: T('2026-12-05T17:00:00Z'), end: T('2026-12-05T21:00:00Z'), group: 'Music' },
+  ];
+  const on = whatsOn(items, T('2026-12-05T19:00:00Z'), { zone: 'Europe/Stockholm', colours: { Music: '#fbbf24' }, order: ['Christmas', 'Music'] });
+  assert.equal(on.label, 'Sat 20:00');
+  assert.equal(on.total, 2);
+  assert.deepEqual(on.items.map((i) => [i.id, i.state]), [['d', 'on'], ['a', 'on'], ['b', 'coming']]);
+  assert.deepEqual(on.groups, [{ name: 'Music', colour: '#fbbf24', count: 2 }]);
+  assert.equal(on.items[1]!.when, '19:00–22:00');
+  assert.equal(on.items[1]!.place, 'Nefertiti');
+  assert.equal(eventSpan(T('2026-12-04T16:00:00Z'), T('2026-12-06T16:00:00Z'), 'Europe/Stockholm'), 'Fri 4 Dec 17:00 – Sun 6 Dec 17:00');
 });

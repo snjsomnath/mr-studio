@@ -747,7 +747,17 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
                 serde_json::json!({ "id": id, "widget": "stat", "size": "tile", "title": "Now showing", "ribbon": ribbon,
                     "props": { "value": { "bind": "shared.time_label" } } })
             };
-            manifest["panels"] = serde_json::json!([now("time", false), now("ribbon-time", true)]);
+            let mut panels = vec![now("ribbon-time", true)];
+            if events.is_none() {
+                panels.insert(0, now("time", false));
+            } else {
+                // What is on (#832): how many at the play head (its time under the number), and by kind, for the TV.
+                panels.push(serde_json::json!({ "id": "on-now", "widget": "stat", "size": "tile", "title": "On now",
+                    "props": { "value": { "bind": "shared.on_total" }, "caption": { "bind": "shared.time_label" } } }));
+                panels.push(serde_json::json!({ "id": "on-by-kind", "widget": "bars", "size": "wide", "title": "On now by kind",
+                    "props": { "items": { "bind": "shared.on_groups" } } }));
+            }
+            manifest["panels"] = Value::Array(panels);
         }
     }
     // A network of flows (#280) plays its series on one shared play head that the controller
@@ -1268,6 +1278,10 @@ mod tests {
         assert_eq!(control("time_at")["bars"], json!("time_bars"));
         assert_eq!(control("time_at")["phone"], json!(false));
         assert_eq!(control("time_period")["default"], json!("custom"));
+        // What is on (#832): the TV's count and its split by kind.
+        let panels = def.manifest["panels"].as_array().unwrap();
+        assert!(panels.iter().any(|p| p["props"]["value"]["bind"] == json!("shared.on_total")));
+        assert!(panels.iter().any(|p| p["widget"] == json!("bars") && p["props"]["items"]["bind"] == json!("shared.on_groups")));
         assert_eq!(control("time_period")["options"].as_array().unwrap().len(), 4);
         let checked = def.validate(&patch(json!({ "time_period": "weekend", "time_speed": 3600, "time_at": 12.5 })), false).unwrap();
         assert_eq!(checked["time_at"], json!(12.5));

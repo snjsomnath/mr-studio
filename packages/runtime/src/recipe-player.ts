@@ -472,6 +472,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       let sinceBars = 1;
       let shownShare: number | null = null;
       let barsKey = '';
+      let sinceOn = 1;
+      let onKey = '';
 
       ctx.onFrame((dt) => {
         time += dt;
@@ -508,6 +510,23 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           if (key !== barsKey) {
             barsKey = key;
             ctx.publish({ time_bars: bars });
+          }
+        }
+        // What is on at the play head (#832): the phones' list, the controller's, the TV's count.
+        sinceOn += dt;
+        if (sinceOn >= 0.5) {
+          sinceOn = 0;
+          const listed = looks.find((look) => look.onNow);
+          const on = listed ? listed.onNow!(time) : null;
+          const key = on ? JSON.stringify([on.label, on.total, on.items.map((i) => [i.id, i.state])]) : '';
+          if (key !== onKey) {
+            onKey = key;
+            ctx.publish({
+              whats_on: on,
+              on_total: on ? on.total : null,
+              on_caption: on ? (on.total === 1 ? `${on.label} · 1 on` : `${on.label} · ${on.total} on`) : null,
+              on_groups: on ? on.groups.slice(0, 6).map((g) => ({ label: g.name, value: g.count, ...(g.colour ? { slot: g.colour } : {}) })) : null,
+            });
           }
         }
         sounds.audible = hearsSound();

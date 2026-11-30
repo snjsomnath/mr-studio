@@ -1155,3 +1155,28 @@ body.is-dragging * {
 .control-strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .control-strip-next { margin-top: 6px; align-self: flex-start; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; color: inherit; font: inherit; font-size: 0.85em; cursor: pointer; }
 .control-range.has-strip { display: flex; flex-direction: column; }
+
+/* What's on (#832): the things on at the play head, on phones and the controller. */
+.whats-on { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.whats-on-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.whats-on-head h3 { margin: 0; font-size: 1rem; }
+.whats-on-count { font-size: 0.85em; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.whats-on-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.whats-on-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; min-height: 32px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, 0.35); background: transparent; color: inherit; font: inherit; font-size: 0.85em; cursor: pointer; }
+.whats-on-chip[aria-pressed='true'] { background: rgba(127, 127, 127, 0.25); border-color: rgba(127, 127, 127, 0.6); }
+.whats-on-chip i { width: 9px; height: 9px; border-radius: 50%; }
+.whats-on-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 48vh; overflow-y: auto; }
+.whats-on-item + .whats-on-item { border-top: 1px solid rgba(127, 127, 127, 0.2); }
+.whats-on-item.is-coming { opacity: 0.7; }
+.whats-on-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 2px; min-height: 44px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.whats-on-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: rgba(127, 127, 127, 0.6); }
+.whats-on-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.whats-on-text strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whats-on-text small { opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whats-on-soon, .whats-on-free { flex: none; font-size: 0.75em; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, 0.4); }
+.whats-on-details { margin: 0 0 10px 20px; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 0.9em; }
+.whats-on-details dt { opacity: 0.65; }
+.whats-on-details dd { margin: 0; overflow-wrap: anywhere; }
+.whats-on-details a { color: inherit; }
+.whats-on-credit { grid-column: 1 / -1; margin: 4px 0 0; font-size: 0.8em; opacity: 0.6; }
+.whats-on-empty { margin: 0; opacity: 0.6; font-size: 0.9em; }
