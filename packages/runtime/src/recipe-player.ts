@@ -6,6 +6,7 @@
 // the table stays live and nothing replays unless the data changed.
 
 import {
+  datasetUrl,
   applyLookExpressions,
   boundFilters,
   boundOverrides,
@@ -45,11 +46,8 @@ const FADE_S = 0.8;
 const files = new Map<string, Promise<GeoJsonCollection>>();
 
 /** Where a data entry's file is served, or null for map services (drawn by the WMS layer, not here). */
-export function dataUrl(data: RecipeData, site: Pick<SiteInfo, 'data'>): string | null {
-  if (data.dataset) {
-    const path = site.data?.[data.dataset];
-    return typeof path === 'string' ? `/site/${path}` : null;
-  }
+export function dataUrl(data: RecipeData, site: Pick<SiteInfo, 'data' | 'feeds'>): string | null {
+  if (data.dataset) return datasetUrl(site, data.dataset);
   if (data.path) return `/site/${data.path}`;
   return null;
 }
@@ -103,7 +101,7 @@ export function loadTable(url: string): Promise<Record<string, unknown>[]> {
 }
 
 /** A site dataset by name, or a file in the site folder by path. */
-function siteFile(name: string, site: Pick<SiteInfo, 'data'>): string | null {
+function siteFile(name: string, site: Pick<SiteInfo, 'data' | 'feeds'>): string | null {
   return dataUrl({ id: name, dataset: name }, site) ?? (/\.[a-z0-9]+$/i.test(name) ? `/site/${name}` : null);
 }
 

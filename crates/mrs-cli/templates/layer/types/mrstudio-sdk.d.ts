@@ -939,6 +939,8 @@ declare module "@mrstudio/sdk/types" {
         } | null;
         /** Datasets layers may read, by name: site-relative paths served under `/site/`. */
         data: Record<string, string>;
+        /** Datasets from web feeds (#820), by name: fetched by the host through Sources, read at `/api/feeds/<name>`. */
+        feeds?: Record<string, SiteFeed>;
         tv?: TvConfig | null;
         /** How the table's surfaces render (#134). Without it, `good`. */
         /** How the table renders (#134) and its interface sounds' volume, 0 to 1 (#703). */
@@ -956,6 +958,27 @@ declare module "@mrstudio/sdk/types" {
         /** The credit lines the table's data asks for (#731), each once, for the Credits page. */
         attributions?: string[];
     }
+    /** A dataset from a web feed (#820), as site.json writes it. */
+    export interface SiteFeed {
+        name?: string;
+        /** The connection in Sources it is fetched through. */
+        source: string;
+        path?: string;
+        /** Where the list of items is in a JSON answer, as dotted keys. */
+        list?: string;
+        pages?: {
+            by: 'page' | 'offset' | 'next';
+            param?: string;
+            size_param?: string;
+            size?: number;
+            next?: string;
+            max?: number;
+        };
+        every_min?: number;
+        preset?: string;
+    }
+    /** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */
+    export function datasetUrl(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): string | null;
     /** A placed 3D model: a file in the site folder and the numbers that put it on the ground. */
     export interface SiteMesh {
         path: string;
@@ -3329,12 +3352,12 @@ declare module "@mrstudio/sdk/data" {
      */
     export function fetchFromHost(url: string, signal?: AbortSignal, attempts?: number, init?: RequestInit): Promise<Response>;
     /** Whether the site provides a named dataset. */
-    export function hasSiteData(site: Pick<SiteInfo, 'data'>, name: string): boolean;
+    export function hasSiteData(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): boolean;
     /**
      * Loads a named dataset from the site package as JSON. The name comes from the
      * layer's `requires.data`; the site maps it to a file under `data` in site.json.
      */
-    export function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data'>, name: string, signal?: AbortSignal): Promise<T>;
+    export function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string, signal?: AbortSignal): Promise<T>;
     /**
      * Loads a raster dataset laid on the site grid (#196): a GeoTIFF, or a folder of one GeoTIFF per hour
      * (`pet_08.tif` .. `pet_20.tif`), in any coordinate system the host reads. Values are exact (f32), NaN where

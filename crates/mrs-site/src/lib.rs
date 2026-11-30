@@ -111,6 +111,9 @@ pub struct SiteInfo {
     /// Datasets layers may read, by name, as site-relative paths served under `/site/`.
     /// Holds the scene's `buildings` and `trees` and everything in the manifest's `data`.
     pub data: BTreeMap<String, String>,
+    /// Datasets from web feeds (#820), by name, served at `/api/feeds/<name>` as last fetched.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub feeds: BTreeMap<String, Feed>,
     /// The site's TV dashboard settings (theme, pages), as written. Validated on the TV by `@mrstudio/dashboard`.
     pub tv: Option<serde_json::Value>,
     /// How the table's surfaces render (#134), as written: `quality` is `draft`, `good` or `best`.
@@ -319,6 +322,45 @@ impl Site {
         }
         out.extend(self.custom_problems());
         out.extend(self.service_problems());
+        out.extend(self.feed_problems());
+        out
+    }
+
+    /// The web feeds under `feeds` (#820).
+    fn feed_problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (id, feed) in &self.manifest.feeds {
+            let at = format!("feeds.{id}");
+            if !is_instance_id(id) {
+                out.push(format!("{at}: a name is lowercase letters, digits and dashes"));
+            }
+            if self.data().contains_key(id) {
+                out.push(format!("{at}: a dataset from a file has this name too"));
+            }
+            if !is_instance_id(&feed.source) {
+                out.push(format!("{at}.source: name a connection in Sources by its id"));
+            }
+            if feed.path.contains("://") && !(feed.path.starts_with("https://") || feed.path.starts_with("http://")) {
+                out.push(format!("{at}.path: an address starts with http:// or https://"));
+            }
+            if feed.every_min.is_some_and(|m| !m.is_finite() || m < Feed::MIN_EVERY_MIN) {
+                out.push(format!("{at}.every_min: at least {} minutes", Feed::MIN_EVERY_MIN));
+            }
+            if let Some(pages) = &feed.pages {
+                if feed.list.is_none() {
+                    out.push(format!("{at}.pages: say where the list is (list) so pages can be joined"));
+                }
+                if pages.by == FeedPaging::Next && pages.next.is_none() {
+                    out.push(format!("{at}.pages.next: say where the next page's address is"));
+                }
+                if pages.by != FeedPaging::Next && pages.param.is_none() {
+                    out.push(format!("{at}.pages.param: name the query parameter for the page"));
+                }
+                if pages.max.is_some_and(|m| m == 0 || m > Feed::MAX_PAGES) {
+                    out.push(format!("{at}.pages.max: 1 to {}", Feed::MAX_PAGES));
+                }
+            }
+        }
         out
     }
 
@@ -566,6 +608,7 @@ impl Site {
             branding: m.branding.clone(),
             calibration: self.calibration.and_then(|c| c.table),
             data: self.data(),
+            feeds: m.feeds.clone(),
             tv: m.tv.clone(),
             display: m.display.clone(),
             palette: m.palette.clone(),

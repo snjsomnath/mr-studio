@@ -257,6 +257,45 @@ A step a row leaves out takes the step before it. Ids that match nothing are rep
 - A data `path` or dataset may be GeoJSON, or a CSV of points with `lon` and `lat` columns.
 - The builder writes the legend the looks give into `legend`. A recipe with no `legend` (written by hand, the MCP or the CLI) gets the same legend from the table while it shows (#622). When more than one look has a scale, each scale's rows sit under a heading (`group` on the rows): the look's `legend` prop, else its id in words; single swatches come first.
 
+## Feeds
+
+`feeds` names datasets that come from a web feed instead of a file (#820): an events list, a
+calendar, a sensor service. Each is fetched through a connection in **Sources** (kind **Data
+feed**, or any connection on the same server), which holds the address and any key, so a key
+never goes in site.json. A layer reads a feed by its name like any dataset (`requires.data`, a
+recipe's `dataset`), and gets the host's last good copy.
+
+```jsonc
+"feeds": {
+  "events": {
+    "name": "Events in Gothenburg",
+    "source": "goteborg-co",                            // a connection in Sources, by id
+    "path": "/v1/events?lang=en&order_by=eventdate",   // on that connection's server
+    "list": "events",                                   // where the items are in the JSON
+    "pages": { "by": "page", "param": "page", "size_param": "per_page", "size": 100, "max": 10 },
+    "every_min": 60
+  }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `source` | The connection in Sources it is fetched through, by id. A table opened on a computer without it says "Add the <source> source in Sources" |
+| `path` | A path added to the connection's address (`/v1/events?lang=en`; a path that already starts with the connection's own path is not doubled), or a whole address on the same server. Empty: the connection's address itself |
+| `list` | Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`). Needed for paging |
+| `pages.by` | `page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (the next page's address is in the answer at `pages.next`, such as `links.next`) |
+| `pages.param`, `pages.size_param`, `pages.size` | The query parameters for the page and the page size, and the size asked for. A page shorter than `size`, or empty, is the last |
+| `pages.max` | The most pages fetched, 1 to 50 (default 50). The joined answer stays under 32 MB |
+| `every_min` | Minutes between fetches, at least 5 (default 60) |
+| `name`, `preset` | Its name for people, and the ready-made reading it was set up with (`goteborg-co`) |
+
+What the host does with them:
+
+- Fetches each feed when the table opens (unless its kept copy is younger than `every_min`) and then every `every_min`. Pages' lists are joined into the first page's answer, so the kept copy has the feed's own shape with every item.
+- Keeps the last good answer in `.mrstudio/feeds/<name>.json`. A failed fetch leaves it as it was and tries again after a minute, doubling up to `every_min`. `.mrstable` exports leave this folder out, so a table fetches its feeds afresh on another computer.
+- `GET /api/feeds/<name>` gives the kept answer, with `x-feed-fetched` (seconds since 1970). It is public data, so phones may read it. `GET /api/feeds` says how each feed is doing (fetched when, how many items and pages, what went wrong, `needs_source`), and `POST /api/feeds/<name>/refresh` fetches one now, from this computer.
+- A recorded session keeps each answer it read, and its playback shows the feed as it was then; a playback fetches nothing.
+
 ## Services
 
 `services` lists the outside compute the table's layers use (#278): a model, an optimiser or an API.

@@ -867,6 +867,10 @@ pub struct SiteManifest {
     /// starts beside the table (a Python model in its own venv) or addresses it forwards to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<Service>,
+    /// Datasets that come from a web feed instead of a file (#820), by name: the host fetches
+    /// them through a connection in Sources, on a timer, and keeps the last good answer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub feeds: BTreeMap<String, Feed>,
     /// How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best", "sounds": 0..1 }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<Value>,
@@ -931,6 +935,75 @@ fn default_crown_radius() -> f64 {
 }
 fn default_background() -> String {
     "#0b0e14".into()
+}
+
+/// A dataset from a web feed (#820). Contract in docs/contracts/site.md, "Feeds".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Feed {
+    /// Its name for people. Default: the dataset's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The connection in Sources it is fetched through (its id), which holds the server and any key.
+    pub source: String,
+    /// The address on that server: a path such as `/v1/events?lang=en`, added to the
+    /// connection's address, or a whole address on the same server.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub path: String,
+    /// Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`).
+    /// Needed for paging; pages' lists are joined into one answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
+    /// How to ask for the next page. Without it, one request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<FeedPages>,
+    /// Minutes between fetches. Default 60; at least 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every_min: Option<f64>,
+    /// The ready-made reading this feed was set up with (`goteborg-co`), for the editor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+}
+
+impl Feed {
+    pub const MIN_EVERY_MIN: f64 = 5.0;
+    pub const DEFAULT_EVERY_MIN: f64 = 60.0;
+    pub const MAX_PAGES: u32 = 50;
+
+    /// Minutes between fetches, as used.
+    pub fn every_min(&self) -> f64 {
+        self.every_min.unwrap_or(Self::DEFAULT_EVERY_MIN).max(Self::MIN_EVERY_MIN)
+    }
+}
+
+/// How a feed asks for its pages (#820).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FeedPages {
+    /// `page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (an address in the answer).
+    pub by: FeedPaging,
+    /// The query parameter that carries the page or offset (`page`, `offset`, `start`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub param: Option<String>,
+    /// The query parameter for the page size (`per_page`, `limit`), and the size asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_param: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u32>,
+    /// With `by: next`, where the next page's address is in the answer, as dotted keys (`links.next`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    /// The most pages fetched. Default and most: 50.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FeedPaging {
+    Page,
+    Offset,
+    Next,
 }
 
 /// One outside service (#278). Exactly one of `run` and `url`. Contract in docs/contracts/site.md.

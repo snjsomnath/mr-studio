@@ -327,6 +327,13 @@
           },
           "description": "Datasets layers may read, by name, as site-relative paths served under `/site/`.\nHolds the scene's `buildings` and `trees` and everything in the manifest's `data`."
         },
+        "feeds": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Feed"
+          },
+          "description": "Datasets from web feeds (#820), by name, served at `/api/feeds/<name>` as last fetched."
+        },
         "tv": {
           "description": "The site's TV dashboard settings (theme, pages), as written. Validated on the TV by `@mrstudio/dashboard`."
         },
@@ -852,6 +859,124 @@
       "required": [
         "width_px",
         "height_px"
+      ]
+    },
+    "Feed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its name for people. Default: the dataset's name."
+        },
+        "source": {
+          "type": "string",
+          "description": "The connection in Sources it is fetched through (its id), which holds the server and any key."
+        },
+        "path": {
+          "type": "string",
+          "description": "The address on that server: a path such as `/v1/events?lang=en`, added to the\nconnection's address, or a whole address on the same server."
+        },
+        "list": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`).\nNeeded for paging; pages' lists are joined into one answer."
+        },
+        "pages": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedPages"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How to ask for the next page. Without it, one request."
+        },
+        "every_min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Minutes between fetches. Default 60; at least 5."
+        },
+        "preset": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The ready-made reading this feed was set up with (`goteborg-co`), for the editor."
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "description": "A dataset from a web feed (#820). Contract in docs/contracts/site.md, \"Feeds\"."
+    },
+    "FeedPages": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/FeedPaging",
+          "description": "`page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (an address in the answer)."
+        },
+        "param": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The query parameter that carries the page or offset (`page`, `offset`, `start`)."
+        },
+        "size_param": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The query parameter for the page size (`per_page`, `limit`), and the size asked for."
+        },
+        "size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "With `by: next`, where the next page's address is in the answer, as dotted keys (`links.next`)."
+        },
+        "max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The most pages fetched. Default and most: 50."
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "description": "How a feed asks for its pages (#820)."
+    },
+    "FeedPaging": {
+      "type": "string",
+      "enum": [
+        "page",
+        "offset",
+        "next"
       ]
     },
     "Palette": {

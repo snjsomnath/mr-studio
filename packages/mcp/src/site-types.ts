@@ -21,6 +21,9 @@ export interface SiteJson {
   /** Outside compute the table's layers reach through the host (#278): programs the host
    * starts beside the table (a Python model in its own venv) or addresses it forwards to. */
   services?: Service[];
+  /** Datasets that come from a web feed instead of a file (#820), by name: the host fetches
+   * them through a connection in Sources, on a timer, and keeps the last good answer. */
+  feeds?: Record<string, Feed>;
   /** How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best", "sounds": 0..1 }`. */
   display?: unknown;
   branding?: Branding;
@@ -438,6 +441,43 @@ export interface ServiceRun {
   /** Seconds the service may take to answer its health path after it starts. Default 60. */
   start_s?: number | null;
 }
+
+/** A dataset from a web feed (#820). Contract in docs/contracts/site.md, "Feeds". */
+export interface Feed {
+  /** Its name for people. Default: the dataset's name. */
+  name?: string | null;
+  /** The connection in Sources it is fetched through (its id), which holds the server and any key. */
+  source: string;
+  /** The address on that server: a path such as `/v1/events?lang=en`, added to the
+   * connection's address, or a whole address on the same server. */
+  path?: string;
+  /** Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`).
+   * Needed for paging; pages' lists are joined into one answer. */
+  list?: string | null;
+  /** How to ask for the next page. Without it, one request. */
+  pages?: FeedPages | null;
+  /** Minutes between fetches. Default 60; at least 5. */
+  every_min?: number | null;
+  /** The ready-made reading this feed was set up with (`goteborg-co`), for the editor. */
+  preset?: string | null;
+}
+
+/** How a feed asks for its pages (#820). */
+export interface FeedPages {
+  /** `page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (an address in the answer). */
+  by: FeedPaging;
+  /** The query parameter that carries the page or offset (`page`, `offset`, `start`). */
+  param?: string | null;
+  /** The query parameter for the page size (`per_page`, `limit`), and the size asked for. */
+  size_param?: string | null;
+  size?: number | null;
+  /** With `by: next`, where the next page's address is in the answer, as dotted keys (`links.next`). */
+  next?: string | null;
+  /** The most pages fetched. Default and most: 50. */
+  max?: number | null;
+}
+
+export type FeedPaging = 'page' | 'offset' | 'next';
 
 export interface Branding {
   title?: string | null;

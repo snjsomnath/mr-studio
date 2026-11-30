@@ -90,6 +90,13 @@
         "$ref": "#/$defs/Service"
       }
     },
+    "feeds": {
+      "description": "Datasets that come from a web feed instead of a file (#820), by name: the host fetches\nthem through a connection in Sources, on a timer, and keeps the last good answer.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Feed"
+      }
+    },
     "display": {
       "description": "How the table's surfaces render (#134): `{ \"quality\": \"draft\" | \"good\" | \"best\", \"sounds\": 0..1 }`."
     },
@@ -1572,6 +1579,124 @@
       "required": [
         "cwd",
         "command"
+      ]
+    },
+    "Feed": {
+      "description": "A dataset from a web feed (#820). Contract in docs/contracts/site.md, \"Feeds\".",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name for people. Default: the dataset's name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "The connection in Sources it is fetched through (its id), which holds the server and any key.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The address on that server: a path such as `/v1/events?lang=en`, added to the\nconnection's address, or a whole address on the same server.",
+          "type": "string"
+        },
+        "list": {
+          "description": "Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`).\nNeeded for paging; pages' lists are joined into one answer.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pages": {
+          "description": "How to ask for the next page. Without it, one request.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedPages"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "every_min": {
+          "description": "Minutes between fetches. Default 60; at least 5.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "preset": {
+          "description": "The ready-made reading this feed was set up with (`goteborg-co`), for the editor.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ]
+    },
+    "FeedPages": {
+      "description": "How a feed asks for its pages (#820).",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "`page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (an address in the answer).",
+          "$ref": "#/$defs/FeedPaging"
+        },
+        "param": {
+          "description": "The query parameter that carries the page or offset (`page`, `offset`, `start`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size_param": {
+          "description": "The query parameter for the page size (`per_page`, `limit`), and the size asked for.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "next": {
+          "description": "With `by: next`, where the next page's address is in the answer, as dotted keys (`links.next`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max": {
+          "description": "The most pages fetched. Default and most: 50.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "by"
+      ]
+    },
+    "FeedPaging": {
+      "type": "string",
+      "enum": [
+        "page",
+        "offset",
+        "next"
       ]
     },
     "Branding": {

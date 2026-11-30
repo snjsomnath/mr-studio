@@ -36,6 +36,9 @@ pub enum Kind {
     Streetview,
     /// A phone relay (#89): phones join the table through it from any network.
     Relay,
+    /// Any web feed of data (#820), open or with a key: events, sensors, a calendar. A table's
+    /// `feeds` fetch through it.
+    Feed,
 }
 
 /// How a request to the service is signed.
@@ -75,7 +78,7 @@ pub struct Template {
     pub single: bool,
 }
 
-pub const TEMPLATES: [Template; 10] = [
+pub const TEMPLATES: [Template; 11] = [
     Template {
         kind: Kind::Vasttrafik,
         name: "Västtrafik",
@@ -150,6 +153,16 @@ pub const TEMPLATES: [Template; 10] = [
         kind: Kind::Tiles,
         name: "Map tiles",
         purpose: "Any {z}/{x}/{y} tile address, such as a base map with a key",
+        url: "",
+        auth: Auth::None,
+        param: "",
+        get_key: "",
+        single: false,
+    },
+    Template {
+        kind: Kind::Feed,
+        name: "Data feed",
+        purpose: "Any web address that answers with data (JSON, GeoJSON, CSV or a calendar), such as an events list, open or with a key",
         url: "",
         auth: Auth::None,
         param: "",
@@ -753,6 +766,36 @@ impl Sources {
                     Some(status) => Err(Refusal::new(502, format!("Google answered {status}."))),
                     None => Err(Refusal::new(502, "Google did not answer as expected.")),
                 }
+            }
+            Kind::Feed => {
+                let answer = send(self.sign(c, parse(&c.url)?, false).await?).await?;
+                if !answer.status().is_success() {
+                    return Err(Refusal::new(502, refused_words(c, answer.status().as_u16())));
+                }
+                let kind = content_type(&answer);
+                let body = answer.bytes().await.map_err(|e| unreachable(c, e))?;
+                let what = if kind.contains("json") || body.first().is_some_and(|b| *b == b'{' || *b == b'[') {
+                    match serde_json::from_slice::<Value>(&body) {
+                        Ok(Value::Array(list)) => format!("a list of {}", list.len()),
+                        Ok(Value::Object(map)) => {
+                            let lists: Vec<String> =
+                                map.iter().filter_map(|(k, v)| v.as_array().map(|a| format!("{k} ({})", a.len()))).take(3).collect();
+                            if lists.is_empty() {
+                                "JSON".into()
+                            } else {
+                                format!("JSON with {}", lists.join(", "))
+                            }
+                        }
+                        _ => return Err(Refusal::new(502, "The answer says it is JSON but can't be read.")),
+                    }
+                } else if body.starts_with(b"BEGIN:VCALENDAR") {
+                    format!("a calendar with {} events", body.windows(12).filter(|w| w == b"BEGIN:VEVENT").count())
+                } else if kind.contains("csv") || kind.starts_with("text/plain") {
+                    format!("text, {} lines", body.split(|b| *b == b'\n').count())
+                } else {
+                    kind
+                };
+                Ok(format!("The feed answers: {what}."))
             }
             Kind::Arcgis => {
                 let mut url = parse(&c.url)?;
