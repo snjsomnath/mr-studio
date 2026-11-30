@@ -161,3 +161,47 @@ test("a feed's categories fold into coloured groups, a seasonal one first (#826)
     server.close();
   }
 });
+
+test('a plain CSV of events with start and end comes up, starts, is on and winds down over a period (#828)', async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  // Three evening events and a long exhibition, around the sample table, on 5 Dec 2026.
+  fs.writeFileSync(path.join(studio.site, 'data', 'evening.csv'), [
+    'name,start,end,lon,lat,group,group_colour',
+    'Julkonsert,2026-12-05 19:00,2026-12-05 21:00,11.9686,57.7008,Music & stage,@cat2',
+    'Jazz,2026-12-05 19:00,2026-12-05 22:30,11.9686,57.7008,Music & stage,@cat2',
+    'Lucia,2026-12-05 20:00,2026-12-05 20:45,11.9724,57.6992,Christmas,@cat1',
+    'Late show,2026-12-05 23:00,2026-12-06 00:30,11.9668,57.6987,Music & stage,@cat2',
+    'Exhibition,2026-11-01 11:00,2027-01-31 17:00,11.9712,57.7015,Art,@cat4',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'evening',
+    recipe: {
+      name: 'Evening',
+      data: [{ id: 'events', path: 'data/evening.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, glow: 0.6, spread: true } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-05T17:00', to: '2026-12-06T01:00', lead_min: 60, tail_min: 20 } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:evening', id: 'evening', button: { name: 'Evening', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'evening', active: true });
+  const table = await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  // 19:24: the two concerts on (spaced out), Lucia coming up, the late show not yet, the exhibition calmer.
+  await remote.request('layer.set', { layer: 'evening', params: { time_play: false, time_at: 30 } });
+  const open = tv.locator('.layer-open[data-layer="evening"]');
+  await open.locator('.control', { hasText: 'When' }).locator('.control-value', { hasText: 'Sat 19:24' }).waitFor({ timeout: 15000 });
+  await table.waitForTimeout(1500);
+  await studio.shot(table, 'feeds/828-evening');
+  await studio.shot(tv, 'feeds/828-evening-tv');
+  // The same play head gives the same picture, after going forward and back.
+  const at1930 = await table.screenshot();
+  await remote.request('layer.set', { layer: 'evening', params: { time_at: 80 } });
+  await open.locator('.control', { hasText: 'When' }).locator('.control-value', { hasText: 'Sat 23:24' }).waitFor({ timeout: 15000 });
+  await remote.request('layer.set', { layer: 'evening', params: { time_at: 30 } });
+  await open.locator('.control', { hasText: 'When' }).locator('.control-value', { hasText: 'Sat 19:24' }).waitFor({ timeout: 15000 });
+  await table.waitForTimeout(1500);
+  assert.ok((await table.screenshot()).equals(at1930), 'back at 19:24 the table looks as it did');
+  remote.close();
+});

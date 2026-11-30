@@ -376,6 +376,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function spreadPoints',
   },
   {
+    id: 'event-time', group: 'visual', name: 'Time settings for things that start and end',
+    description: "A timeline motion with end_column (#828) shows items by start and end: faint while coming up (lead_min), a start moment (start_s), on, then winding down (tail_min); items longer than long_h hours sit at long_level. period picks the stretch: tonight, weekend, next7, rolling (rolling_h), custom (from, to) or all. Strength is a pure function of the play head's time, so scrubbing gives the same picture; works on a feed or any CSV/GeoJSON with start and end.",
+    usage: "motion { block: 'timeline', props: { column: 'start', end_column: 'end', period: 'weekend', lead_min: 60, tail_min: 20, long_level: 0.5 } }; eventStrength(start, end, at, props, pace); periodRange(period, now, props, zone)",
+    detect: 'export function eventStrength',
+  },
+  {
     id: 'feed-mapping', group: 'data', name: 'Field mapping for feeds',
     description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Insert › Data feed or by add_feed, and saved in site.json feeds.<name>.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
     usage: "guessMapping(rows); mapRows(rows, mapping, { zone }) → items; itemsToGeojson(items); feedToGeojson(feed, text) (what the table does for a recipe's feed dataset); add_feed in the MCP",

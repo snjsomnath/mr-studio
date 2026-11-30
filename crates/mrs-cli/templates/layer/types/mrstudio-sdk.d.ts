@@ -4746,6 +4746,61 @@ declare module "@mrstudio/sdk/palette" {
      */
     export function projectionWarning(hex: string): string | null;
 }
+declare module "@mrstudio/sdk/event-time" {
+    export type EventPeriod = 'all' | 'tonight' | 'weekend' | 'next7' | 'rolling' | 'custom';
+    export interface EventTimeProps {
+        /** The column with each item's end. With it, the timeline shows items by start and end. */
+        end_column: string | null;
+        /** Which stretch of time the table shows. */
+        period: EventPeriod;
+        /** For `custom`: the first and last day, as dates or date-times. */
+        from: string | null;
+        to: string | null;
+        /** For `rolling`: hours ahead of now. */
+        rolling_h: number;
+        /** Minutes before its start that an item shows faintly as coming up. */
+        lead_min: number;
+        /** Seconds of its start moment, at the play head's pace. */
+        start_s: number;
+        /** Minutes after its end that it winds down. */
+        tail_min: number;
+        /** Items longer than this many hours are long-running… */
+        long_h: number;
+        /** …and shown at this level, 0 to 1. */
+        long_level: number;
+        /** Minutes an item without an end lasts. */
+        default_min: number;
+    }
+    export const EVENT_TIME_DEFAULTS: EventTimeProps;
+    export const EVENT_PERIODS: [EventPeriod, string][];
+    export type EventPhase = 'off' | 'coming' | 'starting' | 'on' | 'winding';
+    const DAY: number;
+    /**
+     * How strongly an item shows at the play head `at` (all in ms): 0 to 1, how fresh its start is,
+     * and its phase. `pace` is play-head ms per real second (1000 live), so the start moment lasts
+     * `start_s` seconds as the viewer sees it whatever the speed.
+     */
+    export function eventStrength(start: number, end: number | null, at: number, props?: Partial<EventTimeProps>, pace?: number): {
+        alpha: number;
+        fresh: number;
+        phase: EventPhase;
+    };
+    /**
+     * The stretch of time a period stands for, around `now`, at the table: tonight is 17:00 to 03:00
+     * (after midnight it is still last night), this weekend Friday 17:00 to Monday 00:00 (the coming
+     * one from Monday to Thursday), the next 7 days from this morning, a rolling window from an hour
+     * ago. `span` is the data's own first and last time, for `all`.
+     */
+    export function periodRange(period: EventPeriod | string | undefined, now: number, props?: Partial<EventTimeProps>, zone?: string, span?: [number, number]): [number, number];
+    /**
+     * The play head as the controller and TV show it, at the table: "Sat 19:30" within a week, where
+     * the weekday says which day, else "Sat 5 Dec, 19:30".
+     */
+    export function eventTimeLabel(ms: number, zone?: string, short?: boolean): string;
+    /** Whether an item from `start` to `end` is on at some time in a range (with its lead and tail). */
+    export function inRange(start: number, end: number | null, range: [number, number], props?: Partial<EventTimeProps>): boolean;
+    export { DAY as EVENT_DAY_MS };
+}
 declare module "@mrstudio/sdk/svg-check" {
     /** The most a drawing may weigh. */
     export const SVG_MAX_BYTES = 200000;
@@ -4778,6 +4833,7 @@ declare module "@mrstudio/sdk/icon-files" {
     export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
 }
 declare module "@mrstudio/sdk/marks" {
+    import { type EventTimeProps } from "@mrstudio/sdk/event-time";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
     /** Point marks a look can draw. `icon` draws the pictogram named by the `icon` prop. */
@@ -4836,6 +4892,13 @@ declare module "@mrstudio/sdk/marks" {
         series: string[] | null;
     }
     export const TIMELINE_DEFAULTS: TimelineProps;
+    /** A timeline's props with the time settings for things that start and end (#828). */
+    export type EventTimelineProps = TimelineProps & Partial<EventTimeProps>;
+    /** The shared play head as an instant (#829): ms since 1970 and its pace (play-head ms per real second), or null. */
+    export type TimelineInstant = () => {
+        at: number;
+        pace: number;
+    } | null;
     /** Where a timeline is held, as a share of its span, or null to let it play (the controller's Play and When). */
     export type TimelinePosition = () => number | null;
     /** A time as a person reads it: a year as it is, a date as a date. */
@@ -4880,10 +4943,15 @@ declare module "@mrstudio/sdk/marks" {
         share(time: number): number;
         /** The time the sweep has reached, for the controller: a year or a date. */
         label(time: number): string;
+        /** With start and end (#828): the play head's instant, and the period on show. */
+        instant?(time: number): number;
+        range?: [number, number];
     }
     /** Prepares a timeline over the features' rows. Features with no time are always shown. */
-    export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[], props: Partial<TimelineProps> & {
+    export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[], props: Partial<EventTimelineProps> & {
         position?: TimelinePosition;
+        instant?: TimelineInstant;
+        now?: () => number;
     }): TimeReveal | null;
 }
 declare module "@mrstudio/sdk/places" {
@@ -6611,4 +6679,5 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/period";
     export * from "@mrstudio/sdk/glyphs";
     export * from "@mrstudio/sdk/spread";
+    export * from "@mrstudio/sdk/event-time";
 }

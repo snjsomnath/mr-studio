@@ -2,7 +2,8 @@
 // Everything is drawn flat in 2D (the table is top-down only): a shape is an outline in the
 // plane, an arrow is a chevron lying along its line, and time shows as things appearing.
 
-import { readTime } from './time-read.ts';
+import { readTime, tableTimeZone } from './time-read.ts';
+import { eventStrength, eventTimeLabel, inRange, periodRange, type EventTimeProps } from './event-time.ts';
 import type { Point } from './blocks/geo.ts';
 import type { Pen } from './blocks/view.ts';
 import { drawIconFile, isIconFile } from './icon-files.ts';
@@ -170,6 +171,12 @@ export interface TimelineProps {
 }
 export const TIMELINE_DEFAULTS: TimelineProps = { column: null, duration_s: 12, hold_s: 3, keep: true, window: 0.15, series: null };
 
+/** A timeline's props with the time settings for things that start and end (#828). */
+export type EventTimelineProps = TimelineProps & Partial<EventTimeProps>;
+
+/** The shared play head as an instant (#829): ms since 1970 and its pace (play-head ms per real second), or null. */
+export type TimelineInstant = () => { at: number; pace: number } | null;
+
 /** Where a timeline is held, as a share of its span, or null to let it play (the controller's Play and When). */
 export type TimelinePosition = () => number | null;
 
@@ -298,12 +305,19 @@ export interface TimeReveal {
   share(time: number): number;
   /** The time the sweep has reached, for the controller: a year or a date. */
   label(time: number): string;
+  /** With start and end (#828): the play head's instant, and the period on show. */
+  instant?(time: number): number;
+  range?: [number, number];
 }
 
 /** Prepares a timeline over the features' rows. Features with no time are always shown. */
-export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[], props: Partial<TimelineProps> & { position?: TimelinePosition }): TimeReveal | null {
+export function timeReveal(
+  rows: readonly (Record<string, unknown> | undefined)[],
+  props: Partial<EventTimelineProps> & { position?: TimelinePosition; instant?: TimelineInstant; now?: () => number },
+): TimeReveal | null {
   const o = { ...TIMELINE_DEFAULTS, ...props };
   if (!o.column) return null;
+  if (o.end_column) return eventReveal(rows, { ...o, column: o.column, end_column: o.end_column }, props);
   const column = o.column;
   let min = Infinity;
   let max = -Infinity;
@@ -339,6 +353,78 @@ export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[
       if (o.keep) return { alpha: appear, fresh };
       const fade = since > window ? Math.max(0, 1 - (since - window) / (window * 0.5)) : 1;
       return { alpha: appear * fade, fresh };
+    },
+  };
+}
+
+/**
+ * A timeline over things that start and end (#828): the play head is an instant in the period on
+ * show, each item's strength comes from its start and end (coming up, start moment, on, winding
+ * down), and items outside the period are hidden. The play head is the table's shared one when it
+ * runs (#829), else where the controller holds it in the period, else now when now is in the
+ * period, else a sweep through the period every `duration_s`.
+ */
+function eventReveal(
+  rows: readonly (Record<string, unknown> | undefined)[],
+  o: EventTimelineProps & { column: string; end_column: string },
+  props: { position?: TimelinePosition; instant?: TimelineInstant; now?: () => number },
+): TimeReveal | null {
+  const zone = tableTimeZone();
+  let min = Infinity;
+  let max = -Infinity;
+  for (const row of rows) {
+    const s = timeValue(row?.[o.column]);
+    const e = timeValue(row?.[o.end_column]);
+    if (Number.isFinite(s)) [min, max] = [Math.min(min, s), Math.max(max, Number.isFinite(e) ? e : s)];
+  }
+  if (!Number.isFinite(min)) return null;
+  const clockNow = props.now ?? (() => Date.now());
+  // The period is worked out again only when the day changes, so "tonight" moves on at midnight.
+  let rangeDay = '';
+  let range: [number, number] = [min, max];
+  const rangeAt = (now: number) => {
+    const day = new Date(now).toISOString().slice(0, 13);
+    if (day !== rangeDay) {
+      rangeDay = day;
+      range = periodRange(o.period, now, o, zone, [min, max]);
+    }
+    return range;
+  };
+  const duration = Math.max(1, o.duration_s);
+  const cycle = duration + Math.max(0, o.hold_s);
+  const head = (time: number): { at: number; pace: number } => {
+    const shared = props.instant?.();
+    if (shared && Number.isFinite(shared.at)) return shared;
+    const now = clockNow();
+    const [a, b] = rangeAt(now);
+    const held = props.position?.();
+    if (held !== null && held !== undefined && Number.isFinite(held)) return { at: a + Math.min(1, Math.max(0, held)) * (b - a), pace: 0 };
+    if (now >= a && now < b) return { at: now, pace: 1000 };
+    const share = Math.min(1, (((time % cycle) + cycle) % cycle) / duration);
+    return { at: a + share * (b - a), pace: (b - a) / duration };
+  };
+  return {
+    share: (time) => {
+      const [a, b] = rangeAt(clockNow());
+      return Math.min(1, Math.max(0, (head(time).at - a) / (b - a || 1)));
+    },
+    instant: (time) => head(time).at,
+    get range() {
+      return rangeAt(clockNow());
+    },
+    label: (time) => {
+      const [a, b] = rangeAt(clockNow());
+      return eventTimeLabel(head(time).at, zone, b - a <= 7 * 24 * 3600000);
+    },
+    at(row, time) {
+      const s = timeValue(row?.[o.column]);
+      if (!Number.isFinite(s)) return { alpha: 1, fresh: 0 };
+      const e = timeValue(row?.[o.end_column]);
+      const end = Number.isFinite(e) ? e : null;
+      if (!inRange(s, end, rangeAt(clockNow()), o)) return { alpha: 0, fresh: 0 };
+      const { at, pace } = head(time);
+      const seen = eventStrength(s, end, at, o, pace);
+      return { alpha: seen.alpha, fresh: seen.fresh };
     },
   };
 }
