@@ -305,6 +305,495 @@ declare module "@mrstudio/sdk/expression" {
     /** Evaluates an expression once: for a value read now and then, not per feature. */
     export function evaluateExpression(expr: unknown, scope?: ExpressionScope): unknown;
 }
+declare module "@mrstudio/sdk/blocks/geo" {
+    import type { SiteInfo } from "@mrstudio/sdk/types";
+    /** A position in table metres. */
+    export type Point = readonly [x: number, y: number];
+    /** A position in WGS84. */
+    export type LonLat = readonly [lon: number, lat: number];
+    export interface TableFrame {
+        readonly width: number;
+        readonly height: number;
+        /** WGS84 to table metres. */
+        toTable(lonLat: LonLat): [number, number];
+        /** Table metres to WGS84. */
+        toLonLat(point: Point): [number, number];
+        /** Whether a point is on the table, with an optional margin in metres. */
+        contains(point: Point, margin?: number): boolean;
+    }
+    /**
+     * The table frame of a site. Uses the same tangent-plane projection and grid
+     * rotation as the engine (`mrs-site` projection, `mrs-engine` grid), so a point
+     * drawn by a block lands on the cell a kernel computed for it.
+     */
+    export function tableFrame(site: Pick<SiteInfo, 'origin' | 'extent'>): TableFrame;
+    export function distance(a: Point, b: Point): number;
+    /** A polyline with its running length, so a position along it is a binary search. */
+    export interface MeasuredPath {
+        readonly points: readonly Point[];
+        /** Distance from the start to each point, in metres. */
+        readonly stations: readonly number[];
+        readonly length: number;
+    }
+    export function measurePath(points: readonly Point[]): MeasuredPath;
+    /** The point at a fraction (0..1) of a path's length, and the heading there in radians. */
+    export function pointAlong(path: MeasuredPath, fraction: number): {
+        point: [number, number];
+        heading: number;
+    };
+    /** A curved line between two points, for flows that have no street route. `bend` is the sag as a share of the distance. */
+    export function arc(from: Point, to: Point, bend?: number, segments?: number): [number, number][];
+    /** Rings of one polygon: the outer ring first, then holes. */
+    export type Polygon = readonly (readonly Point[])[];
+    export function pointInRing(point: Point, ring: readonly Point[]): boolean;
+    export function pointInPolygon(point: Point, polygon: Polygon): boolean;
+    /** Area-weighted centre of a polygon's outer ring. Falls back to the mean of its points. */
+    export function centroid(polygon: Polygon): [number, number];
+    /** Distance from a point to the nearest segment of a line. */
+    export function distanceToLine(point: Point, line: readonly Point[]): number;
+}
+declare module "@mrstudio/sdk/blocks/sources" {
+    import type { MeasuredPath, Polygon, TableFrame } from "@mrstudio/sdk/blocks/geo";
+    export interface Source<T> {
+        /** Reads the value once. */
+        load(): Promise<T>;
+        /** Calls back with the value now and whenever it changes. Returns a function that stops watching. */
+        watch(onValue: (value: T) => void, onError?: (error: Error) => void): () => void;
+    }
+    /** The part of `fetch` the sources use, so tests and the host gateway can stand in for it. */
+    export type Fetcher = (url: string) => Promise<{
+        ok: boolean;
+        status: number;
+        text(): Promise<string>;
+        json(): Promise<unknown>;
+    }>;
+    export interface SourceOptions {
+        fetch?: Fetcher;
+    }
+    /** A source over a fixed value or a one-off read. */
+    export function staticSource<T>(read: () => Promise<T> | T): Source<T>;
+    /** Derives a source from another, for reshaping a service's reply into what a block wants. */
+    export function mapSource<T, U>(source: Source<T>, map: (value: T) => U): Source<U>;
+    export interface GeoJsonFeature {
+        type: 'Feature';
+        id?: string | number;
+        geometry: {
+            type: string;
+            coordinates: any;
+        } | null;
+        properties: Record<string, any> | null;
+    }
+    export interface GeoJsonCollection {
+        type: 'FeatureCollection';
+        features: GeoJsonFeature[];
+        [key: string]: unknown;
+    }
+    /** A GeoJSON FeatureCollection in WGS84, from a URL or an object already in hand. */
+    export function geojsonSource(input: string | GeoJsonCollection, options?: SourceOptions): Source<GeoJsonCollection>;
+    type Properties = Record<string, any>;
+    /** A filled shape: a building, a district, a grid cell. */
+    export interface Area<P = Properties> {
+        id: string | number;
+        polygons: Polygon[];
+        centre: [number, number];
+        properties: P;
+    }
+    /** A line: a street, a route, a flow between two nodes. */
+    export interface Path<P = Properties> extends MeasuredPath {
+        id: string | number;
+        properties: P;
+    }
+    /** A point: a node, a stop, a point of interest. */
+    export interface Spot<P = Properties> {
+        id: string | number;
+        point: [number, number];
+        properties: P;
+    }
+    export interface Shapes<P = Properties> {
+        areas: Area<P>[];
+        paths: Path<P>[];
+        spots: Spot<P>[];
+    }
+    /**
+     * Turns GeoJSON into shapes in table metres, sorted by geometry type. `idProperty`
+     * names the property that identifies a feature; without it the feature's own id or
+     * its index is used. Multi-part lines and points become one shape per part.
+     */
+    export function readShapes<P = Properties>(collection: GeoJsonCollection, frame: TableFrame, idProperty?: string): Shapes<P>;
+    export type Row = Record<string, string | number>;
+    /**
+     * Parses CSV text with a header row. Handles quoted fields, doubled quotes and
+     * both line endings. Cells that look like numbers become numbers; the separator
+     * is detected from the header (comma, semicolon or tab).
+     */
+    export function parseCsv(text: string): Row[];
+    /** Rows of a CSV file, from a URL. */
+    export function csvSource(url: string, options?: SourceOptions): Source<Row[]>;
+    /** Columns of a table as arrays, e.g. one hourly series per column. */
+    export function columns(rows: Row[], names: string[]): Record<string, number[]>;
+    export interface LiveOptions<T> extends SourceOptions {
+        /** Seconds between reads. */
+        every: number;
+        /** Turns the reply into the value. Default: the JSON body. */
+        parse?: (body: unknown) => T;
+        /** Longest wait after repeated failures, in seconds. Default: ten times `every`. */
+        maxBackoff?: number;
+        /** For tests. */
+        timer?: {
+            set(run: () => void, ms: number): unknown;
+            clear(handle: unknown): void;
+        };
+    }
+    /**
+     * A JSON endpoint read on an interval. Watchers share one poll loop, which runs
+     * only while someone is watching. A failed read keeps the last good value, reports
+     * the error and backs off, so a service that is down does not blank the table.
+     */
+    export function liveSource<T = unknown>(url: string, options: LiveOptions<T>): Source<T>;
+    /** Lower-cases and strips accents and punctuation, so 'Kårhus' and 'karhus' are the same key. */
+    export function foldKey(value: unknown): string;
+    /**
+     * Attaches table rows to shapes by a shared key, e.g. a CSV of energy classes onto
+     * building footprints. Returns how many shapes found a row, so a layer can say when
+     * its data does not match its geometry instead of drawing nothing.
+     */
+    export function joinRows<S extends {
+        properties: Record<string, any>;
+    }>(shapes: S[], rows: Row[], keys: {
+        shape: string;
+        row: string;
+        fold?: boolean;
+    }): {
+        matched: number;
+        unmatched: S[];
+    };
+}
+declare module "@mrstudio/sdk/time" {
+    /** Minutes that `timeZone` is ahead of UTC at the given instant. */
+    export function zoneOffsetMinutes(utcMs: number, timeZone: string): number;
+    /**
+     * The UTC instant of a wall-clock time in a time zone, as an RFC 3339 string.
+     * `date` is YYYY-MM-DD and `hour` is decimal hours, 0 to 24.
+     */
+    export function zonedTimeToUtc(date: string, hour: number, timeZone: string | null): string;
+    /** Formats decimal hours as HH:MM. */
+    export function formatHour(hour: number): string;
+}
+declare module "@mrstudio/sdk/time-read" {
+    /** What a text was read as. */
+    export type TimeKind = 'instant' | 'date' | 'time' | 'year' | 'number';
+    export interface TimeRead {
+        /** ms since 1970 UTC. A date is its midnight in the zone, a year its 1 January; a time of day is
+         *  minutes after midnight; a number that isn't a time is itself. */
+        value: number;
+        kind: TimeKind;
+        /** The text said its own zone (Z or an offset), so the table's zone was not used. */
+        zoned?: boolean;
+    }
+    /** Day first (05/12 = 5 December, Europe) or month first (05/12 = 12 May, US). */
+    export type DayOrder = 'dmy' | 'mdy';
+    export interface TimeReadOptions {
+        /** IANA zone for times without one. Default: the table's (`setTableTimeZone`), else this computer's. */
+        zone?: string | null;
+        /** For 05/12/2026. Default 'dmy' unless the zone is in the Americas. */
+        order?: DayOrder;
+        /** For a date without a year ("5 dec"): the year that puts it nearest this instant. Default now. */
+        near?: number;
+        /** Plain numbers: 'auto' reads 1e9..1e11 as Unix seconds and 1e11..1e14 as ms, else as numbers
+         *  (years 1000-2200 as years); 'seconds', 'ms' or 'excel' (days since 1899-12-30) force a reading. */
+        numbers?: 'auto' | 'seconds' | 'ms' | 'excel' | 'plain';
+    }
+    /** The table's time zone, which times without one are read in. The runtime sets it from the site. */
+    export function setTableTimeZone(zone: string | null | undefined): void;
+    /** The zone times are read in now: the table's, else this computer's. */
+    export function tableTimeZone(): string;
+    /** The instant of a wall-clock time in a zone. Two passes settle the offset across a summer time change. */
+    export function wallToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, zone: string): number;
+    /**
+     * Reads one time. Returns null when the text isn't a time (it never guesses).
+     * `readTime('2026-12-05 19:00', { zone: 'Europe/Stockholm' })` → `{ value: <18:00 UTC>, kind: 'instant' }`.
+     */
+    export function readTime(input: unknown, options?: TimeReadOptions): TimeRead | null;
+    /** A start and an end read from one text. `end` is null for a single time. */
+    export interface TimeRange {
+        start: TimeRead;
+        end: TimeRead | null;
+    }
+    /**
+     * Reads a range written in one field: "30 nov – 28 mar", "19:00–21:00", "5 dec 2026 19:00 - 21:30",
+     * "2026-12-05T19:00/2026-12-05T21:00". An end that is only a time takes the start's date; an end
+     * date before the start moves to the next year ("30 nov – 28 mar"). A single time gives `end: null`.
+     */
+    export function readTimeRange(input: unknown, options?: TimeReadOptions): TimeRange | null;
+    /** A date and a time from separate columns, as one instant in the zone. */
+    export function combineDateTime(date: unknown, time: unknown, options?: TimeReadOptions): TimeRead | null;
+    /** How a column of times reads, for the import step. */
+    export interface TimeColumnRead {
+        /** The kind most rows read as, or null when under half read as times. */
+        kind: TimeKind | null;
+        /** Rows that read, of rows with a value. */
+        read: number;
+        of: number;
+        /** Indexes of rows with a value that didn't read (first 20), to list instead of guessing. */
+        unreadable: number[];
+        /** Day-first and month-first both fit every row (05/04 never 25/04): ask the author. */
+        ambiguous: boolean;
+        /** The order the column reads in: 'mdy' when some row only fits month first. */
+        order: DayOrder;
+        /** Plain numbers that look like Unix seconds or milliseconds. */
+        numbers: 'seconds' | 'ms' | null;
+    }
+    /** Looks at a column's values and says how they read: the kind, the day order, and what didn't read. */
+    export function readTimeColumn(values: readonly unknown[], options?: TimeReadOptions): TimeColumnRead;
+    /**
+     * How a read time is shown back to the author: "Sat 5 Dec 2026, 19:00, Stockholm time".
+     * `lang` 'sv' gives "lör 5 dec. 2026 19:00, Stockholmstid"-style Swedish from the platform.
+     */
+    export function describeTime(read: TimeRead, options?: {
+        zone?: string | null;
+        lang?: 'en' | 'sv';
+    }): string;
+}
+declare module "@mrstudio/sdk/readers" {
+    export type RowFormat = 'json' | 'geojson' | 'csv' | 'ical' | 'jsonld';
+    export type ReadRow = Record<string, unknown>;
+    export interface RowsRead {
+        format: RowFormat;
+        rows: ReadRow[];
+        /** JSON: the lists of objects in the answer, longest first, to pick `list` from. */
+        lists?: {
+            path: string;
+            count: number;
+        }[];
+        /** JSON: the list the rows came from. */
+        list?: string;
+    }
+    export interface ReadOptions {
+        format?: RowFormat;
+        /** JSON: where the list is, as dotted keys. Default: the longest list of objects. */
+        list?: string;
+        /** Helps the guess: the answer's content type or the file's name. */
+        contentType?: string;
+        name?: string;
+    }
+    /** Which reader fits a text, from its content type, its name, then its first characters. */
+    export function detectFormat(text: string, hint?: {
+        contentType?: string;
+        name?: string;
+    }): RowFormat;
+    /** Reads rows from a text in any of the formats. Throws with a sentence when the text isn't that format. */
+    export function readRows(text: string, options?: ReadOptions): RowsRead;
+    /** The value at dotted keys; a number picks from a list. */
+    export function valueAt(value: unknown, path: string): unknown;
+    /** Every list of objects in a JSON value, by its dotted path ('' for the value itself), longest first. */
+    export function listPaths(value: unknown, depth?: number): {
+        path: string;
+        count: number;
+    }[];
+    /** Nested objects become dotted keys; lists and plain values stay as they are. */
+    export function flattenRow(item: Record<string, unknown>, prefix?: string, out?: ReadRow, depth?: number): ReadRow;
+    /** The events of an iCal calendar, one row each. RRULE, RDATE and EXDATE are kept for Occurrences (#824). */
+    export function readIcal(text: string): ReadRow[];
+    /** schema.org Events anywhere in a JSON-LD value (a list, `@graph`, nested `subEvent`), one row each. */
+    export function readJsonLdEvents(value: unknown): ReadRow[];
+}
+declare module "@mrstudio/sdk/occurrences" {
+    /** One time an item is on. */
+    export interface Occurrence {
+        /** The item's own id; the occurrence's is `<parent>#<n>`. */
+        parent: string;
+        id: string;
+        start: number;
+        end: number | null;
+    }
+    export interface OccurrenceOptions {
+        /** The window, ms. Default: from 24 h before now to 60 days after. */
+        from?: number;
+        to?: number;
+        zone?: string;
+        /** The most occurrences one item gives. Default 400. */
+        max?: number;
+    }
+    /** An iCal RRULE's parts. */
+    export function parseRrule(rule: string): Record<string, string>;
+    /** The starts an RRULE gives from a first start, up to `to`. Null when the rule is one this does not read. */
+    export function rruleStarts(first: number, rule: string, options: {
+        to: number;
+        zone: string;
+        max: number;
+        exdates?: number[];
+    }): number[] | null;
+    /** Weekly opening hours read from text: per weekday (0 Sunday … 6 Saturday), [open, close] in minutes. */
+    export function readOpeningHours(text: string): Map<number, [number, number][]> | null;
+    /**
+     * Every time an item is on within the window: its dates, or its repeat rule (an RRULE or weekly
+     * opening hours) between its start and end, or its own start and end. A long exhibition with
+     * hours gives one occurrence per open day; without hours it stays one.
+     */
+    export function occurrencesOf(item: {
+        id: string;
+        start: number | null;
+        end: number | null;
+        dates?: [number, number | null][];
+        repeat?: string | null;
+        exdates?: number[];
+    }, options?: OccurrenceOptions): Occurrence[];
+}
+declare module "@mrstudio/sdk/venues" {
+    export interface Venue {
+        name: string;
+        aliases: string[];
+        lon: number;
+        lat: number;
+    }
+    /** A name as venues are matched: no accents, case, punctuation or words like "the". */
+    export function venueKey(name: string): string;
+    /** Reads a venue list: `name`, `aliases` (separated by `|` or `;`), `lon`, `lat`. Rows without a position are left out. */
+    export function readVenues(csv: string): Venue[];
+    /** A venue list as CSV, for the table to keep. */
+    export function venuesCsv(venues: readonly Venue[]): string;
+    /** A place that no venue matched: its name, an address if the items had one, and how many items name it. */
+    export interface UnknownPlace {
+        place: string;
+        address: string;
+        count: number;
+    }
+    /** The venue for a place or address, by name or alias; an address matches on its street part too. */
+    export function findVenue(venues: readonly Venue[], place: string, address?: string): Venue | null;
+    /**
+     * Gives items without coordinates the spot of their venue. Answers the items (with lon and lat
+     * filled where a venue matched) and the places still unknown, most named first.
+     */
+    export function placeItems<T extends {
+        lon: number | null;
+        lat: number | null;
+        place: string;
+        address: string;
+    }>(items: readonly T[], venues: readonly Venue[]): {
+        items: T[];
+        unknown: UnknownPlace[];
+    };
+    /** A position from what an author pastes: "57.70, 11.97", "11.97 57.70" (lon first when it can only be), or a map link. */
+    export function readPosition(text: string): {
+        lon: number;
+        lat: number;
+    } | null;
+}
+declare module "@mrstudio/sdk/feed-groups" {
+    export interface FeedGroup {
+        name: string;
+        /** A palette slot (`@cat1`) or `#rrggbb`. */
+        colour?: string;
+        /** The provider's categories this group takes, compared without case, accents or punctuation. */
+        match: string[];
+        /** Only in this season, as `MM-DD/MM-DD` (it may wrap the new year: `11-15/01-06`). */
+        season?: string;
+    }
+    /** The group items no group takes. */
+    export const OTHER_GROUP = "Other";
+    /** Whether an instant is in a season `MM-DD/MM-DD`, at the table. An unreadable season is always on. */
+    export function inSeason(season: string | undefined, ms: number | null, zone?: string): boolean;
+    /** The group an item with these categories is in, on at `at`; null when no group takes it. */
+    export function groupOf(categories: readonly string[], groups: readonly FeedGroup[], at?: number | null, zone?: string): FeedGroup | null;
+    /** Each category in some rows with how many items have it, most first: what the editor lists to map. */
+    export function categoryCounts(items: readonly {
+        category: readonly string[];
+    }[]): {
+        category: string;
+        count: number;
+    }[];
+}
+declare module "@mrstudio/sdk/feed-map" {
+    import type { SiteFeed } from "@mrstudio/sdk/types";
+    import { type ReadRow } from "@mrstudio/sdk/readers";
+    import { type OccurrenceOptions } from "@mrstudio/sdk/occurrences";
+    import { type UnknownPlace, type Venue } from "@mrstudio/sdk/venues";
+    import { type FeedGroup } from "@mrstudio/sdk/feed-groups";
+    /** The roles a field can fill. */
+    export const FEED_ROLES: readonly ["id", "title", "start", "end", "dates", "repeat", "lon", "lat", "place", "address", "category", "link", "free"];
+    export type FeedRole = (typeof FEED_ROLES)[number];
+    /** Which field (a dotted path in the rows) fills each role, and which other fields to keep. */
+    export type FeedMapping = Partial<Record<FeedRole, string>> & {
+        keep?: string[];
+    };
+    /** Each role in words, for the editor's mapping table and the MCP. */
+    export const FEED_ROLE_WORDS: Record<FeedRole, {
+        name: string;
+        tip: string;
+    }>;
+    /** Fields that hold pictures are never kept from a feed: their rights belong to the photographer. */
+    export const PICTURE_FIELD: RegExp;
+    /** The fields rows have, as dotted paths, in the order first seen (pictures left out). */
+    export function fieldsOf(rows: readonly ReadRow[], sample?: number): string[];
+    /** Guesses the mapping from field names, checked against values (a start must read as a time, a latitude as -90..90). */
+    export function guessMapping(rows: readonly ReadRow[]): FeedMapping;
+    /** One item of a feed, read through its mapping. Times are ms; a missing end is null. */
+    export interface MappedItem {
+        id: string;
+        title: string;
+        start: number | null;
+        end: number | null;
+        /** Every date when there is a list of them; [start, end] pairs. */
+        dates: [number, number | null][];
+        /** A repeat rule (RRULE) or weekly opening hours, as written, and dates the rule skips (#824). */
+        repeat: string | null;
+        exdates: number[];
+        lon: number | null;
+        lat: number | null;
+        place: string;
+        address: string;
+        category: string[];
+        link: string;
+        free: boolean | null;
+        /** The kept fields, by their last name. */
+        keep: Record<string, unknown>;
+    }
+    /** Rows through a mapping. Times without a zone are read in `zone`, else the table's. */
+    export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options?: {
+        zone?: string;
+    }): MappedItem[];
+    /**
+     * GeoJSON points of the items that have a place on the map, one per occurrence within the window
+     * (#824), each with its `parent`; the items without a place are counted.
+     */
+    export function itemsToGeojson(items: readonly MappedItem[], window?: OccurrenceOptions, groups?: {
+        groups?: readonly FeedGroup[];
+        other_group?: string;
+        other_colour?: string;
+    }): {
+        type: 'FeatureCollection';
+        features: unknown[];
+        unplaced: number;
+        unknown?: UnknownPlace[];
+    };
+    /** The site's feeds, so a feed read by its address is mapped as site.json says. The runtime sets it. */
+    export function setSiteFeeds(feeds: Record<string, SiteFeed> | null | undefined): void;
+    /** The feed a URL reads (`/api/feeds/<name>`), if it is one. */
+    export function feedAt(url: string): {
+        name: string;
+        feed: SiteFeed;
+    } | null;
+    /**
+     * A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none).
+     * Items without coordinates take their spot from `venues` (#825); the places still unknown are
+     * listed in `unknown`, most named first.
+     */
+    export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string, window?: OccurrenceOptions, venues?: readonly Venue[]): ReturnType<typeof itemsToGeojson>;
+    /**
+     * A feed's first page, as the host asks for it (`datafeeds::address` and `page_address`): the
+     * path on the connection's server, with the paging parameters for page one.
+     */
+    export function feedFirstPage(base: string, feed: Pick<SiteFeed, 'path' | 'pages'>): string;
+    /**
+     * The credits of the feeds a custom layer reads (#831), as they are shown while it is on:
+     * "Source: goteborg.com/Göteborg & Co (CC BY 4.0)". Needs no setup by the author.
+     */
+    export function feedCredits(recipe: {
+        data?: readonly {
+            dataset?: string;
+        }[];
+    } | null | undefined, feeds: Record<string, SiteFeed> | null | undefined): string[];
+}
 declare module "@mrstudio/sdk/types" {
     import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
     import type { PeriodUnit } from "@mrstudio/sdk/period";
@@ -346,6 +835,11 @@ declare module "@mrstudio/sdk/types" {
          * Time slider is a share of its series but reads "19:00" (#338).
          */
         shows?: string;
+        /**
+         * A shared value with a time strip to draw behind the slider (#829): items per hour by group,
+         * night shaded, and where items start (`EventBars`). Tapping the strip jumps there.
+         */
+        bars?: string;
     }
     export interface SelectControl extends ControlBase {
         type: 'select';
@@ -939,6 +1433,8 @@ declare module "@mrstudio/sdk/types" {
         } | null;
         /** Datasets layers may read, by name: site-relative paths served under `/site/`. */
         data: Record<string, string>;
+        /** Datasets from web feeds (#820), by name: fetched by the host through Sources, read at `/api/feeds/<name>`. */
+        feeds?: Record<string, SiteFeed>;
         tv?: TvConfig | null;
         /** How the table's surfaces render (#134). Without it, `good`. */
         /** How the table renders (#134) and its interface sounds' volume, 0 to 1 (#703). */
@@ -956,6 +1452,39 @@ declare module "@mrstudio/sdk/types" {
         /** The credit lines the table's data asks for (#731), each once, for the Credits page. */
         attributions?: string[];
     }
+    /** A dataset from a web feed (#820), as site.json writes it. */
+    export interface SiteFeed {
+        name?: string;
+        /** The connection in Sources it is fetched through. */
+        source: string;
+        path?: string;
+        /** Where the list of items is in a JSON answer, as dotted keys. */
+        list?: string;
+        pages?: {
+            by: 'page' | 'offset' | 'next';
+            param?: string;
+            size_param?: string;
+            size?: number;
+            next?: string;
+            max?: number;
+        };
+        every_min?: number;
+        preset?: string;
+        /** Which field fills each role of an item (#822). Guessed when left out. */
+        mapping?: import("@mrstudio/sdk/feed-map").FeedMapping;
+        /** The venue list (#825): a CSV in the table's folder (name, aliases, lon, lat) giving items without coordinates a spot. */
+        venues?: string;
+        /** The category map (#826): provider categories folded into groups, tried in order. */
+        groups?: import("@mrstudio/sdk/feed-groups").FeedGroup[];
+        /** The credit the source asks for (#831), shown while a layer reading the feed is on, and its licence. */
+        credit?: string;
+        licence?: string;
+        /** The group of items no group takes, and its colour. Default `Other`, `@neutral`. */
+        other_group?: string;
+        other_colour?: string;
+    }
+    /** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */
+    export function datasetUrl(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): string | null;
     /** A placed 3D model: a file in the site folder and the numbers that put it on the ground. */
     export interface SiteMesh {
         path: string;
@@ -1250,169 +1779,6 @@ declare module "@mrstudio/sdk/service" {
         /** 0..1, or absent while the service does not say. */
         progress?: number;
     }
-}
-declare module "@mrstudio/sdk/blocks/geo" {
-    import type { SiteInfo } from "@mrstudio/sdk/types";
-    /** A position in table metres. */
-    export type Point = readonly [x: number, y: number];
-    /** A position in WGS84. */
-    export type LonLat = readonly [lon: number, lat: number];
-    export interface TableFrame {
-        readonly width: number;
-        readonly height: number;
-        /** WGS84 to table metres. */
-        toTable(lonLat: LonLat): [number, number];
-        /** Table metres to WGS84. */
-        toLonLat(point: Point): [number, number];
-        /** Whether a point is on the table, with an optional margin in metres. */
-        contains(point: Point, margin?: number): boolean;
-    }
-    /**
-     * The table frame of a site. Uses the same tangent-plane projection and grid
-     * rotation as the engine (`mrs-site` projection, `mrs-engine` grid), so a point
-     * drawn by a block lands on the cell a kernel computed for it.
-     */
-    export function tableFrame(site: Pick<SiteInfo, 'origin' | 'extent'>): TableFrame;
-    export function distance(a: Point, b: Point): number;
-    /** A polyline with its running length, so a position along it is a binary search. */
-    export interface MeasuredPath {
-        readonly points: readonly Point[];
-        /** Distance from the start to each point, in metres. */
-        readonly stations: readonly number[];
-        readonly length: number;
-    }
-    export function measurePath(points: readonly Point[]): MeasuredPath;
-    /** The point at a fraction (0..1) of a path's length, and the heading there in radians. */
-    export function pointAlong(path: MeasuredPath, fraction: number): {
-        point: [number, number];
-        heading: number;
-    };
-    /** A curved line between two points, for flows that have no street route. `bend` is the sag as a share of the distance. */
-    export function arc(from: Point, to: Point, bend?: number, segments?: number): [number, number][];
-    /** Rings of one polygon: the outer ring first, then holes. */
-    export type Polygon = readonly (readonly Point[])[];
-    export function pointInRing(point: Point, ring: readonly Point[]): boolean;
-    export function pointInPolygon(point: Point, polygon: Polygon): boolean;
-    /** Area-weighted centre of a polygon's outer ring. Falls back to the mean of its points. */
-    export function centroid(polygon: Polygon): [number, number];
-    /** Distance from a point to the nearest segment of a line. */
-    export function distanceToLine(point: Point, line: readonly Point[]): number;
-}
-declare module "@mrstudio/sdk/blocks/sources" {
-    import type { MeasuredPath, Polygon, TableFrame } from "@mrstudio/sdk/blocks/geo";
-    export interface Source<T> {
-        /** Reads the value once. */
-        load(): Promise<T>;
-        /** Calls back with the value now and whenever it changes. Returns a function that stops watching. */
-        watch(onValue: (value: T) => void, onError?: (error: Error) => void): () => void;
-    }
-    /** The part of `fetch` the sources use, so tests and the host gateway can stand in for it. */
-    export type Fetcher = (url: string) => Promise<{
-        ok: boolean;
-        status: number;
-        text(): Promise<string>;
-        json(): Promise<unknown>;
-    }>;
-    export interface SourceOptions {
-        fetch?: Fetcher;
-    }
-    /** A source over a fixed value or a one-off read. */
-    export function staticSource<T>(read: () => Promise<T> | T): Source<T>;
-    /** Derives a source from another, for reshaping a service's reply into what a block wants. */
-    export function mapSource<T, U>(source: Source<T>, map: (value: T) => U): Source<U>;
-    export interface GeoJsonFeature {
-        type: 'Feature';
-        id?: string | number;
-        geometry: {
-            type: string;
-            coordinates: any;
-        } | null;
-        properties: Record<string, any> | null;
-    }
-    export interface GeoJsonCollection {
-        type: 'FeatureCollection';
-        features: GeoJsonFeature[];
-        [key: string]: unknown;
-    }
-    /** A GeoJSON FeatureCollection in WGS84, from a URL or an object already in hand. */
-    export function geojsonSource(input: string | GeoJsonCollection, options?: SourceOptions): Source<GeoJsonCollection>;
-    type Properties = Record<string, any>;
-    /** A filled shape: a building, a district, a grid cell. */
-    export interface Area<P = Properties> {
-        id: string | number;
-        polygons: Polygon[];
-        centre: [number, number];
-        properties: P;
-    }
-    /** A line: a street, a route, a flow between two nodes. */
-    export interface Path<P = Properties> extends MeasuredPath {
-        id: string | number;
-        properties: P;
-    }
-    /** A point: a node, a stop, a point of interest. */
-    export interface Spot<P = Properties> {
-        id: string | number;
-        point: [number, number];
-        properties: P;
-    }
-    export interface Shapes<P = Properties> {
-        areas: Area<P>[];
-        paths: Path<P>[];
-        spots: Spot<P>[];
-    }
-    /**
-     * Turns GeoJSON into shapes in table metres, sorted by geometry type. `idProperty`
-     * names the property that identifies a feature; without it the feature's own id or
-     * its index is used. Multi-part lines and points become one shape per part.
-     */
-    export function readShapes<P = Properties>(collection: GeoJsonCollection, frame: TableFrame, idProperty?: string): Shapes<P>;
-    export type Row = Record<string, string | number>;
-    /**
-     * Parses CSV text with a header row. Handles quoted fields, doubled quotes and
-     * both line endings. Cells that look like numbers become numbers; the separator
-     * is detected from the header (comma, semicolon or tab).
-     */
-    export function parseCsv(text: string): Row[];
-    /** Rows of a CSV file, from a URL. */
-    export function csvSource(url: string, options?: SourceOptions): Source<Row[]>;
-    /** Columns of a table as arrays, e.g. one hourly series per column. */
-    export function columns(rows: Row[], names: string[]): Record<string, number[]>;
-    export interface LiveOptions<T> extends SourceOptions {
-        /** Seconds between reads. */
-        every: number;
-        /** Turns the reply into the value. Default: the JSON body. */
-        parse?: (body: unknown) => T;
-        /** Longest wait after repeated failures, in seconds. Default: ten times `every`. */
-        maxBackoff?: number;
-        /** For tests. */
-        timer?: {
-            set(run: () => void, ms: number): unknown;
-            clear(handle: unknown): void;
-        };
-    }
-    /**
-     * A JSON endpoint read on an interval. Watchers share one poll loop, which runs
-     * only while someone is watching. A failed read keeps the last good value, reports
-     * the error and backs off, so a service that is down does not blank the table.
-     */
-    export function liveSource<T = unknown>(url: string, options: LiveOptions<T>): Source<T>;
-    /** Lower-cases and strips accents and punctuation, so 'Kårhus' and 'karhus' are the same key. */
-    export function foldKey(value: unknown): string;
-    /**
-     * Attaches table rows to shapes by a shared key, e.g. a CSV of energy classes onto
-     * building footprints. Returns how many shapes found a row, so a layer can say when
-     * its data does not match its geometry instead of drawing nothing.
-     */
-    export function joinRows<S extends {
-        properties: Record<string, any>;
-    }>(shapes: S[], rows: Row[], keys: {
-        shape: string;
-        row: string;
-        fold?: boolean;
-    }): {
-        matched: number;
-        unmatched: S[];
-    };
 }
 declare module "@mrstudio/sdk/blocks/view" {
     import type { CanvasOverlay } from "@mrstudio/sdk/layer";
@@ -3060,17 +3426,6 @@ declare module "@mrstudio/sdk/flow" {
         update(dt: number): void;
     }
 }
-declare module "@mrstudio/sdk/time" {
-    /** Minutes that `timeZone` is ahead of UTC at the given instant. */
-    export function zoneOffsetMinutes(utcMs: number, timeZone: string): number;
-    /**
-     * The UTC instant of a wall-clock time in a time zone, as an RFC 3339 string.
-     * `date` is YYYY-MM-DD and `hour` is decimal hours, 0 to 24.
-     */
-    export function zonedTimeToUtc(date: string, hour: number, timeZone: string | null): string;
-    /** Formats decimal hours as HH:MM. */
-    export function formatHour(hour: number): string;
-}
 declare module "@mrstudio/sdk/clock" {
     import type { LayerClock, LayerManifest, RangeControl } from "@mrstudio/sdk/types";
     /** The control a layer's time runs on: its `clock: hour` or `clock: progress` range, if it has one. */
@@ -3254,12 +3609,12 @@ declare module "@mrstudio/sdk/data" {
      */
     export function fetchFromHost(url: string, signal?: AbortSignal, attempts?: number, init?: RequestInit): Promise<Response>;
     /** Whether the site provides a named dataset. */
-    export function hasSiteData(site: Pick<SiteInfo, 'data'>, name: string): boolean;
+    export function hasSiteData(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): boolean;
     /**
      * Loads a named dataset from the site package as JSON. The name comes from the
      * layer's `requires.data`; the site maps it to a file under `data` in site.json.
      */
-    export function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data'>, name: string, signal?: AbortSignal): Promise<T>;
+    export function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string, signal?: AbortSignal): Promise<T>;
     /**
      * Loads a raster dataset laid on the site grid (#196): a GeoTIFF, or a folder of one GeoTIFF per hour
      * (`pet_08.tif` .. `pet_20.tif`), in any coordinate system the host reads. Values are exact (f32), NaN where
@@ -4408,6 +4763,160 @@ declare module "@mrstudio/sdk/palette" {
      */
     export function projectionWarning(hex: string): string | null;
 }
+declare module "@mrstudio/sdk/event-time" {
+    export type EventPeriod = 'all' | 'tonight' | 'weekend' | 'next7' | 'rolling' | 'custom';
+    export interface EventTimeProps {
+        /** The column with each item's end. With it, the timeline shows items by start and end. */
+        end_column: string | null;
+        /** Which stretch of time the table shows. */
+        period: EventPeriod;
+        /** For `custom`: the first and last day, as dates or date-times. */
+        from: string | null;
+        to: string | null;
+        /** For `rolling`: hours ahead of now. */
+        rolling_h: number;
+        /** Minutes before its start that an item shows faintly as coming up. */
+        lead_min: number;
+        /** Seconds of its start moment, at the play head's pace. */
+        start_s: number;
+        /** Minutes after its end that it winds down. */
+        tail_min: number;
+        /** Items longer than this many hours are long-running… */
+        long_h: number;
+        /** …and shown at this level, 0 to 1. */
+        long_level: number;
+        /** Minutes an item without an end lasts. */
+        default_min: number;
+        /** Playing, how many seconds of the play head pass each second (3600: an hour a second). 0 or 1: live when now is in the period, else through it in `duration_s`. */
+        speed: number;
+    }
+    export const EVENT_TIME_DEFAULTS: EventTimeProps;
+    export const EVENT_PERIODS: [EventPeriod, string][];
+    export type EventPhase = 'off' | 'coming' | 'starting' | 'on' | 'winding';
+    const DAY: number;
+    /**
+     * How strongly an item shows at the play head `at` (all in ms): 0 to 1, how fresh its start is,
+     * and its phase. `pace` is play-head ms per real second (1000 live), so the start moment lasts
+     * `start_s` seconds as the viewer sees it whatever the speed.
+     */
+    export function eventStrength(start: number, end: number | null, at: number, props?: Partial<EventTimeProps>, pace?: number): {
+        alpha: number;
+        fresh: number;
+        phase: EventPhase;
+        age: number;
+    };
+    /**
+     * The stretch of time a period stands for, around `now`, at the table: tonight is 17:00 to 03:00
+     * (after midnight it is still last night), this weekend Friday 17:00 to Monday 00:00 (the coming
+     * one from Monday to Thursday), the next 7 days from this morning, a rolling window from an hour
+     * ago. `span` is the data's own first and last time, for `all`.
+     */
+    export function periodRange(period: EventPeriod | string | undefined, now: number, props?: Partial<EventTimeProps>, zone?: string, span?: [number, number]): [number, number];
+    /**
+     * The play head as the controller and TV show it, at the table: "Sat 19:30" within a week, where
+     * the weekday says which day, else "Sat 5 Dec, 19:30".
+     */
+    export function eventTimeLabel(ms: number, zone?: string, short?: boolean): string;
+    /** Whether an item from `start` to `end` is on at some time in a range (with its lead and tail). */
+    export function inRange(start: number, end: number | null, range: [number, number], props?: Partial<EventTimeProps>): boolean;
+    export { DAY as EVENT_DAY_MS };
+    /** What the controller's time strip draws (#829): items on per bin, by group, nights, and where items start. */
+    export interface EventBars {
+        /** The period, ms. */
+        from: number;
+        to: number;
+        /** Each bin's share of the period where it starts, and how many items are on in it, by group. */
+        bins: {
+            at: number;
+            counts: Record<string, number>;
+        }[];
+        /** Group colours (CSS), in legend order. */
+        groups: {
+            name: string;
+            colour: string;
+        }[];
+        /** Night, as [from, to] shares of the period. */
+        nights: [number, number][];
+        /** Where items start, as shares of the period, sorted: the controller's Next start. */
+        starts: number[];
+        /** The bin's length, minutes. */
+        bin_min: number;
+    }
+    /**
+     * The time strip's numbers for some items over a period: hourly bins within eight days, else
+     * daily; night from the sun at `where` (or 22:00 to 06:00 without it).
+     */
+    export function eventBars(items: readonly {
+        start: number;
+        end: number | null;
+        group?: string;
+    }[], range: [number, number], options?: {
+        colours?: Record<string, string>;
+        where?: {
+            lat: number;
+            lon: number;
+        };
+        zone?: string;
+        props?: Partial<EventTimeProps>;
+        sunAltitude?: (ms: number, lat: number, lon: number) => number;
+    }): EventBars;
+    /** One thing on (or coming up) at the play head, as phones and the controller list it (#832). */
+    export interface WhatsOnItem {
+        id: string;
+        title: string;
+        /** Its time at the table, such as "19:00–22:00", or "Fri 19:00 – Sun 17:00" across days. */
+        when: string;
+        place: string | null;
+        group: string | null;
+        /** CSS colour of its group, when known. */
+        colour: string | null;
+        free: boolean | null;
+        link: string | null;
+        /** `coming` up within its lead, or `on` (starting, on or winding down). */
+        state: 'coming' | 'on';
+        /** How far off the table it is, metres, when it is shown at the edge (#834). */
+        away_m: number | null;
+        start: number;
+    }
+    /** What is on at the play head (#832): for the phones' list and the TV's count. */
+    export interface WhatsOn {
+        /** The play head, ms, and how the table says it ("Sat 20:00"). */
+        at: number;
+        label: string;
+        /** How many are on now, and by group (legend order, then the rest). */
+        total: number;
+        groups: {
+            name: string;
+            colour: string | null;
+            count: number;
+        }[];
+        /** On now first (by start), then coming up; at most `max`. */
+        items: WhatsOnItem[];
+    }
+    /** The time of one item at the table, short: the same day "19:00–22:00", else with the days. */
+    export function eventSpan(start: number, end: number | null, zone?: string): string;
+    /**
+     * What is on at `at` among `items` (#832): each item's phase from `eventStrength`, on before
+     * coming up, the count by group. Colours come from `colours` by group name.
+     */
+    export function whatsOn(items: readonly {
+        id: string;
+        start: number;
+        end: number | null;
+        title: string;
+        place?: string | null;
+        group?: string | null;
+        free?: boolean | null;
+        link?: string | null;
+        away_m?: number | null;
+    }[], at: number, o?: {
+        props?: Partial<EventTimeProps>;
+        zone?: string;
+        colours?: Record<string, string>;
+        order?: string[];
+        max?: number;
+    }): WhatsOn;
+}
 declare module "@mrstudio/sdk/svg-check" {
     /** The most a drawing may weigh. */
     export const SVG_MAX_BYTES = 200000;
@@ -4440,6 +4949,7 @@ declare module "@mrstudio/sdk/icon-files" {
     export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
 }
 declare module "@mrstudio/sdk/marks" {
+    import { eventBars, type EventBars, type EventPhase, type EventTimeProps, type WhatsOn } from "@mrstudio/sdk/event-time";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
     /** Point marks a look can draw. `icon` draws the pictogram named by the `icon` prop. */
@@ -4498,6 +5008,13 @@ declare module "@mrstudio/sdk/marks" {
         series: string[] | null;
     }
     export const TIMELINE_DEFAULTS: TimelineProps;
+    /** A timeline's props with the time settings for things that start and end (#828). */
+    export type EventTimelineProps = TimelineProps & Partial<EventTimeProps>;
+    /** The shared play head as an instant (#829): ms since 1970 and its pace (play-head ms per real second), or null. */
+    export type TimelineInstant = () => {
+        at: number;
+        pace: number;
+    } | null;
     /** Where a timeline is held, as a share of its span, or null to let it play (the controller's Play and When). */
     export type TimelinePosition = () => number | null;
     /** A time as a person reads it: a year as it is, a date as a date. */
@@ -4537,15 +5054,30 @@ declare module "@mrstudio/sdk/marks" {
         at(props: Record<string, unknown> | undefined, time: number): {
             alpha: number;
             fresh: number;
+            phase?: EventPhase;
+            age?: number;
         };
         /** Where the sweep is, as a share of the span. */
         share(time: number): number;
         /** The time the sweep has reached, for the controller: a year or a date. */
         label(time: number): string;
+        /** With start and end (#828): the play head's instant, and the period on show. */
+        instant?(time: number): number;
+        range?: [number, number];
+        /** With start and end: the controller's time strip (#829), its groups from `group` and coloured as given. */
+        bars?(options: Parameters<typeof eventBars>[2]): EventBars;
+        /** With start and end: what is on at the play head (#832), for phones and the TV. */
+        onNow?(time: number, options?: {
+            colours?: Record<string, string>;
+            order?: string[];
+            max?: number;
+        }): WhatsOn;
     }
     /** Prepares a timeline over the features' rows. Features with no time are always shown. */
-    export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[], props: Partial<TimelineProps> & {
+    export function timeReveal(rows: readonly (Record<string, unknown> | undefined)[], props: Partial<EventTimelineProps> & {
         position?: TimelinePosition;
+        instant?: TimelineInstant;
+        now?: () => number;
     }): TimeReveal | null;
 }
 declare module "@mrstudio/sdk/places" {
@@ -4663,6 +5195,11 @@ declare module "@mrstudio/sdk/places" {
             readonly what: "The places, with a column naming a sound file (#150). Until audio lands, the bars move by weight and activity.";
             readonly example: "{\"properties\":{\"name\":\"Park\",\"sound\":\"blackbird.mp3\"}}";
         };
+        readonly events: {
+            readonly file: "events (a feed, or any points with a start and an end)";
+            readonly what: "Points with when each thing starts and ends (#830). Give the layer a Time motion that reads start and end, and each effect plays a prelude while its event is coming up, a start moment and a wind-down. Without times each place plays them in turn.";
+            readonly example: "{\"properties\":{\"title\":\"Jazz night\",\"start\":\"2026-12-05T19:00\",\"end\":\"2026-12-05T22:00\",\"group\":\"Music\"}}";
+        };
         readonly raster: {
             readonly file: "places.geojson (density)";
             readonly what: "Points turned into a density surface. The places and any targets count, each by its weight.";
@@ -4672,32 +5209,6 @@ declare module "@mrstudio/sdk/places" {
     export type PlaceDataKind = keyof typeof PLACE_DATA_HELP;
     /** What each column a motion reads means. */
     export const PLACE_COLUMN_HELP: Record<string, string>;
-}
-declare module "@mrstudio/sdk/schemes" {
-    export interface CategoryScheme {
-        id: string;
-        label: string;
-        /** The categories in order, with their colours. */
-        classes: {
-            value: string;
-            color: string;
-        }[];
-        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
-        normalise(value: unknown): string | null;
-    }
-    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
-    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
-    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
-    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
-    /** A value's colour in a scheme, or null when the value is not one of its classes. */
-    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
-    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
-    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
-    /**
-     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
-     * `auto` (or nothing) picks the one every value belongs to.
-     */
-    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
 }
 declare module "@mrstudio/sdk/audio" {
     /** How a sound motion plays its points' sounds. */
@@ -4918,8 +5429,9 @@ declare module "@mrstudio/sdk/audio" {
     /** Where a sound named in a layer's setting is: a bare file name is one of the site's sounds (`data/sounds/`), else a path in the site. */
     export function soundFilePath(name: string | null | undefined): string | null;
 }
-declare module "@mrstudio/sdk/place-motions" {
-    import type { View } from "@mrstudio/sdk/blocks/view";
+declare module "@mrstudio/sdk/place-paint" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    import type { Pen, View } from "@mrstudio/sdk/blocks/view";
     import type { PlaceData, PlaceDataKind } from "@mrstudio/sdk/places";
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";
     /** One style knob of a motion, shown as a slider in the builder's Motion tab. */
@@ -4932,7 +5444,7 @@ declare module "@mrstudio/sdk/place-motions" {
         value: number;
         unit?: string;
     }
-    export type PlaceMotionGroup = 'Place motions' | 'Circular waves' | 'Cultural gravity';
+    export type PlaceMotionGroup = 'Place motions' | 'Circular waves' | 'Cultural gravity' | 'Event effects';
     export interface PlaceMotionDef {
         id: string;
         group: PlaceMotionGroup;
@@ -4963,15 +5475,34 @@ declare module "@mrstudio/sdk/place-motions" {
          * Without it the motion simply runs.
          */
         stage?: () => PlaceStage;
+        /**
+         * When each place's event is on (#830), from the look's Time motion with start and end: how
+         * strongly it shows at draw `time`, how fresh its start is, and its phase. Event effects play
+         * a prelude while it is coming up, a start moment, and a wind-down; without it each place
+         * plays them in turn on its own. Other motions ignore it.
+         */
+        envelope?: (place: number, time: number) => PlaceGlow;
+        /** The places' own rows and the block's text props, for motions that read them (Each kind its own, #830). */
+        rows?: readonly Record<string, unknown>[];
+        options?: Record<string, unknown>;
+        /** Fit to these places instead of `data`'s, so a motion drawn over part of the places keeps the whole's scale. */
+        fitTo?: Pick<PlaceData, 'places'>;
+    }
+    /** One place's event at a moment (#830): see `eventStrength`. */
+    export interface PlaceGlow {
+        alpha: number;
+        fresh: number;
+        phase: 'off' | 'coming' | 'starting' | 'on' | 'winding';
+        /** Seconds since its start as the viewer sees them: negative before, Infinity while held. */
+        age: number;
     }
     export interface PlaceStage {
         revealed: number;
         since: number;
     }
-    /** The sub-steps of a place motion that steps (#341), for the controller's strip. */
-    export function placeStepTitles(motion: string): string[];
     /** Seconds between one place appearing and the next, and how long the motion takes to fade in. */
     export const ARRIVAL_S = 0.6;
+    export const MOTION_IN_S = 1.5;
     /** Knobs every place motion has. */
     export const SHARED_KNOBS: PlaceKnob[];
     /** How far apart the preview's places are, in du (see `placeSpacing`). */
@@ -4993,10 +5524,99 @@ declare module "@mrstudio/sdk/place-motions" {
     export function placeSpacing(points: readonly (readonly [number, number])[]): number;
     /** The fit of the places in `data` on a table of `u` metres per du, times the author's `scale`. */
     export function placeFit(data: Pick<PlaceData, 'places'>, u: number, scale?: number): Fit;
-    type Canvas = HTMLCanvasElement | OffscreenCanvas;
+    export const WHITE: Rgba;
+    export const clamp: (v: number, a: number, b: number) => number;
+    export const ease: (x: number) => number;
+    export const easeIO: (x: number) => number;
+    export const TAU: number;
+    export type Canvas = HTMLCanvasElement | OffscreenCanvas;
+    export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
     /** A canvas to draw into off screen, or null where there is none (tests). */
     export function makeCanvas(w: number, h: number): Canvas | null;
-    /** Every place motion, in the preview's order. */
+    /** Pixels for one frame, with the preview's helpers: everything in du. */
+    export class Painter {
+        readonly pen: Pen;
+        readonly s: number;
+        /** Pixels per du of a mark (a dot, a line's width, a glow). */
+        readonly ms: number;
+        readonly view: View;
+        readonly u: number;
+        readonly glowLevel: number;
+        constructor(view: View, fit: Fit, glowLevel: number);
+        x(xd: number, yd: number): [number, number];
+        /** du to pixels, for distances on the map: reach, radius, how far something travels. */
+        l(d: number): number;
+        /** du to pixels, for the size of a mark: a dot, a line's width, a glow. */
+        m(d: number): number;
+        glow(xd: number, yd: number, rd: number, c: Rgba, a: number): void;
+        dot(xd: number, yd: number, rd: number, c: Rgba, a?: number): void;
+        ring(xd: number, yd: number, rd: number, c: Rgba, a: number, widthD: number): void;
+        line(ax: number, ay: number, bx: number, by: number, c: Rgba, a: number, widthD: number): void;
+        /** Fills a footprint (rings in du), each point moved by `move` first. */
+        footprint(rings: [number, number][][], fill: string, move?: (x: number, y: number) => [number, number]): void;
+        /** Draws an off-screen raster over the whole table. */
+        raster(canvas: Canvas, W: number, H: number): void;
+    }
+    /** The places and site in design units, shared by every motion of one setup. */
+    export interface Scene {
+        W: number;
+        H: number;
+        places: {
+            x: number;
+            y: number;
+            w: number;
+            c: Rgba;
+        }[];
+        nodes: {
+            x: number;
+            y: number;
+        }[];
+        edges: [number, number, number][];
+        adj: [number, number][][];
+        placeNode: number[];
+        /** Street distance (du) from each place to every node. */
+        pdist: Float64Array[];
+        buildings: [number, number, number, number][];
+        /** Each building's footprint rings, in du, matching `buildings`. */
+        footprints: [number, number][][][];
+        targets: {
+            x: number;
+            y: number;
+        }[];
+    }
+    export function sceneOf(data: PlaceData, u: number): Scene;
+    /** Common setup: the scene, the props with defaults, and a painter per frame. */
+    export function setup(def: Pick<PlaceMotionDef, 'knobs'>, env: PlaceEnv): {
+        scene: Scene;
+        k: Record<string, number>;
+        frame: (view: View, time: number, alpha: number, body: (p: Painter, t: number) => void) => void;
+        rnd: import("@mrstudio/sdk/blocks/motion").Random;
+        fit: Fit;
+    };
+    /** Places appearing one after another, `age` seconds after the first: a ring opens out and a glow stays. */
+    export function arrivals(p: Painter, scene: Scene, age: number): void;
+    /** Event-driven mass: weight × an envelope that swells when something is on (activity). */
+    export function massOf(env: PlaceEnv, scene: Scene): (i: number, t: number) => number;
+    export function hexRgba(hex: string): Rgba;
+}
+declare module "@mrstudio/sdk/event-effects" {
+    import type { PlaceGlow, PlaceMotionDef } from "@mrstudio/sdk/place-paint";
+    /** The sequence a place plays on its own (no event times): coming up, start, on, wind-down, rest. */
+    export function ambientGlow(place: number, time: number): PlaceGlow;
+    /** The effect a kind of event gets unless the author picks one: by its words, else festoon lights. */
+    export function eventEffectFor(...texts: unknown[]): string;
+    /** The ids of the six effects, for pickers. */
+    export const EVENT_EFFECT_IDS: string[];
+    /** The event effects (#830): the mix first, then the six. */
+    export const EVENT_EFFECTS: readonly PlaceMotionDef[];
+}
+declare module "@mrstudio/sdk/place-motions" {
+    import type { PlaceMotionDef } from "@mrstudio/sdk/place-paint";
+    export { ARRIVAL_S, PREVIEW_SPACING_DU, SHARED_KNOBS, makeCanvas, placeFit, placeSpacing } from "@mrstudio/sdk/place-paint";
+    export type { Fit, PlaceEnv, PlaceGlow, PlaceKnob, PlaceMotionDef, PlaceMotionGroup, PlaceStage } from "@mrstudio/sdk/place-paint";
+    /** The sub-steps of a place motion that steps (#341), for the controller's strip. */
+    export function placeStepTitles(motion: string): string[];
+    /** Every place motion, in the preview's order, then the event effects (#830). */
     export const PLACE_MOTIONS: readonly PlaceMotionDef[];
     export const PLACE_MOTION_IDS: string[];
     export function placeMotion(id: string): PlaceMotionDef | undefined;
@@ -5147,20 +5767,64 @@ declare module "@mrstudio/sdk/networks" {
         streets?: string;
     };
 }
-declare module "@mrstudio/sdk/recipe" {
+declare module "@mrstudio/sdk/spread" {
+    export interface SpreadInput {
+        /** Stable across frames: the point's id or index. */
+        key: string | number;
+        x: number;
+        y: number;
+        /** Its drawn radius, px. */
+        r: number;
+    }
+    export interface SpreadOffset {
+        dx: number;
+        dy: number;
+        /** The true spot, when this point was moved off it. */
+        from: [number, number] | null;
+    }
+    /**
+     * Where each point goes: groups of points closer than their radii are spread evenly around their
+     * centre, the first towards `room` (a point with the most free space, such as the table's middle).
+     */
+    export function spreadPoints(points: readonly SpreadInput[], room?: [number, number], options?: {
+        gap?: number;
+    }): SpreadOffset[];
+    /** Spreads points frame by frame, gliding each to and from its place (about a third of a second). */
+    export class Spreader {
+        private shown;
+        private last;
+        frame(points: readonly SpreadInput[], room: [number, number], time: number): SpreadOffset[];
+    }
+}
+declare module "@mrstudio/sdk/schemes" {
+    export interface CategoryScheme {
+        id: string;
+        label: string;
+        /** The categories in order, with their colours. */
+        classes: {
+            value: string;
+            color: string;
+        }[];
+        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
+        normalise(value: unknown): string | null;
+    }
+    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
+    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
+    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
+    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
+    /** A value's colour in a scheme, or null when the value is not one of its classes. */
+    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
+    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
+    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
+    /**
+     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
+     * `auto` (or nothing) picks the one every value belongs to.
+     */
+    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
+}
+declare module "@mrstudio/sdk/recipe-scales" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    import type { Shapes } from "@mrstudio/sdk/blocks/sources";
-    import type { View } from "@mrstudio/sdk/blocks/view";
-    import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";
-    import type { Arrows, PointShape, TimelinePosition, TimelineProps } from "@mrstudio/sdk/marks";
-    import { SoundStage } from "@mrstudio/sdk/audio";
-    import type { SoundProps } from "@mrstudio/sdk/audio";
-    import type { PlaceExtras, PlaceTables } from "@mrstudio/sdk/places";
-    import type { PlaceStage } from "@mrstudio/sdk/place-motions";
-    import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
-    import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
-    import type { ExpressionScope } from "@mrstudio/sdk/expression";
     /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
     export type Paint = string | PaintBy;
     export interface PaintBy {
@@ -5200,6 +5864,53 @@ declare module "@mrstudio/sdk/recipe" {
         by: string;
         range: [number, number];
     };
+    type Props = Record<string, any>;
+    /** The numeric values of a column, skipping blanks. */
+    export function columnNumbers(rows: readonly Props[], column: string): number[];
+    /** The distinct values of a column, most common first. */
+    export function columnCategories(rows: readonly Props[], column: string): string[];
+    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
+    export function profileColumns(rows: readonly Props[]): {
+        name: string;
+        kind: 'number' | 'category';
+        distinct: number;
+    }[];
+    /** Class breaks for numbers: the upper bound of each class but the last. */
+    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
+    /**
+     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
+     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
+     * `n - 1` breaks, each the lowest value of the class above it.
+     */
+    export function naturalBreaks(sorted: readonly number[], n: number): number[];
+    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
+    export interface PaintScale {
+        colour(properties: Props): Rgba;
+        legend: {
+            label: string;
+            color: string;
+        }[];
+    }
+    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
+    /** A size scale over the rows, in table mm. */
+    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
+}
+declare module "@mrstudio/sdk/recipe" {
+    import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
+    import type { View } from "@mrstudio/sdk/blocks/view";
+    import type { Point } from "@mrstudio/sdk/blocks/geo";
+    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    import type { Arrows, PointShape, TimelinePosition, TimelineProps } from "@mrstudio/sdk/marks";
+    import { SoundStage } from "@mrstudio/sdk/audio";
+    import type { SoundProps } from "@mrstudio/sdk/audio";
+    import type { PlaceExtras, PlaceTables } from "@mrstudio/sdk/places";
+    import type { PlaceStage } from "@mrstudio/sdk/place-motions";
+    import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
+    import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
+    import type { ExpressionScope } from "@mrstudio/sdk/expression";
+    import type { EventBars, WhatsOn } from "@mrstudio/sdk/event-time";
+    import type { Paint, Size } from "@mrstudio/sdk/recipe-scales";
+    export * from "@mrstudio/sdk/recipe-scales";
     /** `raster`: a GeoTIFF of values on the table's grid (#601), drawn by raster-look.ts. */
     export type GeometryKind = 'points' | 'lines' | 'fill' | 'raster';
     /** The props of each look block, with their defaults. */
@@ -5218,6 +5929,13 @@ declare module "@mrstudio/sdk/recipe" {
         /** The mark: a circle, square, diamond, triangle, ring, or the pictogram named by `icon`. */
         shape: PointShape;
         icon: string;
+        /** Points on at the same time at one spot move apart around it, with an arrow back to it (#827). */
+        spread: boolean;
+        /**
+         * Points off the table but within this many metres of its edge show at the edge, with a chevron
+         * pointing their way (#834); they carry `away_m`, their distance, for the controller. 0: off.
+         */
+        edge_m: number;
     }
     export interface LinesProps {
         color: Paint;
@@ -5258,6 +5976,8 @@ declare module "@mrstudio/sdk/recipe" {
             label: any;
             shape: "circle";
             icon: string;
+            spread: false;
+            edge_m: number;
         };
         lines: {
             color: string;
@@ -5407,36 +6127,6 @@ declare module "@mrstudio/sdk/recipe" {
     export const MOTIONS_FOR: Record<GeometryKind, (keyof typeof MOTION_DEFAULTS)[]>;
     /** The look a geometry gets by default (D2: a single file can be a layer). */
     export function lookFor(shapes: Shapes): GeometryKind;
-    type Props = Record<string, any>;
-    /** The numeric values of a column, skipping blanks. */
-    export function columnNumbers(rows: readonly Props[], column: string): number[];
-    /** The distinct values of a column, most common first. */
-    export function columnCategories(rows: readonly Props[], column: string): string[];
-    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
-    export function profileColumns(rows: readonly Props[]): {
-        name: string;
-        kind: 'number' | 'category';
-        distinct: number;
-    }[];
-    /** Class breaks for numbers: the upper bound of each class but the last. */
-    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
-    /**
-     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
-     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
-     * `n - 1` breaks, each the lowest value of the class above it.
-     */
-    export function naturalBreaks(sorted: readonly number[], n: number): number[];
-    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
-    export interface PaintScale {
-        colour(properties: Props): Rgba;
-        legend: {
-            label: string;
-            color: string;
-        }[];
-    }
-    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
-    /** A size scale over the rows, in table mm. */
-    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
     /**
      * Metres on the ground per millimetre on the physical table. Sizes in a recipe are table
      * millimetres (E5: a line 2 mm, a point 4 mm), so they look the same on a 1 m and a 3 m table.
@@ -5463,6 +6153,18 @@ declare module "@mrstudio/sdk/recipe" {
         };
         /** With a Through time motion (#95): the year or date on show now, for the controller. */
         timeLabel?(time: number): string;
+        /** With start and end times: where the play head is, as a share of the period, for the time strip. */
+        timeShare?(time: number): number;
+        /** With start and end times (#829): the controller's time strip, items per hour by group. */
+        bars?(options?: {
+            where?: {
+                lat: number;
+                lon: number;
+            };
+            sunAltitude?: (ms: number, lat: number, lon: number) => number;
+        }): EventBars;
+        /** With start and end (#832): what is on at the play head, for phones, the controller and the TV. */
+        onNow?(time: number): WhatsOn;
     }
     /** A point's sound as the controller shows it. */
     export interface SoundCard {
@@ -5512,6 +6214,11 @@ declare module "@mrstudio/sdk/recipe" {
             inputs?: NetworkInputs;
             position?: () => number;
         };
+        /** The table's size in metres, for points shown at its edge (#834). Set by whoever draws the recipe. */
+        table?: {
+            width: number;
+            height: number;
+        };
     }
     /** Props of a look block over its defaults, with control overrides (`look.<id>.<prop>`) applied. */
     export function lookProps<K extends GeometryKind>(kind: K, block: RecipeBlock, overrides?: Record<string, unknown>): (typeof LOOK_DEFAULTS)[K];
@@ -5520,6 +6227,15 @@ declare module "@mrstudio/sdk/recipe" {
      * table millimetre (`metresPerTableMm`).
      */
     export function compileLook(block: RecipeBlock, shapes: Shapes, palette: ResolvedPalette, mm: number, motion?: LookMotion, overrides?: Record<string, unknown>): CompiledLook | null;
+    /**
+     * The points on the table, plus those off it but within `reach` metres of its edge, brought in to
+     * `inset` metres inside the edge, with `away_m` (how far they are) in their properties. The rest
+     * are left out.
+     */
+    export function edgeSpots(spots: readonly Spot[], reach: number, table: {
+        width: number;
+        height: number;
+    }, inset: number): Spot[];
     /** The share of each line drawn so far, for a draw-in reveal. */
     export function drawnShare(index: number, count: number, time: number, drawIn: DrawInProps | null): number;
     /** The files a place motion block reads, by role, for whoever loads them. */
@@ -5616,6 +6332,38 @@ declare module "@mrstudio/sdk/raster-look" {
      * glow. `field` is a frame of f32 values with NaN where there is no data.
      */
     export function rasterPicture(field: FieldFrame, props: RasterProps, palette: ResolvedPalette): RasterPicture;
+}
+declare module "@mrstudio/sdk/feed-presets" {
+    import type { CustomLayer, SiteFeed } from "@mrstudio/sdk/types";
+    export interface FeedPreset {
+        id: string;
+        /** What Sources and the Data feed dialog call it. */
+        name: string;
+        purpose: string;
+        /** The Sources connection it reads through: open, no key. */
+        source: {
+            id: string;
+            name: string;
+            url: string;
+        };
+        /** The feed as site.json keeps it, without `source` (the connection's id). */
+        feed: Omit<SiteFeed, 'source'>;
+        /** The feed's name on a table that has none yet. */
+        dataset: string;
+        /** The effect each group plays (#830), by group name. */
+        effects: Record<string, string>;
+        /** Where the provider's terms are. */
+        terms: string;
+    }
+    export const FEED_PRESETS: readonly FeedPreset[];
+    /** A preset by its id, or the one whose address a source has. */
+    export function feedPreset(id: string | undefined, url?: string): FeedPreset | undefined;
+    /**
+     * A layer for a feed of events (#833): dots coloured by group and spaced out where several share a
+     * spot (#827), shown while each is on through the next seven days (#828), each group with its
+     * effect (#830). Events up to 500 m off the table show at its edge, pointing their way (#834). Phones, the controller and the TV get What's on (#832) and the credit (#831).
+     */
+    export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): CustomLayer;
 }
 declare module "@mrstudio/sdk/isovist" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
@@ -6186,6 +6934,12 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/colormap";
     export * from "@mrstudio/sdk/flow";
     export * from "@mrstudio/sdk/time";
+    export * from "@mrstudio/sdk/time-read";
+    export * from "@mrstudio/sdk/readers";
+    export * from "@mrstudio/sdk/feed-map";
+    export * from "@mrstudio/sdk/occurrences";
+    export * from "@mrstudio/sdk/venues";
+    export * from "@mrstudio/sdk/feed-groups";
     export * from "@mrstudio/sdk/clock";
     export * from "@mrstudio/sdk/format";
     export * from "@mrstudio/sdk/controls";
@@ -6208,6 +6962,8 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/marks";
     export * from "@mrstudio/sdk/places";
     export * from "@mrstudio/sdk/place-motions";
+    export { EVENT_EFFECTS, EVENT_EFFECT_IDS, ambientGlow, eventEffectFor } from "@mrstudio/sdk/event-effects";
+    export * from "@mrstudio/sdk/feed-presets";
     export * from "@mrstudio/sdk/networks";
     export * from "@mrstudio/sdk/voices";
     export * from "@mrstudio/sdk/audio";
@@ -6234,4 +6990,6 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/data-query";
     export * from "@mrstudio/sdk/period";
     export * from "@mrstudio/sdk/glyphs";
+    export * from "@mrstudio/sdk/spread";
+    export * from "@mrstudio/sdk/event-time";
 }

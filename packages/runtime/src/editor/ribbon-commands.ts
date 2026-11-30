@@ -142,6 +142,7 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     },
     'data.file': { run: () => addData(ed) },
     'data.open': { run: () => openDialog(ed, 'open-data') },
+    'data.feed': { run: () => openDialog(ed, 'feed') },
     'media.picture': { run: () => void addMedia(ed, ['picture']) },
     'media.video': { run: () => void addMedia(ed, ['video']) },
     'media.sound': { run: () => void addMedia(ed, ['sound']) },

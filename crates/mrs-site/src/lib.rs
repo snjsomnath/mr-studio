@@ -111,6 +111,9 @@ pub struct SiteInfo {
     /// Datasets layers may read, by name, as site-relative paths served under `/site/`.
     /// Holds the scene's `buildings` and `trees` and everything in the manifest's `data`.
     pub data: BTreeMap<String, String>,
+    /// Datasets from web feeds (#820), by name, served at `/api/feeds/<name>` as last fetched.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub feeds: BTreeMap<String, Feed>,
     /// The site's TV dashboard settings (theme, pages), as written. Validated on the TV by `@mrstudio/dashboard`.
     pub tv: Option<serde_json::Value>,
     /// How the table's surfaces render (#134), as written: `quality` is `draft`, `good` or `best`.
@@ -319,6 +322,107 @@ impl Site {
         }
         out.extend(self.custom_problems());
         out.extend(self.service_problems());
+        out.extend(self.feed_problems());
+        out
+    }
+
+    /// The web feeds under `feeds` (#820).
+    fn feed_problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (id, feed) in &self.manifest.feeds {
+            let at = format!("feeds.{id}");
+            if !is_instance_id(id) {
+                out.push(format!("{at}: a name is lowercase letters, digits and dashes"));
+            }
+            if self.data().contains_key(id) {
+                out.push(format!("{at}: a dataset from a file has this name too"));
+            }
+            if !is_instance_id(&feed.source) {
+                out.push(format!("{at}.source: name a connection in Sources by its id"));
+            }
+            if feed.path.contains("://") && !(feed.path.starts_with("https://") || feed.path.starts_with("http://")) {
+                out.push(format!("{at}.path: an address starts with http:// or https://"));
+            }
+            if feed.every_min.is_some_and(|m| !m.is_finite() || m < Feed::MIN_EVERY_MIN) {
+                out.push(format!("{at}.every_min: at least {} minutes", Feed::MIN_EVERY_MIN));
+            }
+            if let Some(venues) = &feed.venues {
+                match self.resolve(venues) {
+                    None => out.push(format!("{at}.venues: '{venues}' leaves the site folder")),
+                    Some(path) if !path.is_file() => out.push(format!("{at}.venues: '{venues}' does not exist")),
+                    Some(_) if !venues.to_ascii_lowercase().ends_with(".csv") => {
+                        out.push(format!("{at}.venues: a venue list is a CSV file"))
+                    }
+                    Some(_) => {}
+                }
+            }
+            let colour_ok = |c: &str| {
+                c.strip_prefix('@').is_some_and(|slot| !slot.is_empty() && slot.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'))
+                    || (c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()))
+            };
+            let mut group_names = std::collections::BTreeSet::new();
+            for (i, group) in feed.groups.iter().enumerate() {
+                let g = format!("{at}.groups[{i}]");
+                if group.name.trim().is_empty() {
+                    out.push(format!("{g}.name: a group needs a name"));
+                } else if !group_names.insert(group.name.trim().to_lowercase()) {
+                    out.push(format!("{g}.name: '{}' is used twice", group.name));
+                }
+                if group.colour.as_deref().is_some_and(|c| !colour_ok(c)) {
+                    out.push(format!("{g}.colour: a palette slot such as @cat1, or #rrggbb"));
+                }
+                if let Some(season) = &group.season {
+                    if !season_ok(season) {
+                        out.push(format!("{g}.season: MM-DD/MM-DD, such as 11-15/01-06"));
+                    }
+                }
+            }
+            if feed.other_colour.as_deref().is_some_and(|c| !colour_ok(c)) {
+                out.push(format!("{at}.other_colour: a palette slot such as @neutral, or #rrggbb"));
+            }
+            if let Some(mapping) = &feed.mapping {
+                let picture = |f: &str| {
+                    f.to_ascii_lowercase().split(['.', '_']).any(|p| {
+                        matches!(
+                            p,
+                            "image"
+                                | "images"
+                                | "img"
+                                | "thumbnail"
+                                | "thumb"
+                                | "photo"
+                                | "photos"
+                                | "picture"
+                                | "pictures"
+                                | "bild"
+                                | "bilder"
+                        )
+                    })
+                };
+                if mapping.keep.iter().any(|f| picture(f)) {
+                    out.push(format!(
+                        "{at}.mapping.keep: pictures from a feed are not kept on the table (their rights are the photographer's)"
+                    ));
+                }
+                if mapping.dates.is_some() && mapping.start.is_some() {
+                    out.push(format!("{at}.mapping: give either dates (a list) or start, not both"));
+                }
+            }
+            if let Some(pages) = &feed.pages {
+                if feed.list.is_none() {
+                    out.push(format!("{at}.pages: say where the list is (list) so pages can be joined"));
+                }
+                if pages.by == FeedPaging::Next && pages.next.is_none() {
+                    out.push(format!("{at}.pages.next: say where the next page's address is"));
+                }
+                if pages.by != FeedPaging::Next && pages.param.is_none() {
+                    out.push(format!("{at}.pages.param: name the query parameter for the page"));
+                }
+                if pages.max.is_some_and(|m| m == 0 || m > Feed::MAX_PAGES) {
+                    out.push(format!("{at}.pages.max: 1 to {}", Feed::MAX_PAGES));
+                }
+            }
+        }
         out
     }
 
@@ -474,7 +578,9 @@ impl Site {
                 if data.sources() != 1 {
                     out.push(format!("{at}: give exactly one of dataset, path, wms and tiles"));
                 }
-                if let Some(name) = data.dataset.as_deref().filter(|name| !datasets.contains_key(*name)) {
+                if let Some(name) =
+                    data.dataset.as_deref().filter(|name| !datasets.contains_key(*name) && !self.manifest.feeds.contains_key(*name))
+                {
                     out.push(format!("{at}: the site has no dataset '{name}'"));
                 }
                 if let Some(path) = &data.path {
@@ -566,6 +672,7 @@ impl Site {
             branding: m.branding.clone(),
             calibration: self.calibration.and_then(|c| c.table),
             data: self.data(),
+            feeds: m.feeds.clone(),
             tv: m.tv.clone(),
             display: m.display.clone(),
             palette: m.palette.clone(),
@@ -829,6 +936,16 @@ pub fn site_schema() -> serde_json::Value {
         object.insert("title".into(), "MR Studio site.json".into());
     }
     schema
+}
+
+/// A season `MM-DD/MM-DD` with real months and days (#826).
+fn season_ok(season: &str) -> bool {
+    let day = |md: &str| -> bool {
+        let Some((m, d)) = md.split_once('-') else { return false };
+        let (Ok(m), Ok(d)) = (m.parse::<u32>(), d.parse::<u32>()) else { return false };
+        md.len() == 5 && (1..=12).contains(&m) && (1..=31).contains(&d)
+    };
+    season.split_once('/').is_some_and(|(a, b)| day(a) && day(b))
 }
 
 #[cfg(test)]

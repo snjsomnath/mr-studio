@@ -41,7 +41,13 @@ import {
   type SiteManifest,
 } from './site.ts';
 import type { CustomLayer, LayerRef, Service } from './site-types.ts';
-import type { Control } from '../../sdk/src/types.ts';
+import type { Control, SiteFeed } from '../../sdk/src/types.ts';
+import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
+import { readRows } from '../../sdk/src/readers.ts';
+import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/venues.ts';
+import { categoryCounts } from '../../sdk/src/feed-groups.ts';
+import { FEED_PRESETS, eventsLayer, feedPreset } from '../../sdk/src/feed-presets.ts';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // The package version (the core release it was built with), stamped in by scripts/build.mjs.
 declare const __MRSTUDIO_SERVER_VERSION__: string | undefined;
@@ -125,6 +131,7 @@ const ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint?: boo
   build_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   preview_layer: { readOnlyHint: true, openWorldHint: false },
   add_service: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  add_feed: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   draft_development_request: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   submit_development_request: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   build_experience: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -1331,6 +1338,127 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         m.services = list;
         return { message: `${at_ >= 0 ? 'Replaced' : 'Added'} service '${id}'${url ? ` at ${url}` : `, started from ${cwd}`}. Layers reach it with requires.services ["${id}"] and ctx.service("${id}").`, issues };
       });
+    },
+  );
+
+  tool(
+    'add_feed',
+    {
+      title: 'Add a data feed to a site',
+      description:
+        "A dataset from a web feed (site.json \"feeds\", #820): the host fetches it through a connection in the app's Sources and keys (source: its id; the person adds it there as a Data feed, with any key), page by page, every every_min minutes, and keeps the last good copy so the table works offline. Layers read it by name like any dataset (a custom layer's data { dataset: name }). The mapping says which field fills each role of an item (" + FEED_ROLES.join(', ') + "), as dotted paths in the rows, plus keep (other fields to carry; pictures never are). Give sample (an open https address of the feed, or a file of one of its answers) to see its fields and a guessed mapping; leave mapping out to save the guess, then call again with corrections. Reads JSON, GeoJSON, CSV, iCal and schema.org Event JSON-LD. Items with no coordinates take their spot from the feed's venue list (#825, data/<name>-venues.csv): the sample lists unknown_places, and venues adds positions for them (never guess one: ask the person or use a position they give). Replaces a feed of the same name, keeping its venue list.",
+      inputSchema: {
+        site: z.string(),
+        name: z.string().describe('The dataset name layers use: events'),
+        preset: z.enum(FEED_PRESETS.map((p) => p.id) as [string, ...string[]]).optional().describe('A ready-made feed (#833): goteborg-co fills in the source, address, pages, groups and credit for Göteborg & Co events (open, no key; the person adds "Göteborg & Co events" in Sources and keys). The answer carries layer_recipe, its Events layer, for save_custom_layer'),
+        source: z.string().optional().describe("The Sources connection's id, such as goteborg-co. Required without preset"),
+        path: z.string().optional().describe('Where the feed is on that server: /v1/events?lang=en'),
+        list: z.string().optional().describe('Where the items are in a JSON answer: events, data.items'),
+        pages: z
+          .object({ by: z.enum(['page', 'offset', 'next']), param: z.string().optional(), size_param: z.string().optional(), size: z.number().int().positive().optional(), next: z.string().optional(), max: z.number().int().min(1).max(50).optional() })
+          .optional()
+          .describe('How to ask for more pages: { by: "page", param: "page", size_param: "per_page", size: 100 }'),
+        every_min: z.number().min(5).optional().describe('Minutes between fetches, default 60'),
+        mapping: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional().describe('{ "title": "title.rendered", "dates": "information.dates", "lat": "...", "lon": "...", "keep": ["pricing.free"] }'),
+        sample: z.string().optional().describe('An open https address of the feed, or a file of one of its answers, to read its fields from'),
+        display_name: z.string().optional().describe('Its name for people'),
+        venues: z
+          .array(z.object({ name: z.string().min(1), aliases: z.array(z.string()).optional(), lon: z.number().min(-180).max(180), lat: z.number().min(-90).max(90) }))
+          .optional()
+          .describe('Positions for places the items name, added to the venue list: [{ "name": "Ullevi", "lon": 11.9866, "lat": 57.7058 }]'),
+        groups: z
+          .array(z.object({ name: z.string().min(1), colour: z.string().optional(), match: z.array(z.string()), season: z.string().regex(/^\d{2}-\d{2}\/\d{2}-\d{2}$/).optional() }))
+          .optional()
+          .describe('The category map (#826), tried in order: [{ "name": "Christmas", "colour": "@cat3", "match": ["Jul"], "season": "11-15/01-06" }, { "name": "Music & stage", "match": ["Konsert", "Jul"] }]. A category may be in several groups: a seasonal one first, a year-round one after. Points get group and group_colour; a points look coloured { by: "group", kind: "category" } uses those colours'),
+        other_group: z.string().optional().describe('The group of items no group takes. Default Other'),
+        credit: z.string().optional().describe('The credit the source asks for, shown under the layer while it is on (#831): "Source: goteborg.com/Göteborg & Co". Never in About'),
+        licence: z.string().optional().describe('The data licence named beside the credit: "CC BY 4.0"'),
+        other_colour: z.string().optional().describe('Its colour, default @neutral'),
+      },
+    },
+    async ({ site, name, preset: presetId, source, path, list, pages, every_min, mapping, sample, display_name, venues, groups, other_group, other_colour, credit, licence }) => {
+      // A ready-made feed fills in what was not given (#833).
+      const preset = feedPreset(presetId);
+      if (preset) {
+        source ??= preset.source.id;
+        path ??= preset.feed.path;
+        list ??= preset.feed.list;
+        pages ??= preset.feed.pages;
+        every_min ??= preset.feed.every_min;
+        display_name ??= preset.feed.name;
+        groups ??= preset.feed.groups;
+        other_group ??= preset.feed.other_group;
+        other_colour ??= preset.feed.other_colour;
+        credit ??= preset.feed.credit;
+        licence ??= preset.feed.licence;
+      }
+      if (!source) return fail('Say which Sources connection the feed comes through (source), or give a preset.', undefined, { code: 'invalid_params', next: [] });
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return fail(`'${name}' must be lowercase letters, digits and dashes.`, undefined, { code: 'invalid_params', next: [] });
+      let fields: string[] | undefined;
+      let preview: unknown[] | undefined;
+      let lists: { path: string; count: number }[] | undefined;
+      let counts: { items: number; on_map: number; timed: number } | undefined;
+      let used = mapping as FeedMapping | undefined;
+      let unknownPlaces: { place: string; count: number }[] | undefined;
+      let categories: { category: string; count: number }[] | undefined;
+      // The venue list: the one kept with the feed, plus any given now.
+      const venuesFile = `data/${name}-venues.csv`;
+      let known: Venue[] = [];
+      try {
+        known = readVenues(readFileSync(join(at(site), venuesFile), 'utf8'));
+      } catch {
+        /* none yet */
+      }
+      if (venues?.length) {
+        const added = new Set(venues.map((v) => v.name));
+        known = [...known.filter((v) => !added.has(v.name)), ...venues.map((v) => ({ name: v.name, aliases: v.aliases ?? [], lon: v.lon, lat: v.lat }))];
+      }
+      const unknownRole = Object.keys(mapping ?? {}).find((k) => k !== 'keep' && !(FEED_ROLES as readonly string[]).includes(k));
+      if (unknownRole) return fail(`'${unknownRole}' is not a role. Roles: ${FEED_ROLES.join(', ')}, and keep.`, undefined, { code: 'invalid_params', next: [] });
+      if (sample) {
+        try {
+          let text: string;
+          let type: string | undefined;
+          if (/^https:\/\//.test(sample)) {
+            const res = await fetch(sample, { headers: { accept: 'application/json, text/calendar, text/csv, */*' } });
+            if (!res.ok) throw new Error(`the sample address answered ${res.status}`);
+            text = await res.text();
+            type = res.headers.get('content-type') ?? undefined;
+          } else text = readFileSync(isAbsolute(sample) ? sample : join(at(site), sample), 'utf8');
+          const read = readRows(text, { list, contentType: type, name: sample });
+          list ??= read.list || undefined;
+          lists = read.lists;
+          fields = fieldsOf(read.rows);
+          used ??= guessMapping(read.rows);
+          const placed = placeItems(mapRows(read.rows, used), known);
+          const items = placed.items;
+          unknownPlaces = placed.unknown.slice(0, 30).map((u) => ({ place: u.place, ...(u.address && u.address !== u.place ? { address: u.address } : {}), count: u.count }));
+          counts = { items: items.length, on_map: itemsToGeojson(items).features.length, timed: items.filter((i) => i.start !== null).length };
+          categories = categoryCounts(items).slice(0, 40);
+          preview = items.slice(0, 3).map((i) => ({ title: i.title, start: i.start && new Date(i.start).toISOString(), end: i.end && new Date(i.end).toISOString(), dates: i.dates.length, lon: i.lon, lat: i.lat, place: i.place, category: i.category, link: i.link, free: i.free }));
+        } catch (error) {
+          return fail(`The sample could not be read: ${(error as Error).message}`, undefined, { code: 'sample_unreadable', next: ['Check the address or file, or leave sample out and give mapping by hand.'] });
+        }
+      }
+      if (venues?.length) {
+        mkdirSync(join(at(site), 'data'), { recursive: true });
+        writeFileSync(join(at(site), venuesFile), venuesCsv(known));
+      }
+      let said = '';
+      const out = editScene(site, (m) => {
+        const bag = m as unknown as { feeds?: Record<string, SiteFeed> };
+        const feed: SiteFeed = { source: source!, ...(preset ? { preset: preset.id } : {}), ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}), ...(groups?.length ? { groups } : {}), ...(other_group ? { other_group } : {}), ...(other_colour ? { other_colour } : {}), ...(credit ? { credit } : {}), ...(licence ? { licence } : {}) };
+        const had = Boolean(bag.feeds?.[name]);
+        bag.feeds = { ...(bag.feeds ?? {}), [name]: feed };
+        const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';
+        said = `${had ? 'Replaced' : 'Added'} the feed '${name}' through the source '${source}'.${words} The person needs '${source}' in Sources and keys (a Data feed) on the computer that runs the table. Layers read it as dataset "${name}".`;
+        return { message: said };
+      });
+      if (out.isError) return out;
+      const layerRecipe = preset ? eventsLayer(name, display_name ?? name, preset.effects) : undefined;
+      if (!fields) return layerRecipe ? reply(said, { layer_recipe: layerRecipe, next: [`Save layer_recipe with save_custom_layer to show it on the table.`] }) : out;
+      const placesNext = unknownPlaces?.length ? [`${unknownPlaces.length} places have no position (unknown_places). Ask the person where they are, or for a map link, then call add_feed again with venues. Never guess a position.`] : [];
+      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, ...(layerRecipe ? { layer_recipe: layerRecipe } : {}), next: [...(layerRecipe ? ['Save layer_recipe with save_custom_layer to show it on the table.'] : []), ...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
     },
   );
 

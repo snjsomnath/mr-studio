@@ -15,76 +15,35 @@ import { StreetNetwork } from './blocks/network.ts';
 import { pointAlong } from './blocks/geo.ts';
 import type { MeasuredPath } from './blocks/geo.ts';
 import type { Area, Path, Shapes, Spot } from './blocks/sources.ts';
-import type { View } from './blocks/view.ts';
+import type { Pen, View } from './blocks/view.ts';
 import type { Point } from './blocks/geo.ts';
-import { categorySlots, paletteColour, paletteHex, rampColour } from './palette.ts';
+import { paletteColour, paletteHex } from './palette.ts';
 import type { ResolvedPalette } from './palette.ts';
 import { SERIES_VALUE, TIMELINE_DEFAULTS, arrowMarks, fillArrow, fillIcon, seriesSweep, timeReveal, traceShape } from './marks.ts';
 import type { Arrows, PointShape, SeriesSweep, TimeReveal, TimelinePosition, TimelineProps } from './marks.ts';
 import { placeData } from './places.ts';
-import { pickScheme, schemeColour, schemeOrder } from './schemes.ts';
 import { SOUND_DEFAULTS, SoundStage, soundLabel, soundPath } from './audio.ts';
 import type { SoundProps } from './audio.ts';
 import type { PlaceExtras, PlaceTables } from './places.ts';
 import { ARRIVAL_S, placeMotion, placeUnit } from './place-motions.ts';
-import type { PlaceStage } from './place-motions.ts';
+import type { PlaceGlow, PlaceStage } from './place-motions.ts';
+import { hexRgba } from './place-paint.ts';
 import { NETWORK_DEFAULTS, networkData, networkLook, networkPosition } from './networks.ts';
 import type { NetworkInputs, NetworkProps } from './networks.ts';
 import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from './types.ts';
 import { compileExpression, expression } from './expression.ts';
 import type { ExpressionScope } from './expression.ts';
+import { Spreader } from './spread.ts';
+import type { EventBars, WhatsOn } from './event-time.ts';
+import { paintScale, sizeScale } from './recipe-scales.ts';
+import type { Paint, PaintScale, Size } from './recipe-scales.ts';
+
+export * from './recipe-scales.ts';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Props = Record<string, any>;
 
 type Properties = Record<string, any>;
-
-// ---- Style values ------------------------------------------------------------
-
-/** A colour: `@slot`, `#rrggbb`, or driven by a column. */
-export type Paint = string | PaintBy;
-export interface PaintBy {
-  by: string;
-  /** `category`: one palette colour per value (C5: six shown, the rest grouped). `number`: a ramp. */
-  kind: 'category' | 'number';
-  /** For categories: the colour of each value, when the author picked one. */
-  colors?: Record<string, string>;
-  /** For categories: a scheme of their own (`epc`), `palette` for the table's category colours, or `auto` (the default): a scheme when every value belongs to one (#207). */
-  scheme?: string;
-  /** For numbers: the ramp's name in the palette. Default `sun`. */
-  ramp?: string;
-  /**
-   * For numbers: a smooth ramp, or classes of equal width, equal count, natural breaks (Jenks),
-   * or the author's own edges (`custom`, in `stops`). Default `continuous`.
-   */
-  classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
-  /** How many classes, 2 to 7. Default 5. */
-  count?: number;
-  /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
-  stops?: number[];
-  /**
-   * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
-   * middle, such as 0 or an average, and the two ends spread from it. Default: halfway.
-   */
-  mid?: number;
-}
-
-/** The class edges a numeric paint draws with: the author's own, or worked out from the values. */
-export function paintBreaks(paint: Pick<PaintBy, 'classes' | 'count' | 'stops'>, values: readonly number[]): number[] {
-  const classes = paint.classes ?? 'continuous';
-  if (classes === 'continuous') return [];
-  if (classes === 'custom') return [...new Set((paint.stops ?? []).filter(Number.isFinite))].sort((a, b) => a - b).slice(0, 6);
-  return classBreaks(values, classes, paint.count ?? 5);
-}
-
-/**
- * Where a value sits on the ramp, 0 to 1. With a middle the two halves stretch apart, so the
- * middle colour lands on `mid` however lopsided the data is.
- */
-export function rampShare(n: number, lo: number, hi: number, mid?: number): number {
-  if (mid === undefined || !Number.isFinite(mid) || mid <= lo || mid >= hi) return hi > lo ? Math.min(1, Math.max(0, (n - lo) / (hi - lo))) : 1;
-  return n <= mid ? 0.5 * Math.max(0, (n - lo) / (mid - lo)) : 0.5 + 0.5 * Math.min(1, (n - mid) / (hi - mid));
-}
-
-/** A size in table millimetres: fixed, or spread over a range by a numeric column. */
-export type Size = number | { by: string; range: [number, number] };
 
 /** `raster`: a GeoTIFF of values on the table's grid (#601), drawn by raster-look.ts. */
 export type GeometryKind = 'points' | 'lines' | 'fill' | 'raster';
@@ -105,6 +64,13 @@ export interface PointsProps {
   /** The mark: a circle, square, diamond, triangle, ring, or the pictogram named by `icon`. */
   shape: PointShape;
   icon: string;
+  /** Points on at the same time at one spot move apart around it, with an arrow back to it (#827). */
+  spread: boolean;
+  /**
+   * Points off the table but within this many metres of its edge show at the edge, with a chevron
+   * pointing their way (#834); they carry `away_m`, their distance, for the controller. 0: off.
+   */
+  edge_m: number;
 }
 export interface LinesProps {
   color: Paint;
@@ -135,7 +101,7 @@ export interface FillProps {
 }
 
 export const LOOK_DEFAULTS = {
-  points: { color: '@accent', radius_mm: 4, opacity: 1, glow: 0.5, core: true, stroke: null, stroke_mm: 0.6, label: null, shape: 'circle', icon: 'star' } satisfies PointsProps,
+  points: { color: '@accent', radius_mm: 4, opacity: 1, glow: 0.5, core: true, stroke: null, stroke_mm: 0.6, label: null, shape: 'circle', icon: 'star', spread: false, edge_m: 0 } satisfies PointsProps,
   lines: { color: '@accent', width_mm: 2, opacity: 1, glow: 0.3, casing: true, dash: 'solid', dash_mm: 6, gap_mm: 4, arrows: 'none', arrow_mm: 4, arrow_gap_mm: 40 } satisfies LinesProps,
   fill: { color: '@accent', opacity: 0.55, stroke: '@accent', stroke_mm: 0.6, edge_glow: 0, shadow_mm: 0, hatch: false } satisfies FillProps,
   // The raster look's props (#601) are described in raster-look.ts.
@@ -254,221 +220,6 @@ export function lookFor(shapes: Shapes): GeometryKind {
   return counts.sort((a, b) => b[1] - a[1])[0]![0];
 }
 
-// ---- Scales --------------------------------------------------------------------
-
-type Props = Record<string, any>;
-
-/** The numeric values of a column, skipping blanks. */
-export function columnNumbers(rows: readonly Props[], column: string): number[] {
-  const out: number[] = [];
-  for (const row of rows) {
-    const value = row?.[column];
-    const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
-    if (Number.isFinite(n)) out.push(n);
-  }
-  return out;
-}
-
-/** The distinct values of a column, most common first. */
-export function columnCategories(rows: readonly Props[], column: string): string[] {
-  const counts = new Map<string, number>();
-  for (const row of rows) {
-    const value = row?.[column];
-    if (value === undefined || value === null || value === '') continue;
-    counts.set(String(value), (counts.get(String(value)) ?? 0) + 1);
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k);
-}
-
-/** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
-export function profileColumns(rows: readonly Props[]): { name: string; kind: 'number' | 'category'; distinct: number }[] {
-  const names = new Set<string>();
-  for (const row of rows.slice(0, 500)) for (const key of Object.keys(row ?? {})) names.add(key);
-  const out: { name: string; kind: 'number' | 'category'; distinct: number }[] = [];
-  for (const name of names) {
-    const filled = rows.filter((r) => r?.[name] !== undefined && r?.[name] !== null && r?.[name] !== '').length;
-    if (filled === 0) continue;
-    const numbers = columnNumbers(rows, name).length;
-    const distinct = columnCategories(rows, name).length;
-    if (typeof rows.find((r) => r?.[name] !== undefined)?.[name] === 'object') continue;
-    out.push({ name, kind: numbers === filled && distinct > 2 ? 'number' : 'category', distinct });
-  }
-  return out;
-}
-
-/** Class breaks for numbers: the upper bound of each class but the last. */
-export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[] {
-  const n = Math.max(2, Math.min(7, Math.round(count)));
-  if (values.length === 0) return [];
-  const sorted = [...values].sort((a, b) => a - b);
-  if (classes === 'natural') return naturalBreaks(sorted, n);
-  const lo = sorted[0]!;
-  const hi = sorted[sorted.length - 1]!;
-  const breaks: number[] = [];
-  for (let i = 1; i < n; i++) {
-    if (classes === 'equal') breaks.push(lo + ((hi - lo) * i) / n);
-    else breaks.push(sorted[Math.min(sorted.length - 1, Math.floor((sorted.length * i) / n))]!);
-  }
-  return breaks;
-}
-
-/** Values at most this many go into natural breaks; more are sampled evenly, so it stays fast. */
-const NATURAL_SAMPLE = 1000;
-
-/**
- * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
- * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
- * `n - 1` breaks, each the lowest value of the class above it.
- */
-export function naturalBreaks(sorted: readonly number[], n: number): number[] {
-  let data = sorted;
-  if (data.length > NATURAL_SAMPLE) {
-    const step = (data.length - 1) / (NATURAL_SAMPLE - 1);
-    data = Array.from({ length: NATURAL_SAMPLE }, (_, i) => sorted[Math.round(i * step)]!);
-  }
-  const m = data.length;
-  const k = Math.min(n, new Set(data).size);
-  if (k < 2) return [];
-  // Prefix sums give any run's squared deviation in constant time.
-  const sum = new Float64Array(m + 1);
-  const sq = new Float64Array(m + 1);
-  for (let i = 0; i < m; i++) {
-    sum[i + 1] = sum[i]! + data[i]!;
-    sq[i + 1] = sq[i]! + data[i]! * data[i]!;
-  }
-  const cost = (from: number, to: number) => {
-    // Values from..to-1.
-    const count = to - from;
-    const s = sum[to]! - sum[from]!;
-    return sq[to]! - sq[from]! - (s * s) / count;
-  };
-  // best[c][i]: least cost of the first i values in c classes; start[c][i]: where the last class begins.
-  let best = new Float64Array(m + 1).fill(Infinity);
-  for (let i = 1; i <= m; i++) best[i] = cost(0, i);
-  const starts: Int32Array[] = [];
-  for (let c = 2; c <= k; c++) {
-    const next = new Float64Array(m + 1).fill(Infinity);
-    const start = new Int32Array(m + 1);
-    for (let i = c; i <= m; i++) {
-      for (let j = c - 1; j < i; j++) {
-        const total = best[j]! + cost(j, i);
-        if (total < next[i]!) {
-          next[i] = total;
-          start[i] = j;
-        }
-      }
-    }
-    starts.push(start);
-    best = next;
-  }
-  const breaks: number[] = [];
-  let end = m;
-  for (let c = k; c >= 2; c--) {
-    const j = starts[c - 2]![end]!;
-    breaks.unshift(data[j]!);
-    end = j;
-  }
-  return breaks;
-}
-
-const MAX_CATEGORIES = 6;
-const OTHERS = 'Others';
-
-/** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
-export interface PaintScale {
-  colour(properties: Props): Rgba;
-  legend: { label: string; color: string }[];
-}
-
-export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale {
-  if (paint === undefined || typeof paint === 'string') {
-    const fixed = paletteColour(paint, palette, 'accent');
-    return { colour: () => fixed, legend: [] };
-  }
-  if (paint.kind === 'category') {
-    const found = columnCategories(rows, paint.by);
-    // A scheme of the category's own (energy classes) beats the palette, and sets the order (#207).
-    const scheme = pickScheme(paint.scheme, found);
-    const values = scheme ? schemeOrder(scheme, found) : found;
-    const shown = values.length > MAX_CATEGORIES + 1 ? values.slice(0, MAX_CATEGORIES) : values;
-    const slots = categorySlots(palette);
-    const chosen = (value: string, i: number) => paint.colors?.[value] ?? (scheme ? schemeColour(scheme, value) : null) ?? slots[i % slots.length]!;
-    const map = new Map<string, Rgba>();
-    shown.forEach((value, i) => map.set(value, paletteColour(chosen(value, i), palette)));
-    const others = paletteColour(paint.colors?.[OTHERS] ?? '@neutral', palette);
-    const legend = shown.map((value, i) => ({ label: value, color: paletteHex(chosen(value, i), palette) }));
-    if (shown.length < values.length) legend.push({ label: OTHERS, color: paletteHex(paint.colors?.[OTHERS] ?? '@neutral', palette) });
-    return { colour: (p) => map.get(String(p?.[paint.by])) ?? others, legend };
-  }
-  const ramp = palette.ramps[paint.ramp ?? 'sun'] ?? palette.ramps.sun!;
-  const values = columnNumbers(rows, paint.by);
-  const lo = values.length ? Math.min(...values) : 0;
-  const hi = values.length ? Math.max(...values) : 1;
-  const missing = paletteColour('@neutral', palette);
-  const number = (p: Props) => {
-    const v = p?.[paint.by];
-    const n = typeof v === 'number' ? v : Number(v);
-    return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : n;
-  };
-  // Years read as years: 1930, not 1,930 (#592).
-  const years = values.length > 0 && values.every((v) => Number.isInteger(v) && v >= 1000 && v <= 2200);
-  const format = (n: number) => (years ? String(Math.round(n)) : Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en') : String(Math.round(n * 10) / 10));
-  const classes = paint.classes ?? 'continuous';
-  const mid = paint.mid !== undefined && paint.mid > lo && paint.mid < hi ? paint.mid : undefined;
-  if (classes === 'continuous') {
-    const stops = [lo, mid ?? lo + (hi - lo) / 2, hi];
-    return {
-      colour: (p) => {
-        const n = number(p);
-        return n === null ? missing : rampColour(ramp, rampShare(n, lo, hi, mid));
-      },
-      legend: stops.map((v) => ({ label: format(v), color: hexOf(rampColour(ramp, rampShare(v, lo, hi, mid))) })),
-    };
-  }
-  // The author's own edges may lie outside the data: those classes are kept, so the legend is the same across files.
-  const breaks = paintBreaks(paint, values);
-  const count = breaks.length + 1;
-  const bounds = [Math.min(lo, breaks[0] ?? lo), ...breaks, Math.max(hi, breaks.at(-1) ?? hi)];
-  // Each class takes the ramp's colour at its middle when there is a middle value; else they spread evenly.
-  const colours = Array.from({ length: count }, (_, i) =>
-    rampColour(ramp, mid !== undefined ? rampShare((bounds[i]! + bounds[i + 1]!) / 2, lo, hi, mid) : count === 1 ? 1 : i / (count - 1)),
-  );
-  return {
-    colour: (p) => {
-      const n = number(p);
-      if (n === null) return missing;
-      let i = 0;
-      while (i < breaks.length && n > breaks[i]!) i++;
-      return colours[i]!;
-    },
-    // A class of one value (natural breaks can isolate an outlier) is labelled by that value alone.
-    legend: colours.map((c, i) => ({ label: format(bounds[i]!) === format(bounds[i + 1]!) ? format(bounds[i]!) : `${format(bounds[i]!)} – ${format(bounds[i + 1]!)}`, color: hexOf(c) })),
-  };
-}
-
-function hexOf(c: Rgba): string {
-  return `#${[c[0], c[1], c[2]].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-}
-
-/** A size scale over the rows, in table mm. */
-export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number {
-  if (size === undefined || typeof size === 'number') {
-    const fixed = typeof size === 'number' && Number.isFinite(size) ? size : fallback;
-    return () => fixed;
-  }
-  const values = columnNumbers(rows, size.by);
-  const lo = values.length ? Math.min(...values) : 0;
-  const hi = values.length ? Math.max(...values) : 1;
-  const [a, b] = size.range;
-  return (p) => {
-    const n = Number(p?.[size.by]);
-    if (!Number.isFinite(n)) return a;
-    // Area, not radius, grows with the value, so big values do not swamp the table.
-    const t = hi > lo ? Math.sqrt(clamp01((n - lo) / (hi - lo))) : 1;
-    return a + (b - a) * t;
-  };
-}
-
 // ---- Table millimetres ------------------------------------------------------------
 
 /**
@@ -498,6 +249,12 @@ export interface CompiledLook {
   network?: { steps: number; labels: string[]; problems: string[]; /** Per step, the words of a change announced there (#338), or null. */ notes: (string | null)[] };
   /** With a Through time motion (#95): the year or date on show now, for the controller. */
   timeLabel?(time: number): string;
+  /** With start and end times: where the play head is, as a share of the period, for the time strip. */
+  timeShare?(time: number): number;
+  /** With start and end times (#829): the controller's time strip, items per hour by group. */
+  bars?(options?: { where?: { lat: number; lon: number }; sunAltitude?: (ms: number, lat: number, lon: number) => number }): EventBars;
+  /** With start and end (#832): what is on at the play head, for phones, the controller and the TV. */
+  onNow?(time: number): WhatsOn;
 }
 
 /** A colour or size by a series column follows the series (#95): it reads the value on show now. */
@@ -546,6 +303,8 @@ export interface LookMotion {
    * (a decimal step of the series), else the series plays from the layer's own time.
    */
   network?: Partial<NetworkProps> & { inputs?: NetworkInputs; position?: () => number };
+  /** The table's size in metres, for points shown at its edge (#834). Set by whoever draws the recipe. */
+  table?: { width: number; height: number };
 }
 
 function trace(view: View, points: readonly Point[], close: boolean): void {
@@ -572,6 +331,8 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
   const px = (view: View, millimetres: number) => millimetres * mm * view.scale;
   if (kind === 'points') {
     const props = lookProps('points', block, overrides);
+    // Points just off the table come in to its edge (#834).
+    if (props.edge_m > 0 && motion.table) shapes = { ...shapes, spots: edgeSpots(shapes.spots, props.edge_m, motion.table, 10 * mm) };
     const rows = shapes.spots.map((s) => s.properties);
     const { reveal, sweep } = timeParts(rows, motion.timeline);
     const colour = onSeries(props.color, sweep);
@@ -582,12 +343,14 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
     const pulse = motion.pulse ? { ...MOTION_DEFAULTS.pulse, ...motion.pulse } : null;
     const attract = motion.attract ? attractCrowd(shapes.spots, paint, { ...MOTION_DEFAULTS.attract, ...motion.attract }, mm) : null;
     const walkers = motion.gravity ? streetCrowd(shapes.spots, paint, { ...MOTION_DEFAULTS.gravity, ...motion.gravity }, motion.gravity.streets, mm) : null;
-    const place = motion.place ? placeLook(shapes, motion.place, palette, mm) : null;
+    const place = motion.place ? placeLook(shapes, motion.place, palette, mm, reveal) : null;
     // A place motion that steps shows its places only as they arrive (#341).
     const arrive = place?.stage ? placeArrivals(shapes.spots, place.stage) : null;
     const sound = motion.sound ? soundLook(shapes, motion.sound, paint, radius, mm) : null;
     const network = motion.network ? networkLook(networkData(shapes.spots, motion.network.inputs ?? {}, motion.network), motion.network, palette, mm, (i) => paint.colour(shapes.spots[i]!.properties)) : null;
     const stepSeconds = Number(motion.network?.step_s) || NETWORK_DEFAULTS.step_s;
+    // Points at one spot move apart around it (#827); the first side faces the middle of the data.
+    const spread = props.spread ? { spreader: new Spreader(), room: middleOf(shapes.spots) } : null;
     return {
       id: block.id,
       kind,
@@ -595,6 +358,9 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
       ...(sound ? { sounds: { list: sound.list, cue: sound.cue } } : {}),
       ...(network ? { network: { steps: network.data.steps, labels: network.data.labels, problems: network.data.problems, notes: network.data.notes.map((n) => n?.text ?? null) } } : {}),
       ...(sweep || reveal ? { timeLabel: (time: number) => (sweep ?? reveal)!.label(time) } : {}),
+      ...(reveal?.bars ? { timeShare: (time: number) => reveal.share(time) } : {}),
+      ...(reveal?.bars ? { bars: (o = {}) => reveal.bars!({ colours: Object.fromEntries(paint.legend.map((l) => [l.label, l.color])), ...o }) } : {}),
+      ...(reveal?.onNow ? { onNow: (time: number) => reveal.onNow!(time, { colours: Object.fromEntries(paint.legend.map((l) => [l.label, l.color])), order: paint.legend.map((l) => l.label) }) } : {}),
       draw(view, time, alpha) {
         sweep?.apply(rows, time);
         // Crowds, networks and place motions go under the points they belong to.
@@ -603,7 +369,7 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
         sound?.draw(view, time, alpha);
         attract?.draw(view, time, alpha);
         walkers?.draw(view, time, alpha);
-        drawPoints(view, shapes.spots, { paint, radius, props, stroke, pulse, px: (m) => px(view, m), time, alpha, timeline: arrive ?? reveal });
+        drawPoints(view, shapes.spots, { paint, radius, props, stroke, pulse, px: (m) => px(view, m), time, alpha, timeline: arrive ?? reveal, spread });
       },
     };
   }
@@ -670,20 +436,125 @@ interface PointsDraw {
   time: number;
   alpha: number;
   timeline: TimeReveal | null;
+  spread?: { spreader: Spreader; room: Point } | null;
+}
+
+/** The middle of some points, in table metres. */
+function middleOf(spots: readonly Spot[]): Point {
+  if (!spots.length) return [0, 0];
+  let x = 0;
+  let y = 0;
+  for (const s of spots) {
+    x += s.point[0];
+    y += s.point[1];
+  }
+  return [x / spots.length, y / spots.length];
+}
+
+/** Where each point is drawn: its own spot, or moved off a shared one (#827), with what each is seen as. */
+function pointPlaces(view: View, spots: readonly Spot[], o: PointsDraw): { at: [number, number]; from: [number, number] | null; seen: { alpha: number; fresh: number } | null; r: number }[] {
+  const places = spots.map((spot) => {
+    const seen = o.timeline ? o.timeline.at(spot.properties, o.time) : null;
+    return { at: view.toPx(spot.point), from: null as [number, number] | null, seen, r: Math.max(0.5, o.px(o.radius(spot.properties))) };
+  });
+  if (!o.spread) return places;
+  // Only points on now count: one that is over doesn't push the next one aside.
+  const on = places.map((p, i) => i).filter((i) => !places[i]!.seen || places[i]!.seen!.alpha > 0.05);
+  if (on.length > 3000) return places;
+  const room = view.toPx(o.spread.room);
+  const offsets = o.spread.spreader.frame(
+    on.map((i) => ({ key: String(spots[i]!.properties?.id ?? i), x: places[i]!.at[0], y: places[i]!.at[1], r: places[i]!.r })),
+    room,
+    o.time,
+  );
+  on.forEach((i, k) => {
+    const off = offsets[k]!;
+    const p = places[i]!;
+    p.from = off.from;
+    p.at = [p.at[0] + off.dx, p.at[1] + off.dy];
+  });
+  return places;
+}
+
+/** A thin arrow from a shared spot to a point moved off it, and a small dot on the spot (#827). */
+function drawSpoke(pen: Pen, from: [number, number], to: [number, number], r: number, colour: Rgba, alpha: number, detail: number): void {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const length = Math.hypot(dx, dy);
+  if (length < r * 1.2) return;
+  const ux = dx / length;
+  const uy = dy / length;
+  const end: [number, number] = [to[0] - ux * r * 1.15, to[1] - uy * r * 1.15];
+  const head = Math.max(3 * detail, r * 0.45);
+  pen.save();
+  pen.strokeStyle = css(colour, alpha * 0.85);
+  pen.fillStyle = css(colour, alpha * 0.85);
+  pen.lineWidth = Math.max(1, r * 0.14);
+  pen.lineCap = 'round';
+  pen.beginPath();
+  pen.moveTo(from[0] + ux * r * 0.3, from[1] + uy * r * 0.3);
+  pen.lineTo(end[0] - ux * head * 0.6, end[1] - uy * head * 0.6);
+  pen.stroke();
+  pen.beginPath();
+  pen.moveTo(end[0], end[1]);
+  pen.lineTo(end[0] - ux * head - uy * head * 0.55, end[1] - uy * head + ux * head * 0.55);
+  pen.lineTo(end[0] - ux * head + uy * head * 0.55, end[1] - uy * head - ux * head * 0.55);
+  pen.closePath();
+  pen.fill();
+  pen.fillStyle = css([248, 250, 252, 1], alpha);
+  pen.beginPath();
+  pen.arc(from[0], from[1], Math.max(1.5 * detail, r * 0.28), 0, Math.PI * 2);
+  pen.fill();
+  pen.restore();
+}
+
+/** Where each point brought to the table's edge points to (#834): the unit direction out to its real place. */
+const edgeWays = new WeakMap<Spot, [number, number]>();
+
+/**
+ * The points on the table, plus those off it but within `reach` metres of its edge, brought in to
+ * `inset` metres inside the edge, with `away_m` (how far they are) in their properties. The rest
+ * are left out.
+ */
+export function edgeSpots(spots: readonly Spot[], reach: number, table: { width: number; height: number }, inset: number): Spot[] {
+  const out: Spot[] = [];
+  const pad = Math.min(inset, table.width / 4, table.height / 4);
+  for (const spot of spots) {
+    const [x, y] = spot.point;
+    const cx = Math.min(table.width, Math.max(0, x));
+    const cy = Math.min(table.height, Math.max(0, y));
+    const d = Math.hypot(x - cx, y - cy);
+    if (d === 0) {
+      out.push(spot);
+      continue;
+    }
+    if (d > reach) continue;
+    const moved: Spot = { ...spot, point: [Math.min(table.width - pad, Math.max(pad, cx)), Math.min(table.height - pad, Math.max(pad, cy))], properties: { ...(spot.properties ?? {}), away_m: Math.round(d) } };
+    edgeWays.set(moved, [(x - cx) / d, (y - cy) / d]);
+    out.push(moved);
+  }
+  return out;
 }
 
 function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
   const pen = view.pen;
   const base = o.alpha * clamp01(o.props.opacity);
   const shape = o.props.shape ?? 'circle';
+  const places = pointPlaces(view, spots, o);
+  // The arrows go under every point, so a point is never crossed by its neighbour's arrow.
+  if (o.spread)
+    for (let i = 0; i < spots.length; i++) {
+      const p = places[i]!;
+      if (!p.from || (p.seen && p.seen.alpha <= 0)) continue;
+      drawSpoke(pen, p.from, p.at, p.r, o.paint.colour(spots[i]!.properties), base * (p.seen ? p.seen.alpha : 1), view.detail);
+    }
   for (let i = 0; i < spots.length; i++) {
     const spot = spots[i]!;
-    const seen = o.timeline ? o.timeline.at(spot.properties, o.time) : null;
+    const { seen, r, at } = places[i]!;
     if (seen && seen.alpha <= 0) continue;
     const alpha = base * (seen ? seen.alpha : 1);
     const colour = o.paint.colour(spot.properties);
-    const r = Math.max(0.5, o.px(o.radius(spot.properties)));
-    const [x, y] = view.toPx(spot.point);
+    const [x, y] = at;
     if (seen && seen.fresh > 0) {
       // Just arrived: one ring opens out and fades (C3: the new thing is the brightest for a moment).
       pen.strokeStyle = css(colour, alpha * seen.fresh);
@@ -703,6 +574,22 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
         level: alpha * 0.9,
         width: Math.max(1, r * 0.25) / view.detail,
       }, (i * 0.618) % 1);
+    }
+    const way = edgeWays.get(spot);
+    if (way) {
+      // A chevron beside a point brought to the edge, pointing to where it really is (#834).
+      const [px, py] = view.toPx([spot.point[0] + way[0], spot.point[1] + way[1]]);
+      const len = Math.hypot(px - x, py - y) || 1;
+      const [ux, uy] = [(px - x) / len, (py - y) / len];
+      const tip: [number, number] = [x + ux * r * 2.6, y + uy * r * 2.6];
+      const head = r * 0.9;
+      pen.fillStyle = css(colour, alpha * 0.9);
+      pen.beginPath();
+      pen.moveTo(tip[0], tip[1]);
+      pen.lineTo(tip[0] - ux * head - uy * head * 0.6, tip[1] - uy * head + ux * head * 0.6);
+      pen.lineTo(tip[0] - ux * head + uy * head * 0.6, tip[1] - uy * head - ux * head * 0.6);
+      pen.closePath();
+      pen.fill();
     }
     if (o.props.glow > 0) {
       const g = r * (1.5 + 3 * o.props.glow);
@@ -1141,7 +1028,7 @@ export function placeFiles(props: Partial<PlaceProps>): { datasets: Partial<Reco
   return { datasets, tables };
 }
 
-function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, palette: ResolvedPalette, mm: number) {
+function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, palette: ResolvedPalette, mm: number, reveal: TimeReveal | null = null) {
   const o = { ...PLACE_DEFAULTS, ...motion };
   const def = placeMotion(o.motion);
   if (!def || shapes.spots.length === 0) return null;
@@ -1151,7 +1038,20 @@ function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, pal
   const knobs: Record<string, number> = {};
   for (const [k, v] of Object.entries(o)) if (typeof v === 'number') knobs[k] = v;
   const stage = o.reveal && motion.stage ? motion.stage : undefined;
-  return { ...def.create({ data, props: knobs, u: placeUnit(mm), palette, stage }), stage };
+  const rows = shapes.spots.map((s) => (s.properties ?? {}) as Props);
+  // Places that carry their group's colour (a feed's groups, #826) keep it, unless one slot colours them all.
+  if (!String(o.colours).startsWith('@')) {
+    rows.forEach((r, i) => {
+      if (typeof r.group_colour === 'string' && /^#[0-9a-f]{6}$/i.test(r.group_colour)) data.places[i]!.colour = hexRgba(r.group_colour);
+    });
+  }
+  // A Time motion with start and end drives the event effects (#830).
+  const envelope = reveal?.range ? (i: number, time: number): PlaceGlow => {
+    const seen = reveal.at(rows[i], time);
+    return { alpha: seen.alpha, fresh: seen.fresh, phase: seen.phase ?? (seen.alpha > 0 ? 'on' : 'off'), age: seen.age ?? Infinity };
+  } : undefined;
+  const options = Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'number'));
+  return { ...def.create({ data, props: knobs, u: placeUnit(mm), palette, stage, envelope, rows, options }), stage };
 }
 
 /** The look's points, each shown from the moment its place arrives while a place motion steps (#341). */

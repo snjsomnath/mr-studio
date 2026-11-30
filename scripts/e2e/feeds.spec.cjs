@@ -1,0 +1,423 @@
+// Events on the table, phase 1 (#819): a data feed from Sources, its fields matched in the editor,
+// fetched by the host and kept for offline use (#820, #821, #822).
+const { test, assert, until, phoneJoined } = require('./studio.cjs');
+const http = require('node:http');
+
+test.use({ setup: 'editor' });
+
+/** A feed in Göteborg & Co's shape: two pages of two and one events, with pictures that must not travel. */
+function feedServer(extra = {}) {
+  const events = [
+    { id: 1, title: { rendered: 'Julkonsert &#8211; Symfonikerna' }, link: 'https://example.org/1', featured_image: { url: 'https://example.org/1.jpg' },
+      information: { place: 'Konserthuset', dates: [{ start: '2026-12-05 19:00', end: '2026-12-05 21:00' }], contact: { location: { lat: 57.6967, lng: 11.9792, address: 'Götaplatsen 8' } } }, pricing: { free: false } },
+    { id: 2, title: { rendered: 'Lucia' }, link: 'https://example.org/2',
+      information: { place: 'Domkyrkan', dates: [{ start: '2026-12-13 18:00', end: '2026-12-13 19:00' }], contact: { location: { lat: 57.7045, lng: 11.9637, address: 'Kungsgatan 20' } } }, pricing: { free: true } },
+    { id: 3, title: { rendered: 'Julmarknad' }, link: 'https://example.org/3',
+      information: { place: 'Liseberg', dates: [{ start: '2026-11-20', end: '2026-12-30' }], contact: { location: { lat: 57.6953, lng: 11.9918, address: 'Örgrytevägen 5' } } }, pricing: { free: false } },
+  ];
+  for (const [id, more] of Object.entries(extra)) Object.assign(events.find((e) => String(e.id) === id), more);
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const page = Number(url.searchParams.get('page') ?? 1);
+    const size = Number(url.searchParams.get('per_page') ?? 2);
+    const slice = events.slice((page - 1) * size, page * size);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ events: slice, paging: { page, total: events.length } }));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+test('a data feed is added from Sources, its fields matched with pickers, and fetched by the host (#820, #822)', async ({ studio }) => {
+  const server = await feedServer();
+  try {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'City events', url: at }) });
+    assert.ok(added.ok, await added.text());
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
+    const dialog = editor.locator('dialog.is-feed');
+    await dialog.getByLabel('Address').fill('/v1/events?lang=en');
+    await dialog.getByLabel('Pages').selectOption('page');
+    await dialog.getByLabel('Size parameter').fill('per_page');
+    await dialog.getByLabel('Items per page').fill('2');
+    await dialog.getByLabel('Name on the table').fill('events');
+    await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
+    const map = dialog.locator('table.ed-feed-map');
+    await map.waitFor();
+    // Guessed: the title from title.rendered, a list of dates, the place, and where it is.
+    const picked = (role) => map.locator('tr', { has: editor.locator('th', { hasText: new RegExp(`^${role}$`) }) }).locator('select');
+    assert.equal(await picked('Title').inputValue(), 'title.rendered');
+    assert.equal(await picked('Dates').inputValue(), 'information.dates');
+    assert.equal(await picked('Latitude').inputValue(), 'information.contact.location.lat');
+    assert.equal(await map.locator('select option[value^="featured_image"]').count(), 0, 'pictures are never offered');
+    await dialog.locator('.ed-hint', { hasText: '2 of 2 have a place on the map' }).waitFor();
+    await map.locator('td', { hasText: 'Julkonsert – Symfonikerna' }).waitFor();
+    await map.locator('td', { hasText: 'Sat 5 Dec 2026, 19:00, Stockholm time to 21:00' }).waitFor();
+    // Change one by hand: the link comes from the address field instead.
+    await picked('Link').selectOption('information.contact.location.address');
+    await picked('Link').selectOption('link');
+    await map.scrollIntoViewIfNeeded();
+    await studio.shot(dialog, 'feeds/822-match-fields');
+    await dialog.getByRole('button', { name: 'Add the feed' }).click();
+    await until(() => studio.saved().feeds?.events?.mapping?.title === 'title.rendered', 'the feed saved in site.json');
+    const feed = studio.saved().feeds.events;
+    assert.deepEqual([feed.list, feed.pages.by, feed.pages.size], ['events', 'page', 2]);
+    // The host fetched every page and keeps the joined answer.
+    await until(async () => (await fetch(`${studio.base}/api/feeds/events`)).ok, 'the feed fetched');
+    const kept = await (await fetch(`${studio.base}/api/feeds/events`)).json();
+    assert.deepEqual(kept.events.map((e) => e.id), [1, 2, 3]);
+    const status = (await (await fetch(`${studio.base}/api/feeds`)).json()).feeds[0];
+    assert.deepEqual([status.ok, status.items, status.pages], [true, 3, 2]);
+    await dialog.locator('.ed-feed-row', { hasText: '3 items' }).waitFor();
+  } finally {
+    server.close();
+  }
+});
+
+test('places a feed only names are placed once by pasting a position (#825)', async ({ studio }) => {
+  const events = [
+    { id: 'a', title: 'Derby', start: '2026-12-05T15:00:00+01:00', venue: 'Ullevi' },
+    { id: 'b', title: 'Final', start: '2026-12-06T15:00:00+01:00', venue: 'Ullevi' },
+    { id: 'c', title: 'Julkonsert', start: '2026-12-05T19:00:00+01:00', venue: 'Konserthuset' },
+  ];
+  const server = http.createServer((_, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(events));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'Matches', url: at }) });
+    assert.ok(added.ok, await added.text());
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
+    const dialog = editor.locator('dialog.is-feed');
+    await dialog.getByLabel('Name on the table').fill('matches');
+    await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
+    await dialog.locator('.ed-hint', { hasText: '0 of 3 have a place on the map' }).waitFor();
+    await dialog.getByRole('button', { name: 'Add the feed' }).click();
+    await until(() => Boolean(studio.saved().feeds?.matches), 'the feed saved');
+    const places = dialog.locator('table.ed-feed-places');
+    const row = (place) => places.locator('tr', { has: editor.locator('th', { hasText: place }) });
+    await row('Ullevi').locator('td', { hasText: '2' }).first().waitFor();
+    await row('Ullevi').locator('input').fill('57.7058, 11.9866');
+    await row('Konserthuset').locator('input').fill('https://www.openstreetmap.org/#map=18/57.69670/11.97920');
+    await row('Konserthuset').locator('input').blur();
+    await places.scrollIntoViewIfNeeded();
+    await studio.shot(dialog, 'feeds/825-places');
+    await dialog.getByRole('button', { name: 'Save the places' }).click();
+    await dialog.locator('.ed-hint', { hasText: 'Every place is on the map' }).waitFor();
+    await dialog.locator('.ed-hint', { hasText: '3 of 3 have a place on the map' }).waitFor();
+    assert.equal(studio.saved().feeds.matches.venues, 'data/matches-venues.csv');
+  } finally {
+    server.close();
+  }
+});
+
+test("a feed's categories fold into coloured groups, a seasonal one first (#826)", async ({ studio }) => {
+  const events = [
+    { id: 'a', title: 'Derby', start: '2026-12-05T15:00:00+01:00', category: 'Sport', lat: 57.7058, lon: 11.9866 },
+    { id: 'b', title: 'Julkonsert', start: '2026-12-05T19:00:00+01:00', category: ['Konsert', 'Jul'], lat: 57.6967, lon: 11.9792 },
+    { id: 'c', title: 'Vårkonsert', start: '2027-03-05T19:00:00+01:00', category: 'Konsert', lat: 57.6967, lon: 11.9792 },
+    { id: 'd', title: 'Julmarknad', start: '2026-12-01T11:00:00+01:00', category: 'Jul', lat: 57.6953, lon: 11.9918 },
+  ];
+  const server = http.createServer((_, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(events));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'Events', url: at }) });
+    assert.ok(added.ok, await added.text());
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
+    const dialog = editor.locator('dialog.is-feed');
+    await dialog.getByLabel('Name on the table').fill('events');
+    await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
+    const groups = dialog.locator('.ed-feed-groups');
+    await groups.waitFor();
+    for (let n = 0; n < 3; n++) await groups.getByRole('button', { name: 'Add a group' }).click();
+    const names = groups.getByLabel('Group name');
+    await names.nth(0).fill('Christmas');
+    await names.nth(0).blur();
+    await names.nth(1).fill('Music & stage');
+    await names.nth(1).blur();
+    await names.nth(2).fill('Sport & outdoors');
+    await names.nth(2).blur();
+    await groups.getByLabel('Christmas season').selectOption('11-15/01-06');
+    await groups.getByLabel('Jul group').selectOption('Christmas');
+    await groups.getByLabel('Konsert group').selectOption('Music & stage');
+    await groups.getByLabel('Sport group').selectOption('Sport & outdoors');
+    await groups.scrollIntoViewIfNeeded();
+    await studio.shot(dialog, 'feeds/826-groups');
+    await dialog.getByRole('button', { name: 'Add the feed' }).click();
+    await until(() => studio.saved().feeds?.events?.groups?.length === 3, 'the groups saved');
+    const saved = studio.saved().feeds.events.groups;
+    assert.deepEqual(saved.map((g) => [g.name, g.match, g.season ?? null]), [['Christmas', ['Jul'], '11-15/01-06'], ['Music & stage', ['Konsert'], null], ['Sport & outdoors', ['Sport'], null]]);
+  } finally {
+    server.close();
+  }
+});
+
+test('a plain CSV of events with start and end comes up, starts, is on and winds down over a period (#828)', async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  // Three evening events and a long exhibition, around the sample table, on 5 Dec 2026.
+  fs.writeFileSync(path.join(studio.site, 'data', 'evening.csv'), [
+    'name,start,end,lon,lat,group,group_colour',
+    'Julkonsert,2026-12-05 19:00,2026-12-05 21:00,11.9686,57.7008,Music & stage,@cat2',
+    'Jazz,2026-12-05 19:00,2026-12-05 22:30,11.9686,57.7008,Music & stage,@cat2',
+    'Lucia,2026-12-05 20:00,2026-12-05 20:45,11.9724,57.6992,Christmas,@cat1',
+    'Late show,2026-12-05 23:00,2026-12-06 00:30,11.9668,57.6987,Music & stage,@cat2',
+    'Exhibition,2026-11-01 11:00,2027-01-31 17:00,11.9712,57.7015,Art,@cat4',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'evening',
+    recipe: {
+      name: 'Evening',
+      data: [{ id: 'events', path: 'data/evening.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, glow: 0.6, spread: true } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-05T17:00', to: '2026-12-06T01:00', lead_min: 60, tail_min: 20 } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:evening', id: 'evening', button: { name: 'Evening', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'evening', active: true });
+  const table = await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  // 19:24: the two concerts on (spaced out), Lucia coming up, the late show not yet, the exhibition calmer.
+  await remote.request('layer.set', { layer: 'evening', params: { time_play: false, time_at: 30 } });
+  const open = tv.locator('.layer-open[data-layer="evening"]');
+  await open.locator('.control', { hasText: 'When' }).locator('.control-value', { hasText: 'Sat 19:24' }).waitFor({ timeout: 15000 });
+  await table.waitForTimeout(1500);
+  await studio.shot(table, 'feeds/828-evening');
+  await studio.shot(tv, 'feeds/828-evening-tv');
+  // The same play head gives the same picture, after going forward and back.
+  const at1930 = await table.screenshot();
+  await remote.request('layer.set', { layer: 'evening', params: { time_at: 80 } });
+  await open.locator('.control', { hasText: 'When' }).locator('.control-value', { hasText: 'Sat 23:24' }).waitFor({ timeout: 15000 });
+  await remote.request('layer.set', { layer: 'evening', params: { time_at: 30 } });
+  await open.locator('.control', { hasText: 'When' }).locator('.control-value', { hasText: 'Sat 19:24' }).waitFor({ timeout: 15000 });
+  await table.waitForTimeout(1500);
+  assert.ok((await table.screenshot()).equals(at1930), 'back at 19:24 the table looks as it did');
+  remote.close();
+});
+
+test('the controller scrubs a period on a strip of events per hour, and Next start jumps to the next (#829)', async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  fs.writeFileSync(path.join(studio.site, 'data', 'weekend.csv'), [
+    'name,start,end,lon,lat,group,group_colour',
+    'Friday jazz,2026-12-04 19:00,2026-12-04 22:00,11.9686,57.7008,Music & stage,@cat2',
+    'Christmas market,2026-12-05 11:00,2026-12-05 18:00,11.9724,57.6992,Christmas,@cat1',
+    'Julkonsert,2026-12-05 19:00,2026-12-05 21:00,11.9686,57.7008,Music & stage,@cat2',
+    'Lucia,2026-12-05 20:00,2026-12-05 20:45,11.9724,57.6992,Christmas,@cat1',
+    'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'weekend',
+    recipe: {
+      name: 'Weekend',
+      data: [{ id: 'events', path: 'data/weekend.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:weekend', id: 'weekend', button: { name: 'Weekend', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'weekend', active: true });
+  await remote.request('layer.set', { layer: 'weekend', params: { time_play: false, time_at: 0 } });
+  await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  const open = tv.locator('.layer-open[data-layer="weekend"]');
+  const strip = open.locator('.control-strip');
+  await strip.waitFor();
+  const when = open.locator('.control', { hasText: 'When' }).locator('.control-value');
+  await when.filter({ hasText: 'Fri 17:00' }).waitFor({ timeout: 15000 });
+  // Next start: Friday jazz just before 19:00, then the Christmas market on Saturday morning.
+  await open.getByRole('button', { name: 'Next start' }).click();
+  await when.filter({ hasText: /Fri 18:5\d/ }).waitFor({ timeout: 15000 });
+  await open.getByRole('button', { name: 'Next start' }).click();
+  await when.filter({ hasText: /Sat 10:5\d/ }).waitFor({ timeout: 15000 });
+  // A tap on the strip jumps: three quarters of the 55 hours is Sunday about 10:15.
+  const box = await strip.boundingBox();
+  await tv.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
+  await when.filter({ hasText: /Sun 10:[0-2]\d/ }).waitFor({ timeout: 15000 });
+  await open.locator('.control-strip-next').scrollIntoViewIfNeeded();
+  await studio.shot(open, 'feeds/829-strip');
+  remote.close();
+});
+
+test("phones, the controller and the TV follow what is on as the guide scrubs (#832)", async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  fs.writeFileSync(path.join(studio.site, 'data', 'whatson.csv'), [
+    'name,start,end,lon,lat,group,group_colour,place,free,link',
+    'Friday jazz,2026-12-04 19:00,2026-12-04 22:00,11.9686,57.7008,Music & stage,@cat2,Nefertiti,false,https://example.org/jazz',
+    'Christmas market,2026-12-05 11:00,2026-12-05 18:00,11.9724,57.6992,Christmas,@cat1,Gustaf Adolfs torg,true,',
+    'Julkonsert,2026-12-05 19:00,2026-12-05 21:00,11.9686,57.7008,Music & stage,@cat2,Nefertiti,false,',
+    'Lucia,2026-12-05 20:00,2026-12-05 20:45,11.9724,57.6992,Christmas,@cat1,Gustaf Adolfs torg,true,',
+    'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3,Ullevi,false,',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'whatson',
+    recipe: {
+      name: 'Whats on',
+      data: [{ id: 'events', path: 'data/whatson.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:whatson', id: 'whatson', button: { name: 'Whats on', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'whatson', active: true });
+  // Saturday 20:15 is 51.25 h into the 55 h period: 27.3 %.
+  await remote.request('layer.set', { layer: 'whatson', params: { time_play: false, time_at: 49.5 } });
+  await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  const open = tv.locator('.layer-open[data-layer="whatson"]');
+  const count = open.locator('.whats-on-count');
+  await count.filter({ hasText: /Sat 20:\d\d · 2 on/ }).waitFor({ timeout: 15000 });
+  await open.locator('.whats-on-item', { hasText: 'Lucia' }).waitFor();
+  // The TV's count and its split by kind.
+  await tv.locator('[data-panel="whatson/on-now"]', { hasText: '2' }).waitFor({ timeout: 15000 });
+  await tv.locator('[data-panel="whatson/on-by-kind"]', { hasText: 'Christmas' }).waitFor();
+  // A visitor's phone lists the same, filters by kind, and opens the details.
+  const { phone, openApp } = await phoneJoined(studio);
+  await openApp('Whats on');
+  const list = phone.locator('.layer-card.is-open .whats-on');
+  await list.locator('.whats-on-item', { hasText: 'Julkonsert' }).waitFor({ timeout: 15000 });
+  await list.getByRole('button', { name: /^Christmas/ }).click();
+  await list.locator('.whats-on-item', { hasText: 'Julkonsert' }).waitFor({ state: 'detached' });
+  await list.locator('.whats-on-row', { hasText: 'Lucia' }).click();
+  await list.locator('.whats-on-details', { hasText: 'Gustaf Adolfs torg' }).waitFor();
+  await studio.shot(list, 'feeds/832-phone');
+  // The guide scrubs to Sunday afternoon: phones and the TV follow.
+  await remote.request('layer.set', { layer: 'whatson', params: { time_at: 85 } });
+  await list.getByRole('button', { name: 'All' }).click();
+  await list.locator('.whats-on-item', { hasText: 'Derby' }).waitFor({ timeout: 15000 });
+  await count.filter({ hasText: /Sun 1\d:\d\d · 1 on/ }).waitFor({ timeout: 15000 });
+  await tv.locator('[data-panel="whatson/on-by-kind"]', { hasText: 'Sport' }).waitFor({ timeout: 15000 });
+  await studio.shot(tv, 'feeds/832-tv');
+  remote.close();
+});
+
+test('Göteborg & Co events: the source, the ready-made feed, then its layer from New custom layer (#833)', async ({ studio }) => {
+  const server = await feedServer({ 1: { categories: ['Music & concerts', 'Julmys'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets', 'Julmys'] } });
+  try {
+    // As Sources adds it, but at a stand-in server.
+    const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'goteborg-co', kind: 'feed', name: 'Göteborg & Co events', url: `http://127.0.0.1:${server.address().port}` }) });
+    assert.ok(added.ok, await added.text());
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
+    const dialog = editor.locator('dialog.is-feed');
+    // Everything is filled in: address, pages, name, credit.
+    await dialog.locator('.ed-hint', { hasText: 'Ready-made for Göteborg & Co events' }).waitFor();
+    assert.equal(await dialog.getByLabel('Address').inputValue(), '/v1/events?lang=en&order_by=eventdate');
+    assert.equal(await dialog.getByLabel('Name on the table').inputValue(), 'goteborg-events');
+    assert.equal(await dialog.getByLabel('Credit').inputValue(), 'Source: goteborg.com/Göteborg & Co');
+    await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
+    await dialog.locator('table.ed-feed-map').first().waitFor();
+    await studio.shot(dialog, 'feeds/833-ready-made');
+    await dialog.getByRole('button', { name: 'Add the feed' }).click();
+    await until(() => studio.saved().feeds?.['goteborg-events']?.preset === 'goteborg-co', 'the feed saved');
+    assert.ok(studio.saved().feeds['goteborg-events'].groups.some((g) => g.name === 'Christmas'));
+    await until(async () => (await fetch(`${studio.base}/api/feeds/goteborg-events`)).ok, 'the feed fetched');
+    await editor.keyboard.press('Escape');
+    // Step two: New custom layer, From a data feed.
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
+    const pick = editor.locator('dialog.lb-new');
+    await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).click();
+    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'goteborg-events'), 'the Events layer saved');
+    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'goteborg-events');
+    const place = recipe.motion.find((m) => m.block === 'place');
+    assert.deepEqual([place.props.motion, place.props.effects['Markets & festivals']], ['event-mix', 'festoon']);
+    await until(() => studio.savedLayers().some((l) => String(l.use).startsWith('custom:')), 'on the table');
+  } finally {
+    server.close();
+  }
+});
+
+test('a weekend of Göteborg & Co events scrubbed on the Events layer: effects by group, and one just off the table at its edge (#834)', async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  // As the Göteborg & Co preset groups them, around the sample table (its east edge is about 11.9784).
+  fs.writeFileSync(path.join(studio.site, 'data', 'gbg-weekend.csv'), [
+    'name,start,end,lon,lat,group,group_colour,place,free',
+    'Jazz night,2026-12-04 19:00,2026-12-04 23:00,11.9660,57.7010,Music & stage,@cat2,Nefertiti,false',
+    'Light art walk,2026-12-04 16:00,2026-12-06 22:00,11.9720,57.6985,Art & exhibitions,@cat3,Röhsska,true',
+    'Christmas market,2026-12-05 11:00,2026-12-05 19:00,11.9745,57.7020,Christmas,@warning,Liseberg,false',
+    'Lucia concert,2026-12-05 19:30,2026-12-05 21:00,11.9660,57.7010,Christmas,@warning,Nefertiti,false',
+    'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9640,57.6975,Sport & outdoors,@cat1,Ullevi,false',
+    'Food market,2026-12-05 12:00,2026-12-05 22:00,11.9700,57.7030,Markets & festivals,@cat7,Magasinsgatan,true',
+    'City tour,2026-12-06 11:00,2026-12-06 14:00,11.9680,57.6990,Sights & tours,@cat4,Gustaf Adolfs torg,false',
+    'Draken Live,2026-12-05 20:00,2026-12-05 23:30,11.9834,57.7000,Music & stage,@cat2,Draken,false',
+    'Far away gig,2026-12-05 20:00,2026-12-05 23:30,11.9935,57.7000,Music & stage,@cat2,Elsewhere,false',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  // The Events layer as eventsLayer() makes it, over this weekend.
+  const effects = { Christmas: 'snow', 'Music & stage': 'light-cones', 'Art & exhibitions': 'paint', 'Sport & outdoors': 'crowd-wave', 'Markets & festivals': 'festoon', 'Sights & tours': 'tours', Other: 'festoon' };
+  await remote.request('custom.save', {
+    id: 'gbg',
+    recipe: {
+      name: 'Göteborg & Co events', icon: 'sparkle', category: 'analysis', enter: 'fade',
+      data: [{ id: 'events', path: 'data/gbg-weekend.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true, edge_m: 500 } }],
+      motion: [
+        { id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } },
+        { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'roads', buildings: 'buildings' } },
+      ],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:gbg', id: 'gbg', button: { name: 'Events', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'gbg', active: true });
+  // Friday 17:00 to Monday 00:00 is 55 h: Friday 20:00 is 5.5 %, Saturday 20:30 is 50 %, Sunday 16:30 is 86.4 %.
+  await remote.request('layer.set', { layer: 'gbg', params: { time_play: false, time_at: 5.5 } });
+  const table = await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  const open = tv.locator('.layer-open[data-layer="gbg"]');
+  const count = open.locator('.whats-on-count');
+  await count.filter({ hasText: /Fri 20:\d\d · 2 on/ }).waitFor({ timeout: 15000 });
+  await table.waitForTimeout(1500);
+  const friday = await table.screenshot();
+  await remote.request('layer.set', { layer: 'gbg', params: { time_at: 50 } });
+  // Saturday night: the Lucia concert, the food market, the light walk, and Draken Live 300 m off the table, at its edge.
+  await count.filter({ hasText: /Sat 20:\d\d · 4 on/ }).waitFor({ timeout: 15000 });
+  await open.locator('.whats-on-item', { hasText: 'Draken Live' }).filter({ hasText: 'off the table' }).waitFor();
+  assert.equal(await open.locator('.whats-on-item', { hasText: 'Far away gig' }).count(), 0, 'beyond 500 m it stays off');
+  await table.waitForTimeout(1500);
+  await studio.shot(table, 'feeds/834-saturday');
+  const saturday = await table.screenshot();
+  assert.ok(!saturday.equals(friday), 'the table changes as the guide scrubs');
+  await remote.request('layer.set', { layer: 'gbg', params: { time_at: 86.4 } });
+  await count.filter({ hasText: /Sun 16:\d\d · 2 on/ }).waitFor({ timeout: 15000 });
+  remote.close();
+});
+
+test.describe('a feed not fetched yet', () => {
+  // The feed has no server here, so the table's request for it answers 503, as before a first fetch.
+  test.use({ consoleErrors: false });
+
+  test("a layer reading a feed shows the feed's credit on the controller, with no setup (#831)", async ({ studio }) => {
+    const remote = await studio.join('dev');
+    await remote.request('feed.set', { name: 'events', feed: { source: 'goteborg-co', credit: 'Source: goteborg.com/Göteborg & Co' } });
+    await remote.request('custom.save', {
+      id: 'events',
+      recipe: { name: 'Events', data: [{ id: 'events', dataset: 'events' }], look: [{ id: 'look', block: 'points', data: 'events' }] },
+    });
+    await remote.request('scene.add', { use: 'custom:events', id: 'events', button: { name: 'Events', side: 'left' } });
+    await remote.request('layer.activate', { layer: 'events', active: true });
+    await studio.open('/table?intro=0', { width: 1200, height: 720 });
+    const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+    const credit = tv.locator('.layer-open[data-layer="events"] .layer-credit');
+    await credit.filter({ hasText: 'Source: goteborg.com/Göteborg & Co' }).waitFor();
+    await studio.shot(tv.locator('.layer-open[data-layer="events"] .layer-open-head'), 'feeds/831-credit');
+    remote.close();
+  });
+});

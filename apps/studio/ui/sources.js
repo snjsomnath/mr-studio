@@ -56,7 +56,7 @@
     lantmateriet: { user: 'Geotorget user name', secret: 'Password' },
     carto: { secret: 'API key' },
   };
-  const INITIALS = { vasttrafik: 'VT', lantmateriet: 'LM', mapbox: 'Mb', carto: 'CA', wms: 'WMS', wmts: 'WT', arcgis: 'AG', tiles: 'XYZ', streetview: 'SV' };
+  const INITIALS = { vasttrafik: 'VT', lantmateriet: 'LM', mapbox: 'Mb', carto: 'CA', wms: 'WMS', wmts: 'WT', arcgis: 'AG', tiles: 'XYZ', streetview: 'SV', feed: '{ }' };
 
   let templates = [];
   /** Test results this page has seen; a fresh one is shown under the card. */
@@ -230,8 +230,9 @@
     map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
     street: 'M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM8 21v-6l-2-1 2-4h8l2 4-2 1v6',
     relay: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18ZM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+    feed: 'M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01',
   };
-  const KIND_OF = { vasttrafik: 'transit', lantmateriet: 'aerial', streetview: 'street', relay: 'relay' };
+  const KIND_OF = { vasttrafik: 'transit', lantmateriet: 'aerial', streetview: 'street', relay: 'relay', feed: 'feed' };
   function kindIcon(kind) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
@@ -252,11 +253,25 @@
         if (!template.single) {
           // A custom service starts with a name and an address to fill in on its card.
           const n = document.querySelectorAll('.sources-page .card').length + 1;
-          Object.assign(change, { name: `${template.name} ${n}`, url: template.kind === 'tiles' ? 'https://example.org/{z}/{x}/{y}.png' : 'https://example.org/service' });
+          Object.assign(change, { name: `${template.name} ${n}`, url: template.kind === 'tiles' ? 'https://example.org/{z}/{x}/{y}.png' : template.kind === 'feed' ? 'https://example.org/api/events' : 'https://example.org/service' });
         }
         const view = await api.save(change);
         await load();
         document.querySelector(`form[data-id="${CSS.escape(view.id)}"] input`)?.focus();
+      } catch (error) {
+        showError(error);
+      }
+    });
+    return button;
+  }
+
+  function presetAdder(preset) {
+    const button = el('button', { type: 'button' }, kindIcon(preset.kind), el('b', { textContent: preset.name }), el('span', { textContent: preset.purpose }));
+    button.title = `Add ${preset.name}`;
+    button.addEventListener('click', async () => {
+      try {
+        await api.save({ id: preset.id, kind: preset.kind, name: preset.name, url: preset.url, auth: 'none' });
+        await load();
       } catch (error) {
         showError(error);
       }
@@ -271,7 +286,9 @@
     $('empty').hidden = page.sources.length > 0;
     $('cards').replaceChildren(...page.sources.map(card));
     const have = new Set(page.sources.map((s) => s.kind));
-    $('add').replaceChildren(...templates.filter((t) => !(t.single && have.has(t.kind))).map(adder));
+    // Ready-made open feeds (#833), such as Göteborg & Co events: one click, nothing to fill in.
+    const ids = new Set(page.sources.map((s) => s.id));
+    $('add').replaceChildren(...templates.filter((t) => !(t.single && have.has(t.kind))).map(adder), ...(page.presets ?? []).filter((p) => !ids.has(p.id)).map(presetAdder));
   }
 
   load().catch(showError);

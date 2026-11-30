@@ -36,6 +36,9 @@ pub enum Kind {
     Streetview,
     /// A phone relay (#89): phones join the table through it from any network.
     Relay,
+    /// Any web feed of data (#820), open or with a key: events, sensors, a calendar. A table's
+    /// `feeds` fetch through it.
+    Feed,
 }
 
 /// How a request to the service is signed.
@@ -75,7 +78,7 @@ pub struct Template {
     pub single: bool,
 }
 
-pub const TEMPLATES: [Template; 10] = [
+pub const TEMPLATES: [Template; 11] = [
     Template {
         kind: Kind::Vasttrafik,
         name: "Västtrafik",
@@ -157,6 +160,16 @@ pub const TEMPLATES: [Template; 10] = [
         single: false,
     },
     Template {
+        kind: Kind::Feed,
+        name: "Data feed",
+        purpose: "Any web address that answers with data (JSON, GeoJSON, CSV or a calendar), such as an events list, open or with a key",
+        url: "",
+        auth: Auth::None,
+        param: "",
+        get_key: "",
+        single: false,
+    },
+    Template {
         kind: Kind::Streetview,
         name: "Google Street View",
         purpose: "Street-level pictures on the controller for Isovist, with a Google Maps key",
@@ -177,6 +190,26 @@ pub const TEMPLATES: [Template; 10] = [
         single: true,
     },
 ];
+
+/// A ready-made connection (#833): an open feed that needs no key, added from Sources in one
+/// click. Its feed reading (address, pages, groups, credit) is the SDK's `FEED_PRESETS` entry of
+/// the same id, which the Data feed dialog fills in.
+#[derive(Clone, Debug, Serialize)]
+pub struct Preset {
+    pub id: &'static str,
+    pub kind: Kind,
+    pub name: &'static str,
+    pub purpose: &'static str,
+    pub url: &'static str,
+}
+
+pub const PRESETS: [Preset; 1] = [Preset {
+    id: "goteborg-co",
+    kind: Kind::Feed,
+    name: "Göteborg & Co events",
+    purpose: "What is on in Göteborg, from goteborg.com: concerts, exhibitions, Christmas markets, sport and tours. Open, no key",
+    url: "https://api.goteborg.com",
+}];
 
 pub fn template(kind: Kind) -> &'static Template {
     TEMPLATES.iter().find(|t| t.kind == kind).expect("every kind has a template")
@@ -436,7 +469,7 @@ impl Sources {
 
     /// What the Sources page shows: the connections and the kinds that can be added.
     pub fn page(&self) -> Value {
-        json!({ "sources": self.list(), "templates": TEMPLATES, "file": self.path })
+        json!({ "sources": self.list(), "templates": TEMPLATES, "presets": PRESETS, "file": self.path })
     }
 
     /// Adds or changes a connection, and stores or forgets its key.
@@ -754,6 +787,36 @@ impl Sources {
                     None => Err(Refusal::new(502, "Google did not answer as expected.")),
                 }
             }
+            Kind::Feed => {
+                let answer = send(self.sign(c, parse(&c.url)?, false).await?).await?;
+                if !answer.status().is_success() {
+                    return Err(Refusal::new(502, refused_words(c, answer.status().as_u16())));
+                }
+                let kind = content_type(&answer);
+                let body = answer.bytes().await.map_err(|e| unreachable(c, e))?;
+                let what = if kind.contains("json") || body.first().is_some_and(|b| *b == b'{' || *b == b'[') {
+                    match serde_json::from_slice::<Value>(&body) {
+                        Ok(Value::Array(list)) => format!("a list of {}", list.len()),
+                        Ok(Value::Object(map)) => {
+                            let lists: Vec<String> =
+                                map.iter().filter_map(|(k, v)| v.as_array().map(|a| format!("{k} ({})", a.len()))).take(3).collect();
+                            if lists.is_empty() {
+                                "JSON".into()
+                            } else {
+                                format!("JSON with {}", lists.join(", "))
+                            }
+                        }
+                        _ => return Err(Refusal::new(502, "The answer says it is JSON but can't be read.")),
+                    }
+                } else if body.starts_with(b"BEGIN:VCALENDAR") {
+                    format!("a calendar with {} events", body.windows(12).filter(|w| w == b"BEGIN:VEVENT").count())
+                } else if kind.contains("csv") || kind.starts_with("text/plain") {
+                    format!("text, {} lines", body.split(|b| *b == b'\n').count())
+                } else {
+                    kind
+                };
+                Ok(format!("The feed answers: {what}."))
+            }
             Kind::Arcgis => {
                 let mut url = parse(&c.url)?;
                 url.query_pairs_mut().append_pair("f", "json");
@@ -907,6 +970,26 @@ mod tests {
         assert!(!v.ready, "a key is still needed");
         assert_eq!(v.connection.has_secret, Some(false));
         assert!(sources.save(change(Kind::Mapbox)).is_err(), "one Mapbox per computer");
+    }
+
+    #[test]
+    fn a_ready_made_feed_is_added_open_under_its_own_id() {
+        // #833: Sources offers Göteborg & Co events; the editor's Data feed fills in the rest.
+        let sources = Sources::in_memory();
+        let page = sources.page();
+        let preset = page["presets"].as_array().unwrap().iter().find(|p| p["id"] == "goteborg-co").unwrap().clone();
+        assert_eq!(preset["kind"], "feed");
+        let view = sources
+            .save(Change {
+                id: Some("goteborg-co".into()),
+                name: preset["name"].as_str().map(Into::into),
+                url: preset["url"].as_str().map(Into::into),
+                auth: Some(Auth::None),
+                ..change(Kind::Feed)
+            })
+            .unwrap();
+        assert_eq!((view.connection.id.as_str(), view.connection.url.as_str()), ("goteborg-co", "https://api.goteborg.com"));
+        assert!(view.ready, "open, no key");
     }
 
     #[test]

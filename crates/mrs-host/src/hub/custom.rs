@@ -138,6 +138,82 @@ impl Hub {
                 self.emit("palette.changed", json!({ "palette": palette }));
                 Ok(json!({}))
             }
+            // A dataset from a web feed (#820, #822): added, changed, or taken out with `feed: null`.
+            "feed.set" => {
+                let name = p["name"].as_str().ok_or("missing name")?.to_string();
+                if !is_instance_id(&name) {
+                    return Err("a feed's name is lowercase letters, digits and dashes".into());
+                }
+                let feed: Option<mrs_site::Feed> = match &p["feed"] {
+                    Value::Null => None,
+                    value => Some(serde_json::from_value(value.clone()).map_err(|e| format!("feed: {e}"))?),
+                };
+                let mut feeds = self.info.read().feeds.clone();
+                if feed.is_none() && !feeds.contains_key(&name) {
+                    return Err(format!("this table has no feed '{name}'"));
+                }
+                if feed.is_some() && !feeds.contains_key(&name) && self.info.read().data.contains_key(&name) {
+                    return Err(format!("the table has a dataset '{name}' from a file; give the feed another name"));
+                }
+                let summary = match (&feed, feeds.contains_key(&name)) {
+                    (None, _) => format!("Took the feed {name} out of the table"),
+                    (Some(_), true) => format!("Changed the feed {name}"),
+                    (Some(_), false) => format!("Added the feed {name}"),
+                };
+                match feed {
+                    Some(feed) => feeds.insert(name.clone(), feed),
+                    None => feeds.remove(&name),
+                };
+                let value = (!feeds.is_empty()).then(|| serde_json::to_value(&feeds)).transpose().map_err(|e| format!("feeds: {e}"))?;
+                self.saving_later(who, summary, vec![("feeds", value)])?;
+                let info = {
+                    let mut info = self.info.write();
+                    info.feeds = feeds;
+                    info.clone()
+                };
+                // The editor keeps its place (the Data feed dialog stays open); the table and controller start again.
+                self.emit("site.changed", json!({ "site": info, "feeds_only": true }));
+                Ok(json!({}))
+            }
+            // A feed's venue list (#825): places for items that name a venue but give no coordinates.
+            // Written to the feed's CSV (data/<feed>-venues.csv unless it names another) in one step
+            // with the feed, so undo takes both back.
+            "feed.venues" => {
+                let name = p["name"].as_str().ok_or("missing name")?.to_string();
+                let mut feeds = self.info.read().feeds.clone();
+                let feed = feeds.get_mut(&name).ok_or_else(|| format!("this table has no feed '{name}'"))?;
+                let list = p["venues"].as_array().ok_or("venues must be a list")?;
+                let cell = |v: &str| if v.contains([',', '"', '\n']) { format!("\"{}\"", v.replace('"', "\"\"")) } else { v.to_string() };
+                let mut csv = String::from("name,aliases,lon,lat\n");
+                for v in list {
+                    let venue = v["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or("each venue needs a name")?;
+                    let (lon, lat) = (v["lon"].as_f64().ok_or("each venue needs lon")?, v["lat"].as_f64().ok_or("each venue needs lat")?);
+                    if !(-180.0..=180.0).contains(&lon) || !(-90.0..=90.0).contains(&lat) {
+                        return Err(format!("{venue}: lon and lat must be a place on Earth"));
+                    }
+                    let aliases: Vec<&str> =
+                        v["aliases"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                    csv += &format!("{},{},{lon:.6},{lat:.6}\n", cell(venue), cell(&aliases.join("|")));
+                }
+                let relative = feed.venues.clone().unwrap_or_else(|| format!("data/{name}-venues.csv"));
+                let path = self.site.resolve(&relative).ok_or("the venue list must be inside the table")?;
+                feed.venues = Some(relative);
+                let value = serde_json::to_value(&feeds).map_err(|e| format!("feeds: {e}"))?;
+                self.saving(who, format!("Placed the venues of the feed {name}"), || {
+                    if let Some(dir) = path.parent() {
+                        std::fs::create_dir_all(dir).map_err(|source| SiteError::Io { path: dir.to_path_buf(), source })?;
+                    }
+                    mrs_site::files::replace(&path, csv).map_err(|source| SiteError::Io { path: path.clone(), source })?;
+                    self.site.save_keys(&[("feeds", Some(value))])
+                })?;
+                let info = {
+                    let mut info = self.info.write();
+                    info.feeds = feeds;
+                    info.clone()
+                };
+                self.emit("site.changed", json!({ "site": info, "feeds_only": true }));
+                Ok(json!({ "venues": info.feeds[&name].venues }))
+            }
             other => Err(format!("unknown method '{other}'")),
         }
     }
@@ -216,5 +292,53 @@ mod tests {
         assert!(dev("palette.set", json!({ "palette": { "slots": { "accent": "orange" } } })).is_err());
         dev("palette.set", json!({ "palette": null })).unwrap();
         assert!(Site::load(&hub.site.dir).unwrap().manifest.palette.is_none());
+    }
+
+    #[test]
+    fn a_feed_is_added_changed_and_taken_out() {
+        let hub = scratch_hub("feed-set");
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        let feed = json!({ "source": "goteborg-co", "path": "/v1/events", "list": "events",
+            "mapping": { "title": "title.rendered", "dates": "information.dates", "lat": "lat", "lon": "lng", "keep": ["pricing.free"] } });
+        dev("feed.set", json!({ "name": "events", "feed": feed })).unwrap();
+        assert_eq!(hub.site().feeds["events"].mapping.as_ref().unwrap().title.as_deref(), Some("title.rendered"));
+        let saved = Site::load(&hub.site.dir).unwrap();
+        assert_eq!(saved.manifest.feeds["events"].list.as_deref(), Some("events"));
+        let pictures = json!({ "source": "goteborg-co", "mapping": { "keep": ["featured_image.url"] } });
+        assert!(dev("feed.set", json!({ "name": "events", "feed": pictures })).unwrap_err().contains("pictures"));
+        assert!(dev("feed.set", json!({ "name": "buildings", "feed": { "source": "x" } })).unwrap_err().contains("from a file"));
+        // A category map (#826): groups in order, a seasonal one, colours as slots or hex.
+        let groups = json!({ "source": "goteborg-co", "groups": [
+            { "name": "Christmas", "colour": "@cat3", "match": ["Jul", "Christmas"], "season": "11-15/01-06" },
+            { "name": "Music & stage", "colour": "#d04a7a", "match": ["Konsert", "Teater"] } ], "other_group": "Other" });
+        dev("feed.set", json!({ "name": "events", "feed": groups })).unwrap();
+        // A custom layer reads a feed by its name, like a dataset from a file.
+        let recipe = json!({ "name": "Events", "data": [{ "id": "e", "dataset": "events" }], "look": [{ "id": "l", "block": "points", "data": "e" }] });
+        dev("custom.save", json!({ "id": "events", "recipe": recipe })).unwrap();
+        assert_eq!(hub.site().feeds["events"].groups[0].matches, vec!["Jul", "Christmas"]);
+        let bad = json!({ "source": "goteborg-co", "groups": [{ "name": "A", "colour": "pink", "match": [], "season": "12-40/01-01" }, { "name": "a", "match": [] }] });
+        let problem = dev("feed.set", json!({ "name": "events", "feed": bad })).unwrap_err();
+        assert!(problem.contains("colour") && problem.contains("season") && problem.contains("twice"), "{problem}");
+        assert!(hub.request(Role::Phone, 0, "feed.set", &json!({ "name": "x", "feed": { "source": "x" } })).is_err());
+        // A feed a custom layer reads stays until the layer goes.
+        assert!(dev("feed.set", json!({ "name": "events", "feed": null })).unwrap_err().contains("no dataset 'events'"));
+        dev("custom.remove", json!({ "id": "events" })).unwrap();
+        dev("feed.set", json!({ "name": "events", "feed": null })).unwrap();
+        assert!(Site::load(&hub.site.dir).unwrap().manifest.feeds.is_empty() && hub.site().feeds.is_empty());
+        assert!(dev("feed.set", json!({ "name": "events", "feed": null })).is_err());
+    }
+
+    #[test]
+    fn a_feeds_venues_are_written_with_it() {
+        let hub = scratch_hub("feed-venues");
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        dev("feed.set", json!({ "name": "malmo", "feed": { "source": "malmo-stad" } })).unwrap();
+        let venues = json!([{ "name": "Malmö Opera", "aliases": ["Malmö Opera, Stora scenen"], "lon": 13.0001, "lat": 55.5960 }, { "name": "Moriska \"Paviljongen\"", "lon": 12.99, "lat": 55.59 }]);
+        assert_eq!(dev("feed.venues", json!({ "name": "malmo", "venues": venues })).unwrap()["venues"], "data/malmo-venues.csv");
+        let csv = std::fs::read_to_string(hub.site.dir.join("data/malmo-venues.csv")).unwrap();
+        assert_eq!(csv, "name,aliases,lon,lat\nMalmö Opera,\"Malmö Opera, Stora scenen\",13.000100,55.596000\n\"Moriska \"\"Paviljongen\"\"\",,12.990000,55.590000\n");
+        assert_eq!(Site::load(&hub.site.dir).unwrap().manifest.feeds["malmo"].venues.as_deref(), Some("data/malmo-venues.csv"));
+        assert!(dev("feed.venues", json!({ "name": "malmo", "venues": [{ "name": "x", "lon": 200, "lat": 1 }] })).is_err());
+        assert!(dev("feed.venues", json!({ "name": "other", "venues": [] })).is_err());
     }
 }

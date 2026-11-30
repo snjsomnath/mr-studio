@@ -11,6 +11,21 @@
 
 ![The layer builder](docs/screenshots/161-builder.png)
 
+## Data that changes: a data feed
+
+Events, a calendar or a sensor service change from day to day. Instead of a file, bring them in as a **data feed**, which MR Studio fetches again on a timer:
+
+**Göteborg & Co events** take two steps: under **Settings, Sources and keys**, add **Göteborg & Co events** (open, no key); then on the **Insert** tab choose **Data feed**, where everything is already filled in, press **Fetch a sample** and **Add the feed**. On the **Insert** tab, **New custom layer** lists the feed under **From a data feed**: pick it for a layer of dots that show while each event is on, with an effect for each kind of event and What's on for phones. Events up to 500 m off the table show at its edge with a small arrow pointing their way (change it with **Nearby, off the table** in the layer's Look). The credit `Source: goteborg.com/Göteborg & Co` comes with it. Photos from the feed are never fetched or shown.
+
+Any other feed:
+
+1. Under **Settings, Sources and keys**, add a **Data feed** with the feed's address and any key, and press **Test**. Keys stay on this computer.
+2. On the **Insert** tab, choose **Data feed**. Pick the source, say where the feed is on its server (such as `/v1/events?lang=en`) and how it pages, and press **Fetch a sample**. Fill in **Credit** with what the source asks you to show, such as `Source: goteborg.com/Göteborg & Co`, and its **Licence** if it has one. Any layer showing the feed then carries the credit on the controller.
+3. Match the fields: for each of **Title**, **Starts**, **Ends** (or **Dates**, a list), **Longitude** and **Latitude**, **Place**, **Category** and **Link**, pick the field that holds it. MR Studio guesses most of them, shows the first item as it reads it ("Sat 5 Dec 2026, 19:00, Stockholm time"), and says how many items have a place on the map. Pictures from feeds are never brought to the table.
+4. Press **Add the feed**. It is a dataset of the table by its name, and a custom layer shows it like a file of points, through time included. The table keeps the last copy it fetched, so it still shows it without internet.
+5. If the feed has categories, fold them into a few **Groups**, such as Music & stage or Christmas. Add a group, give it a name and a colour, and pick each category's group in the list below. Groups are tried from the top, and a group with a season (Christmas, 15 Nov to 6 Jan) only takes items on in that season. Out of season they fall to the next group, or to the other group. Points coloured by group on the table use these colours. Press **Add the feed** or **Save the feed**.
+6. Some feeds only name a place, such as "Ullevi", without coordinates. Those places are listed under **Places**, with how many items name each. Paste a position (`57.7058, 11.9866`) or a map link for each one (**Find on a map** opens a map search) and press **Save the places**. MR Studio never guesses a position. The places are kept with the table in `data/<feed>-venues.csv`, so each one is placed only once, and later items there show at once.
+
 ## What a good file looks like
 
 Every row of Your place and Add data has a **?**. It shows what the file should hold, with a short example, and **Download an example**: a small file of that kind around your own table, to open and look at, or bring straight back in to see it on the table. The same words are below, and the MCP server has them as `mrstudio://data-formats`.
