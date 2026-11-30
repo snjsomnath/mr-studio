@@ -50,7 +50,17 @@
     await loadCalibration();
   };
   $('calibration-start').addEventListener('click', run('calibration_mode', { active: true }));
-  $('calibration-stop').addEventListener('click', run('calibration_mode', { active: false }));
+  // Done: the tool leaves the table and this window closes, as people expect of a Done (#813).
+  $('calibration-stop').addEventListener('click', async () => {
+    showError();
+    try {
+      await invoke('calibration_mode', { active: false });
+    } catch (e) {
+      showError(String(e));
+      return;
+    }
+    await window.__TAURI__.window.getCurrentWindow().close();
+  });
   $('calibration-clear').addEventListener('click', run('calibration_clear'));
   // Saving happens on the table; pick it up when the person comes back to this window.
   window.addEventListener('focus', () => !$('tab-calibration').hidden && loadCalibration());

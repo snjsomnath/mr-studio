@@ -8,6 +8,7 @@
   ],
   "permissions": [
     "core:event:default",
+    "core:window:allow-close",
     "allow-launcher-state",
     "allow-add-site",
     "allow-remove-site",

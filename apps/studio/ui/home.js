@@ -634,6 +634,17 @@ function recheckGit(force) {
 }
 // Any MR Studio window coming to the front means you may have switched back from a terminal or a browser.
 window.__TAURI__.event.listen('tauri://focus', () => recheckGit()).catch(() => {});
+// How far Get a table from a git repository is (#812): git's own steps, in words.
+window.__TAURI__.event
+  .listen('git-progress', (/** @type {{ payload: { step: string, percent: number | null, detail: string } }} */ event) => {
+    const { step, percent, detail } = event.payload;
+    $('git-step').textContent = percent == null ? `${step}…` : `${step}, ${percent}%`;
+    $('git-detail').textContent = detail;
+    const bar = /** @type {HTMLProgressElement} */ ($('git-bar'));
+    if (percent == null) bar.removeAttribute('value');
+    else bar.value = percent;
+  })
+  .catch(() => {});
 window.addEventListener('focus', () => recheckGit());
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && recheckGit());
 setInterval(() => document.visibilityState === 'visible' && recheckGit(true), 5 * 60_000);
@@ -766,6 +777,9 @@ $('git-get').addEventListener('click', () => {
     const remote = /** @type {HTMLInputElement} */ ($('git-remote')).value;
     $('git-confirm').toggleAttribute('disabled', true);
     $('git-progress').hidden = false;
+    $('git-step').textContent = 'Asking the repository…';
+    $('git-detail').textContent = '';
+    /** @type {HTMLProgressElement} */ ($('git-bar')).removeAttribute('value');
     showError(undefined, 'git-error');
     try {
       const token = /** @type {HTMLInputElement} */ ($('git-token')).value.trim();

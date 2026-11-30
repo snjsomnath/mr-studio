@@ -6,13 +6,26 @@ use super::*;
 /// `token` is an access token pasted for a private repository (#780), kept for its server once
 /// the table is here.
 #[tauri::command]
-pub(crate) async fn table_from_git(shell: State<'_, Shell>, remote: String, token: Option<String>) -> Result<SiteEntry, String> {
+pub(crate) async fn table_from_git(
+    window: tauri::WebviewWindow,
+    shell: State<'_, Shell>,
+    remote: String,
+    token: Option<String>,
+) -> Result<SiteEntry, String> {
     let remote = remote.trim().to_string();
     if remote.is_empty() {
         return Err("Paste the repository's address, as its Clone button shows it.".into());
     }
     let into = shell.sites_folders.first().cloned().ok_or("There is no sites folder to keep the table in.")?;
-    let path = tokio::task::spawn_blocking(move || git_tables::clone(&remote, &into, token.as_deref())).await.map_err(text)??;
+    // How far it is goes to the window that asked, for its progress bar (#812).
+    let path = tokio::task::spawn_blocking(move || {
+        let progress = |p: git_tables::Progress| {
+            let _ = tauri::Emitter::emit_to(&window, window.label(), "git-progress", p);
+        };
+        git_tables::clone(&remote, &into, token.as_deref(), &progress)
+    })
+    .await
+    .map_err(text)??;
     let entry = sites::describe(sites::canonical(path), "sites folder");
     tracing::info!("got table '{}' from a repository into {}", entry.name, entry.path.display());
     Ok(entry)

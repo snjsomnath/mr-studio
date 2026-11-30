@@ -130,6 +130,115 @@ fn run(dir: Option<&Path>, args: &[&str], timeout: Duration, signin: Option<&Sig
     }
 }
 
+/// How far a long git command is (#812): a step in words, how far through it, and git's
+/// own amounts ("12.3 MiB | 2.1 MiB/s").
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Progress {
+    pub step: &'static str,
+    pub percent: Option<u8>,
+    pub detail: String,
+}
+
+/// How long a git command may say nothing before it is taken for stuck. A big table on a
+/// slow network can take much longer than this in all; what matters is that it keeps moving.
+const QUIET_FOR: Duration = Duration::from_secs(120);
+
+/// One line of git's progress, in words: "Receiving objects:  45% (123/456), 12.3 MiB | 2.1 MiB/s".
+fn progress_of(line: &str) -> Option<Progress> {
+    let (what, rest) = line.trim().strip_prefix("remote: ").unwrap_or(line.trim()).split_once(':')?;
+    let step = match what.trim() {
+        "Enumerating objects" | "Counting objects" | "Compressing objects" => "Asking the repository",
+        "Receiving objects" => "Downloading",
+        "Resolving deltas" => "Unpacking",
+        "Updating files" | "Checking out files" => "Writing the files",
+        "Filtering content" | "Downloading LFS objects" => "Downloading the large files",
+        _ => return None,
+    };
+    let rest = rest.trim();
+    let percent = rest.split_once('%').and_then(|(n, _)| n.trim().parse::<u8>().ok()).map(|n| n.min(100));
+    let detail = rest.split_once("), ").map(|(_, d)| d.trim_end_matches(", done.").trim().to_string()).unwrap_or_default();
+    Some(Progress { step, percent, detail })
+}
+
+/// Runs a git command that may take minutes (getting a table), telling `progress` how far it
+/// is. It is stopped only when git says nothing for [`QUIET_FOR`].
+fn run_watched(dir: Option<&Path>, args: &[&str], signin: Option<&Signin>, progress: &dyn Fn(Progress)) -> Result<String, String> {
+    use std::io::Read;
+    let mut command = Command::new("git");
+    if let Some(dir) = dir {
+        command.current_dir(dir);
+    }
+    if let Some(signin) = signin {
+        command.args(["-c", "credential.helper=", "-c", HELPER]).env("MRS_GIT_USER", &signin.user).env("MRS_GIT_TOKEN", &signin.token);
+    }
+    command.args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // no console window
+    }
+    let mut child =
+        command.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => {
+                "Git is not installed on this computer. Install it from git-scm.com, then try again.".to_string()
+            }
+            _ => format!("git could not start: {e}"),
+        })?;
+    let mut stdout = child.stdout.take().expect("piped");
+    let out = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.read_to_string(&mut text);
+        text
+    });
+    // Git rewrites its progress line with \r; each piece is a line here.
+    let mut stderr = child.stderr.take().expect("piped");
+    let (send, receive) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        let mut buffer = [0u8; 4096];
+        let mut line = Vec::new();
+        while let Ok(n) = stderr.read(&mut buffer) {
+            if n == 0 {
+                break;
+            }
+            for &b in &buffer[..n] {
+                if b == b'\r' || b == b'\n' {
+                    if !line.is_empty() && send.send(String::from_utf8_lossy(&line).into_owned()).is_err() {
+                        return;
+                    }
+                    line.clear();
+                } else {
+                    line.push(b);
+                }
+            }
+        }
+        if !line.is_empty() {
+            let _ = send.send(String::from_utf8_lossy(&line).into_owned());
+        }
+    });
+    let mut said = Vec::new();
+    loop {
+        match receive.recv_timeout(QUIET_FOR) {
+            Ok(line) => match progress_of(&line) {
+                Some(p) => progress(p),
+                None => said.push(line),
+            },
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("The repository stopped answering for two minutes. Check the network, then try again.".into());
+            }
+        }
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let stdout = out.join().unwrap_or_default();
+    if status.success() {
+        Ok(stdout.trim_end().to_string())
+    } else {
+        Err(plain(said.join("\n").trim(), signin.is_some()))
+    }
+}
+
 /// Git's own words, made into advice where we know what they mean. `signed` says whether a
 /// token from Home went with the command.
 fn plain(said: &str, signed: bool) -> String {
@@ -200,7 +309,7 @@ pub fn follows(table: &Path) -> bool {
 ///
 /// `token` is one pasted in Home for a private repository: it goes with this clone and, once the
 /// table is here, is kept for the server so Update and Publish use it too.
-pub fn clone(remote: &str, into: &Path, token: Option<&str>) -> Result<PathBuf, String> {
+pub fn clone(remote: &str, into: &Path, token: Option<&str>, progress: &dyn Fn(Progress)) -> Result<PathBuf, String> {
     let fresh = match token.map(str::trim).filter(|t| !t.is_empty()) {
         Some(token) => {
             let host = host_of(remote).ok_or(
@@ -219,11 +328,16 @@ pub fn clone(remote: &str, into: &Path, token: Option<&str>) -> Result<PathBuf, 
     }
     std::fs::create_dir_all(into).map_err(|e| e.to_string())?;
     let target_text = target.to_string_lossy().to_string();
-    let args = ["clone", "--", remote, &target_text];
-    match &fresh {
-        Some((_, signin)) => run(None, &args, Duration::from_secs(600), Some(signin)),
-        None => git(None, &args, Duration::from_secs(600)),
-    }?;
+    // `--progress`: git only reports how far it is to a terminal unless asked (#812).
+    let args = ["clone", "--progress", "--", remote, &target_text];
+    let signin = match &fresh {
+        Some((_, signin)) => Some(signin.clone()),
+        None => kept_signin(None, &args),
+    };
+    if let Err(e) = run_watched(None, &args, signin.as_ref(), progress) {
+        let _ = std::fs::remove_dir_all(&target);
+        return Err(e);
+    }
     if !target.join("site.json").is_file() {
         let _ = std::fs::remove_dir_all(&target);
         return Err("That repository is not a table: it has no site.json at the top.".into());
@@ -233,19 +347,21 @@ pub fn clone(remote: &str, into: &Path, token: Option<&str>) -> Result<PathBuf, 
             format!("The table is here, but this computer could not keep the access token ({e}). Press Sign in… on its card.")
         })?;
     }
-    lfs_check(&target)?;
+    lfs_check(&target, progress)?;
     Ok(target)
 }
 
 /// A table whose large files are in Git LFS needs Git LFS here, or its videos and rasters are
 /// only pointers.
-fn lfs_check(table: &Path) -> Result<(), String> {
+fn lfs_check(table: &Path, progress: &dyn Fn(Progress)) -> Result<(), String> {
     let uses_lfs = std::fs::read_to_string(table.join(".gitattributes")).is_ok_and(|a| a.contains("filter=lfs"));
     if uses_lfs && git(Some(table), &["lfs", "version"], Duration::from_secs(20)).is_err() {
         return Err("This table keeps its large files with Git LFS, which is not installed here. Install Git LFS (git-lfs.com), then press Update on the table.".into());
     }
     if uses_lfs {
-        git(Some(table), &["lfs", "pull"], Duration::from_secs(600))?;
+        progress(Progress { step: "Downloading the large files", percent: None, detail: String::new() });
+        let signin = kept_signin(Some(table), &["lfs", "pull"]);
+        run_watched(Some(table), &["lfs", "pull"], signin.as_ref(), progress)?;
     }
     Ok(())
 }
@@ -333,7 +449,7 @@ fn fast_forward(table: &Path) -> Result<(), String> {
     git(Some(table), &["merge", "--ff-only", "@{u}"], Duration::from_secs(120)).map_err(|_| {
         "The repository's history changed in a way this computer cannot follow. Get the table again from the repository.".to_string()
     })?;
-    lfs_check(table)
+    lfs_check(table, &|_| {})
 }
 
 /// Why Publish did not go ahead, so Home can offer the way on.
@@ -468,7 +584,7 @@ pub fn take_theirs(table: &Path) -> Result<u32, String> {
     }
     if before.ahead > 0 {
         git(Some(table), &["reset", "-q", "--keep", "@{u}"], Duration::from_secs(120))?;
-        lfs_check(table)?;
+        lfs_check(table, &|_| {})?;
     } else if before.behind.unwrap_or(0) > 0 {
         fast_forward(table)?;
     }
@@ -492,6 +608,17 @@ mod tests {
     }
 
     #[test]
+    fn git_progress_lines_are_read_in_words() {
+        let p = progress_of("Receiving objects:  45% (123/456), 12.30 MiB | 2.10 MiB/s").unwrap();
+        assert_eq!((p.step, p.percent, p.detail.as_str()), ("Downloading", Some(45), "12.30 MiB | 2.10 MiB/s"));
+        let p = progress_of("remote: Compressing objects: 100% (80/80), done.").unwrap();
+        assert_eq!((p.step, p.percent), ("Asking the repository", Some(100)));
+        assert_eq!(progress_of("Resolving deltas:   7% (1/14)").unwrap().step, "Unpacking");
+        assert!(progress_of("Cloning into 'table'...").is_none());
+        assert!(progress_of("fatal: repository not found").is_none());
+    }
+
+    #[test]
     fn a_table_comes_from_a_repository_and_follows_it() {
         if Command::new("git").arg("--version").output().is_err() {
             return;
@@ -508,7 +635,7 @@ mod tests {
         run(&dir, &["clone", "-q", "--bare", "work", "chalmers-table.git"]);
         run(&work, &["remote", "add", "origin", remote.to_str().unwrap()]);
 
-        let here = clone(remote.to_str().unwrap(), &dir.join("sites"), None).unwrap();
+        let here = clone(remote.to_str().unwrap(), &dir.join("sites"), None, &|_| {}).unwrap();
         assert_eq!(here.file_name().unwrap(), "chalmers-table");
         assert!(follows(&here));
         assert_eq!(state(&here).behind, Some(0));
@@ -532,7 +659,7 @@ mod tests {
         let refused = update(&here).unwrap_err();
         assert!(refused.contains("site.json"), "{refused}");
 
-        assert!(clone(dir.join("nothing.git").to_str().unwrap(), &dir.join("sites"), None).is_err());
+        assert!(clone(dir.join("nothing.git").to_str().unwrap(), &dir.join("sites"), None, &|_| {}).is_err());
         assert!(plain("fatal: fetch-pack: invalid index-pack output", false).contains("Try again"));
         assert!(plain("error: RPC failed; curl 18 transfer closed\nfatal: early EOF", false).contains("cut off"));
         assert_eq!(shown("https://oauth2:secret@git.chalmers.se/group/table.git"), "git.chalmers.se/group/table");
@@ -562,8 +689,8 @@ mod tests {
         let remote = dir.join("lindholmen.git");
         let remote = remote.to_str().unwrap();
         // The author's computer and the studio computer.
-        let author = clone(remote, &dir.join("author"), None).unwrap();
-        let studio = clone(remote, &dir.join("studio"), None).unwrap();
+        let author = clone(remote, &dir.join("author"), None, &|_| {}).unwrap();
+        let studio = clone(remote, &dir.join("studio"), None, &|_| {}).unwrap();
         let edit = |table: &Path, text: &str| std::fs::write(table.join("notes.md"), text).unwrap();
 
         assert_eq!(publish(&author, "nothing yet"), Err(NotPublished::Nothing));
@@ -628,7 +755,7 @@ mod tests {
         assert!(reaches_server(&["fetch", "--quiet", "origin"]) && !reaches_server(&["status"]));
         // A token pasted for an SSH address is refused before anything runs.
         let into = std::env::temp_dir().join(format!("mrs-git-ssh-{}", std::process::id()));
-        assert!(clone("git@github.com:team/table.git", &into, Some("token")).unwrap_err().contains("https://"));
+        assert!(clone("git@github.com:team/table.git", &into, Some("token"), &|_| {}).unwrap_err().contains("https://"));
     }
 
     #[test]

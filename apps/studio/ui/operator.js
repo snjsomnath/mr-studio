@@ -30,6 +30,16 @@ async function load() {
   $('present').classList.toggle('stop', state.presenting);
   $('present').disabled = busy || (!state.table && !state.last_table);
   $('restart').hidden = !state.presenting;
+  // Which table to run (#815): any table on this computer, with no PIN. Left alone while the
+  // person has the list open, so the two-second refresh does not snap it back.
+  const pick = /** @type {HTMLSelectElement} */ ($('table-pick'));
+  if (document.activeElement !== pick) {
+    pick.replaceChildren(
+      ...(state.chosen ? [] : [el('option', { value: '', disabled: true, selected: true }, 'Choose a table')]),
+      ...state.tables.map((t) => el('option', { value: t.path, selected: t.path === state.chosen }, t.name)),
+    );
+  }
+  pick.disabled = busy;
   $('phones').textContent = !state.table
     ? ''
     : state.lan
@@ -77,6 +87,10 @@ async function run(button, command, args) {
 }
 
 $('present').addEventListener('click', () => run($('present'), state?.presenting ? 'stop_presenting' : 'operator_present'));
+$('table-pick').addEventListener('change', (event) => {
+  const path = /** @type {HTMLSelectElement} */ (event.currentTarget).value;
+  if (path) void run($('table-pick'), 'operator_choose_table', { path });
+});
 $('restart').addEventListener('click', () => run($('restart'), 'operator_restart_screens'));
 $('identify').addEventListener('click', () => run($('identify'), 'identify'));
 

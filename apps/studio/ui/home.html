@@ -120,7 +120,11 @@
         <label class="field">Address <input id="git-remote" placeholder="https://git.chalmers.se/group/chalmers-table.git" spellcheck="false" autocomplete="off" /></label>
         <label class="field">Access token <small>(only for a private repository)</small> <input id="git-token" type="password" placeholder="Paste it here" spellcheck="false" autocomplete="off" /></label>
         <p class="hint">The token is kept in this computer's keychain for that server and never goes into the table. <button type="button" class="link git-guide">How do I make one?</button></p>
-        <p id="git-progress" class="hint" hidden>Getting the table… a large one with videos takes a while.</p>
+        <div id="git-progress" class="git-progress" hidden>
+          <p class="hint"><b id="git-step">Asking the repository…</b> <span id="git-detail"></span></p>
+          <progress id="git-bar" max="100"></progress>
+          <p class="hint">A large table with videos takes a few minutes. You can leave this open.</p>
+        </div>
         <p id="git-error" class="error" role="alert" hidden></p>
         <div class="actions">
           <button type="button" id="git-cancel">Cancel</button>
