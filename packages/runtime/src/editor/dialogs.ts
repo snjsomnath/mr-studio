@@ -60,8 +60,6 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
     ed.modelImporter ??= new ModelImporter({ site: () => ed.store.state.site });
     ed.modelImporter.render();
     body.append(ed.modelImporter.element);
-<<<<<<< HEAD
-=======
   } else if (id === 'record') {
     // Record this session (#839). Who is responsible lives in Settings › This computer › Recording;
     // in a browser, with no Settings window, the form edits it in place.
@@ -77,9 +75,6 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
     body.append(phonesPanel(ed.store, ed.connection, { heading: false }));
   } else if (id === 'guide') {
     body.append(guideCard((method, params) => ed.connection.request(method, params)));
-  } else if (id === 'feed') {
-    body.append(feedEditor({ store: ed.store, send: (method, params) => ed.send(method, params) }));
->>>>>>> origin/main
   } else if (id === 'media') {
     body.append(el('div', 'ed-dialog-ribbon ed-ribbon'), ed.mediaTab.view, el('aside', 'ed-inspector ed-media-inspector'));
     void ed.mediaTab.load();

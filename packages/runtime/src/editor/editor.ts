@@ -144,11 +144,7 @@ export function markTrouble(row: HTMLElement, state: LayerState | undefined): vo
 /** A tab of the ribbon, as layout.ts names it. Not part of what is being edited: opening one changes the ribbon only (#385). */
 type RibbonTab = string;
 /** The dialogs of whole-table and this-computer settings (docs/editor-ui.md, rule 5). */
-<<<<<<< HEAD
-export type DialogId = 'place' | 'welcome' | 'pages' | 'screens' | 'media' | 'open-data' | 'model';
-=======
-export type DialogId = 'place' | 'welcome' | 'pages' | 'screens' | 'media' | 'open-data' | 'model' | 'feed' | 'record' | 'phones' | 'guide';
->>>>>>> origin/main
+export type DialogId = 'place' | 'welcome' | 'pages' | 'screens' | 'media' | 'open-data' | 'model' | 'record' | 'phones' | 'guide';
 /** A window too narrow for the list, the map and the settings side by side (#66); the CSS uses the same width. */
 export const NARROW = matchMedia('(max-width: 1099px)');
 /** The ribbon tab to come back to after the page reloads, as after moving the table. */
@@ -298,13 +294,9 @@ export class Editor {
     screens: { title: 'Screens and calibration', lead: 'This computer’s screens, projector, colour and quality. They are the same for every table on this computer.', modal: true },
     media: { title: 'Media library', lead: 'Every file and online source of this table, where each is used, and the files it still needs.', modal: true },
     model: { title: '3D model', lead: 'A model of the buildings, from Rhino, SketchUp or a scan. It is set on the ground and fitted to the buildings, and gives them their heights.', modal: true },
-<<<<<<< HEAD
-=======
-    feed: { title: 'Data feed', lead: 'Data from a web address, such as an events list or a calendar, fetched again on a timer. Match its fields to what the table shows.', modal: true },
     record: { title: 'Record this session', lead: 'Keeps what happens at the table, the controller and the phones, to review afterwards. Only the controller shows that it is on.', modal: false },
     phones: { title: 'Phones', lead: 'The visitors’ phones at the table now. Pause them, let one go, end the round, or keep a log of what they did.', modal: false },
     guide: { title: 'Guide’s phone', lead: 'A phone for whoever runs the session: tours with each slide’s notes, chapter marks while recording, and pausing the visitors’ phones.', modal: false },
->>>>>>> origin/main
     'open-data': { title: 'Open data', lead: 'Fetch what this place has in OpenStreetMap and open elevation data, in one go. It is copied into the table and stays on this computer.', modal: true },
   };
 
