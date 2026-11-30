@@ -42,6 +42,9 @@ interface Window {
     event: {
       listen<T = any>(event: string, handler: (event: { payload: T }) => void): Promise<() => void>;
     };
+    window: {
+      getCurrentWindow(): { close(): Promise<void> };
+    };
   };
 }
 `;
