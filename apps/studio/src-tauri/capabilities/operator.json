@@ -8,6 +8,8 @@
   "permissions": [
     "allow-operator-state",
     "allow-operator-recording",
+    "allow-operator-phones",
+    "allow-operator-guide",
     "allow-operator-present",
     "allow-stop-presenting",
     "allow-identify",

@@ -16,6 +16,8 @@ import { button, type DialogId } from './editor.ts';
 import { add } from './file-keys.ts';
 import { bringIn } from './adding.ts';
 import { recordPanel } from '../record.ts';
+import { phonesPanel } from '../join.ts';
+import { guideCard } from './guide-card.ts';
 import { desktop } from './editor.ts';
 
 /**
@@ -70,6 +72,10 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
         changeHost: invoke ? () => void invoke('open_settings', { page: 'recording' }).catch(() => {}) : undefined,
       }),
     );
+  } else if (id === 'phones') {
+    body.append(phonesPanel(ed.store, ed.connection, { heading: false }));
+  } else if (id === 'guide') {
+    body.append(guideCard((method, params) => ed.connection.request(method, params)));
   } else if (id === 'feed') {
     body.append(feedEditor({ store: ed.store, send: (method, params) => ed.send(method, params) }));
   } else if (id === 'media') {

@@ -54,6 +54,8 @@ type AppCommand =
   | 'recording_host'
   | 'set_recording_host'
   | 'operator_recording'
+  | 'operator_phones'
+  | 'operator_guide'
   | 'recording_delete'
   | 'recording_reveal'
   | 'recording_open'

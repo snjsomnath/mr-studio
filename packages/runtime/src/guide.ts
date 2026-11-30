@@ -83,6 +83,16 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
     return [row];
   };
 
+  /** Pause the phones (#847): the visitors' phones look but change nothing, while the guide talks. */
+  const pauseRow = (): HTMLElement => {
+    const paused = store.state.session?.phones_paused === true;
+    const b = el('button', `guide-page guide-pause${paused ? ' is-on' : ''}`, paused ? 'Phones paused. Tap to resume' : 'Pause the visitors’ phones');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(paused));
+    b.addEventListener('click', () => void send('phones.pause', { paused: !paused }));
+    return b;
+  };
+
   const draw = () => {
     problem.textContent = '';
     const all = tours(store);
@@ -107,6 +117,7 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
           : el('p', 'guide-empty', 'Make one in the editor: a slideshow made of layers, with notes on each step for you.'),
         ...pagePin(),
         ...recordingRow(),
+        pauseRow(),
         problem,
       );
       return;
@@ -139,7 +150,7 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
     end.addEventListener('click', () => void send('layers.reset', {}));
     const buttons = el('div', 'guide-buttons');
     buttons.append(previous, forward);
-    root.replaceChildren(head, ...recordingRow(), where, el('h2', 'guide-title', title), notes, upcoming, ...pagePin(), problem, buttons, end);
+    root.replaceChildren(head, ...recordingRow(), where, el('h2', 'guide-title', title), notes, upcoming, ...pagePin(), pauseRow(), problem, buttons, end);
   };
   draw();
   store.onLayer(() => draw());

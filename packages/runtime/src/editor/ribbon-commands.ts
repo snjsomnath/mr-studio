@@ -182,6 +182,14 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       disabled: () => (ed.store.state.session.playback ? 'This is a recorded session, played back' : undefined),
       run: () => openDialog(ed, 'record'),
     },
+    // The phones at the table and the guide's phone (#847), beside Record.
+    'present.phones': { run: () => openDialog(ed, 'phones') },
+    'present.pause': {
+      pressed: () => ed.store.state.session.phones_paused === true,
+      tip: () => (ed.store.state.session.phones_paused ? 'The phones look but change nothing. Press to let them change the table again.' : undefined),
+      run: () => void ed.connection.request('phones.pause', { paused: ed.store.state.session.phones_paused !== true }).catch(() => {}),
+    },
+    'present.guide': { run: () => openDialog(ed, 'guide') },
     'present.chapter': {
       disabled: () => (ed.store.state.session.recording ? undefined : 'Starts when a recording runs'),
       run: () => void ed.connection.request('recording.chapter', {}).catch(() => {}),

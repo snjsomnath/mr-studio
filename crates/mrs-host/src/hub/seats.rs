@@ -361,6 +361,11 @@ mod tests {
         assert!(refused.contains("paused"), "{refused}");
         phone("participant.profile", json!({ "name": "Ada" })).unwrap();
         tv("phones.pause", json!({ "paused": false })).unwrap();
+        // The guide's phone pauses them too, from the table (#847), but lets nobody go.
+        hub.request(Role::Guide, 9, "phones.pause", &json!({ "paused": true })).unwrap();
+        assert!(hub.session().phones_paused);
+        hub.request(Role::Guide, 9, "phones.pause", &json!({ "paused": false })).unwrap();
+        assert!(hub.request(Role::Guide, 9, "phones.release", &json!({ "slot": 0 })).is_err());
         // A dragged slider is one entry in the log, its last value.
         for style in ["ribbons", "map", "particles"] {
             phone("layer.set", json!({ "layer": "wind", "params": { "style": style } })).unwrap();

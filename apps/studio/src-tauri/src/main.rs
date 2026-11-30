@@ -302,6 +302,8 @@ fn main() -> anyhow::Result<()> {
             operator_mode::operator_password,
             operator_mode::set_operator_start,
             operator_mode::operator_recording,
+            operator_mode::operator_phones,
+            operator_mode::operator_guide,
             licence::licence_state,
             licence::licence_set_use,
             licence::licence_add,

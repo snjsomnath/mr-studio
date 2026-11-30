@@ -383,3 +383,26 @@
 .ed-feed-group .lb-colour { flex: 0 0 170px; }
 .ed-feed-group .lb-colour .lb-swatch-button { width: 100%; }
 .ed-feed-groups > .ed-button { width: auto; }
+
+/* A slideshow's link to Present › Guide's phone… (#847), and that window's card. */
+.ed-guide .ed-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ed-accent, #3557d4);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ed-guide .ed-hint {
+  margin: 4px 0 0;
+}
+.ed-dialog.is-guide .ed-guide-body {
+  margin: 4px 0;
+}
+.ed-dialog.is-guide .ed-guide-qr,
+.ed-dialog.is-guide .ed-guide-qr svg {
+  flex-basis: 168px;
+  width: 168px;
+  height: 168px;
+}

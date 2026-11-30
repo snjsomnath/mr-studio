@@ -2,7 +2,6 @@ import { DEFAULT_TRANSITION, MAX_TRANSITION_S, readSiteData } from '@mrstudio/sd
 import type { LayerManifest, LayerState, SequenceStep, Steps, StepTransitionKind } from '@mrstudio/sdk';
 
 import { el, isAmbient, layerButton } from '../controls.ts';
-import { qrSvg } from '../join.ts';
 import type { Store } from '../store.ts';
 import { icon } from './icons.ts';
 
@@ -18,6 +17,8 @@ export interface SlidesHost {
   watch(callback: (state: LayerState) => void): void;
   /** The item whose settings are open. */
   readonly selected: string | null;
+  /** Opens Present › Guide's phone… (#847). */
+  openGuide?(): void;
 }
 
 /** The legacy slideshow controls: a slideshow of layers moves with the controller's ◀ ▶ instead. */
@@ -46,35 +47,15 @@ function segmented<T extends string>(label: string, options: [T, string][], onPi
 }
 
 /**
- * The guide's phone (#98): its own code and QR, so a guide can run this slideshow from a phone
- * with the notes in hand. The code is only ever shown here, to the operator.
+ * The guide's phone (#98): a link to its one home, Present › Guide's phone… (#847), so a guide
+ * can run this slideshow from a phone with the notes in hand.
  */
 function guidePhone(host: SlidesHost): HTMLElement {
-  const box = el('details', 'ed-guide');
-  const summary = el('summary', undefined, 'Run it from the guide’s phone');
-  const body = el('div', 'ed-guide-body');
-  box.append(summary, body);
-  box.addEventListener('toggle', async () => {
-    if (!box.open || body.childElementCount) return;
-    try {
-      const guide: { code: string; url: string | null } | null = await host.send('session.guide', {});
-      if (!guide) throw new Error('the host did not answer');
-      const url = guide.url ?? `${location.origin}/guide?g=${guide.code}`;
-      const qr = el('div', 'ed-guide-qr');
-      qr.append(qrSvg(url));
-      const text = el('div', 'ed-guide-text');
-      const where = new URL(url);
-      text.append(
-        el('p', undefined, 'Scan with the guide’s phone. It shows each slide’s notes, with Next and Previous.'),
-        el('p', 'ed-guide-address', `${where.host}/guide`),
-        el('p', 'ed-guide-code', guide.code),
-        el('p', 'ed-hint', 'This code is not the visitors’ one, and is never shown on the TV or the table.'),
-      );
-      body.append(qr, text);
-    } catch (error) {
-      body.append(el('p', 'ed-hint', `The guide’s code is not available: ${(error as Error).message}`));
-    }
-  });
+  const box = el('div', 'ed-guide');
+  const open = el('button', 'ed-link', 'Run it from the guide’s phone…');
+  open.type = 'button';
+  open.addEventListener('click', () => host.openGuide?.());
+  box.append(open, el('p', 'ed-hint', 'Its QR code and code are under Present › Guide’s phone.'));
   return box;
 }
 

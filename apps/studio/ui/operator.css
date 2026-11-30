@@ -90,3 +90,22 @@ footer { display: flex; align-items: center; gap: 8px; padding: 12px 22px; borde
 .recording-name { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
 .recording-name .dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
+
+/* The phones and the guide's phone (#847). */
+#phones-panel .check { display: flex; gap: 6px; align-items: center; font-weight: 600; }
+.phones-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.phones-list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.phones-list li.away { opacity: 0.5; }
+.phones-list li.none { color: var(--muted); border-style: dashed; }
+.phones-list .who { flex: 1; }
+.phones-list .dot { width: 14px; height: 14px; border-radius: 50%; }
+.phones-list button { height: 24px; font-size: 12px; }
+.guide { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.guide summary { cursor: pointer; font-weight: 600; }
+.guide-body { display: flex; gap: 14px; align-items: flex-start; margin-top: 10px; }
+.guide-body .qr svg { display: block; width: 120px; height: 120px; }
+.guide-text p { margin: 0 0 6px; }
+.guide-text .code { font-size: 20px; font-weight: 700; letter-spacing: 0.12em; }
+/* The window's icons are line drawings; the QR code is filled modules. */
+.guide-body .qr svg, .guide-body .qr svg * { stroke: none; }
+.guide-body .qr path { fill: #000; }
