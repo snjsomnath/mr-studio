@@ -5485,6 +5485,35 @@ declare module "@mrstudio/sdk/networks" {
         streets?: string;
     };
 }
+declare module "@mrstudio/sdk/spread" {
+    export interface SpreadInput {
+        /** Stable across frames: the point's id or index. */
+        key: string | number;
+        x: number;
+        y: number;
+        /** Its drawn radius, px. */
+        r: number;
+    }
+    export interface SpreadOffset {
+        dx: number;
+        dy: number;
+        /** The true spot, when this point was moved off it. */
+        from: [number, number] | null;
+    }
+    /**
+     * Where each point goes: groups of points closer than their radii are spread evenly around their
+     * centre, the first towards `room` (a point with the most free space, such as the table's middle).
+     */
+    export function spreadPoints(points: readonly SpreadInput[], room?: [number, number], options?: {
+        gap?: number;
+    }): SpreadOffset[];
+    /** Spreads points frame by frame, gliding each to and from its place (about a third of a second). */
+    export class Spreader {
+        private shown;
+        private last;
+        frame(points: readonly SpreadInput[], room: [number, number], time: number): SpreadOffset[];
+    }
+}
 declare module "@mrstudio/sdk/recipe" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
     import type { Shapes } from "@mrstudio/sdk/blocks/sources";
@@ -5556,6 +5585,8 @@ declare module "@mrstudio/sdk/recipe" {
         /** The mark: a circle, square, diamond, triangle, ring, or the pictogram named by `icon`. */
         shape: PointShape;
         icon: string;
+        /** Points on at the same time at one spot move apart around it, with an arrow back to it (#827). */
+        spread: boolean;
     }
     export interface LinesProps {
         color: Paint;
@@ -5596,6 +5627,7 @@ declare module "@mrstudio/sdk/recipe" {
             label: any;
             shape: "circle";
             icon: string;
+            spread: false;
         };
         lines: {
             color: string;
@@ -6578,4 +6610,5 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/data-query";
     export * from "@mrstudio/sdk/period";
     export * from "@mrstudio/sdk/glyphs";
+    export * from "@mrstudio/sdk/spread";
 }

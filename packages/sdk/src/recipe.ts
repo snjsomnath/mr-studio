@@ -15,7 +15,7 @@ import { StreetNetwork } from './blocks/network.ts';
 import { pointAlong } from './blocks/geo.ts';
 import type { MeasuredPath } from './blocks/geo.ts';
 import type { Area, Path, Shapes, Spot } from './blocks/sources.ts';
-import type { View } from './blocks/view.ts';
+import type { Pen, View } from './blocks/view.ts';
 import type { Point } from './blocks/geo.ts';
 import { categorySlots, paletteColour, paletteHex, rampColour } from './palette.ts';
 import type { ResolvedPalette } from './palette.ts';
@@ -33,6 +33,7 @@ import type { NetworkInputs, NetworkProps } from './networks.ts';
 import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from './types.ts';
 import { compileExpression, expression } from './expression.ts';
 import type { ExpressionScope } from './expression.ts';
+import { Spreader } from './spread.ts';
 
 type Properties = Record<string, any>;
 
@@ -105,6 +106,8 @@ export interface PointsProps {
   /** The mark: a circle, square, diamond, triangle, ring, or the pictogram named by `icon`. */
   shape: PointShape;
   icon: string;
+  /** Points on at the same time at one spot move apart around it, with an arrow back to it (#827). */
+  spread: boolean;
 }
 export interface LinesProps {
   color: Paint;
@@ -135,7 +138,7 @@ export interface FillProps {
 }
 
 export const LOOK_DEFAULTS = {
-  points: { color: '@accent', radius_mm: 4, opacity: 1, glow: 0.5, core: true, stroke: null, stroke_mm: 0.6, label: null, shape: 'circle', icon: 'star' } satisfies PointsProps,
+  points: { color: '@accent', radius_mm: 4, opacity: 1, glow: 0.5, core: true, stroke: null, stroke_mm: 0.6, label: null, shape: 'circle', icon: 'star', spread: false } satisfies PointsProps,
   lines: { color: '@accent', width_mm: 2, opacity: 1, glow: 0.3, casing: true, dash: 'solid', dash_mm: 6, gap_mm: 4, arrows: 'none', arrow_mm: 4, arrow_gap_mm: 40 } satisfies LinesProps,
   fill: { color: '@accent', opacity: 0.55, stroke: '@accent', stroke_mm: 0.6, edge_glow: 0, shadow_mm: 0, hatch: false } satisfies FillProps,
   // The raster look's props (#601) are described in raster-look.ts.
@@ -594,6 +597,8 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
     const sound = motion.sound ? soundLook(shapes, motion.sound, paint, radius, mm) : null;
     const network = motion.network ? networkLook(networkData(shapes.spots, motion.network.inputs ?? {}, motion.network), motion.network, palette, mm, (i) => paint.colour(shapes.spots[i]!.properties)) : null;
     const stepSeconds = Number(motion.network?.step_s) || NETWORK_DEFAULTS.step_s;
+    // Points at one spot move apart around it (#827); the first side faces the middle of the data.
+    const spread = props.spread ? { spreader: new Spreader(), room: middleOf(shapes.spots) } : null;
     return {
       id: block.id,
       kind,
@@ -609,7 +614,7 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
         sound?.draw(view, time, alpha);
         attract?.draw(view, time, alpha);
         walkers?.draw(view, time, alpha);
-        drawPoints(view, shapes.spots, { paint, radius, props, stroke, pulse, px: (m) => px(view, m), time, alpha, timeline: arrive ?? reveal });
+        drawPoints(view, shapes.spots, { paint, radius, props, stroke, pulse, px: (m) => px(view, m), time, alpha, timeline: arrive ?? reveal, spread });
       },
     };
   }
@@ -676,20 +681,97 @@ interface PointsDraw {
   time: number;
   alpha: number;
   timeline: TimeReveal | null;
+  spread?: { spreader: Spreader; room: Point } | null;
+}
+
+/** The middle of some points, in table metres. */
+function middleOf(spots: readonly Spot[]): Point {
+  if (!spots.length) return [0, 0];
+  let x = 0;
+  let y = 0;
+  for (const s of spots) {
+    x += s.point[0];
+    y += s.point[1];
+  }
+  return [x / spots.length, y / spots.length];
+}
+
+/** Where each point is drawn: its own spot, or moved off a shared one (#827), with what each is seen as. */
+function pointPlaces(view: View, spots: readonly Spot[], o: PointsDraw): { at: [number, number]; from: [number, number] | null; seen: { alpha: number; fresh: number } | null; r: number }[] {
+  const places = spots.map((spot) => {
+    const seen = o.timeline ? o.timeline.at(spot.properties, o.time) : null;
+    return { at: view.toPx(spot.point), from: null as [number, number] | null, seen, r: Math.max(0.5, o.px(o.radius(spot.properties))) };
+  });
+  if (!o.spread) return places;
+  // Only points on now count: one that is over doesn't push the next one aside.
+  const on = places.map((p, i) => i).filter((i) => !places[i]!.seen || places[i]!.seen!.alpha > 0.05);
+  if (on.length > 3000) return places;
+  const room = view.toPx(o.spread.room);
+  const offsets = o.spread.spreader.frame(
+    on.map((i) => ({ key: String(spots[i]!.properties?.id ?? i), x: places[i]!.at[0], y: places[i]!.at[1], r: places[i]!.r })),
+    room,
+    o.time,
+  );
+  on.forEach((i, k) => {
+    const off = offsets[k]!;
+    const p = places[i]!;
+    p.from = off.from;
+    p.at = [p.at[0] + off.dx, p.at[1] + off.dy];
+  });
+  return places;
+}
+
+/** A thin arrow from a shared spot to a point moved off it, and a small dot on the spot (#827). */
+function drawSpoke(pen: Pen, from: [number, number], to: [number, number], r: number, colour: Rgba, alpha: number, detail: number): void {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const length = Math.hypot(dx, dy);
+  if (length < r * 1.2) return;
+  const ux = dx / length;
+  const uy = dy / length;
+  const end: [number, number] = [to[0] - ux * r * 1.15, to[1] - uy * r * 1.15];
+  const head = Math.max(3 * detail, r * 0.45);
+  pen.save();
+  pen.strokeStyle = css(colour, alpha * 0.85);
+  pen.fillStyle = css(colour, alpha * 0.85);
+  pen.lineWidth = Math.max(1, r * 0.14);
+  pen.lineCap = 'round';
+  pen.beginPath();
+  pen.moveTo(from[0] + ux * r * 0.3, from[1] + uy * r * 0.3);
+  pen.lineTo(end[0] - ux * head * 0.6, end[1] - uy * head * 0.6);
+  pen.stroke();
+  pen.beginPath();
+  pen.moveTo(end[0], end[1]);
+  pen.lineTo(end[0] - ux * head - uy * head * 0.55, end[1] - uy * head + ux * head * 0.55);
+  pen.lineTo(end[0] - ux * head + uy * head * 0.55, end[1] - uy * head - ux * head * 0.55);
+  pen.closePath();
+  pen.fill();
+  pen.fillStyle = css([248, 250, 252, 1], alpha);
+  pen.beginPath();
+  pen.arc(from[0], from[1], Math.max(1.5 * detail, r * 0.28), 0, Math.PI * 2);
+  pen.fill();
+  pen.restore();
 }
 
 function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
   const pen = view.pen;
   const base = o.alpha * clamp01(o.props.opacity);
   const shape = o.props.shape ?? 'circle';
+  const places = pointPlaces(view, spots, o);
+  // The arrows go under every point, so a point is never crossed by its neighbour's arrow.
+  if (o.spread)
+    for (let i = 0; i < spots.length; i++) {
+      const p = places[i]!;
+      if (!p.from || (p.seen && p.seen.alpha <= 0)) continue;
+      drawSpoke(pen, p.from, p.at, p.r, o.paint.colour(spots[i]!.properties), base * (p.seen ? p.seen.alpha : 1), view.detail);
+    }
   for (let i = 0; i < spots.length; i++) {
     const spot = spots[i]!;
-    const seen = o.timeline ? o.timeline.at(spot.properties, o.time) : null;
+    const { seen, r, at } = places[i]!;
     if (seen && seen.alpha <= 0) continue;
     const alpha = base * (seen ? seen.alpha : 1);
     const colour = o.paint.colour(spot.properties);
-    const r = Math.max(0.5, o.px(o.radius(spot.properties)));
-    const [x, y] = view.toPx(spot.point);
+    const [x, y] = at;
     if (seen && seen.fresh > 0) {
       // Just arrived: one ring opens out and fades (C3: the new thing is the brightest for a moment).
       pen.strokeStyle = css(colour, alpha * seen.fresh);

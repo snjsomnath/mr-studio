@@ -370,6 +370,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function groupOf',
   },
   {
+    id: 'spread', group: 'visual', name: 'Spacing at one spot',
+    description: "Points on at the same time that share a spot (or touch) move apart evenly around it, each with a thin arrow from the true spot, and glide back when the overlap ends (#827). Nothing is merged; each keeps its side by its id, so scrubbing time doesn't shuffle them. A points look turns it on with spread: true (builder: Space out at one spot).",
+    usage: "points look props { spread: true }; spreadPoints(points [{ key, x, y, r }], room) → offsets; new Spreader().frame(points, room, time)",
+    detect: 'export function spreadPoints',
+  },
+  {
     id: 'feed-mapping', group: 'data', name: 'Field mapping for feeds',
     description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Insert › Data feed or by add_feed, and saved in site.json feeds.<name>.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
     usage: "guessMapping(rows); mapRows(rows, mapping, { zone }) → items; itemsToGeojson(items); feedToGeojson(feed, text) (what the table does for a recipe's feed dataset); add_feed in the MCP",

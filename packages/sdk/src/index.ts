@@ -60,3 +60,4 @@ export * from './expression.ts';
 export * from './data-query.ts';
 export * from './period.ts';
 export * from './glyphs.ts';
+export * from './spread.ts';

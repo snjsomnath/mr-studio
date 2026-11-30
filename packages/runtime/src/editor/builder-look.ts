@@ -118,6 +118,8 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
       nodes.push(sizeField('Radius', props.radius_mm as Size, 1, 12, 0.5, (v) => set('radius_mm', v), columns));
       nodes.push(field('Glow', slider(props.glow ?? 0, 0, 1, 0.05, '', (v) => set('glow', v))));
       nodes.push(field('White centre', toggle(Boolean(props.core), (v) => set('core', v), 'White centre')));
+      // Points on at one time at one spot move apart, with an arrow back to the spot (#827).
+      nodes.push(field('Space out at one spot', toggle(Boolean(props.spread), (v) => set('spread', v), 'Space out points at one spot')));
       nodes.push(field('Outline', colourPicker(props.stroke ?? null, palette, (v) => set('stroke', v), { allowNone: true, label: 'Outline colour' })));
       const label = el('select');
       label.append(Object.assign(el('option'), { value: '', textContent: 'None' }));
