@@ -784,6 +784,15 @@ declare module "@mrstudio/sdk/feed-map" {
      * path on the connection's server, with the paging parameters for page one.
      */
     export function feedFirstPage(base: string, feed: Pick<SiteFeed, 'path' | 'pages'>): string;
+    /**
+     * The credits of the feeds a custom layer reads (#831), as they are shown while it is on:
+     * "Source: goteborg.com/Göteborg & Co (CC BY 4.0)". Needs no setup by the author.
+     */
+    export function feedCredits(recipe: {
+        data?: readonly {
+            dataset?: string;
+        }[];
+    } | null | undefined, feeds: Record<string, SiteFeed> | null | undefined): string[];
 }
 declare module "@mrstudio/sdk/types" {
     import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
@@ -1467,6 +1476,9 @@ declare module "@mrstudio/sdk/types" {
         venues?: string;
         /** The category map (#826): provider categories folded into groups, tried in order. */
         groups?: import("@mrstudio/sdk/feed-groups").FeedGroup[];
+        /** The credit the source asks for (#831), shown while a layer reading the feed is on, and its licence. */
+        credit?: string;
+        licence?: string;
         /** The group of items no group takes, and its colour. Default `Other`, `@neutral`. */
         other_group?: string;
         other_colour?: string;

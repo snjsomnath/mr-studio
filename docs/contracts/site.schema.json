@@ -1658,6 +1658,20 @@
             "$ref": "#/$defs/FeedGroup"
           }
         },
+        "credit": {
+          "description": "The credit the source asks for (#831), shown while a layer reading this feed is on:\n\"Source: goteborg.com/Göteborg & Co\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "licence": {
+          "description": "Its licence, named beside the credit: \"CC BY 4.0\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "other_group": {
           "description": "The group of items no group takes. Default \"Other\".",
           "type": [

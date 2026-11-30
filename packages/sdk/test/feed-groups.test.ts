@@ -46,3 +46,10 @@ test('without groups nothing is added', () => {
   const items = mapRows([{ id: 'a', title: 'x', lat: 1, lon: 1 }] as never, { id: 'id', title: 'title', lat: 'lat', lon: 'lon' });
   assert.equal('group' in (itemsToGeojson(items).features[0] as { properties: object }).properties, false);
 });
+
+test("a layer's feed credits come with no setup (#831)", async () => {
+  const { feedCredits } = await import('../src/feed-map.ts');
+  const feeds = { events: { source: 'gbg', credit: 'Source: goteborg.com/Göteborg & Co' }, open: { source: 'x', credit: 'Malmö stad', licence: 'CC BY 4.0' }, bare: { source: 'y' } };
+  assert.deepEqual(feedCredits({ data: [{ dataset: 'events' }, { dataset: 'open' }, { dataset: 'bare' }, { dataset: 'buildings' }, { dataset: 'events' }] }, feeds), ['Source: goteborg.com/Göteborg & Co', 'Malmö stad (CC BY 4.0)']);
+  assert.deepEqual(feedCredits(undefined, feeds), []);
+});

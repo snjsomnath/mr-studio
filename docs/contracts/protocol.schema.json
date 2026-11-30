@@ -938,6 +938,20 @@
           },
           "description": "The category map (#826): the provider's categories folded into groups, tried in order."
         },
+        "credit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The credit the source asks for (#831), shown while a layer reading this feed is on:\n\"Source: goteborg.com/Göteborg & Co\"."
+        },
+        "licence": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its licence, named beside the credit: \"CC BY 4.0\"."
+        },
         "other_group": {
           "type": [
             "string",

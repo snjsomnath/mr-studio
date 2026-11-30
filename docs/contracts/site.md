@@ -291,6 +291,7 @@ recipe's `dataset`), and gets the host's last good copy. In a custom layer the f
 | `venues` | A CSV in the table folder (`name`, `aliases` separated by `|` or `;`, `lon`, `lat`), usually `data/<feed>-venues.csv` (#825). An item without coordinates takes the spot of the venue its place or address names, ignoring case, accents and punctuation. Places no venue matches are listed under **Insert, Data feed, Places** to be placed once; a position is never guessed |
 | `groups` | The category map (#826): `[{ name, colour?, match: [categories], season? }]`, tried in order. The first group whose `match` holds one of an item's categories (case, accents and punctuation ignored) takes it. A group with a `season` (`MM-DD/MM-DD`, may wrap the new year, such as `11-15/01-06`) only takes points on in that season; the rest fall to the next group. A category may sit in several groups, a seasonal one first. Each point gets `group` and `group_colour` (a palette slot or `#rrggbb`) |
 | `other_group`, `other_colour` | The group of items no group takes, and its colour. Default `Other`, `@neutral` |
+| `credit`, `licence` | The credit the source asks for and its licence (#831), such as `Source: goteborg.com/Göteborg & Co` and `CC BY 4.0`. While a layer reading the feed is on, the controller shows it under the layer's name and on its Credits page, with no setup in the layer. Never in About (as #755) |
 | `name`, `preset` | Its name for people, and the ready-made reading it was set up with (`goteborg-co`) |
 
 What the host does with them:

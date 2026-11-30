@@ -9,6 +9,7 @@ import {
   datasetUrl,
   feedAt,
   feedToGeojson,
+  feedCredits,
   readVenues,
   sunPosition,
   applyLookExpressions,
@@ -297,6 +298,9 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         const nextData = JSON.stringify([recipe.data ?? [], networks(), placeNeeds()]);
         if (nextData !== dataKey) {
           dataKey = nextData;
+          // The credits of the feeds it reads (#831), for the controller's Credits page.
+          const credits = feedCredits(recipe, ctx.site.feeds);
+          ctx.publish({ source: credits.length ? credits.join(' · ') : null });
           loading = loadAll().then(() => {
             loading = null;
           });

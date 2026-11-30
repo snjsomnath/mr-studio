@@ -392,6 +392,8 @@ mod tests {
             preset: None,
             venues: None,
             groups: Vec::new(),
+            credit: None,
+            licence: None,
             other_group: None,
             other_colour: None,
             mapping: None,

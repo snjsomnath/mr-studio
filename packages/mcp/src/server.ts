@@ -1369,10 +1369,12 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           .optional()
           .describe('The category map (#826), tried in order: [{ "name": "Christmas", "colour": "@cat3", "match": ["Jul"], "season": "11-15/01-06" }, { "name": "Music & stage", "match": ["Konsert", "Jul"] }]. A category may be in several groups: a seasonal one first, a year-round one after. Points get group and group_colour; a points look coloured { by: "group", kind: "category" } uses those colours'),
         other_group: z.string().optional().describe('The group of items no group takes. Default Other'),
+        credit: z.string().optional().describe('The credit the source asks for, shown under the layer while it is on (#831): "Source: goteborg.com/Göteborg & Co". Never in About'),
+        licence: z.string().optional().describe('The data licence named beside the credit: "CC BY 4.0"'),
         other_colour: z.string().optional().describe('Its colour, default @neutral'),
       },
     },
-    async ({ site, name, source, path, list, pages, every_min, mapping, sample, display_name, venues, groups, other_group, other_colour }) => {
+    async ({ site, name, source, path, list, pages, every_min, mapping, sample, display_name, venues, groups, other_group, other_colour, credit, licence }) => {
       if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return fail(`'${name}' must be lowercase letters, digits and dashes.`, undefined, { code: 'invalid_params', next: [] });
       let fields: string[] | undefined;
       let preview: unknown[] | undefined;
@@ -1427,7 +1429,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       let said = '';
       const out = editScene(site, (m) => {
         const bag = m as unknown as { feeds?: Record<string, SiteFeed> };
-        const feed: SiteFeed = { source, ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}), ...(groups?.length ? { groups } : {}), ...(other_group ? { other_group } : {}), ...(other_colour ? { other_colour } : {}) };
+        const feed: SiteFeed = { source, ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}), ...(groups?.length ? { groups } : {}), ...(other_group ? { other_group } : {}), ...(other_colour ? { other_colour } : {}), ...(credit ? { credit } : {}), ...(licence ? { licence } : {}) };
         const had = Boolean(bag.feeds?.[name]);
         bag.feeds = { ...(bag.feeds ?? {}), [name]: feed };
         const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';

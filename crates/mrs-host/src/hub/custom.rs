@@ -312,11 +312,17 @@ mod tests {
             { "name": "Christmas", "colour": "@cat3", "match": ["Jul", "Christmas"], "season": "11-15/01-06" },
             { "name": "Music & stage", "colour": "#d04a7a", "match": ["Konsert", "Teater"] } ], "other_group": "Other" });
         dev("feed.set", json!({ "name": "events", "feed": groups })).unwrap();
+        // A custom layer reads a feed by its name, like a dataset from a file.
+        let recipe = json!({ "name": "Events", "data": [{ "id": "e", "dataset": "events" }], "look": [{ "id": "l", "block": "points", "data": "e" }] });
+        dev("custom.save", json!({ "id": "events", "recipe": recipe })).unwrap();
         assert_eq!(hub.site().feeds["events"].groups[0].matches, vec!["Jul", "Christmas"]);
         let bad = json!({ "source": "goteborg-co", "groups": [{ "name": "A", "colour": "pink", "match": [], "season": "12-40/01-01" }, { "name": "a", "match": [] }] });
         let problem = dev("feed.set", json!({ "name": "events", "feed": bad })).unwrap_err();
         assert!(problem.contains("colour") && problem.contains("season") && problem.contains("twice"), "{problem}");
         assert!(hub.request(Role::Phone, 0, "feed.set", &json!({ "name": "x", "feed": { "source": "x" } })).is_err());
+        // A feed a custom layer reads stays until the layer goes.
+        assert!(dev("feed.set", json!({ "name": "events", "feed": null })).unwrap_err().contains("no dataset 'events'"));
+        dev("custom.remove", json!({ "id": "events" })).unwrap();
         dev("feed.set", json!({ "name": "events", "feed": null })).unwrap();
         assert!(Site::load(&hub.site.dir).unwrap().manifest.feeds.is_empty() && hub.site().feeds.is_empty());
         assert!(dev("feed.set", json!({ "name": "events", "feed": null })).is_err());

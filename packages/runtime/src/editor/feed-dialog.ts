@@ -401,6 +401,11 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
       }
     }
     section.append(field('Every', input(String(feed.every_min ?? 60), '60', (v) => (feed.every_min = Math.max(5, Number(v) || 60)), 'number'), 'Minutes between fetches, at least 5.'));
+    // The credit the source asks for (#831): shown while a layer reading the feed is on.
+    section.append(
+      field('Credit', input(feed.credit ?? '', 'Source: goteborg.com/Göteborg & Co', (v) => (feed.credit = v || undefined)), 'What the source asks you to show. It shows under the layer on the controller while the layer is on, never in About.'),
+      field('Licence', input(feed.licence ?? '', 'CC BY 4.0', (v) => (feed.licence = v || undefined)), 'Named beside the credit, if the data has one.'),
+    );
     section.append(field('Name on the table', named, 'What layers call this dataset: lowercase letters, digits and dashes.'));
     const go = el('button', 'ed-button', busy ? 'Fetching…' : read ? 'Fetch the sample again' : 'Fetch a sample');
     go.type = 'button';

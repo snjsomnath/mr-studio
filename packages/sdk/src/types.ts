@@ -638,6 +638,9 @@ export interface SiteFeed {
   venues?: string;
   /** The category map (#826): provider categories folded into groups, tried in order. */
   groups?: import('./feed-groups.ts').FeedGroup[];
+  /** The credit the source asks for (#831), shown while a layer reading the feed is on, and its licence. */
+  credit?: string;
+  licence?: string;
   /** The group of items no group takes, and its colour. Default `Other`, `@neutral`. */
   other_group?: string;
   other_colour?: string;

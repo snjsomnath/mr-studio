@@ -974,6 +974,13 @@ pub struct Feed {
     /// The category map (#826): the provider's categories folded into groups, tried in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<FeedGroup>,
+    /// The credit the source asks for (#831), shown while a layer reading this feed is on:
+    /// "Source: goteborg.com/Göteborg & Co".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<String>,
+    /// Its licence, named beside the credit: "CC BY 4.0".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<String>,
     /// The group of items no group takes. Default "Other".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_group: Option<String>,

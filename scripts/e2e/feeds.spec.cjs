@@ -250,3 +250,25 @@ test('the controller scrubs a period on a strip of events per hour, and Next sta
   await studio.shot(open, 'feeds/829-strip');
   remote.close();
 });
+
+test.describe('a feed not fetched yet', () => {
+  // The feed has no server here, so the table's request for it answers 503, as before a first fetch.
+  test.use({ consoleErrors: false });
+
+  test("a layer reading a feed shows the feed's credit on the controller, with no setup (#831)", async ({ studio }) => {
+    const remote = await studio.join('dev');
+    await remote.request('feed.set', { name: 'events', feed: { source: 'goteborg-co', credit: 'Source: goteborg.com/Göteborg & Co' } });
+    await remote.request('custom.save', {
+      id: 'events',
+      recipe: { name: 'Events', data: [{ id: 'events', dataset: 'events' }], look: [{ id: 'look', block: 'points', data: 'events' }] },
+    });
+    await remote.request('scene.add', { use: 'custom:events', id: 'events', button: { name: 'Events', side: 'left' } });
+    await remote.request('layer.activate', { layer: 'events', active: true });
+    await studio.open('/table?intro=0', { width: 1200, height: 720 });
+    const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+    const credit = tv.locator('.layer-open[data-layer="events"] .layer-credit');
+    await credit.filter({ hasText: 'Source: goteborg.com/Göteborg & Co' }).waitFor();
+    await studio.shot(tv.locator('.layer-open[data-layer="events"] .layer-open-head'), 'feeds/831-credit');
+    remote.close();
+  });
+});

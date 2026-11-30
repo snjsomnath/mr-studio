@@ -468,6 +468,11 @@ export interface Feed {
   mapping?: FeedMapping | null;
   /** The category map (#826): the provider's categories folded into groups, tried in order. */
   groups?: FeedGroup[];
+  /** The credit the source asks for (#831), shown while a layer reading this feed is on:
+   * "Source: goteborg.com/Göteborg & Co". */
+  credit?: string | null;
+  /** Its licence, named beside the credit: "CC BY 4.0". */
+  licence?: string | null;
   /** The group of items no group takes. Default "Other". */
   other_group?: string | null;
   /** Its colour: a palette slot or `#rrggbb`. Default `@neutral`. */

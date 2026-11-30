@@ -317,3 +317,18 @@ export function feedFirstPage(base: string, feed: Pick<SiteFeed, 'path' | 'pages
   }
   return url.toString();
 }
+
+/**
+ * The credits of the feeds a custom layer reads (#831), as they are shown while it is on:
+ * "Source: goteborg.com/Göteborg & Co (CC BY 4.0)". Needs no setup by the author.
+ */
+export function feedCredits(recipe: { data?: readonly { dataset?: string }[] } | null | undefined, feeds: Record<string, SiteFeed> | null | undefined): string[] {
+  const out: string[] = [];
+  for (const data of recipe?.data ?? []) {
+    const feed = data.dataset ? feeds?.[data.dataset] : undefined;
+    if (!feed?.credit?.trim()) continue;
+    const line = feed.licence?.trim() ? `${feed.credit.trim()} (${feed.licence.trim()})` : feed.credit.trim();
+    if (!out.includes(line)) out.push(line);
+  }
+  return out;
+}

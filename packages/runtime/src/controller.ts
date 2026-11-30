@@ -2,7 +2,7 @@
  * The controller screen beside the table, and the phone's layer page (#542, from controls.ts):
  * the rails of layer buttons, the open layer in the centre and the welcome loop.
  */
-import { isVisible } from '@mrstudio/sdk';
+import { feedCredits, isVisible } from '@mrstudio/sdk';
 import type { Connection, Participant, LayerManifest, LayerState, PanelContext, PanelHandlers, Role } from '@mrstudio/sdk';
 import { AttractLoop, effectOf } from './attract.ts';
 import { icon } from './editor/icons.ts';
@@ -433,7 +433,8 @@ export class Controller {
         shown = button.icon;
         about.textContent = button.description;
         about.hidden = !button.description;
-        credit.textContent = state.button?.credit ? t(state.button.credit) : '';
+        // The layer's own credit, and those of the feeds it reads (#831), with no setup.
+        credit.textContent = [state.button?.credit ? t(state.button.credit) : '', ...feedCredits(store.manifest(id)?.custom ?? manifest.custom, store.state.site.feeds)].filter(Boolean).join(' · ');
         credit.hidden = !credit.textContent;
         // A layer the slideshow is showing is part of the slideshow: its button is marked, not pressed,
         // and the slideshow's strip speaks for it in the centre.

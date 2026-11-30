@@ -578,7 +578,9 @@ impl Site {
                 if data.sources() != 1 {
                     out.push(format!("{at}: give exactly one of dataset, path, wms and tiles"));
                 }
-                if let Some(name) = data.dataset.as_deref().filter(|name| !datasets.contains_key(*name)) {
+                if let Some(name) =
+                    data.dataset.as_deref().filter(|name| !datasets.contains_key(*name) && !self.manifest.feeds.contains_key(*name))
+                {
                     out.push(format!("{at}: the site has no dataset '{name}'"));
                 }
                 if let Some(path) = &data.path {
