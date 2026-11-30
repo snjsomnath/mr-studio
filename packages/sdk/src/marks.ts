@@ -3,7 +3,7 @@
 // plane, an arrow is a chevron lying along its line, and time shows as things appearing.
 
 import { readTime, tableTimeZone } from './time-read.ts';
-import { eventBars, eventStrength, eventTimeLabel, inRange, periodRange, type EventBars, type EventTimeProps } from './event-time.ts';
+import { eventBars, eventStrength, eventTimeLabel, inRange, periodRange, type EventBars, type EventPhase, type EventTimeProps } from './event-time.ts';
 import type { Point } from './blocks/geo.ts';
 import type { Pen } from './blocks/view.ts';
 import { drawIconFile, isIconFile } from './icon-files.ts';
@@ -300,7 +300,7 @@ export function timeColumns(rows: readonly Record<string, unknown>[]): string[] 
 
 export interface TimeReveal {
   /** How visible a feature is now, 0 to 1, and how freshly it appeared (1 just now, 0 long ago). */
-  at(props: Record<string, unknown> | undefined, time: number): { alpha: number; fresh: number };
+  at(props: Record<string, unknown> | undefined, time: number): { alpha: number; fresh: number; phase?: EventPhase; age?: number };
   /** Where the sweep is, as a share of the span. */
   share(time: number): number;
   /** The time the sweep has reached, for the controller: a year or a date. */
@@ -448,8 +448,7 @@ function eventReveal(
       const end = Number.isFinite(e) ? e : null;
       if (!inRange(s, end, rangeAt(clockNow()), o)) return { alpha: 0, fresh: 0 };
       const { at, pace } = head(time);
-      const seen = eventStrength(s, end, at, o, pace);
-      return { alpha: seen.alpha, fresh: seen.fresh };
+      return eventStrength(s, end, at, o, pace);
     },
   };
 }

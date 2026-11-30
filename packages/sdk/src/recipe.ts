@@ -27,7 +27,8 @@ import { SOUND_DEFAULTS, SoundStage, soundLabel, soundPath } from './audio.ts';
 import type { SoundProps } from './audio.ts';
 import type { PlaceExtras, PlaceTables } from './places.ts';
 import { ARRIVAL_S, placeMotion, placeUnit } from './place-motions.ts';
-import type { PlaceStage } from './place-motions.ts';
+import type { PlaceGlow, PlaceStage } from './place-motions.ts';
+import { hexRgba } from './place-paint.ts';
 import { NETWORK_DEFAULTS, networkData, networkLook, networkPosition } from './networks.ts';
 import type { NetworkInputs, NetworkProps } from './networks.ts';
 import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from './types.ts';
@@ -596,7 +597,7 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
     const pulse = motion.pulse ? { ...MOTION_DEFAULTS.pulse, ...motion.pulse } : null;
     const attract = motion.attract ? attractCrowd(shapes.spots, paint, { ...MOTION_DEFAULTS.attract, ...motion.attract }, mm) : null;
     const walkers = motion.gravity ? streetCrowd(shapes.spots, paint, { ...MOTION_DEFAULTS.gravity, ...motion.gravity }, motion.gravity.streets, mm) : null;
-    const place = motion.place ? placeLook(shapes, motion.place, palette, mm) : null;
+    const place = motion.place ? placeLook(shapes, motion.place, palette, mm, reveal) : null;
     // A place motion that steps shows its places only as they arrive (#341).
     const arrive = place?.stage ? placeArrivals(shapes.spots, place.stage) : null;
     const sound = motion.sound ? soundLook(shapes, motion.sound, paint, radius, mm) : null;
@@ -1236,7 +1237,7 @@ export function placeFiles(props: Partial<PlaceProps>): { datasets: Partial<Reco
   return { datasets, tables };
 }
 
-function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, palette: ResolvedPalette, mm: number) {
+function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, palette: ResolvedPalette, mm: number, reveal: TimeReveal | null = null) {
   const o = { ...PLACE_DEFAULTS, ...motion };
   const def = placeMotion(o.motion);
   if (!def || shapes.spots.length === 0) return null;
@@ -1246,7 +1247,20 @@ function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, pal
   const knobs: Record<string, number> = {};
   for (const [k, v] of Object.entries(o)) if (typeof v === 'number') knobs[k] = v;
   const stage = o.reveal && motion.stage ? motion.stage : undefined;
-  return { ...def.create({ data, props: knobs, u: placeUnit(mm), palette, stage }), stage };
+  const rows = shapes.spots.map((s) => (s.properties ?? {}) as Props);
+  // Places that carry their group's colour (a feed's groups, #826) keep it, unless one slot colours them all.
+  if (!String(o.colours).startsWith('@')) {
+    rows.forEach((r, i) => {
+      if (typeof r.group_colour === 'string' && /^#[0-9a-f]{6}$/i.test(r.group_colour)) data.places[i]!.colour = hexRgba(r.group_colour);
+    });
+  }
+  // A Time motion with start and end drives the event effects (#830).
+  const envelope = reveal?.range ? (i: number, time: number): PlaceGlow => {
+    const seen = reveal.at(rows[i], time);
+    return { alpha: seen.alpha, fresh: seen.fresh, phase: seen.phase ?? (seen.alpha > 0 ? 'on' : 'off'), age: seen.age ?? Infinity };
+  } : undefined;
+  const options = Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'number'));
+  return { ...def.create({ data, props: knobs, u: placeUnit(mm), palette, stage, envelope, rows, options }), stage };
 }
 
 /** The look's points, each shown from the moment its place arrives while a place motion steps (#341). */

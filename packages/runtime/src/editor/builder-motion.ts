@@ -1,5 +1,5 @@
 /** The Motion tab of the custom layer builder (#542, from builder.ts): how marks move, sound and gather on the table. */
-import { EVENT_PERIODS, EVENT_TIME_DEFAULTS, LISTEN_KEY, SHARED_KNOBS, MOTIONS_FOR, MOTION_DEFAULTS, profileColumns, timeColumns, seriesColumns, PLACE_DATA_HELP, PLACE_MOTIONS, placeMotion, soundColumns, soundPath } from '@mrstudio/sdk';
+import { EVENT_PERIODS, EVENT_TIME_DEFAULTS, LISTEN_KEY, SHARED_KNOBS, MOTIONS_FOR, MOTION_DEFAULTS, profileColumns, timeColumns, seriesColumns, EVENT_EFFECT_IDS, PLACE_DATA_HELP, PLACE_MOTIONS, eventEffectFor, placeMotion, soundColumns, soundPath } from '@mrstudio/sdk';
 import type { GeometryKind, RecipeBlock } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { icon } from './icons.ts';
@@ -20,7 +20,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     timeline: ['Through time', 'Plays the layer through time: features appear when their date comes, or their values change from one year to the next.'],
     sound: ['Sound', 'Points with a sound file (WAV, MP3, OGG) send out rings as they sound, like the bird-sounds demo. The table plays the sound.'],
     network: ['Network of flows', 'The points are nodes joined by links: flows run along them, as wide and quick as a time series says, rings show which nodes give and take, and gauges fill. Energy, heat, water or people.'],
-    place: ['Place motion', 'Twenty-two ways to bring places alive, from ripples and orbiters to gravity wells that bend the streets. Pick one, then tune it.'],
+    place: ['Place motion', 'Twenty-two ways to bring places alive, from ripples and orbiters to gravity wells that bend the streets, plus six event effects that follow when each event is on. Pick one, then tune it.'],
   };
   /** The rows of a sound motion (#150): where the sounds come from, how they play and the rings. */
   const soundRows = (look: RecipeBlock, p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void): HTMLElement[] => {
@@ -112,8 +112,43 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     return rows;
   };
 
+  /** Each kind its own (#830): which column names the kind, then an effect per kind found in the data. */
+  const effectRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, look: RecipeBlock): HTMLElement[] => {
+    const by = el('select');
+    by.setAttribute('aria-label', 'Kind from');
+    const list = el('div', 'lb-effects');
+    const effects = () => ({ ...(p.effects && typeof p.effects === 'object' ? p.effects : {}) }) as Record<string, string>;
+    void shapes(look).then((s) => {
+      const rowsOf = (s?.spots ?? []).map((x) => (x.properties ?? {}) as Record<string, unknown>);
+      const columns = Object.keys(rowsOf[0] ?? {}).filter((c) => rowsOf.some((r) => typeof r[c] === 'string') && new Set(rowsOf.map((r) => r[c])).size <= 24);
+      const column = typeof p.effects_by === 'string' && columns.includes(p.effects_by) ? p.effects_by : columns.find((c) => c === 'group') ?? columns.find((c) => c === 'category') ?? columns[0] ?? '';
+      by.replaceChildren(...columns.map((c) => Object.assign(el('option'), { value: c, textContent: c, selected: c === column })));
+      const fillKinds = (col: string) => {
+        const kinds = [...new Set(rowsOf.map((r) => r[col]).filter((v): v is string => typeof v === 'string' && v !== ''))].sort();
+        list.replaceChildren(
+          ...kinds.map((kind) => {
+            const pick = el('select');
+            pick.setAttribute('aria-label', `Effect for ${kind}`);
+            const chosen = effects()[kind];
+            const auto = eventEffectFor(kind);
+            for (const eid of EVENT_EFFECT_IDS) pick.append(Object.assign(el('option'), { value: eid, textContent: placeMotion(eid)!.label + (eid === auto ? ' (suggested)' : ''), selected: eid === (chosen ?? auto) }));
+            pick.addEventListener('change', () => set('effects', { ...effects(), [kind]: pick.value }));
+            return field(kind, pick);
+          }),
+        );
+        if (!kinds.length) list.append(el('p', 'lb-hint', 'No kinds in this column: every point gets festoon lights.'));
+      };
+      fillKinds(column);
+      by.onchange = () => {
+        set('effects_by', by.value);
+        fillKinds(by.value);
+      };
+    });
+    return [field('Kind from', by), el('p', 'lb-hint', 'Each kind gets the effect picked here. The suggestion comes from the kind’s name.'), list];
+  };
+
   /** The rows of a place motion (#160-163): which motion, its files, ? help and its knobs. */
-  const placeRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void, dataset?: string): HTMLElement[] => {
+  const placeRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void, dataset?: string, look?: RecipeBlock): HTMLElement[] => {
     const rows: HTMLElement[] = [];
     const def = placeMotion(p.motion) ?? PLACE_MOTIONS[0]!;
     const pick = el('select');
@@ -168,7 +203,9 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     if (def.data === 'activity' && p.activity) rows.push(field('Plays through in', slider(p.cycle_s ?? 24, 6, 120, 1, ' s', (v) => set('cycle_s', v))));
     if (def.data === 'flows') choose('Flows', 'flows', csvs, 'Made up from weights', [...own('flows'), 'flows']);
     if (def.data === 'links') choose('Links', 'links', csvs, 'By category', [...own('links'), 'links']);
+    if (def.id === 'event-mix' && look) rows.push(...effectRows(p, set, look));
     rows.push(field('Colours', segmented([['each', 'One each'], ['category', 'By category']] as const, p.colours === 'category' ? 'category' : 'each', (v) => set('colours', v), 'Colours')));
+    if (def.group === 'Event effects') rows.push(el('p', 'lb-hint', 'Points that carry their group’s colour (a feed’s groups) keep it.'));
 
     // Next steps it (#341): the places appear one by one, then the motion starts, as in the old Cultural Gravity.
     rows.push(field('Next shows the places, then starts it', toggle(p.reveal === true, (on) => set('reveal', on), 'Next shows the places, then starts the motion')));
@@ -405,7 +442,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
           } else if (name === 'sound') {
             rows.push(...soundRows(look, p, set, () => draw()));
           } else if (name === 'place') {
-            rows.push(...placeRows(p, set, () => draw(), data?.dataset));
+            rows.push(...placeRows(p, set, () => draw(), data?.dataset, look));
           } else if (name === 'network') {
             rows.push(...networkRows(p, set, data?.dataset));
           }

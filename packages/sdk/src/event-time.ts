@@ -71,25 +71,27 @@ const DAY = 24 * HOUR;
  * and its phase. `pace` is play-head ms per real second (1000 live), so the start moment lasts
  * `start_s` seconds as the viewer sees it whatever the speed.
  */
-export function eventStrength(start: number, end: number | null, at: number, props: Partial<EventTimeProps> = {}, pace = 1000): { alpha: number; fresh: number; phase: EventPhase } {
+export function eventStrength(start: number, end: number | null, at: number, props: Partial<EventTimeProps> = {}, pace = 1000): { alpha: number; fresh: number; phase: EventPhase; age: number } {
   const o = { ...EVENT_TIME_DEFAULTS, ...props };
   const finish = end !== null && Number.isFinite(end) && end > start ? end : start + o.default_min * MIN;
   const level = finish - start > o.long_h * HOUR ? Math.min(1, Math.max(0, o.long_level)) : 1;
   const lead = Math.max(0, o.lead_min) * MIN;
   const tail = Math.max(0, o.tail_min) * MIN;
-  if (at < start - lead || at >= finish + tail) return { alpha: 0, fresh: 0, phase: 'off' };
+  // Seconds since the start as the viewer sees them (#830): effects that build up use it.
+  const age = pace ? (at - start) / Math.abs(pace) : at >= start ? Infinity : -Infinity;
+  if (at < start - lead || at >= finish + tail) return { alpha: 0, fresh: 0, phase: 'off', age };
   if (at < start) {
     // Coming up: faint, brightening towards its start.
     const k = lead > 0 ? 1 - (start - at) / lead : 1;
-    return { alpha: level * (0.2 + 0.3 * k), fresh: 0, phase: 'coming' };
+    return { alpha: level * (0.2 + 0.3 * k), fresh: 0, phase: 'coming', age };
   }
   if (at < finish) {
     const moment = Math.max(1, o.start_s * Math.abs(pace));
     const fresh = Math.max(0, 1 - (at - start) / moment);
-    return { alpha: level, fresh, phase: fresh > 0 ? 'starting' : 'on' };
+    return { alpha: level, fresh, phase: fresh > 0 ? 'starting' : 'on', age };
   }
   const k = tail > 0 ? 1 - (at - finish) / tail : 0;
-  return { alpha: level * 0.8 * k, fresh: 0, phase: 'winding' };
+  return { alpha: level * 0.8 * k, fresh: 0, phase: 'winding', age };
 }
 
 function wallParts(ms: number, zone: string): { y: number; mo: number; d: number; h: number; wd: number } {

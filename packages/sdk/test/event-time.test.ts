@@ -15,7 +15,9 @@ test('an item comes up faintly, starts, is on, then winds down', () => {
   assert.equal(coming.phase, 'coming');
   assert.ok(coming.alpha > 0.2 && coming.alpha < 0.5);
   assert.ok(eventStrength(start, end, start - 5 * 60000).alpha > coming.alpha, 'brightens towards its start');
-  assert.deepEqual(eventStrength(start, end, start), { alpha: 1, fresh: 1, phase: 'starting' });
+  assert.deepEqual(eventStrength(start, end, start), { alpha: 1, fresh: 1, phase: 'starting', age: 0 });
+  assert.equal(eventStrength(start, end, start + 60_000).age, 60, 'live, a minute after the start is 60 s old (#830)');
+  assert.equal(eventStrength(start, end, start + 60_000, {}, 0).age, Infinity, 'held, it has been on for good');
   assert.equal(eventStrength(start, end, start + 1000).phase, 'starting');
   assert.equal(eventStrength(start, end, start + 3000).phase, 'on');
   // At an hour per second, the start moment is two hours of play head.

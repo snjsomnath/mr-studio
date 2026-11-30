@@ -107,7 +107,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'place-motions', group: 'visual', name: 'Place motions',
-    description: 'A gallery of 22 looping animations for places (pulses, circular waves, cultural gravity, lit blocks) driven by a table of places.',
+    description: 'A gallery of 22 looping animations for places (pulses, circular waves, cultural gravity, lit blocks) driven by a table of places, plus seven event effects (#830: light-cones, paint, snow, crowd-wave, festoon, tours, and event-mix with effects {kind: effect} by effects_by) that follow a Time motion with start and end: a prelude while an event is coming up, a start moment and a wind-down.',
     usage: "a custom layer's Motion block, or placeMotion(id) from @mrstudio/sdk",
     detect: 'export const PLACE_MOTIONS',
   },

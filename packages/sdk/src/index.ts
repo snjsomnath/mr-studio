@@ -34,6 +34,7 @@ export * from './raster-look.ts';
 export * from './marks.ts';
 export * from './places.ts';
 export * from './place-motions.ts';
+export { EVENT_EFFECTS, EVENT_EFFECT_IDS, ambientGlow, eventEffectFor } from './event-effects.ts';
 export * from './networks.ts';
 export * from './voices.ts';
 export * from './audio.ts';

@@ -4803,6 +4803,7 @@ declare module "@mrstudio/sdk/event-time" {
         alpha: number;
         fresh: number;
         phase: EventPhase;
+        age: number;
     };
     /**
      * The stretch of time a period stands for, around `now`, at the table: tonight is 17:00 to 03:00
@@ -4892,7 +4893,7 @@ declare module "@mrstudio/sdk/icon-files" {
     export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
 }
 declare module "@mrstudio/sdk/marks" {
-    import { eventBars, type EventBars, type EventTimeProps } from "@mrstudio/sdk/event-time";
+    import { eventBars, type EventBars, type EventPhase, type EventTimeProps } from "@mrstudio/sdk/event-time";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
     /** Point marks a look can draw. `icon` draws the pictogram named by the `icon` prop. */
@@ -4997,6 +4998,8 @@ declare module "@mrstudio/sdk/marks" {
         at(props: Record<string, unknown> | undefined, time: number): {
             alpha: number;
             fresh: number;
+            phase?: EventPhase;
+            age?: number;
         };
         /** Where the sweep is, as a share of the span. */
         share(time: number): number;
@@ -5129,6 +5132,11 @@ declare module "@mrstudio/sdk/places" {
             readonly file: "places.geojson + audio files";
             readonly what: "The places, with a column naming a sound file (#150). Until audio lands, the bars move by weight and activity.";
             readonly example: "{\"properties\":{\"name\":\"Park\",\"sound\":\"blackbird.mp3\"}}";
+        };
+        readonly events: {
+            readonly file: "events (a feed, or any points with a start and an end)";
+            readonly what: "Points with when each thing starts and ends (#830). Give the layer a Time motion that reads start and end, and each effect plays a prelude while its event is coming up, a start moment and a wind-down. Without times each place plays them in turn.";
+            readonly example: "{\"properties\":{\"title\":\"Jazz night\",\"start\":\"2026-12-05T19:00\",\"end\":\"2026-12-05T22:00\",\"group\":\"Music\"}}";
         };
         readonly raster: {
             readonly file: "places.geojson (density)";
@@ -5385,8 +5393,9 @@ declare module "@mrstudio/sdk/audio" {
     /** Where a sound named in a layer's setting is: a bare file name is one of the site's sounds (`data/sounds/`), else a path in the site. */
     export function soundFilePath(name: string | null | undefined): string | null;
 }
-declare module "@mrstudio/sdk/place-motions" {
-    import type { View } from "@mrstudio/sdk/blocks/view";
+declare module "@mrstudio/sdk/place-paint" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    import type { Pen, View } from "@mrstudio/sdk/blocks/view";
     import type { PlaceData, PlaceDataKind } from "@mrstudio/sdk/places";
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";
     /** One style knob of a motion, shown as a slider in the builder's Motion tab. */
@@ -5399,7 +5408,7 @@ declare module "@mrstudio/sdk/place-motions" {
         value: number;
         unit?: string;
     }
-    export type PlaceMotionGroup = 'Place motions' | 'Circular waves' | 'Cultural gravity';
+    export type PlaceMotionGroup = 'Place motions' | 'Circular waves' | 'Cultural gravity' | 'Event effects';
     export interface PlaceMotionDef {
         id: string;
         group: PlaceMotionGroup;
@@ -5430,15 +5439,34 @@ declare module "@mrstudio/sdk/place-motions" {
          * Without it the motion simply runs.
          */
         stage?: () => PlaceStage;
+        /**
+         * When each place's event is on (#830), from the look's Time motion with start and end: how
+         * strongly it shows at draw `time`, how fresh its start is, and its phase. Event effects play
+         * a prelude while it is coming up, a start moment, and a wind-down; without it each place
+         * plays them in turn on its own. Other motions ignore it.
+         */
+        envelope?: (place: number, time: number) => PlaceGlow;
+        /** The places' own rows and the block's text props, for motions that read them (Each kind its own, #830). */
+        rows?: readonly Record<string, unknown>[];
+        options?: Record<string, unknown>;
+        /** Fit to these places instead of `data`'s, so a motion drawn over part of the places keeps the whole's scale. */
+        fitTo?: Pick<PlaceData, 'places'>;
+    }
+    /** One place's event at a moment (#830): see `eventStrength`. */
+    export interface PlaceGlow {
+        alpha: number;
+        fresh: number;
+        phase: 'off' | 'coming' | 'starting' | 'on' | 'winding';
+        /** Seconds since its start as the viewer sees them: negative before, Infinity while held. */
+        age: number;
     }
     export interface PlaceStage {
         revealed: number;
         since: number;
     }
-    /** The sub-steps of a place motion that steps (#341), for the controller's strip. */
-    export function placeStepTitles(motion: string): string[];
     /** Seconds between one place appearing and the next, and how long the motion takes to fade in. */
     export const ARRIVAL_S = 0.6;
+    export const MOTION_IN_S = 1.5;
     /** Knobs every place motion has. */
     export const SHARED_KNOBS: PlaceKnob[];
     /** How far apart the preview's places are, in du (see `placeSpacing`). */
@@ -5460,10 +5488,99 @@ declare module "@mrstudio/sdk/place-motions" {
     export function placeSpacing(points: readonly (readonly [number, number])[]): number;
     /** The fit of the places in `data` on a table of `u` metres per du, times the author's `scale`. */
     export function placeFit(data: Pick<PlaceData, 'places'>, u: number, scale?: number): Fit;
-    type Canvas = HTMLCanvasElement | OffscreenCanvas;
+    export const WHITE: Rgba;
+    export const clamp: (v: number, a: number, b: number) => number;
+    export const ease: (x: number) => number;
+    export const easeIO: (x: number) => number;
+    export const TAU: number;
+    export type Canvas = HTMLCanvasElement | OffscreenCanvas;
+    export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
     /** A canvas to draw into off screen, or null where there is none (tests). */
     export function makeCanvas(w: number, h: number): Canvas | null;
-    /** Every place motion, in the preview's order. */
+    /** Pixels for one frame, with the preview's helpers: everything in du. */
+    export class Painter {
+        readonly pen: Pen;
+        readonly s: number;
+        /** Pixels per du of a mark (a dot, a line's width, a glow). */
+        readonly ms: number;
+        readonly view: View;
+        readonly u: number;
+        readonly glowLevel: number;
+        constructor(view: View, fit: Fit, glowLevel: number);
+        x(xd: number, yd: number): [number, number];
+        /** du to pixels, for distances on the map: reach, radius, how far something travels. */
+        l(d: number): number;
+        /** du to pixels, for the size of a mark: a dot, a line's width, a glow. */
+        m(d: number): number;
+        glow(xd: number, yd: number, rd: number, c: Rgba, a: number): void;
+        dot(xd: number, yd: number, rd: number, c: Rgba, a?: number): void;
+        ring(xd: number, yd: number, rd: number, c: Rgba, a: number, widthD: number): void;
+        line(ax: number, ay: number, bx: number, by: number, c: Rgba, a: number, widthD: number): void;
+        /** Fills a footprint (rings in du), each point moved by `move` first. */
+        footprint(rings: [number, number][][], fill: string, move?: (x: number, y: number) => [number, number]): void;
+        /** Draws an off-screen raster over the whole table. */
+        raster(canvas: Canvas, W: number, H: number): void;
+    }
+    /** The places and site in design units, shared by every motion of one setup. */
+    export interface Scene {
+        W: number;
+        H: number;
+        places: {
+            x: number;
+            y: number;
+            w: number;
+            c: Rgba;
+        }[];
+        nodes: {
+            x: number;
+            y: number;
+        }[];
+        edges: [number, number, number][];
+        adj: [number, number][][];
+        placeNode: number[];
+        /** Street distance (du) from each place to every node. */
+        pdist: Float64Array[];
+        buildings: [number, number, number, number][];
+        /** Each building's footprint rings, in du, matching `buildings`. */
+        footprints: [number, number][][][];
+        targets: {
+            x: number;
+            y: number;
+        }[];
+    }
+    export function sceneOf(data: PlaceData, u: number): Scene;
+    /** Common setup: the scene, the props with defaults, and a painter per frame. */
+    export function setup(def: Pick<PlaceMotionDef, 'knobs'>, env: PlaceEnv): {
+        scene: Scene;
+        k: Record<string, number>;
+        frame: (view: View, time: number, alpha: number, body: (p: Painter, t: number) => void) => void;
+        rnd: import("@mrstudio/sdk/blocks/motion").Random;
+        fit: Fit;
+    };
+    /** Places appearing one after another, `age` seconds after the first: a ring opens out and a glow stays. */
+    export function arrivals(p: Painter, scene: Scene, age: number): void;
+    /** Event-driven mass: weight × an envelope that swells when something is on (activity). */
+    export function massOf(env: PlaceEnv, scene: Scene): (i: number, t: number) => number;
+    export function hexRgba(hex: string): Rgba;
+}
+declare module "@mrstudio/sdk/event-effects" {
+    import type { PlaceGlow, PlaceMotionDef } from "@mrstudio/sdk/place-paint";
+    /** The sequence a place plays on its own (no event times): coming up, start, on, wind-down, rest. */
+    export function ambientGlow(place: number, time: number): PlaceGlow;
+    /** The effect a kind of event gets unless the author picks one: by its words, else festoon lights. */
+    export function eventEffectFor(...texts: unknown[]): string;
+    /** The ids of the six effects, for pickers. */
+    export const EVENT_EFFECT_IDS: string[];
+    /** The event effects (#830): the mix first, then the six. */
+    export const EVENT_EFFECTS: readonly PlaceMotionDef[];
+}
+declare module "@mrstudio/sdk/place-motions" {
+    import type { PlaceMotionDef } from "@mrstudio/sdk/place-paint";
+    export { ARRIVAL_S, PREVIEW_SPACING_DU, SHARED_KNOBS, makeCanvas, placeFit, placeSpacing } from "@mrstudio/sdk/place-paint";
+    export type { Fit, PlaceEnv, PlaceGlow, PlaceKnob, PlaceMotionDef, PlaceMotionGroup, PlaceStage } from "@mrstudio/sdk/place-paint";
+    /** The sub-steps of a place motion that steps (#341), for the controller's strip. */
+    export function placeStepTitles(motion: string): string[];
+    /** Every place motion, in the preview's order, then the event effects (#830). */
     export const PLACE_MOTIONS: readonly PlaceMotionDef[];
     export const PLACE_MOTION_IDS: string[];
     export function placeMotion(id: string): PlaceMotionDef | undefined;
@@ -6724,6 +6841,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/marks";
     export * from "@mrstudio/sdk/places";
     export * from "@mrstudio/sdk/place-motions";
+    export { EVENT_EFFECTS, EVENT_EFFECT_IDS, ambientGlow, eventEffectFor } from "@mrstudio/sdk/event-effects";
     export * from "@mrstudio/sdk/networks";
     export * from "@mrstudio/sdk/voices";
     export * from "@mrstudio/sdk/audio";
