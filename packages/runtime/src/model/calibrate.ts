@@ -59,6 +59,9 @@ export class CalibrationTool {
   private footprints: Footprint[] | null = null;
   private marker!: HTMLElement;
   private dots!: HTMLElement;
+  /** The buildings' outlines through the solved camera (#818): clean lines, easy to judge on the model. */
+  private outlines!: HTMLCanvasElement;
+  private tops: Map<number, number> | null = null;
   /** The panel on the table itself, hidden unless K asks for it. */
   private panel: CalibrationPanel | null = null;
   private stateTimer: number | null = null;
@@ -158,9 +161,10 @@ export class CalibrationTool {
     const root = el('div', 'calibration');
     this.root = root;
     this.dots = el('div', 'calibration-dots');
+    this.outlines = el('canvas', 'calibration-outlines');
     this.marker = el('div', 'calibration-marker');
     this.marker.append(el('i', ''), el('i', ''), el('b', ''));
-    root.append(this.dots, this.marker);
+    root.append(this.outlines, this.dots, this.marker);
 
     const place = (event: PointerEvent) => {
       const box = this.surface.getBoundingClientRect();
@@ -336,11 +340,14 @@ export class CalibrationTool {
     if (!this.root) return;
     const target = this.targets[this.current]!;
 
-    // The twin shows through the solved camera, as the check that the fit is right.
-    this.model.setCalibrationOverride(this.solution && this.showModel ? this.solution : null);
-    this.root.classList.toggle('shows-model', this.solution !== null && this.showModel);
-    // Without a solution there is nothing meaningful to show: the surface stays dark around the marker.
-    this.model.canvas.style.visibility = this.solution && this.showModel ? '' : 'hidden';
+    // The check that the fit is right: the buildings' outlines through the solved camera, as
+    // clean lines on a dark table (#818). The shaded twin was light grey with shadows, hard to
+    // judge on a white model and under a white cross. Without a solution the table stays dark
+    // around the marker. The twin itself stays hidden while the tool is open.
+    const checking = this.solution !== null && this.showModel;
+    this.model.setCalibrationOverride(checking ? this.solution : null);
+    this.model.canvas.style.visibility = 'hidden';
+    this.drawOutlines(checking);
 
     const at = target.image ?? this.guess(this.current);
     this.marker.style.transform = `translate(${at[0]}px, ${at[1]}px)`;
@@ -413,6 +420,69 @@ export class CalibrationTool {
   }
 
   /** The site from above with the current corner ringed (and its building outlined), as a picture for the panel. */
+  /** The roofs' outlines through the camera being checked; cleared when there is none. */
+  private drawOutlines(show: boolean): void {
+    const canvas = this.outlines;
+    const width = this.surface.clientWidth;
+    const height = this.surface.clientHeight;
+    const ratio = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+    }
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    if (!show || !this.footprints) return;
+    const { twin } = this.model;
+    if (!this.tops) {
+      this.tops = new Map();
+      for (let i = 0; i < twin.kinds.length; i++) {
+        const b = twin.buildings[i]!;
+        if (twin.kinds[i] === 1 && b) this.tops.set(b, Math.max(this.tops.get(b) ?? -Infinity, twin.positions[i * 3 + 2]!));
+      }
+    }
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.lineJoin = 'round';
+    const target = this.targets[this.current];
+    const trace = (footprint: Footprint, top: number) => {
+      g.beginPath();
+      for (const ring of footprint.rings) {
+        let open = true;
+        for (const [east, north] of ring) {
+          const at = this.model.project([east, north, top]);
+          if (!at) {
+            open = true;
+            continue;
+          }
+          if (open) g.moveTo(at[0], at[1]);
+          else g.lineTo(at[0], at[1]);
+          open = false;
+        }
+        g.closePath();
+      }
+    };
+    g.strokeStyle = '#7dd3fc';
+    g.lineWidth = 1.5;
+    for (const footprint of this.footprints) {
+      const top = this.tops.get(footprint.number);
+      if (top === undefined || footprint.number === target?.building) continue;
+      trace(footprint, top);
+      g.stroke();
+    }
+    if (target?.building) {
+      g.strokeStyle = '#ffd24a';
+      g.lineWidth = 2.5;
+      for (const footprint of this.footprints) {
+        const top = this.tops.get(footprint.number);
+        if (top === undefined || footprint.number !== target.building) continue;
+        trace(footprint, top);
+        g.stroke();
+      }
+    }
+  }
+
   private drawPlan(): string {
     const { twin } = this.model;
     const axes = tableAxes(this.site);

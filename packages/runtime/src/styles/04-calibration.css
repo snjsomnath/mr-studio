@@ -16,16 +16,28 @@
   position: absolute;
   inset: 0;
   z-index: 10;
-  cursor: crosshair;
+  /* A yellow cross with a dark edge (#818): the system crosshair is white, lost on a white model. */
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M16 2v28M2 16h28' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M16 2v28M2 16h28' stroke='%23ffd24a' stroke-width='2'/%3E%3C/svg%3E")
+      16 16,
+    crosshair;
   touch-action: none;
   user-select: none;
   color: #e8ecf4;
   font-size: 0.875rem;
 }
 
-/* Until the camera is solved the surface is dark, so only the marker's light falls on the model. */
-.calibration:not(.shows-model) {
+/* The surface is dark, so only the marker's light and the buildings' outlines fall on the model (#818). */
+.calibration {
   background: #000;
+}
+
+.calibration-outlines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .calibration-marker,
@@ -38,7 +50,9 @@
 
 .calibration-marker i {
   position: absolute;
-  background: #fff;
+  background: #ffd24a;
+  /* A dark edge keeps the cross visible on any light (#818). */
+  box-shadow: 0 0 0 1px #000;
 }
 
 .calibration-marker i:nth-child(1) {
