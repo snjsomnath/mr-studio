@@ -328,9 +328,8 @@ async function main() {
     const sounds = role === 'table' ? (await import('./ui-sounds.ts')).tableSounds(store) : null;
     if (opens) {
       // The signature build (#697) is the default: from the table's own streets, buildings and
-      // trees, then the sun's sweep (#775). A table without them, or a room asking for less
-      // motion, fades instead.
-      const { loadOpening, hasShape, sunSweep } = await import('./opening.ts');
+      // trees. A table without them, or a room asking for less motion, fades instead.
+      const { loadOpening, hasShape } = await import('./opening.ts');
       const { openingLength, CURTAIN_MS } = await import('./opening-time.ts');
       const built = loadOpening(store.state.site);
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -359,7 +358,7 @@ async function main() {
         if (run !== latest) return;
         // The music starts with the build, so its big moment lands as the dark lifts.
         sounds?.opened(length);
-        if (hasShape(plan)) view.playBuild(resting, plan, length, sunSweep(plan.centre, Date.now()));
+        if (hasShape(plan)) view.playBuild(resting, plan, length);
         else view.playFade(resting);
       };
       void opening();

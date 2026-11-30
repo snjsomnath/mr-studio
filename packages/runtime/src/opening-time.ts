@@ -6,42 +6,60 @@
 
 export type IntroLength = 'short' | 'normal' | 'long';
 
-/** How long the build lasts for each length: normal leaves the music time to rise before the reveal (#784). */
-export const OPENING_LENGTHS: Readonly<Record<IntroLength, number>> = { short: 4500, normal: 7500, long: 11000 };
+/**
+ * How long the build lasts for each length. Normal was 7.5 s (#784); its quiet start, where the
+ * music was hardly heard, was trimmed by 2 s in #816, and short and long by the same share.
+ */
+export const OPENING_LENGTHS: Readonly<Record<IntroLength, number>> = { short: 3300, normal: 5500, long: 8000 };
 
 /** The build's length when the table does not say. */
 export const DEFAULT_LENGTH_MS = OPENING_LENGTHS.normal;
 
-/** When the dark starts to lift, as a part of the build (PHASES.lift in opening.ts, LIFT in opening-sound.ts). */
-export const LIFT_AT = 0.82;
+/**
+ * When the dark starts to lift, as a part of the build's length (PHASES.lift in opening.ts, the
+ * chord in opening-sound.ts): 4.15 s into a normal build, which leaves the chord the same 1.35 s
+ * to ring before the build ends as before the trim (#816).
+ */
+export const LIFT_AT = 0.7545;
+
+/** How far the build has got when the dark starts to lift: the place is whole (PHASES in opening.ts). */
+export const LIFT_BUILD = 0.82;
 
 /**
- * The quiet start (#790), as a part of the build: the music swells in from nothing and a light
- * traces the table's border; the streets start with the harp's first note when it ends.
+ * The quiet start (#790), as a part of the build: a light traces the table's border while the
+ * music comes in; the streets start with the harp's first note when it ends. 0.8 s at normal
+ * (was 1.2 s, #816).
  */
-export const PRELUDE_SHARE = 0.16;
+export const PRELUDE_SHARE = 0.1455;
 
 /** How the build gathers speed with the music between the quiet start and the lift (#790): progress is time to this power. */
 export const BUILD_CURVE = 1.6;
 
 /**
+ * Where on that curve the build now starts (#816): its slowest first third was trimmed with the
+ * music's quiet start, so the streets set off at once instead of creeping.
+ */
+export const BUILD_FROM = 0.323;
+
+const FROM = BUILD_FROM ** BUILD_CURVE;
+
+/**
  * Where the build is (0 to 1 of its phases) at time `t` (0 to 1 of its length): held at 0
- * through the quiet start, then gathering speed with the harp, so it reaches the lift exactly
- * when the dark starts to lift; after that, time runs as it is.
+ * through the quiet start, then gathering speed with the harp, so it reaches LIFT_BUILD exactly
+ * when the dark starts to lift; after that, on to 1 at the end.
  */
 export function buildClock(t: number): number {
-  if (t >= LIFT_AT) return t;
+  if (t >= LIFT_AT) return LIFT_BUILD + ((t - LIFT_AT) * (1 - LIFT_BUILD)) / (1 - LIFT_AT);
   if (t <= PRELUDE_SHARE) return 0;
-  return LIFT_AT * ((t - PRELUDE_SHARE) / (LIFT_AT - PRELUDE_SHARE)) ** BUILD_CURVE;
+  const s = BUILD_FROM + (1 - BUILD_FROM) * ((t - PRELUDE_SHARE) / (LIFT_AT - PRELUDE_SHARE));
+  return (LIFT_BUILD * (s ** BUILD_CURVE - FROM)) / (1 - FROM);
 }
 
 /** When the build reaches `f` (0 to 1) of the way to the lift, as a part of its length: the time each harp note is played (#790). */
 export function buildTimeOf(f: number): number {
-  return PRELUDE_SHARE + (LIFT_AT - PRELUDE_SHARE) * Math.min(1, Math.max(0, f)) ** (1 / BUILD_CURVE);
+  const s = (FROM + (1 - FROM) * Math.min(1, Math.max(0, f))) ** (1 / BUILD_CURVE);
+  return PRELUDE_SHARE + (LIFT_AT - PRELUDE_SHARE) * ((s - BUILD_FROM) / (1 - BUILD_FROM));
 }
-
-/** The sun's sweep after the build (#775), as a part of the build's length. */
-export const SWEEP_SHARE = 0.4;
 
 /** How long the curtain takes to close over the table before a replay (#775): after a Reset, the idle reset, and at the end of Present. */
 export const CURTAIN_MS = 700;
@@ -67,5 +85,5 @@ export function openingMoments(table: { intro?: unknown; intro_length?: unknown 
   if (table?.intro === 'zoom' && !calm) return ZOOM;
   if (table?.intro === 'fade' || calm) return FADE;
   const length = openingLength(table);
-  return { reveal: length * LIFT_AT, end: length * (1 + SWEEP_SHARE) };
+  return { reveal: length * LIFT_AT, end: length };
 }
