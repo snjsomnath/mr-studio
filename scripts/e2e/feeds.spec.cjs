@@ -114,3 +114,50 @@ test('places a feed only names are placed once by pasting a position (#825)', as
     server.close();
   }
 });
+
+test("a feed's categories fold into coloured groups, a seasonal one first (#826)", async ({ studio }) => {
+  const events = [
+    { id: 'a', title: 'Derby', start: '2026-12-05T15:00:00+01:00', category: 'Sport', lat: 57.7058, lon: 11.9866 },
+    { id: 'b', title: 'Julkonsert', start: '2026-12-05T19:00:00+01:00', category: ['Konsert', 'Jul'], lat: 57.6967, lon: 11.9792 },
+    { id: 'c', title: 'Vårkonsert', start: '2027-03-05T19:00:00+01:00', category: 'Konsert', lat: 57.6967, lon: 11.9792 },
+    { id: 'd', title: 'Julmarknad', start: '2026-12-01T11:00:00+01:00', category: 'Jul', lat: 57.6953, lon: 11.9918 },
+  ];
+  const server = http.createServer((_, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(events));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'Events', url: at }) });
+    assert.ok(added.ok, await added.text());
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
+    const dialog = editor.locator('dialog.is-feed');
+    await dialog.getByLabel('Name on the table').fill('events');
+    await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
+    const groups = dialog.locator('.ed-feed-groups');
+    await groups.waitFor();
+    for (let n = 0; n < 3; n++) await groups.getByRole('button', { name: 'Add a group' }).click();
+    const names = groups.getByLabel('Group name');
+    await names.nth(0).fill('Christmas');
+    await names.nth(0).blur();
+    await names.nth(1).fill('Music & stage');
+    await names.nth(1).blur();
+    await names.nth(2).fill('Sport & outdoors');
+    await names.nth(2).blur();
+    await groups.getByLabel('Christmas season').selectOption('11-15/01-06');
+    await groups.getByLabel('Jul group').selectOption('Christmas');
+    await groups.getByLabel('Konsert group').selectOption('Music & stage');
+    await groups.getByLabel('Sport group').selectOption('Sport & outdoors');
+    await groups.scrollIntoViewIfNeeded();
+    await studio.shot(dialog, 'feeds/826-groups');
+    await dialog.getByRole('button', { name: 'Add the feed' }).click();
+    await until(() => studio.saved().feeds?.events?.groups?.length === 3, 'the groups saved');
+    const saved = studio.saved().feeds.events.groups;
+    assert.deepEqual(saved.map((g) => [g.name, g.match, g.season ?? null]), [['Christmas', ['Jul'], '11-15/01-06'], ['Music & stage', ['Konsert'], null], ['Sport & outdoors', ['Sport'], null]]);
+  } finally {
+    server.close();
+  }
+});

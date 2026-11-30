@@ -631,6 +631,11 @@ export interface SiteFeed {
   mapping?: import('./feed-map.ts').FeedMapping;
   /** The venue list (#825): a CSV in the table's folder (name, aliases, lon, lat) giving items without coordinates a spot. */
   venues?: string;
+  /** The category map (#826): provider categories folded into groups, tried in order. */
+  groups?: import('./feed-groups.ts').FeedGroup[];
+  /** The group of items no group takes, and its colour. Default `Other`, `@neutral`. */
+  other_group?: string;
+  other_colour?: string;
 }
 
 /** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */

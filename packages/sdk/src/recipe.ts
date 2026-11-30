@@ -392,7 +392,13 @@ export function paintScale(paint: Paint | undefined, rows: readonly Props[], pal
     const values = scheme ? schemeOrder(scheme, found) : found;
     const shown = values.length > MAX_CATEGORIES + 1 ? values.slice(0, MAX_CATEGORIES) : values;
     const slots = categorySlots(palette);
-    const chosen = (value: string, i: number) => paint.colors?.[value] ?? (scheme ? schemeColour(scheme, value) : null) ?? slots[i % slots.length]!;
+    // A colour carried beside the value (`group` with `group_colour`, a feed's category map, #826).
+    const carried = new Map<string, string>();
+    for (const row of rows) {
+      const c = row?.[`${paint.by}_colour`];
+      if (typeof c === 'string' && c && !carried.has(String(row[paint.by]))) carried.set(String(row[paint.by]), c);
+    }
+    const chosen = (value: string, i: number) => paint.colors?.[value] ?? carried.get(value) ?? (scheme ? schemeColour(scheme, value) : null) ?? slots[i % slots.length]!;
     const map = new Map<string, Rgba>();
     shown.forEach((value, i) => map.set(value, paletteColour(chosen(value, i), palette)));
     const others = paletteColour(paint.colors?.[OTHERS] ?? '@neutral', palette);

@@ -391,6 +391,9 @@ mod tests {
             every_min: None,
             preset: None,
             venues: None,
+            groups: Vec::new(),
+            other_group: None,
+            other_colour: None,
             mapping: None,
         }
     }

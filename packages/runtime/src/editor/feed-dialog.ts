@@ -3,8 +3,9 @@
 // the table needs (title, when, where, category, link) with pickers, never typed names (#306).
 // Saved to site.json `feeds` with `feed.set`; the host fetches it from then on. Items that only
 // name a place are placed once by the author under Places (#825), kept as the feed's venue list.
-import { FEED_ROLES, FEED_ROLE_WORDS, describeTime, feedFirstPage, fieldsOf, guessMapping, mapRows, placeItems, readPosition, readRows, readVenues, tableTimeZone } from '@mrstudio/sdk';
-import type { FeedMapping, FeedRole, MappedItem, ReadRow, RowsRead, SiteFeed, Venue } from '@mrstudio/sdk';
+import { FEED_ROLES, FEED_ROLE_WORDS, OTHER_GROUP, categoryCounts, describeTime, resolvePalette, venueKey, feedFirstPage, fieldsOf, guessMapping, mapRows, placeItems, readPosition, readRows, readVenues, tableTimeZone } from '@mrstudio/sdk';
+import type { FeedGroup, FeedMapping, FeedRole, MappedItem, ReadRow, RowsRead, SiteFeed, Venue } from '@mrstudio/sdk';
+import { colourPicker } from './builder.ts';
 import { el } from '../controls.ts';
 import type { Store } from '../store.ts';
 
@@ -202,6 +203,83 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
     draw();
   }
 
+  /** The category map (#826): groups in order, each with a colour and season, and which group each category goes to. */
+  function grouping(items: MappedItem[]): HTMLElement | null {
+    if (!feed.mapping?.category) return null;
+    const palette = () => resolvePalette(host.store.state.site.palette);
+    const groups: FeedGroup[] = (feed.groups ??= []);
+    const section = el('section', 'ed-section ed-feed-groups');
+    section.append(el('h3', undefined, 'Groups'));
+    section.append(el('p', 'ed-hint', 'Fold the feed’s categories into a few groups the table shows, each with its colour. The first group that takes an item wins. A group with a season only takes items on in that season; the rest fall to the next group, or to the other group.'));
+    const list = el('div', 'ed-feed-group-list');
+    groups.forEach((g, i) => {
+      const row = el('div', 'ed-feed-group');
+      const named = input(g.name, 'Music & stage', (v) => {
+        g.name = v || g.name;
+        draw();
+      });
+      named.ariaLabel = 'Group name';
+      const colour = colourPicker(g.colour ?? `@cat${(i % 8) + 1}`, palette, (v) => (g.colour = v ?? undefined), { label: `${g.name} colour` });
+      const seasons: [string, string][] = [['', 'All year'], ['11-15/01-06', 'Christmas, 15 Nov to 6 Jan'], ['06-01/08-31', 'Summer, Jun to Aug'], ['09-01/11-30', 'Autumn, Sep to Nov'], ['03-01/05-31', 'Spring, Mar to May']];
+      if (g.season && !seasons.some(([v]) => v === g.season)) seasons.push([g.season, g.season]);
+      const season = select(seasons, g.season ?? '', (v) => (g.season = v || undefined));
+      season.ariaLabel = `${g.name} season`;
+      const up = el('button', 'ed-button', '↑');
+      up.type = 'button';
+      up.title = 'Try this group earlier';
+      up.disabled = i === 0;
+      up.addEventListener('click', () => {
+        [groups[i - 1], groups[i]] = [groups[i]!, groups[i - 1]!];
+        draw();
+      });
+      const gone = el('button', 'ed-button', 'Remove');
+      gone.type = 'button';
+      gone.addEventListener('click', () => {
+        groups.splice(i, 1);
+        draw();
+      });
+      row.append(named, colour, season, up, gone);
+      list.append(row);
+    });
+    const other = el('div', 'ed-feed-group is-other');
+    const otherName = input(feed.other_group ?? '', OTHER_GROUP, (v) => (feed.other_group = v || undefined));
+    otherName.ariaLabel = 'The other group';
+    other.append(otherName, colourPicker(feed.other_colour ?? '@neutral', palette, (v) => (feed.other_colour = v && v !== '@neutral' ? v : undefined), { label: 'Other colour' }), el('span', 'ed-hint', 'Everything no group takes'));
+    list.append(other);
+    const add = el('button', 'ed-button', 'Add a group');
+    add.type = 'button';
+    add.addEventListener('click', () => {
+      groups.push({ name: `Group ${groups.length + 1}`, colour: `@cat${(groups.length % 8) + 1}`, match: [] });
+      draw();
+    });
+    section.append(list, add);
+    const counts = categoryCounts(items);
+    if (counts.length && groups.length) {
+      const table = el('table', 'ed-feed-map ed-feed-cats');
+      const head = el('tr');
+      head.append(el('th', undefined, 'Category in the feed'), el('th', undefined, 'Items'), el('th', undefined, 'Group'));
+      table.append(head);
+      for (const { category, count } of counts.slice(0, 60)) {
+        const key = venueKey(category);
+        const owner = groups.find((g) => g.match.some((m) => venueKey(m) === key));
+        const pick = select([['', feed.other_group || OTHER_GROUP], ...groups.map((g) => [g.name, g.name] as [string, string])], owner?.name ?? '', (v) => {
+          for (const g of groups) g.match = g.match.filter((m) => venueKey(m) !== key);
+          const to = groups.find((g) => g.name === v);
+          if (to) to.match.push(category);
+          draw();
+        });
+        pick.ariaLabel = `${category} group`;
+        const td = el('td');
+        td.append(pick);
+        const row = el('tr');
+        row.append(el('th', undefined, category), el('td', undefined, String(count)), td);
+        table.append(row);
+      }
+      section.append(table);
+    }
+    return section;
+  }
+
   /** Places items name that no venue matches: each placed once by pasting a position or a map link. */
   function places(items: MappedItem[]): HTMLElement | null {
     const { unknown } = placeItems(items, venues);
@@ -394,17 +472,25 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
     const located = items.filter((i) => i.lon !== null && i.lat !== null).length;
     const timed = items.filter((i) => i.start !== null).length;
     section.append(el('p', 'ed-hint', `${located} of ${items.length} have a place on the map${located < items.length ? ` (${items.length - located} still need one, see Places)` : ''}; ${timed} have a time.`));
+    return section;
+  }
+
+  function saveButton(): HTMLElement {
     const keep = el('button', 'ed-button ed-primary', name && feeds()[name] ? 'Save the feed' : 'Add the feed');
     keep.type = 'button';
     keep.addEventListener('click', () => void save());
-    section.append(keep);
-    return section;
+    const bar = el('div', 'ed-feed-save');
+    bar.append(keep);
+    return bar;
   }
 
   function draw() {
     const nodes: (HTMLElement | null)[] = [listOfFeeds(), whereFrom()];
     if (problem) nodes.push(el('p', 'ed-warn', problem));
-    if (read) nodes.push(matching(read.rows), places(mapRows(read.rows, feed.mapping ?? {})));
+    if (read) {
+      const items = mapRows(read.rows, feed.mapping ?? {});
+      nodes.push(matching(read.rows), grouping(items), saveButton(), places(items));
+    }
     root.replaceChildren(...nodes.filter((n): n is HTMLElement => n !== null));
   }
 

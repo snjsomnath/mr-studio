@@ -930,6 +930,27 @@
             }
           ],
           "description": "Which field fills each role of an item (#822): `{ \"title\": \"title.rendered\", \"dates\":\n\"information.dates\", \"lat\": \"...\", \"keep\": [\"pricing.free\"] }`. Guessed when left out."
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeedGroup"
+          },
+          "description": "The category map (#826): the provider's categories folded into groups, tried in order."
+        },
+        "other_group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The group of items no group takes. Default \"Other\"."
+        },
+        "other_colour": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its colour: a palette slot or `#rrggbb`. Default `@neutral`."
         }
       },
       "required": [
@@ -1090,6 +1111,42 @@
         }
       },
       "description": "Which field of a feed's rows fills each role (#822). Fields are dotted paths in the rows."
+    },
+    "FeedGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "colour": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A palette slot (`@cat1`) or `#rrggbb`."
+        },
+        "match": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The provider's categories it takes, compared without case, accents or punctuation.",
+          "default": []
+        },
+        "season": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Only in this season, `MM-DD/MM-DD`; it may wrap the new year (`11-15/01-06`)."
+        }
+      },
+      "required": [
+        "name",
+        "match"
+      ],
+      "description": "A group of a feed's category map (#826)."
     },
     "Palette": {
       "type": "object",

@@ -374,3 +374,12 @@
 .ed-feed-places td:last-child { display: flex; gap: 8px; align-items: center; }
 .ed-feed-places input { width: 200px; }
 .ed-feed-places input.ed-bad { border-color: var(--ed-warn, #b45309); }
+.ed-feed-group-list { display: grid; gap: 6px; margin-bottom: 8px; }
+.ed-feed-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ed-feed-group input[type="text"] { width: 180px; }
+.ed-feed-group.is-other { padding-top: 6px; border-top: 1px dashed var(--ed-line); }
+.ed-feed-cats tr > th:first-child { width: auto; font-weight: 500; }
+.ed-feed-save { margin: 4px 0 12px; }
+.ed-feed-group .lb-colour { flex: 0 0 170px; }
+.ed-feed-group .lb-colour .lb-swatch-button { width: 100%; }
+.ed-feed-groups > .ed-button { width: auto; }

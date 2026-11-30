@@ -356,6 +356,30 @@ impl Site {
                     Some(_) => {}
                 }
             }
+            let colour_ok = |c: &str| {
+                c.strip_prefix('@').is_some_and(|slot| !slot.is_empty() && slot.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'))
+                    || (c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()))
+            };
+            let mut group_names = std::collections::BTreeSet::new();
+            for (i, group) in feed.groups.iter().enumerate() {
+                let g = format!("{at}.groups[{i}]");
+                if group.name.trim().is_empty() {
+                    out.push(format!("{g}.name: a group needs a name"));
+                } else if !group_names.insert(group.name.trim().to_lowercase()) {
+                    out.push(format!("{g}.name: '{}' is used twice", group.name));
+                }
+                if group.colour.as_deref().is_some_and(|c| !colour_ok(c)) {
+                    out.push(format!("{g}.colour: a palette slot such as @cat1, or #rrggbb"));
+                }
+                if let Some(season) = &group.season {
+                    if !season_ok(season) {
+                        out.push(format!("{g}.season: MM-DD/MM-DD, such as 11-15/01-06"));
+                    }
+                }
+            }
+            if feed.other_colour.as_deref().is_some_and(|c| !colour_ok(c)) {
+                out.push(format!("{at}.other_colour: a palette slot such as @neutral, or #rrggbb"));
+            }
             if let Some(mapping) = &feed.mapping {
                 let picture = |f: &str| {
                     f.to_ascii_lowercase().split(['.', '_']).any(|p| {
@@ -910,6 +934,16 @@ pub fn site_schema() -> serde_json::Value {
         object.insert("title".into(), "MR Studio site.json".into());
     }
     schema
+}
+
+/// A season `MM-DD/MM-DD` with real months and days (#826).
+fn season_ok(season: &str) -> bool {
+    let day = |md: &str| -> bool {
+        let Some((m, d)) = md.split_once('-') else { return false };
+        let (Ok(m), Ok(d)) = (m.parse::<u32>(), d.parse::<u32>()) else { return false };
+        md.len() == 5 && (1..=12).contains(&m) && (1..=31).contains(&d)
+    };
+    season.split_once('/').is_some_and(|(a, b)| day(a) && day(b))
 }
 
 #[cfg(test)]

@@ -466,6 +466,12 @@ export interface Feed {
   /** Which field fills each role of an item (#822): `{ "title": "title.rendered", "dates":
    * "information.dates", "lat": "...", "keep": ["pricing.free"] }`. Guessed when left out. */
   mapping?: FeedMapping | null;
+  /** The category map (#826): the provider's categories folded into groups, tried in order. */
+  groups?: FeedGroup[];
+  /** The group of items no group takes. Default "Other". */
+  other_group?: string | null;
+  /** Its colour: a palette slot or `#rrggbb`. Default `@neutral`. */
+  other_colour?: string | null;
 }
 
 /** How a feed asks for its pages (#820). */
@@ -504,6 +510,17 @@ export interface FeedMapping {
   free?: string | null;
   /** Other fields to carry onto the table. Pictures never are (their rights are the photographer's). */
   keep?: string[];
+}
+
+/** A group of a feed's category map (#826). */
+export interface FeedGroup {
+  name: string;
+  /** A palette slot (`@cat1`) or `#rrggbb`. */
+  colour?: string | null;
+  /** The provider's categories it takes, compared without case, accents or punctuation. */
+  match?: string[];
+  /** Only in this season, `MM-DD/MM-DD`; it may wrap the new year (`11-15/01-06`). */
+  season?: string | null;
 }
 
 export interface Branding {

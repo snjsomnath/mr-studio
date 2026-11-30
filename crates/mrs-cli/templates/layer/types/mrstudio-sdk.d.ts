@@ -679,11 +679,36 @@ declare module "@mrstudio/sdk/venues" {
         lat: number;
     } | null;
 }
+declare module "@mrstudio/sdk/feed-groups" {
+    export interface FeedGroup {
+        name: string;
+        /** A palette slot (`@cat1`) or `#rrggbb`. */
+        colour?: string;
+        /** The provider's categories this group takes, compared without case, accents or punctuation. */
+        match: string[];
+        /** Only in this season, as `MM-DD/MM-DD` (it may wrap the new year: `11-15/01-06`). */
+        season?: string;
+    }
+    /** The group items no group takes. */
+    export const OTHER_GROUP = "Other";
+    /** Whether an instant is in a season `MM-DD/MM-DD`, at the table. An unreadable season is always on. */
+    export function inSeason(season: string | undefined, ms: number | null, zone?: string): boolean;
+    /** The group an item with these categories is in, on at `at`; null when no group takes it. */
+    export function groupOf(categories: readonly string[], groups: readonly FeedGroup[], at?: number | null, zone?: string): FeedGroup | null;
+    /** Each category in some rows with how many items have it, most first: what the editor lists to map. */
+    export function categoryCounts(items: readonly {
+        category: readonly string[];
+    }[]): {
+        category: string;
+        count: number;
+    }[];
+}
 declare module "@mrstudio/sdk/feed-map" {
     import type { SiteFeed } from "@mrstudio/sdk/types";
     import { type ReadRow } from "@mrstudio/sdk/readers";
     import { type OccurrenceOptions } from "@mrstudio/sdk/occurrences";
     import { type UnknownPlace, type Venue } from "@mrstudio/sdk/venues";
+    import { type FeedGroup } from "@mrstudio/sdk/feed-groups";
     /** The roles a field can fill. */
     export const FEED_ROLES: readonly ["id", "title", "start", "end", "dates", "repeat", "lon", "lat", "place", "address", "category", "link", "free"];
     export type FeedRole = (typeof FEED_ROLES)[number];
@@ -731,7 +756,11 @@ declare module "@mrstudio/sdk/feed-map" {
      * GeoJSON points of the items that have a place on the map, one per occurrence within the window
      * (#824), each with its `parent`; the items without a place are counted.
      */
-    export function itemsToGeojson(items: readonly MappedItem[], window?: OccurrenceOptions): {
+    export function itemsToGeojson(items: readonly MappedItem[], window?: OccurrenceOptions, groups?: {
+        groups?: readonly FeedGroup[];
+        other_group?: string;
+        other_colour?: string;
+    }): {
         type: 'FeatureCollection';
         features: unknown[];
         unplaced: number;
@@ -1431,6 +1460,11 @@ declare module "@mrstudio/sdk/types" {
         mapping?: import("@mrstudio/sdk/feed-map").FeedMapping;
         /** The venue list (#825): a CSV in the table's folder (name, aliases, lon, lat) giving items without coordinates a spot. */
         venues?: string;
+        /** The category map (#826): provider categories folded into groups, tried in order. */
+        groups?: import("@mrstudio/sdk/feed-groups").FeedGroup[];
+        /** The group of items no group takes, and its colour. Default `Other`, `@neutral`. */
+        other_group?: string;
+        other_colour?: string;
     }
     /** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */
     export function datasetUrl(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): string | null;
@@ -6495,6 +6529,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/feed-map";
     export * from "@mrstudio/sdk/occurrences";
     export * from "@mrstudio/sdk/venues";
+    export * from "@mrstudio/sdk/feed-groups";
     export * from "@mrstudio/sdk/clock";
     export * from "@mrstudio/sdk/format";
     export * from "@mrstudio/sdk/controls";

@@ -1650,6 +1650,27 @@
               "type": "null"
             }
           ]
+        },
+        "groups": {
+          "description": "The category map (#826): the provider's categories folded into groups, tried in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeedGroup"
+          }
+        },
+        "other_group": {
+          "description": "The group of items no group takes. Default \"Other\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "other_colour": {
+          "description": "Its colour: a palette slot or `#rrggbb`. Default `@neutral`.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,
@@ -1810,6 +1831,41 @@
         }
       },
       "additionalProperties": false
+    },
+    "FeedGroup": {
+      "description": "A group of a feed's category map (#826).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "colour": {
+          "description": "A palette slot (`@cat1`) or `#rrggbb`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "match": {
+          "description": "The provider's categories it takes, compared without case, accents or punctuation.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "season": {
+          "description": "Only in this season, `MM-DD/MM-DD`; it may wrap the new year (`11-15/01-06`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
     },
     "Branding": {
       "type": "object",

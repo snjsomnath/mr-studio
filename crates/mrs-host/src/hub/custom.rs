@@ -307,6 +307,15 @@ mod tests {
         let pictures = json!({ "source": "goteborg-co", "mapping": { "keep": ["featured_image.url"] } });
         assert!(dev("feed.set", json!({ "name": "events", "feed": pictures })).unwrap_err().contains("pictures"));
         assert!(dev("feed.set", json!({ "name": "buildings", "feed": { "source": "x" } })).unwrap_err().contains("from a file"));
+        // A category map (#826): groups in order, a seasonal one, colours as slots or hex.
+        let groups = json!({ "source": "goteborg-co", "groups": [
+            { "name": "Christmas", "colour": "@cat3", "match": ["Jul", "Christmas"], "season": "11-15/01-06" },
+            { "name": "Music & stage", "colour": "#d04a7a", "match": ["Konsert", "Teater"] } ], "other_group": "Other" });
+        dev("feed.set", json!({ "name": "events", "feed": groups })).unwrap();
+        assert_eq!(hub.site().feeds["events"].groups[0].matches, vec!["Jul", "Christmas"]);
+        let bad = json!({ "source": "goteborg-co", "groups": [{ "name": "A", "colour": "pink", "match": [], "season": "12-40/01-01" }, { "name": "a", "match": [] }] });
+        let problem = dev("feed.set", json!({ "name": "events", "feed": bad })).unwrap_err();
+        assert!(problem.contains("colour") && problem.contains("season") && problem.contains("twice"), "{problem}");
         assert!(hub.request(Role::Phone, 0, "feed.set", &json!({ "name": "x", "feed": { "source": "x" } })).is_err());
         dev("feed.set", json!({ "name": "events", "feed": null })).unwrap();
         assert!(Site::load(&hub.site.dir).unwrap().manifest.feeds.is_empty() && hub.site().feeds.is_empty());

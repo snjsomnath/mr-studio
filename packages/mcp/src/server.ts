@@ -45,6 +45,7 @@ import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
 import { readRows } from '../../sdk/src/readers.ts';
 import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/venues.ts';
+import { categoryCounts } from '../../sdk/src/feed-groups.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // The package version (the core release it was built with), stamped in by scripts/build.mjs.
@@ -1363,9 +1364,15 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           .array(z.object({ name: z.string().min(1), aliases: z.array(z.string()).optional(), lon: z.number().min(-180).max(180), lat: z.number().min(-90).max(90) }))
           .optional()
           .describe('Positions for places the items name, added to the venue list: [{ "name": "Ullevi", "lon": 11.9866, "lat": 57.7058 }]'),
+        groups: z
+          .array(z.object({ name: z.string().min(1), colour: z.string().optional(), match: z.array(z.string()), season: z.string().regex(/^\d{2}-\d{2}\/\d{2}-\d{2}$/).optional() }))
+          .optional()
+          .describe('The category map (#826), tried in order: [{ "name": "Christmas", "colour": "@cat3", "match": ["Jul"], "season": "11-15/01-06" }, { "name": "Music & stage", "match": ["Konsert", "Jul"] }]. A category may be in several groups: a seasonal one first, a year-round one after. Points get group and group_colour; a points look coloured { by: "group", kind: "category" } uses those colours'),
+        other_group: z.string().optional().describe('The group of items no group takes. Default Other'),
+        other_colour: z.string().optional().describe('Its colour, default @neutral'),
       },
     },
-    async ({ site, name, source, path, list, pages, every_min, mapping, sample, display_name, venues }) => {
+    async ({ site, name, source, path, list, pages, every_min, mapping, sample, display_name, venues, groups, other_group, other_colour }) => {
       if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return fail(`'${name}' must be lowercase letters, digits and dashes.`, undefined, { code: 'invalid_params', next: [] });
       let fields: string[] | undefined;
       let preview: unknown[] | undefined;
@@ -1373,6 +1380,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       let counts: { items: number; on_map: number; timed: number } | undefined;
       let used = mapping as FeedMapping | undefined;
       let unknownPlaces: { place: string; count: number }[] | undefined;
+      let categories: { category: string; count: number }[] | undefined;
       // The venue list: the one kept with the feed, plus any given now.
       const venuesFile = `data/${name}-venues.csv`;
       let known: Venue[] = [];
@@ -1406,6 +1414,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           const items = placed.items;
           unknownPlaces = placed.unknown.slice(0, 30).map((u) => ({ place: u.place, ...(u.address && u.address !== u.place ? { address: u.address } : {}), count: u.count }));
           counts = { items: items.length, on_map: itemsToGeojson(items).features.length, timed: items.filter((i) => i.start !== null).length };
+          categories = categoryCounts(items).slice(0, 40);
           preview = items.slice(0, 3).map((i) => ({ title: i.title, start: i.start && new Date(i.start).toISOString(), end: i.end && new Date(i.end).toISOString(), dates: i.dates.length, lon: i.lon, lat: i.lat, place: i.place, category: i.category, link: i.link, free: i.free }));
         } catch (error) {
           return fail(`The sample could not be read: ${(error as Error).message}`, undefined, { code: 'sample_unreadable', next: ['Check the address or file, or leave sample out and give mapping by hand.'] });
@@ -1418,7 +1427,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       let said = '';
       const out = editScene(site, (m) => {
         const bag = m as unknown as { feeds?: Record<string, SiteFeed> };
-        const feed: SiteFeed = { source, ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}) };
+        const feed: SiteFeed = { source, ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}), ...(groups?.length ? { groups } : {}), ...(other_group ? { other_group } : {}), ...(other_colour ? { other_colour } : {}) };
         const had = Boolean(bag.feeds?.[name]);
         bag.feeds = { ...(bag.feeds ?? {}), [name]: feed };
         const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';
@@ -1427,7 +1436,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       });
       if (out.isError || !fields) return out;
       const placesNext = unknownPlaces?.length ? [`${unknownPlaces.length} places have no position (unknown_places). Ask the person where they are, or for a map link, then call add_feed again with venues. Never guess a position.`] : [];
-      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, next: ['Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
+      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, next: [...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
     },
   );
 

@@ -971,6 +971,31 @@ pub struct Feed {
     /// "information.dates", "lat": "...", "keep": ["pricing.free"] }`. Guessed when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mapping: Option<FeedMapping>,
+    /// The category map (#826): the provider's categories folded into groups, tried in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<FeedGroup>,
+    /// The group of items no group takes. Default "Other".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_group: Option<String>,
+    /// Its colour: a palette slot or `#rrggbb`. Default `@neutral`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_colour: Option<String>,
+}
+
+/// A group of a feed's category map (#826).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FeedGroup {
+    pub name: String,
+    /// A palette slot (`@cat1`) or `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    /// The provider's categories it takes, compared without case, accents or punctuation.
+    #[serde(default, rename = "match")]
+    pub matches: Vec<String>,
+    /// Only in this season, `MM-DD/MM-DD`; it may wrap the new year (`11-15/01-06`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<String>,
 }
 
 /// Which field of a feed's rows fills each role (#822). Fields are dotted paths in the rows.

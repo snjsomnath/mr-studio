@@ -364,6 +364,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function placeItems',
   },
   {
+    id: 'feed-groups', group: 'data', name: 'Category map',
+    description: "Folds a feed's own categories into a few groups the table shows (#826), set in site.json feeds.<name>.groups: tried in order, each with a colour (palette slot or hex) and an optional season (MM-DD/MM-DD, wrapping the new year) outside which its items fall to the next group or the other group. Points carry group and group_colour; a category paint by group uses those colours, and effects and filters key on group.",
+    usage: "groupOf(categories, groups, at, zone) → group | null; inSeason('11-15/01-06', ms); categoryCounts(items); itemsToGeojson(items, window, { groups, other_group, other_colour }); add_feed groups",
+    detect: 'export function groupOf',
+  },
+  {
     id: 'feed-mapping', group: 'data', name: 'Field mapping for feeds',
     description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Insert › Data feed or by add_feed, and saved in site.json feeds.<name>.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
     usage: "guessMapping(rows); mapRows(rows, mapping, { zone }) → items; itemsToGeojson(items); feedToGeojson(feed, text) (what the table does for a recipe's feed dataset); add_feed in the MCP",

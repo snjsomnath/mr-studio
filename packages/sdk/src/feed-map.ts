@@ -10,6 +10,7 @@ import { readRows, type ReadRow } from './readers.ts';
 import { readTime, readTimeRange } from './time-read.ts';
 import { occurrencesOf, type OccurrenceOptions } from './occurrences.ts';
 import { placeItems, type UnknownPlace, type Venue } from './venues.ts';
+import { OTHER_GROUP, groupOf, type FeedGroup } from './feed-groups.ts';
 
 /** The roles a field can fill. */
 export const FEED_ROLES = ['id', 'title', 'start', 'end', 'dates', 'repeat', 'lon', 'lat', 'place', 'address', 'category', 'link', 'free'] as const;
@@ -229,7 +230,17 @@ export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options:
  * GeoJSON points of the items that have a place on the map, one per occurrence within the window
  * (#824), each with its `parent`; the items without a place are counted.
  */
-export function itemsToGeojson(items: readonly MappedItem[], window: OccurrenceOptions = {}): { type: 'FeatureCollection'; features: unknown[]; unplaced: number; unknown?: UnknownPlace[] } {
+export function itemsToGeojson(
+  items: readonly MappedItem[],
+  window: OccurrenceOptions = {},
+  groups?: { groups?: readonly FeedGroup[]; other_group?: string; other_colour?: string },
+): { type: 'FeatureCollection'; features: unknown[]; unplaced: number; unknown?: UnknownPlace[] } {
+  // Each point's group (#826), by its own time so a seasonal group holds only in season.
+  const grouped = (item: MappedItem, at: number | null) => {
+    if (!groups?.groups?.length) return {};
+    const g = groupOf(item.category, groups.groups, at, window.zone);
+    return { group: g?.name ?? groups.other_group ?? OTHER_GROUP, group_colour: g ? g.colour : (groups.other_colour ?? '@neutral') };
+  };
   const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
   const placed = items.filter((item) => item.lon !== null && item.lat !== null);
   const features = placed.flatMap((item) => {
@@ -246,8 +257,8 @@ export function itemsToGeojson(items: readonly MappedItem[], window: OccurrenceO
     };
     const geometry = { type: 'Point', coordinates: [item.lon, item.lat] };
     // An item without a time is one point, on at every time.
-    if (item.start === null) return [{ type: 'Feature', id: item.id, geometry, properties: { ...base, id: item.id, start: null, end: null } }];
-    return occurrencesOf(item, window).map((o) => ({ type: 'Feature', id: o.id, geometry, properties: { ...base, id: o.id, start: iso(o.start), end: iso(o.end) } }));
+    if (item.start === null) return [{ type: 'Feature', id: item.id, geometry, properties: { ...base, ...grouped(item, null), id: item.id, start: null, end: null } }];
+    return occurrencesOf(item, window).map((o) => ({ type: 'Feature', id: o.id, geometry, properties: { ...base, ...grouped(item, o.start), id: o.id, start: iso(o.start), end: iso(o.end) } }));
   });
   return { type: 'FeatureCollection', features, unplaced: items.length - placed.length };
 }
@@ -277,7 +288,7 @@ export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string
   const read = readRows(text, { list: feed.list, contentType });
   if (read.format === 'geojson' && !feed.mapping) return { type: 'FeatureCollection', features: (JSON.parse(text) as { features: unknown[] }).features, unplaced: 0, unknown: [] };
   const placed = placeItems(mapRows(read.rows, feed.mapping ?? guessMapping(read.rows)), venues);
-  return { ...itemsToGeojson(placed.items, window), unknown: placed.unknown };
+  return { ...itemsToGeojson(placed.items, window, feed), unknown: placed.unknown };
 }
 
 /**

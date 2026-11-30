@@ -785,6 +785,10 @@ describe('for layer developers (#284)', () => {
       assert.deepEqual(placed.structured.unknown_places, []);
       assert.match(readFileSync(join(site, 'data', 'matches-venues.csv'), 'utf8'), /^Ullevi,,11\.986600,57\.705800$/m);
       assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.venues, 'data/matches-venues.csv');
+      // A category map (#826).
+      const grouped = await call(client, 'add_feed', { ...named, mapping: { ...named.mapping, category: 'title' }, groups: [{ name: 'Sport', colour: '@cat2', match: ['Match'] }] });
+      assert.deepEqual(grouped.structured.categories, [{ category: 'Match', count: 1 }]);
+      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.groups[0].colour, '@cat2');
     } finally {
       await client.close();
       rmSync(site, { recursive: true, force: true });
