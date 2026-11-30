@@ -1745,6 +1745,13 @@
             "null"
           ]
         },
+        "repeat": {
+          "description": "When it repeats (#824): an iCal RRULE or weekly opening hours such as \"Tue–Sun 11–17\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "lon": {
           "type": [
             "string",

@@ -8,9 +8,10 @@
 import type { SiteFeed } from './types.ts';
 import { readRows, type ReadRow } from './readers.ts';
 import { readTime, readTimeRange } from './time-read.ts';
+import { occurrencesOf, type OccurrenceOptions } from './occurrences.ts';
 
 /** The roles a field can fill. */
-export const FEED_ROLES = ['id', 'title', 'start', 'end', 'dates', 'lon', 'lat', 'place', 'address', 'category', 'link', 'free'] as const;
+export const FEED_ROLES = ['id', 'title', 'start', 'end', 'dates', 'repeat', 'lon', 'lat', 'place', 'address', 'category', 'link', 'free'] as const;
 export type FeedRole = (typeof FEED_ROLES)[number];
 
 /** Which field (a dotted path in the rows) fills each role, and which other fields to keep. */
@@ -23,6 +24,7 @@ export const FEED_ROLE_WORDS: Record<FeedRole, { name: string; tip: string }> = 
   start: { name: 'Starts', tip: 'When it starts: a date and time, or a range such as "30 nov – 28 mar"' },
   end: { name: 'Ends', tip: 'When it ends. Without it, it lasts the day it starts' },
   dates: { name: 'Dates', tip: 'A list of dates, each with its own start and end (many events run on several days)' },
+  repeat: { name: 'Repeats', tip: 'When it repeats: a calendar rule (RRULE) or opening hours such as "Tue–Sun 11–17"' },
   lon: { name: 'Longitude', tip: 'Where it is, east–west' },
   lat: { name: 'Latitude', tip: 'Where it is, north–south' },
   place: { name: 'Place', tip: 'The venue by name' },
@@ -41,7 +43,8 @@ const NAMES: Record<FeedRole, RegExp[]> = {
   title: [/^title\.rendered$/i, /^(title|name|namn|rubrik|summary|headline|titel|label)$/i],
   start: [/^(start|startdate|start_date|starts|starttime|start_time|dtstart|from|begin|datum|date|startdatum|time)$/i],
   end: [/^(end|enddate|end_date|ends|endtime|end_time|dtend|to|until|slutdatum|stop)$/i],
-  dates: [/^(dates|occurrences|times|datum|schedule|eventschedule|sessions|instances)$/i],
+  dates: [/^(dates|occurrences|occasions|times|datum|schedule|eventschedule|sessions|instances)$/i],
+  repeat: [/^(rrule|repeat|recurrence|opening_?hours|openinghours|hours|öppettider|oppettider)$/i],
   lon: [/^(lon|lng|long|longitude|x)$/i],
   lat: [/^(lat|latitude|y)$/i],
   place: [/^(place|venue|location|plats|lokal|arena|venue_name|location_name|placename)$/i, /^(location|venue)\.name$/i],
@@ -75,7 +78,7 @@ export function guessMapping(rows: readonly ReadRow[]): FeedMapping {
     title: (v) => v.some((x) => typeof x === 'string'),
     place: (v) => v.some((x) => typeof x === 'string'),
   };
-  const order: FeedRole[] = ['title', 'dates', 'start', 'end', 'lat', 'lon', 'place', 'address', 'category', 'link', 'free', 'id'];
+  const order: FeedRole[] = ['title', 'dates', 'start', 'end', 'repeat', 'lat', 'lon', 'place', 'address', 'category', 'link', 'free', 'id'];
   for (const role of order) {
     for (const pattern of NAMES[role]) {
       // The shallowest match first: `title` before `place.title`, `location.lat` before `markers.location.lat`.
@@ -115,6 +118,9 @@ export interface MappedItem {
   end: number | null;
   /** Every date when there is a list of them; [start, end] pairs. */
   dates: [number, number | null][];
+  /** A repeat rule (RRULE) or weekly opening hours, as written, and dates the rule skips (#824). */
+  repeat: string | null;
+  exdates: number[];
   lon: number | null;
   lat: number | null;
   place: string;
@@ -179,6 +185,14 @@ function timesOf(row: ReadRow, mapping: FeedMapping, zone?: string): [number, nu
   return t ? [t] : [];
 }
 
+/** Dates a repeat rule skips: iCal's EXDATE beside the RRULE (`exdate` next to `rrule`). */
+function exdatesOf(row: ReadRow, mapping: FeedMapping): number[] {
+  if (!mapping.repeat) return [];
+  const key = mapping.repeat.replace(/rrule$/i, 'exdate');
+  const list = key !== mapping.repeat ? row[key] : undefined;
+  return Array.isArray(list) ? list.map((v) => readTime(v)?.value).filter((v): v is number => v !== undefined) : [];
+}
+
 /** Rows through a mapping. Times without a zone are read in `zone`, else the table's. */
 export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options: { zone?: string } = {}): MappedItem[] {
   return rows.map((row, i) => {
@@ -196,6 +210,8 @@ export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options:
       start: dates[0]?.[0] ?? null,
       end: dates.length ? (dates[dates.length - 1]![1] ?? null) : null,
       dates,
+      repeat: asText(get('repeat')) || null,
+      exdates: exdatesOf(row, mapping),
       lon: located ? lon : null,
       lat: located ? lat : null,
       place: asText(get('place')),
@@ -208,31 +224,31 @@ export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options:
   });
 }
 
-/** GeoJSON points of the items that have a place on the map; the rest are counted. */
-export function itemsToGeojson(items: readonly MappedItem[]): { type: 'FeatureCollection'; features: unknown[]; unplaced: number } {
+/**
+ * GeoJSON points of the items that have a place on the map, one per occurrence within the window
+ * (#824), each with its `parent`; the items without a place are counted.
+ */
+export function itemsToGeojson(items: readonly MappedItem[], window: OccurrenceOptions = {}): { type: 'FeatureCollection'; features: unknown[]; unplaced: number } {
   const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
-  const features = items
-    .filter((item) => item.lon !== null && item.lat !== null)
-    .map((item) => ({
-      type: 'Feature',
-      id: item.id,
-      geometry: { type: 'Point', coordinates: [item.lon, item.lat] },
-      properties: {
-        ...item.keep,
-        id: item.id,
-        name: item.title,
-        start: iso(item.start),
-        end: iso(item.end),
-        dates: item.dates.length > 1 ? item.dates.map(([s, e]) => [iso(s), iso(e)]) : undefined,
-        place: item.place || undefined,
-        address: item.address || undefined,
-        category: item.category[0],
-        categories: item.category.length > 1 ? item.category : undefined,
-        link: item.link || undefined,
-        free: item.free ?? undefined,
-      },
-    }));
-  return { type: 'FeatureCollection', features, unplaced: items.length - features.length };
+  const placed = items.filter((item) => item.lon !== null && item.lat !== null);
+  const features = placed.flatMap((item) => {
+    const base = {
+      ...item.keep,
+      parent: item.id,
+      name: item.title,
+      place: item.place || undefined,
+      address: item.address || undefined,
+      category: item.category[0],
+      categories: item.category.length > 1 ? item.category : undefined,
+      link: item.link || undefined,
+      free: item.free ?? undefined,
+    };
+    const geometry = { type: 'Point', coordinates: [item.lon, item.lat] };
+    // An item without a time is one point, on at every time.
+    if (item.start === null) return [{ type: 'Feature', id: item.id, geometry, properties: { ...base, id: item.id, start: null, end: null } }];
+    return occurrencesOf(item, window).map((o) => ({ type: 'Feature', id: o.id, geometry, properties: { ...base, id: o.id, start: iso(o.start), end: iso(o.end) } }));
+  });
+  return { type: 'FeatureCollection', features, unplaced: items.length - placed.length };
 }
 
 let siteFeeds: Record<string, SiteFeed> = {};
@@ -252,10 +268,10 @@ export function feedAt(url: string): { name: string; feed: SiteFeed } | null {
 }
 
 /** A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none). */
-export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string): ReturnType<typeof itemsToGeojson> {
+export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string, window: OccurrenceOptions = {}): ReturnType<typeof itemsToGeojson> {
   const read = readRows(text, { list: feed.list, contentType });
   if (read.format === 'geojson' && !feed.mapping) return { type: 'FeatureCollection', features: (JSON.parse(text) as { features: unknown[] }).features, unplaced: 0 };
-  return itemsToGeojson(mapRows(read.rows, feed.mapping ?? guessMapping(read.rows)));
+  return itemsToGeojson(mapRows(read.rows, feed.mapping ?? guessMapping(read.rows)), window);
 }
 
 /**

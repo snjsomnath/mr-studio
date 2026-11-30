@@ -41,9 +41,10 @@ test('the Göteborg & Co shape is mapped without help', () => {
   assert.equal(items[1]!.free, true);
   assert.deepEqual([items[1]!.lon, items[1]!.lat], [null, null], 'an empty place is no place, not 0,0');
   assert.equal(new Date(items[1]!.end!).toISOString(), '2026-12-13T23:00:00.000Z', 'a date lasts the whole day');
-  const points = itemsToGeojson(items);
-  assert.equal(points.features.length, 1);
+  const points = itemsToGeojson(items, { from: Date.parse('2026-12-01'), to: Date.parse('2027-01-31') });
+  assert.equal(points.features.length, 2, 'a concert on two dates is two occurrences (#824)');
   assert.equal(points.unplaced, 1);
+  assert.deepEqual((points.features as { properties: { id: string; parent: string } }[]).map((f) => [f.properties.id, f.properties.parent]), [['101#0', '101'], ['101#1', '101']]);
   const props = (points.features[0] as { properties: Record<string, unknown> }).properties;
   assert.equal(props.name, 'Julkonsert – Göteborgs Symfoniker');
   assert.equal(props.start, '2026-12-05T18:00:00.000Z');
@@ -69,7 +70,7 @@ test('a feed read by its address is mapped as the site says', () => {
   assert.equal(feedAt('/api/feeds/events')!.name, 'events');
   assert.equal(feedAt('/api/feeds/other'), null);
   assert.equal(feedAt('/site/data/x.geojson'), null);
-  const points = feedToGeojson(feedAt('http://127.0.0.1:4170/api/feeds/events')!.feed, GOTEBORG);
+  const points = feedToGeojson(feedAt('http://127.0.0.1:4170/api/feeds/events')!.feed, GOTEBORG, undefined, { from: Date.parse('2026-12-01'), to: Date.parse('2027-01-31') });
   assert.equal(points.features.length, 1);
   setSiteFeeds(null);
 });

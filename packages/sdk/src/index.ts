@@ -9,6 +9,7 @@ export * from './time.ts';
 export * from './time-read.ts';
 export * from './readers.ts';
 export * from './feed-map.ts';
+export * from './occurrences.ts';
 export * from './clock.ts';
 export * from './format.ts';
 export * from './controls.ts';

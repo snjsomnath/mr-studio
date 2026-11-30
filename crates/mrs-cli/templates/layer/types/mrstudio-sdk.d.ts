@@ -597,11 +597,54 @@ declare module "@mrstudio/sdk/readers" {
     /** schema.org Events anywhere in a JSON-LD value (a list, `@graph`, nested `subEvent`), one row each. */
     export function readJsonLdEvents(value: unknown): ReadRow[];
 }
+declare module "@mrstudio/sdk/occurrences" {
+    /** One time an item is on. */
+    export interface Occurrence {
+        /** The item's own id; the occurrence's is `<parent>#<n>`. */
+        parent: string;
+        id: string;
+        start: number;
+        end: number | null;
+    }
+    export interface OccurrenceOptions {
+        /** The window, ms. Default: from 24 h before now to 60 days after. */
+        from?: number;
+        to?: number;
+        zone?: string;
+        /** The most occurrences one item gives. Default 400. */
+        max?: number;
+    }
+    /** An iCal RRULE's parts. */
+    export function parseRrule(rule: string): Record<string, string>;
+    /** The starts an RRULE gives from a first start, up to `to`. Null when the rule is one this does not read. */
+    export function rruleStarts(first: number, rule: string, options: {
+        to: number;
+        zone: string;
+        max: number;
+        exdates?: number[];
+    }): number[] | null;
+    /** Weekly opening hours read from text: per weekday (0 Sunday … 6 Saturday), [open, close] in minutes. */
+    export function readOpeningHours(text: string): Map<number, [number, number][]> | null;
+    /**
+     * Every time an item is on within the window: its dates, or its repeat rule (an RRULE or weekly
+     * opening hours) between its start and end, or its own start and end. A long exhibition with
+     * hours gives one occurrence per open day; without hours it stays one.
+     */
+    export function occurrencesOf(item: {
+        id: string;
+        start: number | null;
+        end: number | null;
+        dates?: [number, number | null][];
+        repeat?: string | null;
+        exdates?: number[];
+    }, options?: OccurrenceOptions): Occurrence[];
+}
 declare module "@mrstudio/sdk/feed-map" {
     import type { SiteFeed } from "@mrstudio/sdk/types";
     import { type ReadRow } from "@mrstudio/sdk/readers";
+    import { type OccurrenceOptions } from "@mrstudio/sdk/occurrences";
     /** The roles a field can fill. */
-    export const FEED_ROLES: readonly ["id", "title", "start", "end", "dates", "lon", "lat", "place", "address", "category", "link", "free"];
+    export const FEED_ROLES: readonly ["id", "title", "start", "end", "dates", "repeat", "lon", "lat", "place", "address", "category", "link", "free"];
     export type FeedRole = (typeof FEED_ROLES)[number];
     /** Which field (a dotted path in the rows) fills each role, and which other fields to keep. */
     export type FeedMapping = Partial<Record<FeedRole, string>> & {
@@ -626,6 +669,9 @@ declare module "@mrstudio/sdk/feed-map" {
         end: number | null;
         /** Every date when there is a list of them; [start, end] pairs. */
         dates: [number, number | null][];
+        /** A repeat rule (RRULE) or weekly opening hours, as written, and dates the rule skips (#824). */
+        repeat: string | null;
+        exdates: number[];
         lon: number | null;
         lat: number | null;
         place: string;
@@ -640,8 +686,11 @@ declare module "@mrstudio/sdk/feed-map" {
     export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options?: {
         zone?: string;
     }): MappedItem[];
-    /** GeoJSON points of the items that have a place on the map; the rest are counted. */
-    export function itemsToGeojson(items: readonly MappedItem[]): {
+    /**
+     * GeoJSON points of the items that have a place on the map, one per occurrence within the window
+     * (#824), each with its `parent`; the items without a place are counted.
+     */
+    export function itemsToGeojson(items: readonly MappedItem[], window?: OccurrenceOptions): {
         type: 'FeatureCollection';
         features: unknown[];
         unplaced: number;
@@ -654,7 +703,7 @@ declare module "@mrstudio/sdk/feed-map" {
         feed: SiteFeed;
     } | null;
     /** A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none). */
-    export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string): ReturnType<typeof itemsToGeojson>;
+    export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string, window?: OccurrenceOptions): ReturnType<typeof itemsToGeojson>;
     /**
      * A feed's first page, as the host asks for it (`datafeeds::address` and `page_address`): the
      * path on the connection's server, with the paging parameters for page one.
@@ -6396,6 +6445,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/time-read";
     export * from "@mrstudio/sdk/readers";
     export * from "@mrstudio/sdk/feed-map";
+    export * from "@mrstudio/sdk/occurrences";
     export * from "@mrstudio/sdk/clock";
     export * from "@mrstudio/sdk/format";
     export * from "@mrstudio/sdk/controls";

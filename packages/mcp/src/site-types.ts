@@ -490,6 +490,8 @@ export interface FeedMapping {
   end?: string | null;
   /** A list of dates, each with its own start and end. */
   dates?: string | null;
+  /** When it repeats (#824): an iCal RRULE or weekly opening hours such as "Tue–Sun 11–17". */
+  repeat?: string | null;
   lon?: string | null;
   lat?: string | null;
   place?: string | null;

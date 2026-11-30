@@ -352,6 +352,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function readJsonLdEvents',
   },
   {
+    id: 'occurrences', group: 'data', name: 'Occurrences',
+    description: "Turns an event with several dates, an iCal RRULE (daily, weekly, monthly; COUNT, UNTIL, BYDAY, EXDATE) or weekly opening hours (\"Tue–Sun 11–17\", Swedish too) into one row per time it is on within a window, keeping the parent id (#824). A feed's points are already expanded this way; wall-clock times hold across summer time.",
+    usage: "occurrencesOf({ id, start, end, dates?, repeat? }, { from, to, zone }) → [{ parent, id, start, end }]; readOpeningHours(text); rruleStarts(first, rule, { to, zone, max })",
+    detect: 'export function occurrencesOf',
+  },
+  {
     id: 'feed-mapping', group: 'data', name: 'Field mapping for feeds',
     description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Insert › Data feed or by add_feed, and saved in site.json feeds.<name>.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
     usage: "guessMapping(rows); mapRows(rows, mapping, { zone }) → items; itemsToGeojson(items); feedToGeojson(feed, text) (what the table does for a recipe's feed dataset); add_feed in the MCP",

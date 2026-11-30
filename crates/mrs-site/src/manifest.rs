@@ -984,6 +984,9 @@ pub struct FeedMapping {
     /// A list of dates, each with its own start and end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dates: Option<String>,
+    /// When it repeats (#824): an iCal RRULE or weekly opening hours such as "Tue–Sun 11–17".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
