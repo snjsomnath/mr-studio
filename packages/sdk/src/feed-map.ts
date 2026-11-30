@@ -49,9 +49,10 @@ const NAMES: Record<FeedRole, RegExp[]> = {
   repeat: [/^(rrule|repeat|recurrence|opening_?hours|openinghours|hours|öppettider|oppettider)$/i],
   lon: [/^(lon|lng|long|longitude|x)$/i],
   lat: [/^(lat|latitude|y)$/i],
-  place: [/^(place|venue|location|plats|lokal|arena|venue_name|location_name|placename)$/i, /^(location|venue)\.name$/i],
+  place: [/^(place|venue|location|plats|lokal|arena|venue_name|location_name|placename)$/i, /^(location|venue)\.name$/i, /(^|\.)(place|venue|plats)\.(name|title|rendered)$/i],
   address: [/^(address|adress|streetaddress|street_address|gatuadress)$/i],
-  category: [/^(category|categories|kategori|kategorier|type|genre|tags|keywords|theme)$/i],
+  // WordPress feeds (goteborg.com) keep their category names in `_embedded.wp:term`; `type` is often the same for every row.
+  category: [/^(category|categories|kategori|kategorier|genre|tags|keywords|theme)$/i, /(^|\.)wp:term$/i, /^type$/i],
   link: [/^(link|url|permalink|href|website|tickets|ticket_url|webbplats)$/i],
   free: [/^(free|is_free|isaccessibleforfree|gratis|kostnadsfri)$/i],
 };
@@ -79,6 +80,8 @@ export function guessMapping(rows: readonly ReadRow[]): FeedMapping {
     dates: (v) => v.some((x) => Array.isArray(x) && x.some((d) => typeof d === 'object' && d !== null && Object.keys(d).some((k) => NAMES.start[0]!.test(k)))),
     title: (v) => v.some((x) => typeof x === 'string'),
     place: (v) => v.some((x) => typeof x === 'string'),
+    // A category that is the same for every row (`type: event`) tells nothing apart.
+    category: (v) => v.length < 3 || new Set(v.map((x) => asCategories(x).join('|'))).size > 1,
   };
   const order: FeedRole[] = ['title', 'dates', 'start', 'end', 'repeat', 'lat', 'lon', 'place', 'address', 'category', 'link', 'free', 'id'];
   for (const role of order) {
@@ -150,8 +153,9 @@ const asText = (v: unknown): string => {
     .trim();
 };
 
+// Lists inside lists (WordPress `wp:term`: one list per taxonomy) count as one list.
 const asCategories = (v: unknown): string[] =>
-  (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;|]/) : v === undefined || v === null ? [] : [v]).map(asText).map((s) => s.trim()).filter(Boolean);
+  (Array.isArray(v) ? v.flat(Infinity) : typeof v === 'string' ? v.split(/[,;|]/) : v === undefined || v === null ? [] : [v]).map(asText).map((s) => s.trim()).filter(Boolean);
 
 /** Reads one item's times: a list of dates, a range in one field, or a start and an end. */
 function timesOf(row: ReadRow, mapping: FeedMapping, zone?: string): [number, number | null][] {

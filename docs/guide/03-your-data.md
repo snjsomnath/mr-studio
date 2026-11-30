@@ -15,7 +15,7 @@
 
 Events, a calendar or a sensor service change from day to day. Instead of a file, bring them in as a **data feed**, which MR Studio fetches again on a timer:
 
-**Göteborg & Co events** take two steps: under **Settings, Sources and keys**, add **Göteborg & Co events** (open, no key); then on the **Insert** tab choose **Data feed**, where everything is already filled in, press **Fetch a sample** and **Add the feed**. On the **Insert** tab, **New custom layer** lists the feed under **From a data feed**: pick it for a layer of dots that show while each event is on, with an effect for each kind of event and What's on for phones. Events up to 500 m off the table show at its edge with a small arrow pointing their way (change it with **Nearby, off the table** in the layer's Look). The credit `Source: goteborg.com/Göteborg & Co` comes with it. Photos from the feed are never fetched or shown.
+**Göteborg & Co events** take two steps: under **Settings, Sources and keys**, add **Göteborg & Co events** (open, no key); then on the **Insert** tab choose **Data feed**, where everything is already filled in, press **Fetch a sample** and **Add the feed**. On the **Insert** tab, **New custom layer** lists the feed under **From a data feed**: pick it for a layer of dots that show while each event is on, with an effect for each kind of event and What's on for phones. Events up to 500 m off the table show at its edge with a small arrow pointing their way (change it with **Nearby, off the table** in the layer's Look). The credit `Source: goteborg.com/Göteborg & Co` comes with it. A table with these events works on any computer as it is: the studio PC does not need the source added. Photos from the feed are never fetched or shown.
 
 Any other feed:
 
