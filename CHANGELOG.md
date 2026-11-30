@@ -4,6 +4,14 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.73.1 (2026-11-30)
+
+### Fixes
+
+#### MR Studio opens again on Windows (#806)
+
+Since 0.69, MR Studio on Windows closed by itself a second or two after its window opened, once you had opened a table before. Filling the taskbar's list of recent tables freed the same memory twice. It now opens and stays open, and the recent tables still show in the taskbar. The build check now starts the app with a recent table and makes sure it stays running.
+
 ## 0.73.0 (2026-11-29)
 
 ### New
