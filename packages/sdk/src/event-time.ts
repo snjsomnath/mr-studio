@@ -259,6 +259,8 @@ export interface WhatsOnItem {
   link: string | null;
   /** `coming` up within its lead, or `on` (starting, on or winding down). */
   state: 'coming' | 'on';
+  /** How far off the table it is, metres, when it is shown at the edge (#834). */
+  away_m: number | null;
   start: number;
 }
 
@@ -287,7 +289,7 @@ export function eventSpan(start: number, end: number | null, zone = tableTimeZon
  * coming up, the count by group. Colours come from `colours` by group name.
  */
 export function whatsOn(
-  items: readonly { id: string; start: number; end: number | null; title: string; place?: string | null; group?: string | null; free?: boolean | null; link?: string | null }[],
+  items: readonly { id: string; start: number; end: number | null; title: string; place?: string | null; group?: string | null; free?: boolean | null; link?: string | null; away_m?: number | null }[],
   at: number,
   o: { props?: Partial<EventTimeProps>; zone?: string; colours?: Record<string, string>; order?: string[]; max?: number } = {},
 ): WhatsOn {
@@ -306,7 +308,7 @@ export function whatsOn(
     if (seen.has(key)) continue;
     seen.add(key);
     if (state === 'on') counts.set(group ?? '', (counts.get(group ?? '') ?? 0) + 1);
-    list.push({ id: item.id, title: item.title, when: eventSpan(item.start, item.end, zone), place: item.place ?? null, group, colour: group ? (colours[group] ?? null) : null, free: item.free ?? null, link: item.link ?? null, state, start: item.start });
+    list.push({ id: item.id, title: item.title, when: eventSpan(item.start, item.end, zone), place: item.place ?? null, group, colour: group ? (colours[group] ?? null) : null, free: item.free ?? null, link: item.link ?? null, state, start: item.start, away_m: item.away_m ?? null });
   }
   list.sort((a, b) => (a.state === b.state ? a.start - b.start : a.state === 'on' ? -1 : 1));
   const order = o.order ?? [];

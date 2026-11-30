@@ -120,6 +120,8 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
       nodes.push(field('White centre', toggle(Boolean(props.core), (v) => set('core', v), 'White centre')));
       // Points on at one time at one spot move apart, with an arrow back to the spot (#827).
       nodes.push(field('Space out at one spot', toggle(Boolean(props.spread), (v) => set('spread', v), 'Space out points at one spot')));
+      // Points just off the table show at its edge, pointing their way (#834).
+      nodes.push(field('Nearby, off the table', slider(props.edge_m ?? 0, 0, 2000, 50, ' m', (v) => set('edge_m', v))), el('p', 'lb-hint', 'Points this close to the table show at its edge with a chevron pointing their way. 0 leaves them off.'));
       nodes.push(field('Outline', colourPicker(props.stroke ?? null, palette, (v) => set('stroke', v), { allowNone: true, label: 'Outline colour' })));
       const label = el('select');
       label.append(Object.assign(el('option'), { value: '', textContent: 'None' }));

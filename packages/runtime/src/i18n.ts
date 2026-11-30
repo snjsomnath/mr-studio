@@ -102,6 +102,7 @@ const SV: Record<string, string> = {
   More: 'Mer',
   'Read more': 'Läs mer',
   Untitled: 'Utan namn',
+  '{d} off the table': '{d} utanför bordet',
   Later: 'Senare',
   'Turn a layer on to see it here': 'Slå på ett lager för att se det här',
   'Language': 'Språk',

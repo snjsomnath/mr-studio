@@ -110,6 +110,11 @@ export interface PointsProps {
   icon: string;
   /** Points on at the same time at one spot move apart around it, with an arrow back to it (#827). */
   spread: boolean;
+  /**
+   * Points off the table but within this many metres of its edge show at the edge, with a chevron
+   * pointing their way (#834); they carry `away_m`, their distance, for the controller. 0: off.
+   */
+  edge_m: number;
 }
 export interface LinesProps {
   color: Paint;
@@ -140,7 +145,7 @@ export interface FillProps {
 }
 
 export const LOOK_DEFAULTS = {
-  points: { color: '@accent', radius_mm: 4, opacity: 1, glow: 0.5, core: true, stroke: null, stroke_mm: 0.6, label: null, shape: 'circle', icon: 'star', spread: false } satisfies PointsProps,
+  points: { color: '@accent', radius_mm: 4, opacity: 1, glow: 0.5, core: true, stroke: null, stroke_mm: 0.6, label: null, shape: 'circle', icon: 'star', spread: false, edge_m: 0 } satisfies PointsProps,
   lines: { color: '@accent', width_mm: 2, opacity: 1, glow: 0.3, casing: true, dash: 'solid', dash_mm: 6, gap_mm: 4, arrows: 'none', arrow_mm: 4, arrow_gap_mm: 40 } satisfies LinesProps,
   fill: { color: '@accent', opacity: 0.55, stroke: '@accent', stroke_mm: 0.6, edge_glow: 0, shadow_mm: 0, hatch: false } satisfies FillProps,
   // The raster look's props (#601) are described in raster-look.ts.
@@ -563,6 +568,8 @@ export interface LookMotion {
    * (a decimal step of the series), else the series plays from the layer's own time.
    */
   network?: Partial<NetworkProps> & { inputs?: NetworkInputs; position?: () => number };
+  /** The table's size in metres, for points shown at its edge (#834). Set by whoever draws the recipe. */
+  table?: { width: number; height: number };
 }
 
 function trace(view: View, points: readonly Point[], close: boolean): void {
@@ -589,6 +596,8 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
   const px = (view: View, millimetres: number) => millimetres * mm * view.scale;
   if (kind === 'points') {
     const props = lookProps('points', block, overrides);
+    // Points just off the table come in to its edge (#834).
+    if (props.edge_m > 0 && motion.table) shapes = { ...shapes, spots: edgeSpots(shapes.spots, props.edge_m, motion.table, 10 * mm) };
     const rows = shapes.spots.map((s) => s.properties);
     const { reveal, sweep } = timeParts(rows, motion.timeline);
     const colour = onSeries(props.color, sweep);
@@ -764,6 +773,34 @@ function drawSpoke(pen: Pen, from: [number, number], to: [number, number], r: nu
   pen.restore();
 }
 
+/** Where each point brought to the table's edge points to (#834): the unit direction out to its real place. */
+const edgeWays = new WeakMap<Spot, [number, number]>();
+
+/**
+ * The points on the table, plus those off it but within `reach` metres of its edge, brought in to
+ * `inset` metres inside the edge, with `away_m` (how far they are) in their properties. The rest
+ * are left out.
+ */
+export function edgeSpots(spots: readonly Spot[], reach: number, table: { width: number; height: number }, inset: number): Spot[] {
+  const out: Spot[] = [];
+  const pad = Math.min(inset, table.width / 4, table.height / 4);
+  for (const spot of spots) {
+    const [x, y] = spot.point;
+    const cx = Math.min(table.width, Math.max(0, x));
+    const cy = Math.min(table.height, Math.max(0, y));
+    const d = Math.hypot(x - cx, y - cy);
+    if (d === 0) {
+      out.push(spot);
+      continue;
+    }
+    if (d > reach) continue;
+    const moved: Spot = { ...spot, point: [Math.min(table.width - pad, Math.max(pad, cx)), Math.min(table.height - pad, Math.max(pad, cy))], properties: { ...(spot.properties ?? {}), away_m: Math.round(d) } };
+    edgeWays.set(moved, [(x - cx) / d, (y - cy) / d]);
+    out.push(moved);
+  }
+  return out;
+}
+
 function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
   const pen = view.pen;
   const base = o.alpha * clamp01(o.props.opacity);
@@ -802,6 +839,22 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
         level: alpha * 0.9,
         width: Math.max(1, r * 0.25) / view.detail,
       }, (i * 0.618) % 1);
+    }
+    const way = edgeWays.get(spot);
+    if (way) {
+      // A chevron beside a point brought to the edge, pointing to where it really is (#834).
+      const [px, py] = view.toPx([spot.point[0] + way[0], spot.point[1] + way[1]]);
+      const len = Math.hypot(px - x, py - y) || 1;
+      const [ux, uy] = [(px - x) / len, (py - y) / len];
+      const tip: [number, number] = [x + ux * r * 2.6, y + uy * r * 2.6];
+      const head = r * 0.9;
+      pen.fillStyle = css(colour, alpha * 0.9);
+      pen.beginPath();
+      pen.moveTo(tip[0], tip[1]);
+      pen.lineTo(tip[0] - ux * head - uy * head * 0.6, tip[1] - uy * head + ux * head * 0.6);
+      pen.lineTo(tip[0] - ux * head + uy * head * 0.6, tip[1] - uy * head - ux * head * 0.6);
+      pen.closePath();
+      pen.fill();
     }
     if (o.props.glow > 0) {
       const g = r * (1.5 + 3 * o.props.glow);

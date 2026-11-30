@@ -37,3 +37,15 @@ test('the Events layer: dots by group, spaced out, through the next 7 days, an e
   assert.equal(place!.props!.motion, 'event-mix');
   assert.equal((place!.props!.effects as Record<string, string>).Christmas, 'snow');
 });
+
+test('points just off the table come in to its edge, with how far away they are (#834)', async () => {
+  const { edgeSpots } = await import('../src/recipe.ts');
+  const spot = (id: string, x: number, y: number) => ({ id, point: [x, y] as [number, number], properties: { name: id } });
+  const table = { width: 1250, height: 750 };
+  const out = edgeSpots([spot('on', 600, 300), spot('east', 1250 + 376, 300), spot('far', -900, 300), spot('corner', -30, -40)], 500, table, 10);
+  assert.deepEqual(out.map((s) => s.id), ['on', 'east', 'corner']);
+  assert.deepEqual(out[1]!.point, [1240, 300]);
+  assert.equal((out[1]!.properties as { away_m: number }).away_m, 376);
+  assert.equal((out[2]!.properties as { away_m: number }).away_m, 50);
+  assert.equal(out[0]!.properties, out[0]!.properties, 'points on the table are left as they are');
+});

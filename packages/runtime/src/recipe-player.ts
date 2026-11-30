@@ -366,7 +366,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             }
             // A look's own worked-out columns and "where" rule (#669), then the controller's "show only".
             const own = applyLookExpressions((block.data && shapes.get(block.data)) || EMPTY, block.props, vars);
-            return compileLook(block, filterShapes(own, filters[block.id]), palette, mm, motion, overrides.look[block.id]);
+            return compileLook(block, filterShapes(own, filters[block.id]), palette, mm, { ...motion, table: { width: frame.width, height: frame.height } }, overrides.look[block.id]);
           })
           .filter((look): look is CompiledLook => look !== null);
         drawRasters(overrides.look);

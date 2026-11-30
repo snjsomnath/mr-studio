@@ -344,6 +344,62 @@ test('Göteborg & Co events: the source, the ready-made feed, then its layer fro
   }
 });
 
+test('a weekend of Göteborg & Co events scrubbed on the Events layer: effects by group, and one just off the table at its edge (#834)', async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  // As the Göteborg & Co preset groups them, around the sample table (its east edge is about 11.9784).
+  fs.writeFileSync(path.join(studio.site, 'data', 'gbg-weekend.csv'), [
+    'name,start,end,lon,lat,group,group_colour,place,free',
+    'Jazz night,2026-12-04 19:00,2026-12-04 23:00,11.9660,57.7010,Music & stage,@cat2,Nefertiti,false',
+    'Light art walk,2026-12-04 16:00,2026-12-06 22:00,11.9720,57.6985,Art & exhibitions,@cat3,Röhsska,true',
+    'Christmas market,2026-12-05 11:00,2026-12-05 19:00,11.9745,57.7020,Christmas,@warning,Liseberg,false',
+    'Lucia concert,2026-12-05 19:30,2026-12-05 21:00,11.9660,57.7010,Christmas,@warning,Nefertiti,false',
+    'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9640,57.6975,Sport & outdoors,@cat1,Ullevi,false',
+    'Food market,2026-12-05 12:00,2026-12-05 22:00,11.9700,57.7030,Markets & festivals,@cat7,Magasinsgatan,true',
+    'City tour,2026-12-06 11:00,2026-12-06 14:00,11.9680,57.6990,Sights & tours,@cat4,Gustaf Adolfs torg,false',
+    'Draken Live,2026-12-05 20:00,2026-12-05 23:30,11.9834,57.7000,Music & stage,@cat2,Draken,false',
+    'Far away gig,2026-12-05 20:00,2026-12-05 23:30,11.9935,57.7000,Music & stage,@cat2,Elsewhere,false',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  // The Events layer as eventsLayer() makes it, over this weekend.
+  const effects = { Christmas: 'snow', 'Music & stage': 'light-cones', 'Art & exhibitions': 'paint', 'Sport & outdoors': 'crowd-wave', 'Markets & festivals': 'festoon', 'Sights & tours': 'tours', Other: 'festoon' };
+  await remote.request('custom.save', {
+    id: 'gbg',
+    recipe: {
+      name: 'Göteborg & Co events', icon: 'sparkle', category: 'analysis', enter: 'fade',
+      data: [{ id: 'events', path: 'data/gbg-weekend.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true, edge_m: 500 } }],
+      motion: [
+        { id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } },
+        { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'roads', buildings: 'buildings' } },
+      ],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:gbg', id: 'gbg', button: { name: 'Events', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'gbg', active: true });
+  // Friday 17:00 to Monday 00:00 is 55 h: Friday 20:00 is 5.5 %, Saturday 20:30 is 50 %, Sunday 16:30 is 86.4 %.
+  await remote.request('layer.set', { layer: 'gbg', params: { time_play: false, time_at: 5.5 } });
+  const table = await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  const open = tv.locator('.layer-open[data-layer="gbg"]');
+  const count = open.locator('.whats-on-count');
+  await count.filter({ hasText: /Fri 20:\d\d · 2 on/ }).waitFor({ timeout: 15000 });
+  await table.waitForTimeout(1500);
+  const friday = await table.screenshot();
+  await remote.request('layer.set', { layer: 'gbg', params: { time_at: 50 } });
+  // Saturday night: the Lucia concert, the food market, the light walk, and Draken Live 300 m off the table, at its edge.
+  await count.filter({ hasText: /Sat 20:\d\d · 4 on/ }).waitFor({ timeout: 15000 });
+  await open.locator('.whats-on-item', { hasText: 'Draken Live' }).filter({ hasText: 'off the table' }).waitFor();
+  assert.equal(await open.locator('.whats-on-item', { hasText: 'Far away gig' }).count(), 0, 'beyond 500 m it stays off');
+  await table.waitForTimeout(1500);
+  await studio.shot(table, 'feeds/834-saturday');
+  const saturday = await table.screenshot();
+  assert.ok(!saturday.equals(friday), 'the table changes as the guide scrubs');
+  await remote.request('layer.set', { layer: 'gbg', params: { time_at: 86.4 } });
+  await count.filter({ hasText: /Sun 16:\d\d · 2 on/ }).waitFor({ timeout: 15000 });
+  remote.close();
+});
+
 test.describe('a feed not fetched yet', () => {
   // The feed has no server here, so the table's request for it answers 503, as before a first fetch.
   test.use({ consoleErrors: false });

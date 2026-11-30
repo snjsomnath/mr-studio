@@ -452,7 +452,7 @@ function eventReveal(
         const end = Number.isFinite(e) ? e : null;
         if (!Number.isFinite(start) || !inRange(start, end, range, o)) return [];
         const free = row?.free;
-        return [{ id: text(row?.id) ?? String(n), start, end, title: text(row?.name ?? row?.title) ?? '', place: text(row?.place ?? row?.venue), group: text(row?.group), free: typeof free === 'boolean' ? free : null, link: text(row?.link ?? row?.url) }];
+        return [{ id: text(row?.id) ?? String(n), start, end, title: text(row?.name ?? row?.title) ?? '', place: text(row?.place ?? row?.venue), group: text(row?.group), free: typeof free === 'boolean' ? free : null, link: text(row?.link ?? row?.url), away_m: typeof row?.away_m === 'number' ? row.away_m : null }];
       });
       return whatsOn(items, head(time).at, { props: o, zone, ...options });
     },

@@ -82,7 +82,7 @@ export function feedPreset(id: string | undefined, url?: string): FeedPreset | u
 /**
  * A layer for a feed of events (#833): dots coloured by group and spaced out where several share a
  * spot (#827), shown while each is on through the next seven days (#828), each group with its
- * effect (#830). Phones, the controller and the TV get What's on (#832) and the credit (#831).
+ * effect (#830). Events up to 500 m off the table show at its edge, pointing their way (#834). Phones, the controller and the TV get What's on (#832) and the credit (#831).
  */
 export function eventsLayer(dataset: string, name: string, effects: Record<string, string> = {}): CustomLayer {
   return {
@@ -91,7 +91,7 @@ export function eventsLayer(dataset: string, name: string, effects: Record<strin
     category: 'analysis',
     enter: 'fade',
     data: [{ id: 'events', dataset }],
-    look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true } }],
+    look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true, edge_m: 500 } }],
     motion: [
       { id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'next7' } },
       { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'roads', buildings: 'buildings' } },

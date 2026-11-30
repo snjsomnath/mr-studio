@@ -15,6 +15,13 @@ export interface WhatsOnSection {
   sync(shared: Record<string, unknown> | undefined): void;
 }
 
+/** "410 m off the table" for an event shown at the table's edge (#834). */
+function away(item: WhatsOnItem): string | null {
+  if (item.away_m === null || item.away_m === undefined) return null;
+  const d = item.away_m >= 1000 ? `${(item.away_m / 1000).toFixed(1)} km` : `${Math.round(item.away_m / 10) * 10} m`;
+  return t('{d} off the table', { d });
+}
+
 export function whatsOnSection(): WhatsOnSection {
   const element = el('section', 'whats-on');
   element.hidden = true;
@@ -62,7 +69,7 @@ export function whatsOnSection(): WhatsOnSection {
       box.append(el('dt', undefined, term), dd);
     };
     add(t('When'), item.when);
-    add(t('Where'), item.place);
+    add(t('Where'), [item.place, away(item)].filter(Boolean).join(', ') || null);
     add(t('Kind'), item.group);
     if (item.free) add(t('Price'), t('Free'));
     if (item.link && /^https?:\/\//i.test(item.link)) {
@@ -100,7 +107,7 @@ export function whatsOnSection(): WhatsOnSection {
         const dot = el('i', 'whats-on-dot');
         if (item.colour) dot.style.background = item.colour;
         const text = el('span', 'whats-on-text');
-        text.append(el('strong', undefined, item.title || t('Untitled')), el('small', undefined, [item.when, item.place].filter(Boolean).join(' · ')));
+        text.append(el('strong', undefined, item.title || t('Untitled')), el('small', undefined, [item.when, item.place, away(item)].filter(Boolean).join(' · ')));
         button.append(dot, text);
         if (item.state === 'coming') button.append(el('span', 'whats-on-soon', t('Soon')));
         else if (item.free) button.append(el('span', 'whats-on-free', t('Free')));

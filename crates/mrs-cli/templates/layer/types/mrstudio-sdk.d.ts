@@ -4874,6 +4874,8 @@ declare module "@mrstudio/sdk/event-time" {
         link: string | null;
         /** `coming` up within its lead, or `on` (starting, on or winding down). */
         state: 'coming' | 'on';
+        /** How far off the table it is, metres, when it is shown at the edge (#834). */
+        away_m: number | null;
         start: number;
     }
     /** What is on at the play head (#832): for the phones' list and the TV's count. */
@@ -4906,6 +4908,7 @@ declare module "@mrstudio/sdk/event-time" {
         group?: string | null;
         free?: boolean | null;
         link?: string | null;
+        away_m?: number | null;
     }[], at: number, o?: {
         props?: Partial<EventTimeProps>;
         zone?: string;
@@ -5821,7 +5824,7 @@ declare module "@mrstudio/sdk/spread" {
 }
 declare module "@mrstudio/sdk/recipe" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    import type { Shapes } from "@mrstudio/sdk/blocks/sources";
+    import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
     import type { View } from "@mrstudio/sdk/blocks/view";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";
@@ -5893,6 +5896,11 @@ declare module "@mrstudio/sdk/recipe" {
         icon: string;
         /** Points on at the same time at one spot move apart around it, with an arrow back to it (#827). */
         spread: boolean;
+        /**
+         * Points off the table but within this many metres of its edge show at the edge, with a chevron
+         * pointing their way (#834); they carry `away_m`, their distance, for the controller. 0: off.
+         */
+        edge_m: number;
     }
     export interface LinesProps {
         color: Paint;
@@ -5934,6 +5942,7 @@ declare module "@mrstudio/sdk/recipe" {
             shape: "circle";
             icon: string;
             spread: false;
+            edge_m: number;
         };
         lines: {
             color: string;
@@ -6200,6 +6209,11 @@ declare module "@mrstudio/sdk/recipe" {
             inputs?: NetworkInputs;
             position?: () => number;
         };
+        /** The table's size in metres, for points shown at its edge (#834). Set by whoever draws the recipe. */
+        table?: {
+            width: number;
+            height: number;
+        };
     }
     /** Props of a look block over its defaults, with control overrides (`look.<id>.<prop>`) applied. */
     export function lookProps<K extends GeometryKind>(kind: K, block: RecipeBlock, overrides?: Record<string, unknown>): (typeof LOOK_DEFAULTS)[K];
@@ -6208,6 +6222,15 @@ declare module "@mrstudio/sdk/recipe" {
      * table millimetre (`metresPerTableMm`).
      */
     export function compileLook(block: RecipeBlock, shapes: Shapes, palette: ResolvedPalette, mm: number, motion?: LookMotion, overrides?: Record<string, unknown>): CompiledLook | null;
+    /**
+     * The points on the table, plus those off it but within `reach` metres of its edge, brought in to
+     * `inset` metres inside the edge, with `away_m` (how far they are) in their properties. The rest
+     * are left out.
+     */
+    export function edgeSpots(spots: readonly Spot[], reach: number, table: {
+        width: number;
+        height: number;
+    }, inset: number): Spot[];
     /** The share of each line drawn so far, for a draw-in reveal. */
     export function drawnShare(index: number, count: number, time: number, drawIn: DrawInProps | null): number;
     /** The files a place motion block reads, by role, for whoever loads them. */
@@ -6333,7 +6356,7 @@ declare module "@mrstudio/sdk/feed-presets" {
     /**
      * A layer for a feed of events (#833): dots coloured by group and spaced out where several share a
      * spot (#827), shown while each is on through the next seven days (#828), each group with its
-     * effect (#830). Phones, the controller and the TV get What's on (#832) and the credit (#831).
+     * effect (#830). Events up to 500 m off the table show at its edge, pointing their way (#834). Phones, the controller and the TV get What's on (#832) and the credit (#831).
      */
     export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): CustomLayer;
 }
