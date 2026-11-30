@@ -1,4 +1,4 @@
-import { clockAt, clockControl, setSessionSound, setTableTimeZone } from '@mrstudio/sdk';
+import { clockAt, clockControl, setSessionSound, setSiteFeeds, setTableTimeZone } from '@mrstudio/sdk';
 import type { Connection, LayerManifest, LayerState, Participant, SessionState, TvConfig, Welcome, DisplayQuality } from '@mrstudio/sdk';
 
 /** How often a running play head moves a slider or a panel (#373). */
@@ -32,6 +32,7 @@ export class Store {
     this.connection = connection;
     this.state = welcome.state;
     setTableTimeZone(welcome.state.site?.timezone); // times without a zone read in the table's (#823)
+    setSiteFeeds(welcome.state.site?.feeds); // feeds are mapped as site.json says (#822)
     this.manifests = welcome.manifests;
     this.surface = welcome.surface;
     this.watching = welcome.watching === true;
@@ -84,6 +85,7 @@ export class Store {
       this.surface = message.surface ?? this.surface;
       this.state = { ...message.state, scene: this.state.scene, layers: this.state.layers };
       setTableTimeZone(message.state.site?.timezone);
+      setSiteFeeds(message.state.site?.feeds);
       this.manifests = message.manifests ?? this.manifests;
       this.setScene(message.state.scene, message.state.layers);
       for (const listener of this.participantListeners) listener(this.state.participants);

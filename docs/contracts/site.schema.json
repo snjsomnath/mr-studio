@@ -1632,6 +1632,17 @@
             "string",
             "null"
           ]
+        },
+        "mapping": {
+          "description": "Which field fills each role of an item (#822): `{ \"title\": \"title.rendered\", \"dates\":\n\"information.dates\", \"lat\": \"...\", \"keep\": [\"pricing.free\"] }`. Guessed when left out.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedMapping"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1698,6 +1709,93 @@
         "offset",
         "next"
       ]
+    },
+    "FeedMapping": {
+      "description": "Which field of a feed's rows fills each role (#822). Fields are dotted paths in the rows.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "end": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dates": {
+          "description": "A list of dates, each with its own start and end.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lat": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "category": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "free": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "keep": {
+          "description": "Other fields to carry onto the table. Pictures never are (their rights are the photographer's).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "Branding": {
       "type": "object",

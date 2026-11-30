@@ -1,0 +1,336 @@
+// Insert › Data feed (#820, #822): a dataset from a web feed. Pick a source from Sources, say
+// where the feed is on its server and how it pages, fetch a sample, then match its fields to what
+// the table needs (title, when, where, category, link) with pickers, never typed names (#306).
+// Saved to site.json `feeds` with `feed.set`; the host fetches it from then on.
+import { FEED_ROLES, FEED_ROLE_WORDS, describeTime, feedFirstPage, fieldsOf, guessMapping, itemsToGeojson, mapRows, readRows, tableTimeZone } from '@mrstudio/sdk';
+import type { FeedMapping, FeedRole, MappedItem, ReadRow, RowsRead, SiteFeed } from '@mrstudio/sdk';
+import { el } from '../controls.ts';
+import type { Store } from '../store.ts';
+
+export interface FeedDialogHost {
+  store: Store;
+  send: <T = unknown>(method: string, params: object) => Promise<T | null>;
+}
+
+interface SourceView {
+  id: string;
+  kind: string;
+  name: string;
+  url: string;
+  ready: boolean;
+}
+
+interface FeedStatus {
+  id: string;
+  ok: boolean;
+  fetched?: number;
+  items?: number;
+  pages: number;
+  message?: string;
+  needs_source?: boolean;
+}
+
+function field(label: string, input: HTMLElement, hint?: string): HTMLElement {
+  const row = el('label', 'ed-field');
+  row.append(el('span', undefined, label), input);
+  if (!hint) return row;
+  const wrap = el('div', 'ed-field-wrap');
+  wrap.append(row, el('p', 'ed-hint', hint));
+  return wrap;
+}
+
+function select(options: [string, string][], value: string, onChange: (value: string) => void): HTMLSelectElement {
+  const box = el('select');
+  for (const [v, label] of options) {
+    const option = el('option', undefined, label);
+    option.value = v;
+    box.append(option);
+  }
+  box.value = value;
+  box.addEventListener('change', () => onChange(box.value));
+  return box;
+}
+
+function input(value: string, placeholder: string, onChange: (value: string) => void, type = 'text'): HTMLInputElement {
+  const box = el('input');
+  Object.assign(box, { type, value, placeholder });
+  box.addEventListener('change', () => onChange(box.value.trim()));
+  return box;
+}
+
+/** The first item's value for a role, as the table will read it, for the sample column. */
+function sample(role: FeedRole, item: MappedItem | undefined, raw: unknown): string {
+  if (raw === undefined || raw === null || raw === '' || !item) return '—';
+  const when = (ms: number | null) => (ms === null ? '' : describeTime({ value: ms, kind: 'instant' }));
+  switch (role) {
+    case 'start':
+      return item.start === null ? `${String(raw)} (not a time MR Studio reads)` : when(item.start);
+    case 'end':
+      return item.end === null ? `${String(raw)} (not a time MR Studio reads)` : when(item.end);
+    case 'dates': {
+      const [first] = item.dates;
+      if (!first) return 'no date MR Studio reads';
+      const more = item.dates.length > 1 ? `, and ${item.dates.length - 1} more` : '';
+      return `${when(first[0])}${first[1] !== null ? ` to ${new Date(first[1]).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tableTimeZone() })}` : ''}${more}`;
+    }
+    case 'title':
+      return item.title;
+    case 'place':
+      return item.place;
+    case 'address':
+      return item.address;
+    case 'category':
+      return item.category.join(', ') || '—';
+    case 'link':
+      return item.link;
+    case 'free':
+      return item.free === null ? '—' : item.free ? 'Free' : 'Not free';
+    case 'lon':
+    case 'lat': {
+      const n = role === 'lon' ? item.lon : item.lat;
+      return n === null ? `${String(raw)} (not a position)` : String(n);
+    }
+    default: {
+      const text = typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
+      return text.length > 60 ? `${text.slice(0, 57)}…` : text;
+    }
+  }
+}
+
+/** The Data feed dialog's body. */
+export function feedEditor(host: FeedDialogHost): HTMLElement {
+  const root = el('div', 'ed-feed');
+  let sources: SourceView[] = [];
+  let statuses: FeedStatus[] = [];
+  /** The feed being made or changed, and its name. */
+  let name = '';
+  let feed: SiteFeed = { source: '' };
+  let read: RowsRead | null = null;
+  let problem = '';
+  let busy = false;
+
+  const feeds = () => host.store.state.site.feeds ?? {};
+
+  async function load() {
+    try {
+      const page = (await (await fetch('/api/sources', { cache: 'no-store' })).json()) as { sources: SourceView[] };
+      sources = page.sources.filter((s) => s.kind !== 'relay');
+      statuses = ((await (await fetch('/api/feeds', { cache: 'no-store' })).json()) as { feeds: FeedStatus[] }).feeds;
+    } catch {
+      problem = 'MR Studio could not list the sources on this computer.';
+    }
+    if (!feed.source) feed.source = sources.find((s) => s.kind === 'feed')?.id ?? sources[0]?.id ?? '';
+    draw();
+  }
+
+  async function fetchSample() {
+    const source = sources.find((s) => s.id === feed.source);
+    if (!source) return;
+    busy = true;
+    problem = '';
+    draw();
+    try {
+      const address = feedFirstPage(source.url, feed);
+      const response = await fetch(`/api/sources/${encodeURIComponent(source.id)}/proxy?url=${encodeURIComponent(address)}`, { cache: 'no-store' });
+      const text = await response.text();
+      if (!response.ok) throw new Error((JSON.parse(text) as { error?: string }).error ?? `the feed answered ${response.status}`);
+      read = readRows(text, { list: feed.list, contentType: response.headers.get('content-type') ?? undefined });
+      if (read.list !== undefined) feed.list = read.list || undefined;
+      feed.mapping = { ...guessMapping(read.rows), ...(feed.mapping ?? {}) };
+    } catch (error) {
+      read = null;
+      problem = `The sample could not be read: ${(error as Error).message}`;
+    }
+    busy = false;
+    draw();
+  }
+
+  async function save() {
+    const id = name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!id) {
+      problem = 'Give the feed a name.';
+      return draw();
+    }
+    const clean: SiteFeed = Object.fromEntries(Object.entries(feed).filter(([, v]) => v !== undefined && v !== '')) as SiteFeed;
+    const done = await host.send('feed.set', { name: id, feed: clean });
+    if (done === null) return;
+    host.store.state.site.feeds = { ...feeds(), [id]: clean };
+    name = id;
+    busy = true;
+    draw();
+    try {
+      const status = (await (await fetch(`/api/feeds/${encodeURIComponent(id)}/refresh`, { method: 'POST' })).json()) as FeedStatus | null;
+      statuses = [...statuses.filter((s) => s.id !== id), ...(status ? [status] : [])];
+    } catch {
+      /* the host fetches it on its own within a minute */
+    }
+    busy = false;
+    draw();
+  }
+
+  function edit(id: string) {
+    name = id;
+    feed = structuredClone(feeds()[id]!);
+    read = null;
+    void fetchSample();
+  }
+
+  async function remove(id: string) {
+    if ((await host.send('feed.set', { name: id, feed: null })) === null) return;
+    const next = { ...feeds() };
+    delete next[id];
+    host.store.state.site.feeds = next;
+    if (name === id) {
+      name = '';
+      feed = { source: feed.source };
+      read = null;
+    }
+    draw();
+  }
+
+  function listOfFeeds(): HTMLElement | null {
+    const ids = Object.keys(feeds());
+    if (!ids.length) return null;
+    const section = el('section', 'ed-section');
+    section.append(el('h3', undefined, 'Feeds on this table'));
+    for (const id of ids) {
+      const s = statuses.find((x) => x.id === id);
+      const row = el('div', 'ed-feed-row');
+      const when = s?.fetched ? new Date(s.fetched * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'not fetched yet';
+      const state = s?.message ?? (s?.ok ? `${s.items ?? '?'} items, fetched ${when}` : `Not fetched yet`);
+      const editing = el('button', 'ed-button', 'Change');
+      editing.type = 'button';
+      editing.addEventListener('click', () => edit(id));
+      const gone = el('button', 'ed-button', 'Remove');
+      gone.type = 'button';
+      gone.addEventListener('click', () => void remove(id));
+      row.append(el('strong', undefined, feeds()[id]!.name ?? id), el('span', s?.ok === false ? 'ed-warn' : 'ed-hint', state), editing, gone);
+      section.append(row);
+    }
+    return section;
+  }
+
+  function whereFrom(): HTMLElement {
+    const section = el('section', 'ed-section');
+    section.append(el('h3', undefined, name && feeds()[name] ? `Change ${name}` : 'A new feed'));
+    if (!sources.length) {
+      section.append(el('p', 'ed-hint', 'First add the feed’s server under Settings, Sources and keys: choose Data feed, give its address and any key, and press Test.'));
+      return section;
+    }
+    const pick = select(sources.map((s) => [s.id, s.ready ? s.name : `${s.name} (needs a key)`]), feed.source, (v) => (feed.source = v));
+    const path = input(feed.path ?? '', '/v1/events?lang=en', (v) => (feed.path = v || undefined));
+    const by = select(
+      [['', 'One answer'], ['page', 'Page numbers (1, 2, 3…)'], ['offset', 'Offsets (0, 20, 40…)'], ['next', 'A next link in the answer']],
+      feed.pages?.by ?? '',
+      (v) => {
+        feed.pages = v ? { ...(feed.pages ?? {}), by: v as 'page' | 'offset' | 'next', param: feed.pages?.param ?? (v === 'page' ? 'page' : v === 'offset' ? 'offset' : undefined) } : undefined;
+        draw();
+      },
+    );
+    const named = input(name, 'events', (v) => (name = v));
+    section.append(
+      field('Source', pick, 'The server, from Sources and keys. Keys stay on this computer.'),
+      field('Address', path, 'Where the feed is on that server, with any choices such as language. Empty: the source’s own address.'),
+      field('Pages', by),
+    );
+    if (feed.pages) {
+      const p = feed.pages;
+      if (p.by === 'next') section.append(field('Next link at', input(p.next ?? '', 'links.next', (v) => (p.next = v || undefined)), 'Where the next page’s address is in the answer, as names joined by dots.'));
+      else {
+        section.append(
+          field('Page parameter', input(p.param ?? '', 'page', (v) => (p.param = v || undefined))),
+          field('Size parameter', input(p.size_param ?? '', 'per_page', (v) => (p.size_param = v || undefined))),
+          field('Items per page', input(p.size ? String(p.size) : '', '100', (v) => (p.size = Number(v) || undefined), 'number')),
+        );
+      }
+    }
+    section.append(field('Every', input(String(feed.every_min ?? 60), '60', (v) => (feed.every_min = Math.max(5, Number(v) || 60)), 'number'), 'Minutes between fetches, at least 5.'));
+    section.append(field('Name on the table', named, 'What layers call this dataset: lowercase letters, digits and dashes.'));
+    const go = el('button', 'ed-button', busy ? 'Fetching…' : read ? 'Fetch the sample again' : 'Fetch a sample');
+    go.type = 'button';
+    go.disabled = busy || !feed.source;
+    go.addEventListener('click', () => void fetchSample());
+    section.append(go);
+    return section;
+  }
+
+  function matching(rows: readonly ReadRow[]): HTMLElement {
+    const section = el('section', 'ed-section');
+    const mapping: FeedMapping = (feed.mapping ??= {});
+    const fields = fieldsOf(rows);
+    section.append(el('h3', undefined, 'Match the fields'));
+    const what = read!.format === 'json' ? `JSON, ${rows.length} items` : `${read!.format.toUpperCase()}, ${rows.length} rows`;
+    section.append(el('p', 'ed-hint', `Read as ${what}. Pictures from feeds are never brought to the table.`));
+    if (read!.lists && read!.lists.length > 1) {
+      section.append(field('Items are in', select(read!.lists.map((l) => [l.path, `${l.path || 'the whole answer'} (${l.count})`]), read!.list ?? '', (v) => {
+        feed.list = v || undefined;
+        feed.mapping = undefined;
+        void fetchSample();
+      })));
+    }
+    const table = el('table', 'ed-feed-map');
+    const head = el('tr');
+    head.append(el('th', undefined, 'On the table'), el('th', undefined, 'From the field'), el('th', undefined, 'First item'));
+    table.append(head);
+    const first = rows[0] ?? {};
+    const firstItem = rows.length ? mapRows([first], mapping)[0] : undefined;
+    for (const role of FEED_ROLES) {
+      const row = el('tr');
+      const words = el('th');
+      words.append(el('span', undefined, FEED_ROLE_WORDS[role].name));
+      words.title = FEED_ROLE_WORDS[role].tip;
+      const cell = el('td', undefined, sample(role, firstItem, mapping[role] ? first[mapping[role]!] : undefined));
+      const pick = select([['', '—'], ...fields.map((f) => [f, f] as [string, string])], mapping[role] ?? '', (v) => {
+        if (v) mapping[role] = v;
+        else delete mapping[role];
+        draw();
+      });
+      const td = el('td');
+      td.append(pick);
+      row.append(words, td, cell);
+      table.append(row);
+    }
+    section.append(table);
+    // Other fields to carry onto the table, such as the price or the organiser.
+    const used = new Set(Object.values(mapping).flat());
+    const rest = fields.filter((f) => !used.has(f) || (mapping.keep ?? []).includes(f));
+    if (rest.length) {
+      const keep = el('div', 'ed-feed-keep');
+      keep.append(el('span', undefined, 'Also keep'));
+      for (const f of rest.slice(0, 24)) {
+        const label = el('label');
+        const box = el('input');
+        Object.assign(box, { type: 'checkbox', checked: (mapping.keep ?? []).includes(f) });
+        box.addEventListener('change', () => {
+          const set = new Set(mapping.keep ?? []);
+          if (box.checked) set.add(f);
+          else set.delete(f);
+          mapping.keep = set.size ? [...set] : undefined;
+        });
+        label.append(box, el('span', undefined, f));
+        keep.append(label);
+      }
+      section.append(keep);
+    }
+    const items = mapRows(rows, mapping);
+    const points = itemsToGeojson(items);
+    const timed = items.filter((i) => i.start !== null).length;
+    section.append(el('p', 'ed-hint', `${points.features.length} of ${items.length} have a place on the map${points.unplaced ? ` (${points.unplaced} have no coordinates)` : ''}; ${timed} have a time.`));
+    const keep = el('button', 'ed-button ed-primary', name && feeds()[name] ? 'Save the feed' : 'Add the feed');
+    keep.type = 'button';
+    keep.addEventListener('click', () => void save());
+    section.append(keep);
+    return section;
+  }
+
+  function draw() {
+    const nodes: (HTMLElement | null)[] = [listOfFeeds(), whereFrom()];
+    if (problem) nodes.push(el('p', 'ed-warn', problem));
+    if (read) nodes.push(matching(read.rows));
+    root.replaceChildren(...nodes.filter((n): n is HTMLElement => n !== null));
+  }
+
+  draw();
+  void load();
+  return root;
+}

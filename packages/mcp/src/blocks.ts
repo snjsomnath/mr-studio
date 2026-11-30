@@ -352,6 +352,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function readJsonLdEvents',
   },
   {
+    id: 'feed-mapping', group: 'data', name: 'Field mapping for feeds',
+    description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Insert › Data feed or by add_feed, and saved in site.json feeds.<name>.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
+    usage: "guessMapping(rows); mapRows(rows, mapping, { zone }) → items; itemsToGeojson(items); feedToGeojson(feed, text) (what the table does for a recipe's feed dataset); add_feed in the MCP",
+    detect: 'export function guessMapping',
+  },
+  {
     id: 'time-reader', group: 'data', name: 'Time reader',
     description: "Reads every common way data writes a time (ISO with or without a zone, iCal, day- or month-first dates, Swedish and English month and day names, 19.30 / kl 19 / 7pm, Unix seconds or ms, Excel days) into one instant, the same on Mac and Windows. Times without a zone are the table's time zone, summer time included. Also reads ranges (\"30 nov – 28 mar\", \"19:00–21:00\"), joins a date and a time column, and reports a column's day order and the rows that didn't read (#823).",
     usage: "readTime(text, { zone? }) → { value, kind: 'instant'|'date'|'time'|'year'|'number' } | null; readTimeRange(text); combineDateTime(date, time); readTimeColumn(values); describeTime(read, { lang })",

@@ -764,6 +764,18 @@ describe('for layer developers (#284)', () => {
       const saved = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8'));
       assert.deepEqual(saved.services[0].run.command.at(-1), '{port}');
       assert.ok(added.structured.issues.some((i: any) => /does not exist/.test(i.message)));
+      // A data feed (#820, #822): the sample's fields are read and the mapping guessed and saved.
+      writeFileSync(join(site, 'answer.json'), JSON.stringify({ events: [
+        { id: 1, title: { rendered: 'Julkonsert' }, information: { place: 'Konserthuset', dates: [{ start: '2026-12-05 19:00', end: '2026-12-05 21:00' }], contact: { location: { lat: 57.6967, lng: 11.9792 } } }, featured_image: { url: 'x.jpg' } },
+      ] }));
+      const feed = await call(client, 'add_feed', { site: '.', name: 'events', source: 'goteborg-co', path: '/v1/events?lang=en', sample: 'answer.json' });
+      assert.equal(feed.isError, false, feed.text);
+      assert.equal(feed.structured.mapping.title, 'title.rendered');
+      assert.equal(feed.structured.preview[0].place, 'Konserthuset');
+      assert.ok(!feed.structured.fields.some((f: string) => /image/.test(f)), 'pictures are never offered');
+      const kept = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.events;
+      assert.deepEqual([kept.source, kept.list, kept.mapping.dates], ['goteborg-co', 'events', 'information.dates']);
+      assert.equal((await call(client, 'add_feed', { site: '.', name: 'events', source: 'goteborg-co', mapping: { when: 'x' } })).structured.error.code, 'invalid_params');
     } finally {
       await client.close();
       rmSync(site, { recursive: true, force: true });

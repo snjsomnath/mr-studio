@@ -11,6 +11,15 @@
 
 ![The layer builder](docs/screenshots/161-builder.png)
 
+## Data that changes: a data feed
+
+Events, a calendar or a sensor service change from day to day. Instead of a file, bring them in as a **data feed**, which MR Studio fetches again on a timer:
+
+1. Under **Settings, Sources and keys**, add a **Data feed** with the feed's address and any key, and press **Test**. Keys stay on this computer.
+2. On the **Insert** tab, choose **Data feed**. Pick the source, say where the feed is on its server (such as `/v1/events?lang=en`) and how it pages, and press **Fetch a sample**.
+3. Match the fields: for each of **Title**, **Starts**, **Ends** (or **Dates**, a list), **Longitude** and **Latitude**, **Place**, **Category** and **Link**, pick the field that holds it. MR Studio guesses most of them, shows the first item as it reads it ("Sat 5 Dec 2026, 19:00, Stockholm time"), and says how many items have a place on the map. Pictures from feeds are never brought to the table.
+4. Press **Add the feed**. It is a dataset of the table by its name, and a custom layer shows it like a file of points, through time included. The table keeps the last copy it fetched, so it still shows it without internet.
+
 ## What a good file looks like
 
 Every row of Your place and Add data has a **?**. It shows what the file should hold, with a short example, and **Download an example**: a small file of that kind around your own table, to open and look at, or bring straight back in to see it on the table. The same words are below, and the MCP server has them as `mrstudio://data-formats`.

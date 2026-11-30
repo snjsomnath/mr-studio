@@ -141,7 +141,7 @@ const test = base.test.extend({
       path.join(root, 'target', 'debug', process.platform === 'win32' ? 'mrstudio.exe' : 'mrstudio'),
       ['dev', '--site', site, '--web', 'packages/runtime/dist', '--port', String(port), '--backend', 'cpu', '--public-url', url],
       // Phones join on the local address here; the join page over WebRTC (#275) needs the internet.
-      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MRS_JOIN_PAGE: 'off', MRS_RECORDINGS_DIR: `${site}-recordings` } },
+      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MRS_JOIN_PAGE: 'off', MRS_RECORDINGS_DIR: `${site}-recordings`, MRS_SOURCES: `${site}-sources.json` } },
     );
     let log = '';
     host.stdout.on('data', (d) => (log += d));
@@ -225,6 +225,7 @@ const test = base.test.extend({
     host.kill();
     for (const player of players) player.kill();
     fs.rmSync(site, { recursive: true, force: true });
+    fs.rmSync(`${site}-sources.json`, { force: true });
     // A refused file answers 422 and a wrong code is turned away, which the browser logs on its own;
     // so does a WebSocket a page closes as it goes.
     if (info.status === info.expectedStatus) {

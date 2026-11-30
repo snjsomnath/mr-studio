@@ -53,7 +53,7 @@ impl Hub {
             }
             return self.set_display(p, Who::of(role, surface));
         }
-        if method.starts_with("custom.") || method == "palette.set" || method == "data.remove" {
+        if method.starts_with("custom.") || method == "palette.set" || method == "data.remove" || method == "feed.set" {
             if !role.may_compose() {
                 return Err("this surface cannot edit the table".into());
             }

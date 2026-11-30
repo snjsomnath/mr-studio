@@ -460,6 +460,9 @@ export interface Feed {
   every_min?: number | null;
   /** The ready-made reading this feed was set up with (`goteborg-co`), for the editor. */
   preset?: string | null;
+  /** Which field fills each role of an item (#822): `{ "title": "title.rendered", "dates":
+   * "information.dates", "lat": "...", "keep": ["pricing.free"] }`. Guessed when left out. */
+  mapping?: FeedMapping | null;
 }
 
 /** How a feed asks for its pages (#820). */
@@ -478,6 +481,25 @@ export interface FeedPages {
 }
 
 export type FeedPaging = 'page' | 'offset' | 'next';
+
+/** Which field of a feed's rows fills each role (#822). Fields are dotted paths in the rows. */
+export interface FeedMapping {
+  id?: string | null;
+  title?: string | null;
+  start?: string | null;
+  end?: string | null;
+  /** A list of dates, each with its own start and end. */
+  dates?: string | null;
+  lon?: string | null;
+  lat?: string | null;
+  place?: string | null;
+  address?: string | null;
+  category?: string | null;
+  link?: string | null;
+  free?: string | null;
+  /** Other fields to carry onto the table. Pictures never are (their rights are the photographer's). */
+  keep?: string[];
+}
 
 export interface Branding {
   title?: string | null;

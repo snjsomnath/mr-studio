@@ -138,6 +138,43 @@ impl Hub {
                 self.emit("palette.changed", json!({ "palette": palette }));
                 Ok(json!({}))
             }
+            // A dataset from a web feed (#820, #822): added, changed, or taken out with `feed: null`.
+            "feed.set" => {
+                let name = p["name"].as_str().ok_or("missing name")?.to_string();
+                if !is_instance_id(&name) {
+                    return Err("a feed's name is lowercase letters, digits and dashes".into());
+                }
+                let feed: Option<mrs_site::Feed> = match &p["feed"] {
+                    Value::Null => None,
+                    value => Some(serde_json::from_value(value.clone()).map_err(|e| format!("feed: {e}"))?),
+                };
+                let mut feeds = self.info.read().feeds.clone();
+                if feed.is_none() && !feeds.contains_key(&name) {
+                    return Err(format!("this table has no feed '{name}'"));
+                }
+                if feed.is_some() && !feeds.contains_key(&name) && self.info.read().data.contains_key(&name) {
+                    return Err(format!("the table has a dataset '{name}' from a file; give the feed another name"));
+                }
+                let summary = match (&feed, feeds.contains_key(&name)) {
+                    (None, _) => format!("Took the feed {name} out of the table"),
+                    (Some(_), true) => format!("Changed the feed {name}"),
+                    (Some(_), false) => format!("Added the feed {name}"),
+                };
+                match feed {
+                    Some(feed) => feeds.insert(name.clone(), feed),
+                    None => feeds.remove(&name),
+                };
+                let value = (!feeds.is_empty()).then(|| serde_json::to_value(&feeds)).transpose().map_err(|e| format!("feeds: {e}"))?;
+                self.saving_later(who, summary, vec![("feeds", value)])?;
+                let info = {
+                    let mut info = self.info.write();
+                    info.feeds = feeds;
+                    info.clone()
+                };
+                // The editor keeps its place (the Data feed dialog stays open); the table and controller start again.
+                self.emit("site.changed", json!({ "site": info, "feeds_only": true }));
+                Ok(json!({}))
+            }
             other => Err(format!("unknown method '{other}'")),
         }
     }
@@ -216,5 +253,24 @@ mod tests {
         assert!(dev("palette.set", json!({ "palette": { "slots": { "accent": "orange" } } })).is_err());
         dev("palette.set", json!({ "palette": null })).unwrap();
         assert!(Site::load(&hub.site.dir).unwrap().manifest.palette.is_none());
+    }
+
+    #[test]
+    fn a_feed_is_added_changed_and_taken_out() {
+        let hub = scratch_hub("feed-set");
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        let feed = json!({ "source": "goteborg-co", "path": "/v1/events", "list": "events",
+            "mapping": { "title": "title.rendered", "dates": "information.dates", "lat": "lat", "lon": "lng", "keep": ["pricing.free"] } });
+        dev("feed.set", json!({ "name": "events", "feed": feed })).unwrap();
+        assert_eq!(hub.site().feeds["events"].mapping.as_ref().unwrap().title.as_deref(), Some("title.rendered"));
+        let saved = Site::load(&hub.site.dir).unwrap();
+        assert_eq!(saved.manifest.feeds["events"].list.as_deref(), Some("events"));
+        let pictures = json!({ "source": "goteborg-co", "mapping": { "keep": ["featured_image.url"] } });
+        assert!(dev("feed.set", json!({ "name": "events", "feed": pictures })).unwrap_err().contains("pictures"));
+        assert!(dev("feed.set", json!({ "name": "buildings", "feed": { "source": "x" } })).unwrap_err().contains("from a file"));
+        assert!(hub.request(Role::Phone, 0, "feed.set", &json!({ "name": "x", "feed": { "source": "x" } })).is_err());
+        dev("feed.set", json!({ "name": "events", "feed": null })).unwrap();
+        assert!(Site::load(&hub.site.dir).unwrap().manifest.feeds.is_empty() && hub.site().feeds.is_empty());
+        assert!(dev("feed.set", json!({ "name": "events", "feed": null })).is_err());
     }
 }

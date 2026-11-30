@@ -263,7 +263,7 @@ A step a row leaves out takes the step before it. Ids that match nothing are rep
 calendar, a sensor service. Each is fetched through a connection in **Sources** (kind **Data
 feed**, or any connection on the same server), which holds the address and any key, so a key
 never goes in site.json. A layer reads a feed by its name like any dataset (`requires.data`, a
-recipe's `dataset`), and gets the host's last good copy.
+recipe's `dataset`), and gets the host's last good copy. In a custom layer the feed is read through its `mapping` into points, each with `name`, `start`, `end` (ISO), `place`, `category`, `link` and the fields it keeps, so Through time and every points look work on it. The editor adds and changes feeds under **Insert, Data feed**; the MCP with `add_feed`.
 
 ```jsonc
 "feeds": {
@@ -287,6 +287,7 @@ recipe's `dataset`), and gets the host's last good copy.
 | `pages.param`, `pages.size_param`, `pages.size` | The query parameters for the page and the page size, and the size asked for. A page shorter than `size`, or empty, is the last |
 | `pages.max` | The most pages fetched, 1 to 50 (default 50). The joined answer stays under 32 MB |
 | `every_min` | Minutes between fetches, at least 5 (default 60) |
+| `mapping` | Which field of the rows fills each role of an item (#822), as dotted paths: `id`, `title`, `start`, `end` (or `dates`: a list whose items each have a start and an end), `lon`, `lat`, `place`, `address`, `category`, `link`, `free`, and `keep` (other fields to carry onto the table). Guessed from the names and values when left out. Pictures are never kept: their rights are the photographer's |
 | `name`, `preset` | Its name for people, and the ready-made reading it was set up with (`goteborg-co`) |
 
 What the host does with them:

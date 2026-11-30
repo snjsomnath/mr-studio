@@ -305,6 +305,362 @@ declare module "@mrstudio/sdk/expression" {
     /** Evaluates an expression once: for a value read now and then, not per feature. */
     export function evaluateExpression(expr: unknown, scope?: ExpressionScope): unknown;
 }
+declare module "@mrstudio/sdk/blocks/geo" {
+    import type { SiteInfo } from "@mrstudio/sdk/types";
+    /** A position in table metres. */
+    export type Point = readonly [x: number, y: number];
+    /** A position in WGS84. */
+    export type LonLat = readonly [lon: number, lat: number];
+    export interface TableFrame {
+        readonly width: number;
+        readonly height: number;
+        /** WGS84 to table metres. */
+        toTable(lonLat: LonLat): [number, number];
+        /** Table metres to WGS84. */
+        toLonLat(point: Point): [number, number];
+        /** Whether a point is on the table, with an optional margin in metres. */
+        contains(point: Point, margin?: number): boolean;
+    }
+    /**
+     * The table frame of a site. Uses the same tangent-plane projection and grid
+     * rotation as the engine (`mrs-site` projection, `mrs-engine` grid), so a point
+     * drawn by a block lands on the cell a kernel computed for it.
+     */
+    export function tableFrame(site: Pick<SiteInfo, 'origin' | 'extent'>): TableFrame;
+    export function distance(a: Point, b: Point): number;
+    /** A polyline with its running length, so a position along it is a binary search. */
+    export interface MeasuredPath {
+        readonly points: readonly Point[];
+        /** Distance from the start to each point, in metres. */
+        readonly stations: readonly number[];
+        readonly length: number;
+    }
+    export function measurePath(points: readonly Point[]): MeasuredPath;
+    /** The point at a fraction (0..1) of a path's length, and the heading there in radians. */
+    export function pointAlong(path: MeasuredPath, fraction: number): {
+        point: [number, number];
+        heading: number;
+    };
+    /** A curved line between two points, for flows that have no street route. `bend` is the sag as a share of the distance. */
+    export function arc(from: Point, to: Point, bend?: number, segments?: number): [number, number][];
+    /** Rings of one polygon: the outer ring first, then holes. */
+    export type Polygon = readonly (readonly Point[])[];
+    export function pointInRing(point: Point, ring: readonly Point[]): boolean;
+    export function pointInPolygon(point: Point, polygon: Polygon): boolean;
+    /** Area-weighted centre of a polygon's outer ring. Falls back to the mean of its points. */
+    export function centroid(polygon: Polygon): [number, number];
+    /** Distance from a point to the nearest segment of a line. */
+    export function distanceToLine(point: Point, line: readonly Point[]): number;
+}
+declare module "@mrstudio/sdk/blocks/sources" {
+    import type { MeasuredPath, Polygon, TableFrame } from "@mrstudio/sdk/blocks/geo";
+    export interface Source<T> {
+        /** Reads the value once. */
+        load(): Promise<T>;
+        /** Calls back with the value now and whenever it changes. Returns a function that stops watching. */
+        watch(onValue: (value: T) => void, onError?: (error: Error) => void): () => void;
+    }
+    /** The part of `fetch` the sources use, so tests and the host gateway can stand in for it. */
+    export type Fetcher = (url: string) => Promise<{
+        ok: boolean;
+        status: number;
+        text(): Promise<string>;
+        json(): Promise<unknown>;
+    }>;
+    export interface SourceOptions {
+        fetch?: Fetcher;
+    }
+    /** A source over a fixed value or a one-off read. */
+    export function staticSource<T>(read: () => Promise<T> | T): Source<T>;
+    /** Derives a source from another, for reshaping a service's reply into what a block wants. */
+    export function mapSource<T, U>(source: Source<T>, map: (value: T) => U): Source<U>;
+    export interface GeoJsonFeature {
+        type: 'Feature';
+        id?: string | number;
+        geometry: {
+            type: string;
+            coordinates: any;
+        } | null;
+        properties: Record<string, any> | null;
+    }
+    export interface GeoJsonCollection {
+        type: 'FeatureCollection';
+        features: GeoJsonFeature[];
+        [key: string]: unknown;
+    }
+    /** A GeoJSON FeatureCollection in WGS84, from a URL or an object already in hand. */
+    export function geojsonSource(input: string | GeoJsonCollection, options?: SourceOptions): Source<GeoJsonCollection>;
+    type Properties = Record<string, any>;
+    /** A filled shape: a building, a district, a grid cell. */
+    export interface Area<P = Properties> {
+        id: string | number;
+        polygons: Polygon[];
+        centre: [number, number];
+        properties: P;
+    }
+    /** A line: a street, a route, a flow between two nodes. */
+    export interface Path<P = Properties> extends MeasuredPath {
+        id: string | number;
+        properties: P;
+    }
+    /** A point: a node, a stop, a point of interest. */
+    export interface Spot<P = Properties> {
+        id: string | number;
+        point: [number, number];
+        properties: P;
+    }
+    export interface Shapes<P = Properties> {
+        areas: Area<P>[];
+        paths: Path<P>[];
+        spots: Spot<P>[];
+    }
+    /**
+     * Turns GeoJSON into shapes in table metres, sorted by geometry type. `idProperty`
+     * names the property that identifies a feature; without it the feature's own id or
+     * its index is used. Multi-part lines and points become one shape per part.
+     */
+    export function readShapes<P = Properties>(collection: GeoJsonCollection, frame: TableFrame, idProperty?: string): Shapes<P>;
+    export type Row = Record<string, string | number>;
+    /**
+     * Parses CSV text with a header row. Handles quoted fields, doubled quotes and
+     * both line endings. Cells that look like numbers become numbers; the separator
+     * is detected from the header (comma, semicolon or tab).
+     */
+    export function parseCsv(text: string): Row[];
+    /** Rows of a CSV file, from a URL. */
+    export function csvSource(url: string, options?: SourceOptions): Source<Row[]>;
+    /** Columns of a table as arrays, e.g. one hourly series per column. */
+    export function columns(rows: Row[], names: string[]): Record<string, number[]>;
+    export interface LiveOptions<T> extends SourceOptions {
+        /** Seconds between reads. */
+        every: number;
+        /** Turns the reply into the value. Default: the JSON body. */
+        parse?: (body: unknown) => T;
+        /** Longest wait after repeated failures, in seconds. Default: ten times `every`. */
+        maxBackoff?: number;
+        /** For tests. */
+        timer?: {
+            set(run: () => void, ms: number): unknown;
+            clear(handle: unknown): void;
+        };
+    }
+    /**
+     * A JSON endpoint read on an interval. Watchers share one poll loop, which runs
+     * only while someone is watching. A failed read keeps the last good value, reports
+     * the error and backs off, so a service that is down does not blank the table.
+     */
+    export function liveSource<T = unknown>(url: string, options: LiveOptions<T>): Source<T>;
+    /** Lower-cases and strips accents and punctuation, so 'Kårhus' and 'karhus' are the same key. */
+    export function foldKey(value: unknown): string;
+    /**
+     * Attaches table rows to shapes by a shared key, e.g. a CSV of energy classes onto
+     * building footprints. Returns how many shapes found a row, so a layer can say when
+     * its data does not match its geometry instead of drawing nothing.
+     */
+    export function joinRows<S extends {
+        properties: Record<string, any>;
+    }>(shapes: S[], rows: Row[], keys: {
+        shape: string;
+        row: string;
+        fold?: boolean;
+    }): {
+        matched: number;
+        unmatched: S[];
+    };
+}
+declare module "@mrstudio/sdk/time" {
+    /** Minutes that `timeZone` is ahead of UTC at the given instant. */
+    export function zoneOffsetMinutes(utcMs: number, timeZone: string): number;
+    /**
+     * The UTC instant of a wall-clock time in a time zone, as an RFC 3339 string.
+     * `date` is YYYY-MM-DD and `hour` is decimal hours, 0 to 24.
+     */
+    export function zonedTimeToUtc(date: string, hour: number, timeZone: string | null): string;
+    /** Formats decimal hours as HH:MM. */
+    export function formatHour(hour: number): string;
+}
+declare module "@mrstudio/sdk/time-read" {
+    /** What a text was read as. */
+    export type TimeKind = 'instant' | 'date' | 'time' | 'year' | 'number';
+    export interface TimeRead {
+        /** ms since 1970 UTC. A date is its midnight in the zone, a year its 1 January; a time of day is
+         *  minutes after midnight; a number that isn't a time is itself. */
+        value: number;
+        kind: TimeKind;
+        /** The text said its own zone (Z or an offset), so the table's zone was not used. */
+        zoned?: boolean;
+    }
+    /** Day first (05/12 = 5 December, Europe) or month first (05/12 = 12 May, US). */
+    export type DayOrder = 'dmy' | 'mdy';
+    export interface TimeReadOptions {
+        /** IANA zone for times without one. Default: the table's (`setTableTimeZone`), else this computer's. */
+        zone?: string | null;
+        /** For 05/12/2026. Default 'dmy' unless the zone is in the Americas. */
+        order?: DayOrder;
+        /** For a date without a year ("5 dec"): the year that puts it nearest this instant. Default now. */
+        near?: number;
+        /** Plain numbers: 'auto' reads 1e9..1e11 as Unix seconds and 1e11..1e14 as ms, else as numbers
+         *  (years 1000-2200 as years); 'seconds', 'ms' or 'excel' (days since 1899-12-30) force a reading. */
+        numbers?: 'auto' | 'seconds' | 'ms' | 'excel' | 'plain';
+    }
+    /** The table's time zone, which times without one are read in. The runtime sets it from the site. */
+    export function setTableTimeZone(zone: string | null | undefined): void;
+    /** The zone times are read in now: the table's, else this computer's. */
+    export function tableTimeZone(): string;
+    /** The instant of a wall-clock time in a zone. Two passes settle the offset across a summer time change. */
+    export function wallToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, zone: string): number;
+    /**
+     * Reads one time. Returns null when the text isn't a time (it never guesses).
+     * `readTime('2026-12-05 19:00', { zone: 'Europe/Stockholm' })` → `{ value: <18:00 UTC>, kind: 'instant' }`.
+     */
+    export function readTime(input: unknown, options?: TimeReadOptions): TimeRead | null;
+    /** A start and an end read from one text. `end` is null for a single time. */
+    export interface TimeRange {
+        start: TimeRead;
+        end: TimeRead | null;
+    }
+    /**
+     * Reads a range written in one field: "30 nov – 28 mar", "19:00–21:00", "5 dec 2026 19:00 - 21:30",
+     * "2026-12-05T19:00/2026-12-05T21:00". An end that is only a time takes the start's date; an end
+     * date before the start moves to the next year ("30 nov – 28 mar"). A single time gives `end: null`.
+     */
+    export function readTimeRange(input: unknown, options?: TimeReadOptions): TimeRange | null;
+    /** A date and a time from separate columns, as one instant in the zone. */
+    export function combineDateTime(date: unknown, time: unknown, options?: TimeReadOptions): TimeRead | null;
+    /** How a column of times reads, for the import step. */
+    export interface TimeColumnRead {
+        /** The kind most rows read as, or null when under half read as times. */
+        kind: TimeKind | null;
+        /** Rows that read, of rows with a value. */
+        read: number;
+        of: number;
+        /** Indexes of rows with a value that didn't read (first 20), to list instead of guessing. */
+        unreadable: number[];
+        /** Day-first and month-first both fit every row (05/04 never 25/04): ask the author. */
+        ambiguous: boolean;
+        /** The order the column reads in: 'mdy' when some row only fits month first. */
+        order: DayOrder;
+        /** Plain numbers that look like Unix seconds or milliseconds. */
+        numbers: 'seconds' | 'ms' | null;
+    }
+    /** Looks at a column's values and says how they read: the kind, the day order, and what didn't read. */
+    export function readTimeColumn(values: readonly unknown[], options?: TimeReadOptions): TimeColumnRead;
+    /**
+     * How a read time is shown back to the author: "Sat 5 Dec 2026, 19:00, Stockholm time".
+     * `lang` 'sv' gives "lör 5 dec. 2026 19:00, Stockholmstid"-style Swedish from the platform.
+     */
+    export function describeTime(read: TimeRead, options?: {
+        zone?: string | null;
+        lang?: 'en' | 'sv';
+    }): string;
+}
+declare module "@mrstudio/sdk/readers" {
+    export type RowFormat = 'json' | 'geojson' | 'csv' | 'ical' | 'jsonld';
+    export type ReadRow = Record<string, unknown>;
+    export interface RowsRead {
+        format: RowFormat;
+        rows: ReadRow[];
+        /** JSON: the lists of objects in the answer, longest first, to pick `list` from. */
+        lists?: {
+            path: string;
+            count: number;
+        }[];
+        /** JSON: the list the rows came from. */
+        list?: string;
+    }
+    export interface ReadOptions {
+        format?: RowFormat;
+        /** JSON: where the list is, as dotted keys. Default: the longest list of objects. */
+        list?: string;
+        /** Helps the guess: the answer's content type or the file's name. */
+        contentType?: string;
+        name?: string;
+    }
+    /** Which reader fits a text, from its content type, its name, then its first characters. */
+    export function detectFormat(text: string, hint?: {
+        contentType?: string;
+        name?: string;
+    }): RowFormat;
+    /** Reads rows from a text in any of the formats. Throws with a sentence when the text isn't that format. */
+    export function readRows(text: string, options?: ReadOptions): RowsRead;
+    /** The value at dotted keys; a number picks from a list. */
+    export function valueAt(value: unknown, path: string): unknown;
+    /** Every list of objects in a JSON value, by its dotted path ('' for the value itself), longest first. */
+    export function listPaths(value: unknown, depth?: number): {
+        path: string;
+        count: number;
+    }[];
+    /** Nested objects become dotted keys; lists and plain values stay as they are. */
+    export function flattenRow(item: Record<string, unknown>, prefix?: string, out?: ReadRow, depth?: number): ReadRow;
+    /** The events of an iCal calendar, one row each. RRULE, RDATE and EXDATE are kept for Occurrences (#824). */
+    export function readIcal(text: string): ReadRow[];
+    /** schema.org Events anywhere in a JSON-LD value (a list, `@graph`, nested `subEvent`), one row each. */
+    export function readJsonLdEvents(value: unknown): ReadRow[];
+}
+declare module "@mrstudio/sdk/feed-map" {
+    import type { SiteFeed } from "@mrstudio/sdk/types";
+    import { type ReadRow } from "@mrstudio/sdk/readers";
+    /** The roles a field can fill. */
+    export const FEED_ROLES: readonly ["id", "title", "start", "end", "dates", "lon", "lat", "place", "address", "category", "link", "free"];
+    export type FeedRole = (typeof FEED_ROLES)[number];
+    /** Which field (a dotted path in the rows) fills each role, and which other fields to keep. */
+    export type FeedMapping = Partial<Record<FeedRole, string>> & {
+        keep?: string[];
+    };
+    /** Each role in words, for the editor's mapping table and the MCP. */
+    export const FEED_ROLE_WORDS: Record<FeedRole, {
+        name: string;
+        tip: string;
+    }>;
+    /** Fields that hold pictures are never kept from a feed: their rights belong to the photographer. */
+    export const PICTURE_FIELD: RegExp;
+    /** The fields rows have, as dotted paths, in the order first seen (pictures left out). */
+    export function fieldsOf(rows: readonly ReadRow[], sample?: number): string[];
+    /** Guesses the mapping from field names, checked against values (a start must read as a time, a latitude as -90..90). */
+    export function guessMapping(rows: readonly ReadRow[]): FeedMapping;
+    /** One item of a feed, read through its mapping. Times are ms; a missing end is null. */
+    export interface MappedItem {
+        id: string;
+        title: string;
+        start: number | null;
+        end: number | null;
+        /** Every date when there is a list of them; [start, end] pairs. */
+        dates: [number, number | null][];
+        lon: number | null;
+        lat: number | null;
+        place: string;
+        address: string;
+        category: string[];
+        link: string;
+        free: boolean | null;
+        /** The kept fields, by their last name. */
+        keep: Record<string, unknown>;
+    }
+    /** Rows through a mapping. Times without a zone are read in `zone`, else the table's. */
+    export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options?: {
+        zone?: string;
+    }): MappedItem[];
+    /** GeoJSON points of the items that have a place on the map; the rest are counted. */
+    export function itemsToGeojson(items: readonly MappedItem[]): {
+        type: 'FeatureCollection';
+        features: unknown[];
+        unplaced: number;
+    };
+    /** The site's feeds, so a feed read by its address is mapped as site.json says. The runtime sets it. */
+    export function setSiteFeeds(feeds: Record<string, SiteFeed> | null | undefined): void;
+    /** The feed a URL reads (`/api/feeds/<name>`), if it is one. */
+    export function feedAt(url: string): {
+        name: string;
+        feed: SiteFeed;
+    } | null;
+    /** A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none). */
+    export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string): ReturnType<typeof itemsToGeojson>;
+    /**
+     * A feed's first page, as the host asks for it (`datafeeds::address` and `page_address`): the
+     * path on the connection's server, with the paging parameters for page one.
+     */
+    export function feedFirstPage(base: string, feed: Pick<SiteFeed, 'path' | 'pages'>): string;
+}
 declare module "@mrstudio/sdk/types" {
     import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
     import type { PeriodUnit } from "@mrstudio/sdk/period";
@@ -976,6 +1332,8 @@ declare module "@mrstudio/sdk/types" {
         };
         every_min?: number;
         preset?: string;
+        /** Which field fills each role of an item (#822). Guessed when left out. */
+        mapping?: import("@mrstudio/sdk/feed-map").FeedMapping;
     }
     /** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */
     export function datasetUrl(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): string | null;
@@ -1273,169 +1631,6 @@ declare module "@mrstudio/sdk/service" {
         /** 0..1, or absent while the service does not say. */
         progress?: number;
     }
-}
-declare module "@mrstudio/sdk/blocks/geo" {
-    import type { SiteInfo } from "@mrstudio/sdk/types";
-    /** A position in table metres. */
-    export type Point = readonly [x: number, y: number];
-    /** A position in WGS84. */
-    export type LonLat = readonly [lon: number, lat: number];
-    export interface TableFrame {
-        readonly width: number;
-        readonly height: number;
-        /** WGS84 to table metres. */
-        toTable(lonLat: LonLat): [number, number];
-        /** Table metres to WGS84. */
-        toLonLat(point: Point): [number, number];
-        /** Whether a point is on the table, with an optional margin in metres. */
-        contains(point: Point, margin?: number): boolean;
-    }
-    /**
-     * The table frame of a site. Uses the same tangent-plane projection and grid
-     * rotation as the engine (`mrs-site` projection, `mrs-engine` grid), so a point
-     * drawn by a block lands on the cell a kernel computed for it.
-     */
-    export function tableFrame(site: Pick<SiteInfo, 'origin' | 'extent'>): TableFrame;
-    export function distance(a: Point, b: Point): number;
-    /** A polyline with its running length, so a position along it is a binary search. */
-    export interface MeasuredPath {
-        readonly points: readonly Point[];
-        /** Distance from the start to each point, in metres. */
-        readonly stations: readonly number[];
-        readonly length: number;
-    }
-    export function measurePath(points: readonly Point[]): MeasuredPath;
-    /** The point at a fraction (0..1) of a path's length, and the heading there in radians. */
-    export function pointAlong(path: MeasuredPath, fraction: number): {
-        point: [number, number];
-        heading: number;
-    };
-    /** A curved line between two points, for flows that have no street route. `bend` is the sag as a share of the distance. */
-    export function arc(from: Point, to: Point, bend?: number, segments?: number): [number, number][];
-    /** Rings of one polygon: the outer ring first, then holes. */
-    export type Polygon = readonly (readonly Point[])[];
-    export function pointInRing(point: Point, ring: readonly Point[]): boolean;
-    export function pointInPolygon(point: Point, polygon: Polygon): boolean;
-    /** Area-weighted centre of a polygon's outer ring. Falls back to the mean of its points. */
-    export function centroid(polygon: Polygon): [number, number];
-    /** Distance from a point to the nearest segment of a line. */
-    export function distanceToLine(point: Point, line: readonly Point[]): number;
-}
-declare module "@mrstudio/sdk/blocks/sources" {
-    import type { MeasuredPath, Polygon, TableFrame } from "@mrstudio/sdk/blocks/geo";
-    export interface Source<T> {
-        /** Reads the value once. */
-        load(): Promise<T>;
-        /** Calls back with the value now and whenever it changes. Returns a function that stops watching. */
-        watch(onValue: (value: T) => void, onError?: (error: Error) => void): () => void;
-    }
-    /** The part of `fetch` the sources use, so tests and the host gateway can stand in for it. */
-    export type Fetcher = (url: string) => Promise<{
-        ok: boolean;
-        status: number;
-        text(): Promise<string>;
-        json(): Promise<unknown>;
-    }>;
-    export interface SourceOptions {
-        fetch?: Fetcher;
-    }
-    /** A source over a fixed value or a one-off read. */
-    export function staticSource<T>(read: () => Promise<T> | T): Source<T>;
-    /** Derives a source from another, for reshaping a service's reply into what a block wants. */
-    export function mapSource<T, U>(source: Source<T>, map: (value: T) => U): Source<U>;
-    export interface GeoJsonFeature {
-        type: 'Feature';
-        id?: string | number;
-        geometry: {
-            type: string;
-            coordinates: any;
-        } | null;
-        properties: Record<string, any> | null;
-    }
-    export interface GeoJsonCollection {
-        type: 'FeatureCollection';
-        features: GeoJsonFeature[];
-        [key: string]: unknown;
-    }
-    /** A GeoJSON FeatureCollection in WGS84, from a URL or an object already in hand. */
-    export function geojsonSource(input: string | GeoJsonCollection, options?: SourceOptions): Source<GeoJsonCollection>;
-    type Properties = Record<string, any>;
-    /** A filled shape: a building, a district, a grid cell. */
-    export interface Area<P = Properties> {
-        id: string | number;
-        polygons: Polygon[];
-        centre: [number, number];
-        properties: P;
-    }
-    /** A line: a street, a route, a flow between two nodes. */
-    export interface Path<P = Properties> extends MeasuredPath {
-        id: string | number;
-        properties: P;
-    }
-    /** A point: a node, a stop, a point of interest. */
-    export interface Spot<P = Properties> {
-        id: string | number;
-        point: [number, number];
-        properties: P;
-    }
-    export interface Shapes<P = Properties> {
-        areas: Area<P>[];
-        paths: Path<P>[];
-        spots: Spot<P>[];
-    }
-    /**
-     * Turns GeoJSON into shapes in table metres, sorted by geometry type. `idProperty`
-     * names the property that identifies a feature; without it the feature's own id or
-     * its index is used. Multi-part lines and points become one shape per part.
-     */
-    export function readShapes<P = Properties>(collection: GeoJsonCollection, frame: TableFrame, idProperty?: string): Shapes<P>;
-    export type Row = Record<string, string | number>;
-    /**
-     * Parses CSV text with a header row. Handles quoted fields, doubled quotes and
-     * both line endings. Cells that look like numbers become numbers; the separator
-     * is detected from the header (comma, semicolon or tab).
-     */
-    export function parseCsv(text: string): Row[];
-    /** Rows of a CSV file, from a URL. */
-    export function csvSource(url: string, options?: SourceOptions): Source<Row[]>;
-    /** Columns of a table as arrays, e.g. one hourly series per column. */
-    export function columns(rows: Row[], names: string[]): Record<string, number[]>;
-    export interface LiveOptions<T> extends SourceOptions {
-        /** Seconds between reads. */
-        every: number;
-        /** Turns the reply into the value. Default: the JSON body. */
-        parse?: (body: unknown) => T;
-        /** Longest wait after repeated failures, in seconds. Default: ten times `every`. */
-        maxBackoff?: number;
-        /** For tests. */
-        timer?: {
-            set(run: () => void, ms: number): unknown;
-            clear(handle: unknown): void;
-        };
-    }
-    /**
-     * A JSON endpoint read on an interval. Watchers share one poll loop, which runs
-     * only while someone is watching. A failed read keeps the last good value, reports
-     * the error and backs off, so a service that is down does not blank the table.
-     */
-    export function liveSource<T = unknown>(url: string, options: LiveOptions<T>): Source<T>;
-    /** Lower-cases and strips accents and punctuation, so 'Kårhus' and 'karhus' are the same key. */
-    export function foldKey(value: unknown): string;
-    /**
-     * Attaches table rows to shapes by a shared key, e.g. a CSV of energy classes onto
-     * building footprints. Returns how many shapes found a row, so a layer can say when
-     * its data does not match its geometry instead of drawing nothing.
-     */
-    export function joinRows<S extends {
-        properties: Record<string, any>;
-    }>(shapes: S[], rows: Row[], keys: {
-        shape: string;
-        row: string;
-        fold?: boolean;
-    }): {
-        matched: number;
-        unmatched: S[];
-    };
 }
 declare module "@mrstudio/sdk/blocks/view" {
     import type { CanvasOverlay } from "@mrstudio/sdk/layer";
@@ -3082,135 +3277,6 @@ declare module "@mrstudio/sdk/flow" {
         /** Moves each edge's glow towards the wind now blowing into it. Field units are m/s. */
         update(dt: number): void;
     }
-}
-declare module "@mrstudio/sdk/time" {
-    /** Minutes that `timeZone` is ahead of UTC at the given instant. */
-    export function zoneOffsetMinutes(utcMs: number, timeZone: string): number;
-    /**
-     * The UTC instant of a wall-clock time in a time zone, as an RFC 3339 string.
-     * `date` is YYYY-MM-DD and `hour` is decimal hours, 0 to 24.
-     */
-    export function zonedTimeToUtc(date: string, hour: number, timeZone: string | null): string;
-    /** Formats decimal hours as HH:MM. */
-    export function formatHour(hour: number): string;
-}
-declare module "@mrstudio/sdk/time-read" {
-    /** What a text was read as. */
-    export type TimeKind = 'instant' | 'date' | 'time' | 'year' | 'number';
-    export interface TimeRead {
-        /** ms since 1970 UTC. A date is its midnight in the zone, a year its 1 January; a time of day is
-         *  minutes after midnight; a number that isn't a time is itself. */
-        value: number;
-        kind: TimeKind;
-        /** The text said its own zone (Z or an offset), so the table's zone was not used. */
-        zoned?: boolean;
-    }
-    /** Day first (05/12 = 5 December, Europe) or month first (05/12 = 12 May, US). */
-    export type DayOrder = 'dmy' | 'mdy';
-    export interface TimeReadOptions {
-        /** IANA zone for times without one. Default: the table's (`setTableTimeZone`), else this computer's. */
-        zone?: string | null;
-        /** For 05/12/2026. Default 'dmy' unless the zone is in the Americas. */
-        order?: DayOrder;
-        /** For a date without a year ("5 dec"): the year that puts it nearest this instant. Default now. */
-        near?: number;
-        /** Plain numbers: 'auto' reads 1e9..1e11 as Unix seconds and 1e11..1e14 as ms, else as numbers
-         *  (years 1000-2200 as years); 'seconds', 'ms' or 'excel' (days since 1899-12-30) force a reading. */
-        numbers?: 'auto' | 'seconds' | 'ms' | 'excel' | 'plain';
-    }
-    /** The table's time zone, which times without one are read in. The runtime sets it from the site. */
-    export function setTableTimeZone(zone: string | null | undefined): void;
-    /** The zone times are read in now: the table's, else this computer's. */
-    export function tableTimeZone(): string;
-    /** The instant of a wall-clock time in a zone. Two passes settle the offset across a summer time change. */
-    export function wallToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, zone: string): number;
-    /**
-     * Reads one time. Returns null when the text isn't a time (it never guesses).
-     * `readTime('2026-12-05 19:00', { zone: 'Europe/Stockholm' })` → `{ value: <18:00 UTC>, kind: 'instant' }`.
-     */
-    export function readTime(input: unknown, options?: TimeReadOptions): TimeRead | null;
-    /** A start and an end read from one text. `end` is null for a single time. */
-    export interface TimeRange {
-        start: TimeRead;
-        end: TimeRead | null;
-    }
-    /**
-     * Reads a range written in one field: "30 nov – 28 mar", "19:00–21:00", "5 dec 2026 19:00 - 21:30",
-     * "2026-12-05T19:00/2026-12-05T21:00". An end that is only a time takes the start's date; an end
-     * date before the start moves to the next year ("30 nov – 28 mar"). A single time gives `end: null`.
-     */
-    export function readTimeRange(input: unknown, options?: TimeReadOptions): TimeRange | null;
-    /** A date and a time from separate columns, as one instant in the zone. */
-    export function combineDateTime(date: unknown, time: unknown, options?: TimeReadOptions): TimeRead | null;
-    /** How a column of times reads, for the import step. */
-    export interface TimeColumnRead {
-        /** The kind most rows read as, or null when under half read as times. */
-        kind: TimeKind | null;
-        /** Rows that read, of rows with a value. */
-        read: number;
-        of: number;
-        /** Indexes of rows with a value that didn't read (first 20), to list instead of guessing. */
-        unreadable: number[];
-        /** Day-first and month-first both fit every row (05/04 never 25/04): ask the author. */
-        ambiguous: boolean;
-        /** The order the column reads in: 'mdy' when some row only fits month first. */
-        order: DayOrder;
-        /** Plain numbers that look like Unix seconds or milliseconds. */
-        numbers: 'seconds' | 'ms' | null;
-    }
-    /** Looks at a column's values and says how they read: the kind, the day order, and what didn't read. */
-    export function readTimeColumn(values: readonly unknown[], options?: TimeReadOptions): TimeColumnRead;
-    /**
-     * How a read time is shown back to the author: "Sat 5 Dec 2026, 19:00, Stockholm time".
-     * `lang` 'sv' gives "lör 5 dec. 2026 19:00, Stockholmstid"-style Swedish from the platform.
-     */
-    export function describeTime(read: TimeRead, options?: {
-        zone?: string | null;
-        lang?: 'en' | 'sv';
-    }): string;
-}
-declare module "@mrstudio/sdk/readers" {
-    export type RowFormat = 'json' | 'geojson' | 'csv' | 'ical' | 'jsonld';
-    export type ReadRow = Record<string, unknown>;
-    export interface RowsRead {
-        format: RowFormat;
-        rows: ReadRow[];
-        /** JSON: the lists of objects in the answer, longest first, to pick `list` from. */
-        lists?: {
-            path: string;
-            count: number;
-        }[];
-        /** JSON: the list the rows came from. */
-        list?: string;
-    }
-    export interface ReadOptions {
-        format?: RowFormat;
-        /** JSON: where the list is, as dotted keys. Default: the longest list of objects. */
-        list?: string;
-        /** Helps the guess: the answer's content type or the file's name. */
-        contentType?: string;
-        name?: string;
-    }
-    /** Which reader fits a text, from its content type, its name, then its first characters. */
-    export function detectFormat(text: string, hint?: {
-        contentType?: string;
-        name?: string;
-    }): RowFormat;
-    /** Reads rows from a text in any of the formats. Throws with a sentence when the text isn't that format. */
-    export function readRows(text: string, options?: ReadOptions): RowsRead;
-    /** The value at dotted keys; a number picks from a list. */
-    export function valueAt(value: unknown, path: string): unknown;
-    /** Every list of objects in a JSON value, by its dotted path ('' for the value itself), longest first. */
-    export function listPaths(value: unknown, depth?: number): {
-        path: string;
-        count: number;
-    }[];
-    /** Nested objects become dotted keys; lists and plain values stay as they are. */
-    export function flattenRow(item: Record<string, unknown>, prefix?: string, out?: ReadRow, depth?: number): ReadRow;
-    /** The events of an iCal calendar, one row each. RRULE, RDATE and EXDATE are kept for Occurrences (#824). */
-    export function readIcal(text: string): ReadRow[];
-    /** schema.org Events anywhere in a JSON-LD value (a list, `@graph`, nested `subEvent`), one row each. */
-    export function readJsonLdEvents(value: unknown): ReadRow[];
 }
 declare module "@mrstudio/sdk/clock" {
     import type { LayerClock, LayerManifest, RangeControl } from "@mrstudio/sdk/types";
@@ -6329,6 +6395,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/time";
     export * from "@mrstudio/sdk/time-read";
     export * from "@mrstudio/sdk/readers";
+    export * from "@mrstudio/sdk/feed-map";
     export * from "@mrstudio/sdk/clock";
     export * from "@mrstudio/sdk/format";
     export * from "@mrstudio/sdk/controls";

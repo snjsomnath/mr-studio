@@ -1,0 +1,286 @@
+// Field mapping (#822): after a reader (#821), which field fills each role of an item on the
+// table: its title, when it starts and ends, where it is, its category, its link. Guessed from
+// names and values, changed with pickers in the editor or by the MCP, and saved with the feed in
+// site.json (`feeds.<name>.mapping`). Mapped rows become GeoJSON points, so every layer that
+// reads points (marks, appear through time, cultural gravity, place motions) shows a feed as it
+// shows a file.
+
+import type { SiteFeed } from './types.ts';
+import { readRows, type ReadRow } from './readers.ts';
+import { readTime, readTimeRange } from './time-read.ts';
+
+/** The roles a field can fill. */
+export const FEED_ROLES = ['id', 'title', 'start', 'end', 'dates', 'lon', 'lat', 'place', 'address', 'category', 'link', 'free'] as const;
+export type FeedRole = (typeof FEED_ROLES)[number];
+
+/** Which field (a dotted path in the rows) fills each role, and which other fields to keep. */
+export type FeedMapping = Partial<Record<FeedRole, string>> & { keep?: string[] };
+
+/** Each role in words, for the editor's mapping table and the MCP. */
+export const FEED_ROLE_WORDS: Record<FeedRole, { name: string; tip: string }> = {
+  id: { name: 'Id', tip: 'Tells items apart between fetches' },
+  title: { name: 'Title', tip: 'What it is called' },
+  start: { name: 'Starts', tip: 'When it starts: a date and time, or a range such as "30 nov – 28 mar"' },
+  end: { name: 'Ends', tip: 'When it ends. Without it, it lasts the day it starts' },
+  dates: { name: 'Dates', tip: 'A list of dates, each with its own start and end (many events run on several days)' },
+  lon: { name: 'Longitude', tip: 'Where it is, east–west' },
+  lat: { name: 'Latitude', tip: 'Where it is, north–south' },
+  place: { name: 'Place', tip: 'The venue by name' },
+  address: { name: 'Address', tip: 'The street address' },
+  category: { name: 'Category', tip: 'What kind of thing it is, for colours and effects' },
+  link: { name: 'Link', tip: 'Where to read more or buy tickets' },
+  free: { name: 'Free', tip: 'Whether it costs nothing' },
+};
+
+/** Fields that hold pictures are never kept from a feed: their rights belong to the photographer. */
+export const PICTURE_FIELD = /(^|[._])(image|images|img|thumbnail|thumb|photo|photos|picture|pictures|bild|bilder|media|featured_media|og_image)([._]|$)/i;
+
+/** Names that suggest a role, best first. Matched against the last part of a dotted path, then the whole path. */
+const NAMES: Record<FeedRole, RegExp[]> = {
+  id: [/^(id|uid|_id|@id|identifier|guid|slug)$/i],
+  title: [/^title\.rendered$/i, /^(title|name|namn|rubrik|summary|headline|titel|label)$/i],
+  start: [/^(start|startdate|start_date|starts|starttime|start_time|dtstart|from|begin|datum|date|startdatum|time)$/i],
+  end: [/^(end|enddate|end_date|ends|endtime|end_time|dtend|to|until|slutdatum|stop)$/i],
+  dates: [/^(dates|occurrences|times|datum|schedule|eventschedule|sessions|instances)$/i],
+  lon: [/^(lon|lng|long|longitude|x)$/i],
+  lat: [/^(lat|latitude|y)$/i],
+  place: [/^(place|venue|location|plats|lokal|arena|venue_name|location_name|placename)$/i, /^(location|venue)\.name$/i],
+  address: [/^(address|adress|streetaddress|street_address|gatuadress)$/i],
+  category: [/^(category|categories|kategori|kategorier|type|genre|tags|keywords|theme)$/i],
+  link: [/^(link|url|permalink|href|website|tickets|ticket_url|webbplats)$/i],
+  free: [/^(free|is_free|isaccessibleforfree|gratis|kostnadsfri)$/i],
+};
+
+/** The fields rows have, as dotted paths, in the order first seen (pictures left out). */
+export function fieldsOf(rows: readonly ReadRow[], sample = 50): string[] {
+  const seen = new Set<string>();
+  for (const row of rows.slice(0, sample)) for (const key of Object.keys(row)) if (!PICTURE_FIELD.test(key)) seen.add(key);
+  return [...seen];
+}
+
+const last = (path: string) => path.split('.').pop() ?? path;
+const sampleOf = (rows: readonly ReadRow[], field: string) => rows.slice(0, 30).map((r) => r[field]).filter((v) => v !== undefined && v !== null && v !== '');
+
+/** Guesses the mapping from field names, checked against values (a start must read as a time, a latitude as -90..90). */
+export function guessMapping(rows: readonly ReadRow[]): FeedMapping {
+  const fields = fieldsOf(rows);
+  const mapping: FeedMapping = {};
+  const taken = new Set<string>();
+  const fits: Partial<Record<FeedRole, (values: unknown[]) => boolean>> = {
+    start: (v) => v.some((x) => readTime(x) !== null || readTimeRange(x) !== null),
+    end: (v) => v.some((x) => readTime(x) !== null),
+    lon: (v) => v.every((x) => Math.abs(Number(x)) <= 180),
+    lat: (v) => v.every((x) => Math.abs(Number(x)) <= 90),
+    dates: (v) => v.some((x) => Array.isArray(x) && x.some((d) => typeof d === 'object' && d !== null && Object.keys(d).some((k) => NAMES.start[0]!.test(k)))),
+    title: (v) => v.some((x) => typeof x === 'string'),
+    place: (v) => v.some((x) => typeof x === 'string'),
+  };
+  const order: FeedRole[] = ['title', 'dates', 'start', 'end', 'lat', 'lon', 'place', 'address', 'category', 'link', 'free', 'id'];
+  for (const role of order) {
+    for (const pattern of NAMES[role]) {
+      // The shallowest match first: `title` before `place.title`, `location.lat` before `markers.location.lat`.
+      const candidates = fields
+        .filter((f) => !taken.has(f) && (pattern.test(f) || pattern.test(last(f))))
+        .sort((a, b) => a.split('.').length - b.split('.').length);
+      const found = candidates.find((f) => {
+        const values = sampleOf(rows, f);
+        return values.length > 0 && (fits[role]?.(values) ?? true);
+      });
+      if (found) {
+        mapping[role] = found;
+        taken.add(found);
+        break;
+      }
+    }
+  }
+  // A list of dates covers start and end: those then name the keys inside each date.
+  if (mapping.dates) {
+    const first = sampleOf(rows, mapping.dates).find(Array.isArray) as Record<string, unknown>[] | undefined;
+    const keys = Object.keys(first?.[0] ?? {});
+    const inside = (role: 'start' | 'end') => keys.find((k) => NAMES[role].some((p) => p.test(k)));
+    if (mapping.start && !inside('start')) delete mapping.dates;
+    else {
+      delete mapping.start;
+      delete mapping.end;
+    }
+  }
+  return mapping;
+}
+
+/** One item of a feed, read through its mapping. Times are ms; a missing end is null. */
+export interface MappedItem {
+  id: string;
+  title: string;
+  start: number | null;
+  end: number | null;
+  /** Every date when there is a list of them; [start, end] pairs. */
+  dates: [number, number | null][];
+  lon: number | null;
+  lat: number | null;
+  place: string;
+  address: string;
+  category: string[];
+  link: string;
+  free: boolean | null;
+  /** The kept fields, by their last name. */
+  keep: Record<string, unknown>;
+}
+
+const asText = (v: unknown): string => {
+  if (v === undefined || v === null) return '';
+  if (Array.isArray(v)) return v.map(asText).filter(Boolean).join(', ');
+  if (typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return asText(o.name ?? o.title ?? o.rendered ?? o['@value'] ?? '');
+  }
+  return String(v)
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&#8211;|&ndash;/g, '–')
+    .replace(/&#8217;|&rsquo;/g, '’')
+    .replace(/&nbsp;/g, ' ')
+    .trim();
+};
+
+const asCategories = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;|]/) : v === undefined || v === null ? [] : [v]).map(asText).map((s) => s.trim()).filter(Boolean);
+
+/** Reads one item's times: a list of dates, a range in one field, or a start and an end. */
+function timesOf(row: ReadRow, mapping: FeedMapping, zone?: string): [number, number | null][] {
+  const options = zone ? { zone } : {};
+  const one = (start: unknown, end: unknown): [number, number | null] | null => {
+    const range = end === undefined || end === null || end === '' ? readTimeRange(start, options) : null;
+    if (range && range.end && range.start.kind !== 'time') return [range.start.value, range.end.value];
+    const s = readTime(start, options);
+    if (!s || (s.kind !== 'instant' && s.kind !== 'date')) return null;
+    const e = end === undefined || end === null || end === '' ? null : readTime(end, options);
+    let endMs = e && (e.kind === 'instant' || e.kind === 'date') ? e.value : null;
+    // A date without a time lasts the whole day; an end date means the end of that day.
+    if (e?.kind === 'date' && endMs !== null) endMs += 86400000;
+    if (endMs === null && s.kind === 'date') endMs = s.value + 86400000;
+    return [s.value, endMs !== null && endMs >= s.value ? endMs : null];
+  };
+  if (mapping.dates) {
+    const list = row[mapping.dates];
+    if (Array.isArray(list)) {
+      return list
+        .map((d) => {
+          if (typeof d !== 'object' || d === null) return one(d, null);
+          const o = d as Record<string, unknown>;
+          const startKey = Object.keys(o).find((k) => NAMES.start.some((p) => p.test(k)));
+          const endKey = Object.keys(o).find((k) => NAMES.end.some((p) => p.test(k)));
+          return startKey ? one(o[startKey], endKey ? o[endKey] : null) : null;
+        })
+        .filter((t): t is [number, number | null] => t !== null);
+    }
+  }
+  if (!mapping.start) return [];
+  const t = one(row[mapping.start], mapping.end ? row[mapping.end] : null);
+  return t ? [t] : [];
+}
+
+/** Rows through a mapping. Times without a zone are read in `zone`, else the table's. */
+export function mapRows(rows: readonly ReadRow[], mapping: FeedMapping, options: { zone?: string } = {}): MappedItem[] {
+  return rows.map((row, i) => {
+    const get = (role: FeedRole) => (mapping[role] ? row[mapping[role]!] : undefined);
+    const dates = timesOf(row, mapping, options.zone).sort((a, b) => a[0] - b[0]);
+    const lon = Number(get('lon'));
+    const lat = Number(get('lat'));
+    const located = Number.isFinite(lon) && Number.isFinite(lat) && get('lon') !== '' && get('lat') !== '' && !(lon === 0 && lat === 0);
+    const free = get('free');
+    const keep: Record<string, unknown> = {};
+    for (const field of mapping.keep ?? []) if (!PICTURE_FIELD.test(field) && row[field] !== undefined) keep[last(field)] = row[field];
+    return {
+      id: asText(get('id')) || String(i),
+      title: asText(get('title')),
+      start: dates[0]?.[0] ?? null,
+      end: dates.length ? (dates[dates.length - 1]![1] ?? null) : null,
+      dates,
+      lon: located ? lon : null,
+      lat: located ? lat : null,
+      place: asText(get('place')),
+      address: asText(get('address')),
+      category: asCategories(get('category')),
+      link: asText(get('link')),
+      free: free === undefined || free === null || free === '' ? null : free === true || /^(true|yes|ja|1|gratis|free)$/i.test(String(free)),
+      keep,
+    };
+  });
+}
+
+/** GeoJSON points of the items that have a place on the map; the rest are counted. */
+export function itemsToGeojson(items: readonly MappedItem[]): { type: 'FeatureCollection'; features: unknown[]; unplaced: number } {
+  const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+  const features = items
+    .filter((item) => item.lon !== null && item.lat !== null)
+    .map((item) => ({
+      type: 'Feature',
+      id: item.id,
+      geometry: { type: 'Point', coordinates: [item.lon, item.lat] },
+      properties: {
+        ...item.keep,
+        id: item.id,
+        name: item.title,
+        start: iso(item.start),
+        end: iso(item.end),
+        dates: item.dates.length > 1 ? item.dates.map(([s, e]) => [iso(s), iso(e)]) : undefined,
+        place: item.place || undefined,
+        address: item.address || undefined,
+        category: item.category[0],
+        categories: item.category.length > 1 ? item.category : undefined,
+        link: item.link || undefined,
+        free: item.free ?? undefined,
+      },
+    }));
+  return { type: 'FeatureCollection', features, unplaced: items.length - features.length };
+}
+
+let siteFeeds: Record<string, SiteFeed> = {};
+
+/** The site's feeds, so a feed read by its address is mapped as site.json says. The runtime sets it. */
+export function setSiteFeeds(feeds: Record<string, SiteFeed> | null | undefined): void {
+  siteFeeds = feeds ?? {};
+}
+
+/** The feed a URL reads (`/api/feeds/<name>`), if it is one. */
+export function feedAt(url: string): { name: string; feed: SiteFeed } | null {
+  const m = /^(?:https?:\/\/[^/]+)?\/api\/feeds\/([^/?#]+)/.exec(url);
+  if (!m) return null;
+  const name = decodeURIComponent(m[1]!);
+  const feed = siteFeeds[name];
+  return feed ? { name, feed } : null;
+}
+
+/** A feed's kept answer as GeoJSON points, through its list and mapping (guessed when it has none). */
+export function feedToGeojson(feed: SiteFeed, text: string, contentType?: string): ReturnType<typeof itemsToGeojson> {
+  const read = readRows(text, { list: feed.list, contentType });
+  if (read.format === 'geojson' && !feed.mapping) return { type: 'FeatureCollection', features: (JSON.parse(text) as { features: unknown[] }).features, unplaced: 0 };
+  return itemsToGeojson(mapRows(read.rows, feed.mapping ?? guessMapping(read.rows)));
+}
+
+/**
+ * A feed's first page, as the host asks for it (`datafeeds::address` and `page_address`): the
+ * path on the connection's server, with the paging parameters for page one.
+ */
+export function feedFirstPage(base: string, feed: Pick<SiteFeed, 'path' | 'pages'>): string {
+  const path = feed.path ?? '';
+  let url: URL;
+  if (/^https?:\/\//.test(path)) url = new URL(path);
+  else if (!path) url = new URL(base);
+  else if (path.startsWith('/')) {
+    const root = new URL(base);
+    const prefix = root.pathname.replace(/\/+$/, '');
+    const rest = path.slice(1);
+    const joined = !prefix || rest.startsWith(prefix.replace(/^\//, '')) ? `/${rest}` : `${prefix}/${rest}`;
+    url = new URL(joined, root.origin);
+  } else url = new URL(path, base.endsWith('/') ? base : `${base}/`);
+  const pages = feed.pages;
+  if (pages) {
+    if (pages.param) url.searchParams.delete(pages.param);
+    if (pages.size_param) url.searchParams.delete(pages.size_param);
+    if (pages.param && pages.by === 'page') url.searchParams.append(pages.param, '1');
+    if (pages.param && pages.by === 'offset') url.searchParams.append(pages.param, '0');
+    if (pages.size_param && pages.size) url.searchParams.append(pages.size_param, String(pages.size));
+  }
+  return url.toString();
+}

@@ -41,7 +41,10 @@ import {
   type SiteManifest,
 } from './site.ts';
 import type { CustomLayer, LayerRef, Service } from './site-types.ts';
-import type { Control } from '../../sdk/src/types.ts';
+import type { Control, SiteFeed } from '../../sdk/src/types.ts';
+import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
+import { readRows } from '../../sdk/src/readers.ts';
+import { readFileSync } from 'node:fs';
 
 // The package version (the core release it was built with), stamped in by scripts/build.mjs.
 declare const __MRSTUDIO_SERVER_VERSION__: string | undefined;
@@ -125,6 +128,7 @@ const ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint?: boo
   build_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   preview_layer: { readOnlyHint: true, openWorldHint: false },
   add_service: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  add_feed: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   draft_development_request: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   submit_development_request: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   build_experience: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -1331,6 +1335,74 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         m.services = list;
         return { message: `${at_ >= 0 ? 'Replaced' : 'Added'} service '${id}'${url ? ` at ${url}` : `, started from ${cwd}`}. Layers reach it with requires.services ["${id}"] and ctx.service("${id}").`, issues };
       });
+    },
+  );
+
+  tool(
+    'add_feed',
+    {
+      title: 'Add a data feed to a site',
+      description:
+        "A dataset from a web feed (site.json \"feeds\", #820): the host fetches it through a connection in the app's Sources and keys (source: its id; the person adds it there as a Data feed, with any key), page by page, every every_min minutes, and keeps the last good copy so the table works offline. Layers read it by name like any dataset (a custom layer's data { dataset: name }). The mapping says which field fills each role of an item (" + FEED_ROLES.join(', ') + "), as dotted paths in the rows, plus keep (other fields to carry; pictures never are). Give sample (an open https address of the feed, or a file of one of its answers) to see its fields and a guessed mapping; leave mapping out to save the guess, then call again with corrections. Reads JSON, GeoJSON, CSV, iCal and schema.org Event JSON-LD. Replaces a feed of the same name.",
+      inputSchema: {
+        site: z.string(),
+        name: z.string().describe('The dataset name layers use: events'),
+        source: z.string().describe("The Sources connection's id, such as goteborg-co"),
+        path: z.string().optional().describe('Where the feed is on that server: /v1/events?lang=en'),
+        list: z.string().optional().describe('Where the items are in a JSON answer: events, data.items'),
+        pages: z
+          .object({ by: z.enum(['page', 'offset', 'next']), param: z.string().optional(), size_param: z.string().optional(), size: z.number().int().positive().optional(), next: z.string().optional(), max: z.number().int().min(1).max(50).optional() })
+          .optional()
+          .describe('How to ask for more pages: { by: "page", param: "page", size_param: "per_page", size: 100 }'),
+        every_min: z.number().min(5).optional().describe('Minutes between fetches, default 60'),
+        mapping: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional().describe('{ "title": "title.rendered", "dates": "information.dates", "lat": "...", "lon": "...", "keep": ["pricing.free"] }'),
+        sample: z.string().optional().describe('An open https address of the feed, or a file of one of its answers, to read its fields from'),
+        display_name: z.string().optional().describe('Its name for people'),
+      },
+    },
+    async ({ site, name, source, path, list, pages, every_min, mapping, sample, display_name }) => {
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return fail(`'${name}' must be lowercase letters, digits and dashes.`, undefined, { code: 'invalid_params', next: [] });
+      let fields: string[] | undefined;
+      let preview: unknown[] | undefined;
+      let lists: { path: string; count: number }[] | undefined;
+      let counts: { items: number; on_map: number; timed: number } | undefined;
+      let used = mapping as FeedMapping | undefined;
+      const unknownRole = Object.keys(mapping ?? {}).find((k) => k !== 'keep' && !(FEED_ROLES as readonly string[]).includes(k));
+      if (unknownRole) return fail(`'${unknownRole}' is not a role. Roles: ${FEED_ROLES.join(', ')}, and keep.`, undefined, { code: 'invalid_params', next: [] });
+      if (sample) {
+        try {
+          let text: string;
+          let type: string | undefined;
+          if (/^https:\/\//.test(sample)) {
+            const res = await fetch(sample, { headers: { accept: 'application/json, text/calendar, text/csv, */*' } });
+            if (!res.ok) throw new Error(`the sample address answered ${res.status}`);
+            text = await res.text();
+            type = res.headers.get('content-type') ?? undefined;
+          } else text = readFileSync(isAbsolute(sample) ? sample : join(at(site), sample), 'utf8');
+          const read = readRows(text, { list, contentType: type, name: sample });
+          list ??= read.list || undefined;
+          lists = read.lists;
+          fields = fieldsOf(read.rows);
+          used ??= guessMapping(read.rows);
+          const items = mapRows(read.rows, used);
+          counts = { items: items.length, on_map: itemsToGeojson(items).features.length, timed: items.filter((i) => i.start !== null).length };
+          preview = items.slice(0, 3).map((i) => ({ title: i.title, start: i.start && new Date(i.start).toISOString(), end: i.end && new Date(i.end).toISOString(), dates: i.dates.length, lon: i.lon, lat: i.lat, place: i.place, category: i.category, link: i.link, free: i.free }));
+        } catch (error) {
+          return fail(`The sample could not be read: ${(error as Error).message}`, undefined, { code: 'sample_unreadable', next: ['Check the address or file, or leave sample out and give mapping by hand.'] });
+        }
+      }
+      let said = '';
+      const out = editScene(site, (m) => {
+        const bag = m as unknown as { feeds?: Record<string, SiteFeed> };
+        const feed: SiteFeed = { source, ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}) };
+        const had = Boolean(bag.feeds?.[name]);
+        bag.feeds = { ...(bag.feeds ?? {}), [name]: feed };
+        const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';
+        said = `${had ? 'Replaced' : 'Added'} the feed '${name}' through the source '${source}'.${words} The person needs '${source}' in Sources and keys (a Data feed) on the computer that runs the table. Layers read it as dataset "${name}".`;
+        return { message: said };
+      });
+      if (out.isError || !fields) return out;
+      return reply(said, { fields, lists, mapping: used, preview, next: ['Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).'] });
     },
   );
 

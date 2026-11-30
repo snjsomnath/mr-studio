@@ -627,6 +627,8 @@ export interface SiteFeed {
   pages?: { by: 'page' | 'offset' | 'next'; param?: string; size_param?: string; size?: number; next?: string; max?: number };
   every_min?: number;
   preset?: string;
+  /** Which field fills each role of an item (#822). Guessed when left out. */
+  mapping?: import('./feed-map.ts').FeedMapping;
 }
 
 /** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */

@@ -346,6 +346,34 @@ impl Site {
             if feed.every_min.is_some_and(|m| !m.is_finite() || m < Feed::MIN_EVERY_MIN) {
                 out.push(format!("{at}.every_min: at least {} minutes", Feed::MIN_EVERY_MIN));
             }
+            if let Some(mapping) = &feed.mapping {
+                let picture = |f: &str| {
+                    f.to_ascii_lowercase().split(['.', '_']).any(|p| {
+                        matches!(
+                            p,
+                            "image"
+                                | "images"
+                                | "img"
+                                | "thumbnail"
+                                | "thumb"
+                                | "photo"
+                                | "photos"
+                                | "picture"
+                                | "pictures"
+                                | "bild"
+                                | "bilder"
+                        )
+                    })
+                };
+                if mapping.keep.iter().any(|f| picture(f)) {
+                    out.push(format!(
+                        "{at}.mapping.keep: pictures from a feed are not kept on the table (their rights are the photographer's)"
+                    ));
+                }
+                if mapping.dates.is_some() && mapping.start.is_some() {
+                    out.push(format!("{at}.mapping: give either dates (a list) or start, not both"));
+                }
+            }
             if let Some(pages) = &feed.pages {
                 if feed.list.is_none() {
                     out.push(format!("{at}.pages: say where the list is (list) so pages can be joined"));
