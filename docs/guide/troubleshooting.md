@@ -65,7 +65,7 @@ MR Studio 0.69 to 0.73.0 closed by itself on Windows as soon as you had opened a
 
 ## The table only fades in, with no light round the border and no build
 
-The opening builds the place from its streets, buildings and trees. It fades in instead when the table's **Opening** (Design, **Table size and place…**) is set to fade, or when the table has no streets or buildings. Before 0.74 it also faded when Windows' **Settings › Accessibility › Visual effects › Animation effects** was off, which managed PCs often do: turn it on, or update.
+The opening builds the place from its streets, buildings and trees. It fades in instead when the table's **Opening** (Design, **Table size and place…**) is set to fade, or when the table has no streets or buildings. Before 0.73.2 it also faded when Windows' **Settings › Accessibility › Visual effects › Animation effects** was off, which managed PCs often do: turn it on, or update.
 
 ## The app will not open the first time
 
