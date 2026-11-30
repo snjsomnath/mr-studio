@@ -12,8 +12,8 @@ import { mountDashboard } from './dashboard.ts';
 import { guideCode, guideDoor, guideScreen } from './guide.ts';
 import { browserLanguage, keepOwnLanguage, language, offered, ownLanguage, setLanguage, speak, t } from './i18n.ts';
 import type { Language } from './i18n.ts';
-import { joinPanel, pausedBanner, phonesPanel, recordingNotice, watchingBanner } from './join.ts';
-import { recordingDot, recordPanel } from './record.ts';
+import { joinPanel, pausedBanner, recordingNotice, watchingBanner } from './join.ts';
+import { recordingDot } from './record.ts';
 import { LayerManager, stackOrder } from './layer-manager.ts';
 import { loadSiteModules } from './registry.ts';
 import { fieldCard } from './field-phone.ts';
@@ -328,9 +328,8 @@ async function main() {
     const sounds = role === 'table' ? (await import('./ui-sounds.ts')).tableSounds(store) : null;
     if (opens) {
       // The signature build (#697) is the default: from the table's own streets, buildings and
-      // trees, then the sun's sweep (#775). A table without them, or a room asking for less
-      // motion, fades instead.
-      const { loadOpening, hasShape, sunSweep } = await import('./opening.ts');
+      // trees. A table without them, or a room asking for less motion, fades instead.
+      const { loadOpening, hasShape } = await import('./opening.ts');
       const { openingLength, CURTAIN_MS } = await import('./opening-time.ts');
       const built = loadOpening(store.state.site);
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -359,7 +358,7 @@ async function main() {
         if (run !== latest) return;
         // The music starts with the build, so its big moment lands as the dark lifts.
         sounds?.opened(length);
-        if (hasShape(plan)) view.playBuild(resting, plan, length, sunSweep(plan.centre, Date.now()));
+        if (hasShape(plan)) view.playBuild(resting, plan, length);
         else view.playFade(resting);
       };
       void opening();
@@ -483,10 +482,6 @@ async function main() {
       if (role === 'tv') stage.append(recordingDot(store));
       // The session and the engine are for whoever runs the table: the developer page has them, the visitors' controller does not.
       if (role === 'dev') {
-        // Looking after the phones (#335): pause, let one go, end the round, the session log.
-        foot.append(phonesPanel(store, connection));
-        // Record this session (#522): the switch, chapters and the wrap-up.
-        foot.append(recordPanel(store, connection));
         const footer = el('footer', 'controller-footer');
         const info = await connection.request<{ backend: string; adapter: string | null }>('engine.info').catch(() => null);
         footer.append(el('span', '', `Session ${store.state.session.code}`), el('span', '', info ? `Engine: ${info.adapter ?? `${info.backend} reference`}` : ''));

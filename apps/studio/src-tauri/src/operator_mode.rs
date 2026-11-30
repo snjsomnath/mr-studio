@@ -405,6 +405,102 @@ pub async fn operator_restart_screens(app: AppHandle, shell: State<'_, Shell>) -
     show(&app, &usual_displays(&app).map_err(text)?).map_err(text)
 }
 
+/// Record this session from the operator window (#839): `recording.status`, `.start`,
+/// `.chapter`, `.stop`, `.wrapup`, `.list` and `.host`, asked of the open table's session as the
+/// operator's screens ask them. Nothing else goes through here.
+#[tauri::command]
+pub async fn operator_recording(
+    shell: State<'_, Shell>,
+    method: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    const ALLOWED: [&str; 7] = [
+        "recording.status",
+        "recording.start",
+        "recording.chapter",
+        "recording.stop",
+        "recording.wrapup",
+        "recording.list",
+        "recording.host",
+    ];
+    if !ALLOWED.contains(&method.as_str()) {
+        return Err(format!("the operator window does not ask '{method}'"));
+    }
+    let state = shell.host.lock().await.as_ref().map(|h| h.state.clone()).ok_or("No table is open. Press Present first.")?;
+    let params = params.unwrap_or_else(|| serde_json::json!({}));
+    let answer = state.hub.request(mrs_host::Role::Dev, 0, &method, &params)?;
+    match method.as_str() {
+        "recording.start" => shell.operator.note("Recording started from the operator window."),
+        "recording.stop" => shell.operator.note("Recording stopped from the operator window."),
+        _ => {}
+    }
+    Ok(answer)
+}
+
+/// The phones at the table from the operator window (#847): `phones.list` (who is there and
+/// whether they are paused), `phones.pause` and `phones.release`, as the editor's Present ›
+/// Phones… asks them.
+#[tauri::command]
+pub async fn operator_phones(
+    shell: State<'_, Shell>,
+    method: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let state = shell.host.lock().await.as_ref().map(|h| h.state.clone()).ok_or("No table is open. Press Present first.")?;
+    match method.as_str() {
+        "phones.list" => {
+            let welcome = state.hub.welcome(0);
+            Ok(serde_json::json!({
+                "participants": welcome["state"]["participants"],
+                "paused": state.hub.session().phones_paused,
+            }))
+        }
+        "phones.pause" | "phones.release" => {
+            let params = params.unwrap_or_else(|| serde_json::json!({}));
+            let answer = state.hub.request(mrs_host::Role::Dev, 0, &method, &params)?;
+            match method.as_str() {
+                "phones.release" if params.get("slot").is_none() => shell.operator.note("The round was ended from the operator window."),
+                "phones.pause" => shell.operator.note(if params["paused"] == true {
+                    "Phones paused from the operator window."
+                } else {
+                    "Phones let go on from the operator window."
+                }),
+                _ => {}
+            }
+            Ok(answer)
+        }
+        other => Err(format!("the operator window does not ask '{other}'")),
+    }
+}
+
+/// The guide's phone (#98, #847): its code, the address it opens and that address as a QR code
+/// (an SVG), for whoever runs the session. `url` is null while phones cannot join.
+#[tauri::command]
+pub async fn operator_guide(shell: State<'_, Shell>) -> Result<serde_json::Value, String> {
+    let state = shell.host.lock().await.as_ref().map(|h| h.state.clone()).ok_or("No table is open. Press Present first.")?;
+    let guide = state.hub.guide();
+    let svg = guide["url"].as_str().map(qr_svg).transpose()?;
+    Ok(serde_json::json!({ "code": guide["code"], "url": guide["url"], "svg": svg }))
+}
+
+/// A QR code as an SVG: dark on white with the quiet zone scanners need, as the editor draws it.
+fn qr_svg(text: &str) -> Result<String, String> {
+    let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).map_err(|e| format!("{e:?}"))?;
+    let quiet = 4;
+    let size = code.size() + quiet * 2;
+    let mut path = String::new();
+    for y in 0..code.size() {
+        for x in 0..code.size() {
+            if code.get_module(x, y) {
+                path.push_str(&format!("M{} {}h1v1h-1z", x + quiet, y + quiet));
+            }
+        }
+    }
+    Ok(format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges" role="img" aria-label="QR code for the guide's phone"><rect width="{size}" height="{size}" fill="#ffffff"/><path d="{path}" fill="#000000"/></svg>"##
+    ))
+}
+
 /// Sets the PIN. Changing one takes the one before.
 #[tauri::command]
 pub async fn operator_set_pin(shell: State<'_, Shell>, current: Option<String>, pin: String) -> Result<(), String> {
@@ -490,5 +586,11 @@ mod tests {
         assert!(mode.check("1357", Some(&saved)).unwrap_err().contains("Try again in"));
         // No PIN set: leaving is free.
         assert!(OperatorMode::default().check("", None).is_ok());
+    }
+
+    #[test]
+    fn the_guides_qr_is_an_svg() {
+        let svg = super::qr_svg("http://192.168.1.20:4170/guide?g=123456").unwrap();
+        assert!(svg.starts_with("<svg") && svg.contains("M4 4h1v1h-1z"), "a finder pattern starts at the quiet zone");
     }
 }

@@ -286,6 +286,43 @@ pub(super) fn text(p: &Value, key: &str, max: usize) -> Result<String, String> {
     }
 }
 
+/// This computer's host details (#839), in the recordings folder: never in a table, so a shared
+/// table carries nobody's contact.
+const HOST_FILE: &str = "host.json";
+
+/// Who is responsible for this computer's recordings and how to reach them, and the organiser's
+/// own words on the phones' notice (#530, #839). Set in Settings › This computer › Recording.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct HostDetails {
+    #[serde(default)]
+    pub contact: String,
+    #[serde(default)]
+    pub notice: String,
+}
+
+/// This computer's host details, or None before any are set.
+pub fn host_details(dir: &Path) -> Option<HostDetails> {
+    let text = std::fs::read_to_string(dir.join(HOST_FILE)).ok()?;
+    serde_json::from_str::<HostDetails>(&text).ok().filter(|d| !d.contact.trim().is_empty() || !d.notice.trim().is_empty())
+}
+
+/// Saves them; both empty forgets them.
+pub fn save_host_details(dir: &Path, details: &HostDetails) -> Result<(), String> {
+    let details = HostDetails {
+        contact: details.contact.trim().chars().take(200).collect(),
+        notice: details.notice.trim().chars().take(600).collect(),
+    };
+    let file = dir.join(HOST_FILE);
+    if details.contact.is_empty() && details.notice.is_empty() {
+        return match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("the host details could not be removed: {e}")),
+            _ => Ok(()),
+        };
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("the host details could not be saved: {e}"))?;
+    write_json(&file, &details).map_err(|e| format!("the host details could not be saved: {e}"))
+}
+
 pub(super) fn write_json(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(value).map_err(std::io::Error::other)? + "\n";
     let partial = path.with_extension("json.partial");
@@ -507,8 +544,21 @@ impl Hub {
             "recording.wrapup" => self.wrap_up(p),
             "recording.list" => Ok(json!({ "recordings": list_recordings(&self.recordings_dir()) })),
             "recording.status" => Ok(json!({ "recording": self.recording() })),
+            "recording.host" => self.host_details(p),
             other => Err(format!("unknown method '{other}'")),
         }
+    }
+
+    /// `recording.host` (#839): this computer's host details (who is responsible and how to
+    /// reach them, the notice for phones), or `{ set: { contact, notice } }` to change them.
+    /// Their home is Settings › This computer › Recording; a browser has no Settings window.
+    fn host_details(&self, p: &Value) -> Result<Value, String> {
+        let dir = self.recordings_dir();
+        if let Some(set) = p.get("set") {
+            let details = HostDetails { contact: text(set, "contact", 200)?, notice: text(set, "notice", 600)? };
+            save_host_details(&dir, &details)?;
+        }
+        Ok(json!({ "host": host_details(&dir) }))
     }
 
     fn start_recording(&self, p: &Value) -> Result<Value, String> {
@@ -519,11 +569,14 @@ impl Hub {
             return Err("phones are always asked before they are recorded".into());
         }
         let consent = true;
-        let notice = text(p, "notice", 600)?;
+        // Who is responsible and the notice come from this computer's host details (#839), unless
+        // the request says them itself (the command line, the MCP, tests).
+        let host = host_details(&self.recordings_dir()).unwrap_or_default();
+        let notice = if p.get("notice").is_some() { text(p, "notice", 600)? } else { host.notice };
+        let contact = if p.get("contact").is_some() { text(p, "contact", 200)? } else { host.contact };
         // The notice must say who is responsible and how to reach them (#530).
-        let contact = text(p, "contact", 200)?;
         if contact.is_empty() {
-            return Err("say who is responsible for the recording and how to reach them (contact)".into());
+            return Err("add who is responsible for recordings and how to reach them in Settings › This computer › Recording".into());
         }
         let (facilitator, purpose, notes) = (text(p, "facilitator", 120)?, text(p, "purpose", 400)?, text(p, "notes", 4000)?);
         let started = unix_ms();
@@ -980,7 +1033,7 @@ mod tests {
             .request(Role::Tv, 1, "recording.start", &json!({ "consent": false, "contact": C }))
             .unwrap_err()
             .contains("always asked"));
-        assert!(hub.request(Role::Tv, 1, "recording.start", &json!({})).unwrap_err().contains("contact"));
+        assert!(hub.request(Role::Tv, 1, "recording.start", &json!({})).unwrap_err().contains("responsible"));
         let catalogue: Catalogue = serde_json::from_str(&std::fs::read_to_string(dir.join(&id).join("recording.json")).unwrap()).unwrap();
         assert_eq!(catalogue.contact, C);
         assert_eq!(catalogue.keep_until, day(catalogue.started + KEEP_DAYS * 86_400_000), "kept one year");
@@ -1072,6 +1125,28 @@ mod tests {
         let longer = super::super::keep_recording_longer(&folder, "Paper under review").unwrap();
         assert!(longer.keep_until > catalogue.keep_until);
         assert_eq!(longer.kept_longer[0]["reason"], "Paper under review");
+    }
+
+    #[test]
+    fn a_recording_takes_this_computers_host_details() {
+        // #839: one home for who is responsible, kept beside the recordings, never in the table.
+        let dir = scratch_dir("host");
+        let mut hub = scratch_hub("recording-host");
+        hub.options.recordings_dir = Some(dir.clone());
+        assert_eq!(hub.request(Role::Dev, 1, "recording.host", &json!({})).unwrap()["host"], Value::Null);
+        let refused = hub.request(Role::Dev, 1, "recording.start", &json!({ "facilitator": "Sanjay" })).unwrap_err();
+        assert!(refused.contains("Settings"), "{refused}");
+        let set = json!({ "set": { "contact": C, "notice": "For a study of the square" } });
+        hub.request(Role::Dev, 1, "recording.host", &set).unwrap();
+        assert!(hub.request(Role::Phone, 1, "recording.host", &json!({})).is_err(), "phones do not read them");
+        let started = hub.request(Role::Guide, 1, "recording.start", &json!({ "facilitator": "Sanjay" })).unwrap();
+        let id = started["recording"]["id"].as_str().unwrap().to_string();
+        hub.request(Role::Dev, 1, "recording.stop", &json!({})).unwrap();
+        let catalogue: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(&id).join("recording.json")).unwrap()).unwrap();
+        assert_eq!((catalogue["contact"].as_str(), catalogue["notice"].as_str()), (Some(C), Some("For a study of the square")));
+        assert_eq!(list_recordings(&dir).len(), 1, "the details are not a recording");
+        save_host_details(&dir, &HostDetails::default()).unwrap();
+        assert_eq!(host_details(&dir), None, "both empty forgets them");
     }
 
     fn layer_of(hub: &Hub, id: &str) -> Value {

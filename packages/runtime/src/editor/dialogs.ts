@@ -14,6 +14,10 @@ import { Editor } from './editor.ts';
 import { button, type DialogId } from './editor.ts';
 import { add } from './file-keys.ts';
 import { bringIn } from './adding.ts';
+import { recordPanel } from '../record.ts';
+import { phonesPanel } from '../join.ts';
+import { guideCard } from './guide-card.ts';
+import { desktop } from './editor.ts';
 
 /**
  * Opens one of the dialogs, over the editor as it is; closing it comes back to where the
@@ -56,6 +60,26 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
     ed.modelImporter ??= new ModelImporter({ site: () => ed.store.state.site });
     ed.modelImporter.render();
     body.append(ed.modelImporter.element);
+<<<<<<< HEAD
+=======
+  } else if (id === 'record') {
+    // Record this session (#839). Who is responsible lives in Settings › This computer › Recording;
+    // in a browser, with no Settings window, the form edits it in place.
+    const invoke = desktop();
+    body.append(
+      recordPanel(ed.store, ed.connection, {
+        heading: false,
+        close: () => closeDialog(ed),
+        changeHost: invoke ? () => void invoke('open_settings', { page: 'recording' }).catch(() => {}) : undefined,
+      }),
+    );
+  } else if (id === 'phones') {
+    body.append(phonesPanel(ed.store, ed.connection, { heading: false }));
+  } else if (id === 'guide') {
+    body.append(guideCard((method, params) => ed.connection.request(method, params)));
+  } else if (id === 'feed') {
+    body.append(feedEditor({ store: ed.store, send: (method, params) => ed.send(method, params) }));
+>>>>>>> origin/main
   } else if (id === 'media') {
     body.append(el('div', 'ed-dialog-ribbon ed-ribbon'), ed.mediaTab.view, el('aside', 'ed-inspector ed-media-inspector'));
     void ed.mediaTab.load();

@@ -123,12 +123,12 @@ export function joinPanel(store: Store): HTMLElement {
 }
 
 /**
- * Looking after the phones (#335), on the operator's Developer window: pause them, let one go,
- * end the round (every phone goes and every sketch is cleared), and download what they did.
+ * Looking after the phones (#335): pause them, let one go, end the round (every phone goes and
+ * every sketch is cleared), and download what they did. In the editor's Present › Phones… (#847).
  */
-export function phonesPanel(store: Store, connection: Connection): HTMLElement {
+export function phonesPanel(store: Store, connection: Connection, options: { heading?: boolean } = {}): HTMLElement {
   const panel = el('section', 'phones-panel');
-  panel.append(el('h2', '', t('Phones')));
+  if (options.heading !== false) panel.append(el('h2', '', t('Phones')));
   const pause = el('label', 'phones-pause');
   const box = document.createElement('input');
   box.type = 'checkbox';
