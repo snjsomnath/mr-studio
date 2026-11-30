@@ -790,6 +790,17 @@ describe('for layer developers (#284)', () => {
       assert.deepEqual(grouped.structured.categories, [{ category: 'Match', count: 1 }]);
       assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.groups[0].colour, '@cat2');
       assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.credit, 'Source: Malmö stad');
+      // The Göteborg & Co preset (#833): one call, then its Events layer.
+      const ready = await call(client, 'add_feed', { site: '.', name: 'goteborg-events', preset: 'goteborg-co', sample: 'answer.json' });
+      assert.equal(ready.isError, false, ready.text);
+      const gbg = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds['goteborg-events'];
+      assert.deepEqual([gbg.source, gbg.preset, gbg.credit, gbg.pages.size_param], ['goteborg-co', 'goteborg-co', 'Source: goteborg.com/Göteborg & Co', 'per_page']);
+      assert.ok(gbg.groups.some((g: any) => g.name === 'Christmas' && g.season === '11-15/01-06'));
+      const recipe = ready.structured.layer_recipe;
+      assert.equal(recipe.data[0].dataset, 'goteborg-events');
+      assert.equal(recipe.motion.find((m: any) => m.block === 'place').props.effects['Music & stage'], 'light-cones');
+      const layer = await call(client, 'save_custom_layer', { site: '.', id: 'events', recipe });
+      assert.equal(layer.isError, false, layer.text);
     } finally {
       await client.close();
       rmSync(site, { recursive: true, force: true });

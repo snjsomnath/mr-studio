@@ -265,6 +265,20 @@
     return button;
   }
 
+  function presetAdder(preset) {
+    const button = el('button', { type: 'button' }, kindIcon(preset.kind), el('b', { textContent: preset.name }), el('span', { textContent: preset.purpose }));
+    button.title = `Add ${preset.name}`;
+    button.addEventListener('click', async () => {
+      try {
+        await api.save({ id: preset.id, kind: preset.kind, name: preset.name, url: preset.url, auth: 'none' });
+        await load();
+      } catch (error) {
+        showError(error);
+      }
+    });
+    return button;
+  }
+
   async function load() {
     const page = await api.page();
     templates = page.templates;
@@ -272,7 +286,9 @@
     $('empty').hidden = page.sources.length > 0;
     $('cards').replaceChildren(...page.sources.map(card));
     const have = new Set(page.sources.map((s) => s.kind));
-    $('add').replaceChildren(...templates.filter((t) => !(t.single && have.has(t.kind))).map(adder));
+    // Ready-made open feeds (#833), such as Göteborg & Co events: one click, nothing to fill in.
+    const ids = new Set(page.sources.map((s) => s.id));
+    $('add').replaceChildren(...templates.filter((t) => !(t.single && have.has(t.kind))).map(adder), ...(page.presets ?? []).filter((p) => !ids.has(p.id)).map(presetAdder));
   }
 
   load().catch(showError);

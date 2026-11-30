@@ -3,7 +3,7 @@
 // the table needs (title, when, where, category, link) with pickers, never typed names (#306).
 // Saved to site.json `feeds` with `feed.set`; the host fetches it from then on. Items that only
 // name a place are placed once by the author under Places (#825), kept as the feed's venue list.
-import { FEED_ROLES, FEED_ROLE_WORDS, OTHER_GROUP, categoryCounts, describeTime, resolvePalette, venueKey, feedFirstPage, fieldsOf, guessMapping, mapRows, placeItems, readPosition, readRows, readVenues, tableTimeZone } from '@mrstudio/sdk';
+import { FEED_ROLES, FEED_ROLE_WORDS, OTHER_GROUP, categoryCounts, feedPreset, describeTime, resolvePalette, venueKey, feedFirstPage, fieldsOf, guessMapping, mapRows, placeItems, readPosition, readRows, readVenues, tableTimeZone } from '@mrstudio/sdk';
 import type { FeedGroup, FeedMapping, FeedRole, MappedItem, ReadRow, RowsRead, SiteFeed, Venue } from '@mrstudio/sdk';
 import { colourPicker } from './builder.ts';
 import { el } from '../controls.ts';
@@ -125,7 +125,21 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
       problem = 'MR Studio could not list the sources on this computer.';
     }
     if (!feed.source) feed.source = sources.find((s) => s.kind === 'feed')?.id ?? sources[0]?.id ?? '';
+    usePreset();
     draw();
+  }
+
+  /**
+   * A new feed from a source with a ready-made reading (#833), such as Göteborg & Co: its address,
+   * pages, groups and credit are filled in, so Fetch a sample and Save are all that is left.
+   */
+  function usePreset() {
+    if (name && feeds()[name]) return;
+    const source = sources.find((s) => s.id === feed.source);
+    const preset = source ? feedPreset(source.id, source.url) : undefined;
+    if (!preset) return;
+    feed = { ...structuredClone(preset.feed), source: feed.source };
+    if (!name) name = Object.keys(feeds()).includes(preset.dataset) ? '' : preset.dataset;
   }
 
   async function fetchSample() {
@@ -373,7 +387,11 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
       section.append(el('p', 'ed-hint', 'First add the feed’s server under Settings, Sources and keys: choose Data feed, give its address and any key, and press Test.'));
       return section;
     }
-    const pick = select(sources.map((s) => [s.id, s.ready ? s.name : `${s.name} (needs a key)`]), feed.source, (v) => (feed.source = v));
+    const pick = select(sources.map((s) => [s.id, s.ready ? s.name : `${s.name} (needs a key)`]), feed.source, (v) => {
+      feed.source = v;
+      usePreset();
+      draw();
+    });
     const path = input(feed.path ?? '', '/v1/events?lang=en', (v) => (feed.path = v || undefined));
     const by = select(
       [['', 'One answer'], ['page', 'Page numbers (1, 2, 3…)'], ['offset', 'Offsets (0, 20, 40…)'], ['next', 'A next link in the answer']],
@@ -407,6 +425,8 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
       field('Licence', input(feed.licence ?? '', 'CC BY 4.0', (v) => (feed.licence = v || undefined)), 'Named beside the credit, if the data has one.'),
     );
     section.append(field('Name on the table', named, 'What layers call this dataset: lowercase letters, digits and dashes.'));
+    const preset = feedPreset(feed.preset);
+    if (preset) section.append(el('p', 'ed-hint', `Ready-made for ${preset.name}: address, pages, groups and credit are filled in. Fetch a sample, save, then make its layer under Insert, New custom layer. Photos in the feed are never fetched or shown.`));
     const go = el('button', 'ed-button', busy ? 'Fetching…' : read ? 'Fetch the sample again' : 'Fetch a sample');
     go.type = 'button';
     go.disabled = busy || !feed.source;

@@ -6,7 +6,7 @@ const http = require('node:http');
 test.use({ setup: 'editor' });
 
 /** A feed in Göteborg & Co's shape: two pages of two and one events, with pictures that must not travel. */
-function feedServer() {
+function feedServer(extra = {}) {
   const events = [
     { id: 1, title: { rendered: 'Julkonsert &#8211; Symfonikerna' }, link: 'https://example.org/1', featured_image: { url: 'https://example.org/1.jpg' },
       information: { place: 'Konserthuset', dates: [{ start: '2026-12-05 19:00', end: '2026-12-05 21:00' }], contact: { location: { lat: 57.6967, lng: 11.9792, address: 'Götaplatsen 8' } } }, pricing: { free: false } },
@@ -15,6 +15,7 @@ function feedServer() {
     { id: 3, title: { rendered: 'Julmarknad' }, link: 'https://example.org/3',
       information: { place: 'Liseberg', dates: [{ start: '2026-11-20', end: '2026-12-30' }], contact: { location: { lat: 57.6953, lng: 11.9918, address: 'Örgrytevägen 5' } } }, pricing: { free: false } },
   ];
+  for (const [id, more] of Object.entries(extra)) Object.assign(events.find((e) => String(e.id) === id), more);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     const page = Number(url.searchParams.get('page') ?? 1);
@@ -303,6 +304,44 @@ test("phones, the controller and the TV follow what is on as the guide scrubs (#
   await tv.locator('[data-panel="whatson/on-by-kind"]', { hasText: 'Sport' }).waitFor({ timeout: 15000 });
   await studio.shot(tv, 'feeds/832-tv');
   remote.close();
+});
+
+test('Göteborg & Co events: the source, the ready-made feed, then its layer from New custom layer (#833)', async ({ studio }) => {
+  const server = await feedServer({ 1: { categories: ['Music & concerts', 'Julmys'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets', 'Julmys'] } });
+  try {
+    // As Sources adds it, but at a stand-in server.
+    const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'goteborg-co', kind: 'feed', name: 'Göteborg & Co events', url: `http://127.0.0.1:${server.address().port}` }) });
+    assert.ok(added.ok, await added.text());
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.feed"]').click();
+    const dialog = editor.locator('dialog.is-feed');
+    // Everything is filled in: address, pages, name, credit.
+    await dialog.locator('.ed-hint', { hasText: 'Ready-made for Göteborg & Co events' }).waitFor();
+    assert.equal(await dialog.getByLabel('Address').inputValue(), '/v1/events?lang=en&order_by=eventdate');
+    assert.equal(await dialog.getByLabel('Name on the table').inputValue(), 'goteborg-events');
+    assert.equal(await dialog.getByLabel('Credit').inputValue(), 'Source: goteborg.com/Göteborg & Co');
+    await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
+    await dialog.locator('table.ed-feed-map').first().waitFor();
+    await studio.shot(dialog, 'feeds/833-ready-made');
+    await dialog.getByRole('button', { name: 'Add the feed' }).click();
+    await until(() => studio.saved().feeds?.['goteborg-events']?.preset === 'goteborg-co', 'the feed saved');
+    assert.ok(studio.saved().feeds['goteborg-events'].groups.some((g) => g.name === 'Christmas'));
+    await until(async () => (await fetch(`${studio.base}/api/feeds/goteborg-events`)).ok, 'the feed fetched');
+    await editor.keyboard.press('Escape');
+    // Step two: New custom layer, From a data feed.
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
+    const pick = editor.locator('dialog.lb-new');
+    await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).click();
+    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'goteborg-events'), 'the Events layer saved');
+    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'goteborg-events');
+    const place = recipe.motion.find((m) => m.block === 'place');
+    assert.deepEqual([place.props.motion, place.props.effects['Markets & festivals']], ['event-mix', 'festoon']);
+    await until(() => studio.savedLayers().some((l) => String(l.use).startsWith('custom:')), 'on the table');
+  } finally {
+    server.close();
+  }
 });
 
 test.describe('a feed not fetched yet', () => {

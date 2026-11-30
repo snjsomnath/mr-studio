@@ -46,6 +46,7 @@ import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mapRows, type FeedM
 import { readRows } from '../../sdk/src/readers.ts';
 import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/venues.ts';
 import { categoryCounts } from '../../sdk/src/feed-groups.ts';
+import { FEED_PRESETS, eventsLayer, feedPreset } from '../../sdk/src/feed-presets.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // The package version (the core release it was built with), stamped in by scripts/build.mjs.
@@ -1349,7 +1350,8 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       inputSchema: {
         site: z.string(),
         name: z.string().describe('The dataset name layers use: events'),
-        source: z.string().describe("The Sources connection's id, such as goteborg-co"),
+        preset: z.enum(FEED_PRESETS.map((p) => p.id) as [string, ...string[]]).optional().describe('A ready-made feed (#833): goteborg-co fills in the source, address, pages, groups and credit for Göteborg & Co events (open, no key; the person adds "Göteborg & Co events" in Sources and keys). The answer carries layer_recipe, its Events layer, for save_custom_layer'),
+        source: z.string().optional().describe("The Sources connection's id, such as goteborg-co. Required without preset"),
         path: z.string().optional().describe('Where the feed is on that server: /v1/events?lang=en'),
         list: z.string().optional().describe('Where the items are in a JSON answer: events, data.items'),
         pages: z
@@ -1374,7 +1376,23 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         other_colour: z.string().optional().describe('Its colour, default @neutral'),
       },
     },
-    async ({ site, name, source, path, list, pages, every_min, mapping, sample, display_name, venues, groups, other_group, other_colour, credit, licence }) => {
+    async ({ site, name, preset: presetId, source, path, list, pages, every_min, mapping, sample, display_name, venues, groups, other_group, other_colour, credit, licence }) => {
+      // A ready-made feed fills in what was not given (#833).
+      const preset = feedPreset(presetId);
+      if (preset) {
+        source ??= preset.source.id;
+        path ??= preset.feed.path;
+        list ??= preset.feed.list;
+        pages ??= preset.feed.pages;
+        every_min ??= preset.feed.every_min;
+        display_name ??= preset.feed.name;
+        groups ??= preset.feed.groups;
+        other_group ??= preset.feed.other_group;
+        other_colour ??= preset.feed.other_colour;
+        credit ??= preset.feed.credit;
+        licence ??= preset.feed.licence;
+      }
+      if (!source) return fail('Say which Sources connection the feed comes through (source), or give a preset.', undefined, { code: 'invalid_params', next: [] });
       if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return fail(`'${name}' must be lowercase letters, digits and dashes.`, undefined, { code: 'invalid_params', next: [] });
       let fields: string[] | undefined;
       let preview: unknown[] | undefined;
@@ -1429,16 +1447,18 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       let said = '';
       const out = editScene(site, (m) => {
         const bag = m as unknown as { feeds?: Record<string, SiteFeed> };
-        const feed: SiteFeed = { source, ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}), ...(groups?.length ? { groups } : {}), ...(other_group ? { other_group } : {}), ...(other_colour ? { other_colour } : {}), ...(credit ? { credit } : {}), ...(licence ? { licence } : {}) };
+        const feed: SiteFeed = { source: source!, ...(preset ? { preset: preset.id } : {}), ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}), ...(groups?.length ? { groups } : {}), ...(other_group ? { other_group } : {}), ...(other_colour ? { other_colour } : {}), ...(credit ? { credit } : {}), ...(licence ? { licence } : {}) };
         const had = Boolean(bag.feeds?.[name]);
         bag.feeds = { ...(bag.feeds ?? {}), [name]: feed };
         const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';
         said = `${had ? 'Replaced' : 'Added'} the feed '${name}' through the source '${source}'.${words} The person needs '${source}' in Sources and keys (a Data feed) on the computer that runs the table. Layers read it as dataset "${name}".`;
         return { message: said };
       });
-      if (out.isError || !fields) return out;
+      if (out.isError) return out;
+      const layerRecipe = preset ? eventsLayer(name, display_name ?? name, preset.effects) : undefined;
+      if (!fields) return layerRecipe ? reply(said, { layer_recipe: layerRecipe, next: [`Save layer_recipe with save_custom_layer to show it on the table.`] }) : out;
       const placesNext = unknownPlaces?.length ? [`${unknownPlaces.length} places have no position (unknown_places). Ask the person where they are, or for a map link, then call add_feed again with venues. Never guess a position.`] : [];
-      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, next: [...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
+      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, ...(layerRecipe ? { layer_recipe: layerRecipe } : {}), next: [...(layerRecipe ? ['Save layer_recipe with save_custom_layer to show it on the table.'] : []), ...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
     },
   );
 

@@ -182,6 +182,7 @@ const lightCones = effect(
   {
     id: 'light-cones', label: 'Concert light', about: 'Light cones sweep out from the venue and catch the roofs around it. Before it starts one beam searches; at the start the cones open.',
     knobs: [REACH, knob('beams', 'Beams', 2, 8, 1, 4)],
+    uses: ['buildings'],
   },
   (c, i, g) => {
     const { p, t } = c;
@@ -224,6 +225,7 @@ const paint = effect(
   {
     id: 'paint', label: 'Paint and colour', about: 'Paint swirls out from the venue and fills the buildings around it, nearest first. Before it starts a single stroke circles; at the start colour splashes out.',
     knobs: [REACH, knob('swirls', 'Swirls', 2, 10, 1, 5), knob('fill_s', 'Fills in', 1, 30, 1, 6, ' s')],
+    uses: ['buildings'],
   },
   (c, i, g) => {
     const { p, t } = c;
@@ -273,6 +275,7 @@ const snow = effect(
   {
     id: 'snow', label: 'Snow and Santa', about: 'Snow falls round the venue and settles on the roofs; elves scurry, presents appear, and Santa’s sleigh flies over at the start and now and then.',
     knobs: [REACH, knob('snow', 'Snowfall', 0.2, 3, 0.05, 1, '×')],
+    uses: ['buildings'],
   },
   (c, i, g) => {
     const { p, t } = c;
@@ -342,6 +345,7 @@ const crowdWave = effect(
   {
     id: 'crowd-wave', label: 'Crowd wave', about: 'A wave rolls over the buildings round the venue and cameras flash. Before it starts the crowd gathers; afterwards it spreads out again.',
     knobs: [REACH, knob('wave_s', 'Wave every', 1, 6, 0.1, 2.6, ' s')],
+    uses: ['buildings'],
   },
   (c, i, g) => {
     const { p, t } = c;
@@ -485,6 +489,7 @@ const tours = effect(
   {
     id: 'tours', label: 'Tour travellers', about: 'Groups of travellers walk a loop from the venue past the sights nearby, and each sight lights up as they pass. The route draws itself in before it starts.',
     knobs: [REACH, knob('groups', 'Groups', 1, 6, 1, 3)],
+    uses: ['buildings'],
   },
   (c, i, g) => {
     const { p, t } = c;
@@ -554,6 +559,7 @@ const mix: PlaceMotionDef = {
   id: 'event-mix', group: 'Event effects', label: 'Each kind its own', about: 'Each kind of event gets its own effect: concerts their light cones, exhibitions paint, Christmas markets snow. Pick the effect for each kind below.',
   data: 'events', columns: ['start', 'end', 'group', 'category'], extra: EXTRA,
   knobs: [REACH],
+  uses: ['streets', 'buildings'],
   create(env) {
     const rows = env.rows ?? [];
     const by = typeof env.options?.effects_by === 'string' ? env.options.effects_by : 'group';

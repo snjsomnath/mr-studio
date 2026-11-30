@@ -6305,6 +6305,38 @@ declare module "@mrstudio/sdk/raster-look" {
      */
     export function rasterPicture(field: FieldFrame, props: RasterProps, palette: ResolvedPalette): RasterPicture;
 }
+declare module "@mrstudio/sdk/feed-presets" {
+    import type { CustomLayer, SiteFeed } from "@mrstudio/sdk/types";
+    export interface FeedPreset {
+        id: string;
+        /** What Sources and the Data feed dialog call it. */
+        name: string;
+        purpose: string;
+        /** The Sources connection it reads through: open, no key. */
+        source: {
+            id: string;
+            name: string;
+            url: string;
+        };
+        /** The feed as site.json keeps it, without `source` (the connection's id). */
+        feed: Omit<SiteFeed, 'source'>;
+        /** The feed's name on a table that has none yet. */
+        dataset: string;
+        /** The effect each group plays (#830), by group name. */
+        effects: Record<string, string>;
+        /** Where the provider's terms are. */
+        terms: string;
+    }
+    export const FEED_PRESETS: readonly FeedPreset[];
+    /** A preset by its id, or the one whose address a source has. */
+    export function feedPreset(id: string | undefined, url?: string): FeedPreset | undefined;
+    /**
+     * A layer for a feed of events (#833): dots coloured by group and spaced out where several share a
+     * spot (#827), shown while each is on through the next seven days (#828), each group with its
+     * effect (#830). Phones, the controller and the TV get What's on (#832) and the credit (#831).
+     */
+    export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): CustomLayer;
+}
 declare module "@mrstudio/sdk/isovist" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { XY } from "@mrstudio/sdk/table-space";
@@ -6903,6 +6935,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/places";
     export * from "@mrstudio/sdk/place-motions";
     export { EVENT_EFFECTS, EVENT_EFFECT_IDS, ambientGlow, eventEffectFor } from "@mrstudio/sdk/event-effects";
+    export * from "@mrstudio/sdk/feed-presets";
     export * from "@mrstudio/sdk/networks";
     export * from "@mrstudio/sdk/voices";
     export * from "@mrstudio/sdk/audio";

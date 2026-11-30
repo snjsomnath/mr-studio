@@ -191,6 +191,26 @@ pub const TEMPLATES: [Template; 11] = [
     },
 ];
 
+/// A ready-made connection (#833): an open feed that needs no key, added from Sources in one
+/// click. Its feed reading (address, pages, groups, credit) is the SDK's `FEED_PRESETS` entry of
+/// the same id, which the Data feed dialog fills in.
+#[derive(Clone, Debug, Serialize)]
+pub struct Preset {
+    pub id: &'static str,
+    pub kind: Kind,
+    pub name: &'static str,
+    pub purpose: &'static str,
+    pub url: &'static str,
+}
+
+pub const PRESETS: [Preset; 1] = [Preset {
+    id: "goteborg-co",
+    kind: Kind::Feed,
+    name: "Göteborg & Co events",
+    purpose: "What is on in Göteborg, from goteborg.com: concerts, exhibitions, Christmas markets, sport and tours. Open, no key",
+    url: "https://api.goteborg.com",
+}];
+
 pub fn template(kind: Kind) -> &'static Template {
     TEMPLATES.iter().find(|t| t.kind == kind).expect("every kind has a template")
 }
@@ -449,7 +469,7 @@ impl Sources {
 
     /// What the Sources page shows: the connections and the kinds that can be added.
     pub fn page(&self) -> Value {
-        json!({ "sources": self.list(), "templates": TEMPLATES, "file": self.path })
+        json!({ "sources": self.list(), "templates": TEMPLATES, "presets": PRESETS, "file": self.path })
     }
 
     /// Adds or changes a connection, and stores or forgets its key.
@@ -950,6 +970,26 @@ mod tests {
         assert!(!v.ready, "a key is still needed");
         assert_eq!(v.connection.has_secret, Some(false));
         assert!(sources.save(change(Kind::Mapbox)).is_err(), "one Mapbox per computer");
+    }
+
+    #[test]
+    fn a_ready_made_feed_is_added_open_under_its_own_id() {
+        // #833: Sources offers Göteborg & Co events; the editor's Data feed fills in the rest.
+        let sources = Sources::in_memory();
+        let page = sources.page();
+        let preset = page["presets"].as_array().unwrap().iter().find(|p| p["id"] == "goteborg-co").unwrap().clone();
+        assert_eq!(preset["kind"], "feed");
+        let view = sources
+            .save(Change {
+                id: Some("goteborg-co".into()),
+                name: preset["name"].as_str().map(Into::into),
+                url: preset["url"].as_str().map(Into::into),
+                auth: Some(Auth::None),
+                ..change(Kind::Feed)
+            })
+            .unwrap();
+        assert_eq!((view.connection.id.as_str(), view.connection.url.as_str()), ("goteborg-co", "https://api.goteborg.com"));
+        assert!(view.ready, "open, no key");
     }
 
     #[test]

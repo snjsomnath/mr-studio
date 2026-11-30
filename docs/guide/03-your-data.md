@@ -15,6 +15,10 @@
 
 Events, a calendar or a sensor service change from day to day. Instead of a file, bring them in as a **data feed**, which MR Studio fetches again on a timer:
 
+**Göteborg & Co events** take two steps: under **Settings, Sources and keys**, add **Göteborg & Co events** (open, no key); then on the **Insert** tab choose **Data feed**, where everything is already filled in, press **Fetch a sample** and **Add the feed**. On the **Insert** tab, **New custom layer** lists the feed under **From a data feed**: pick it for a layer of dots that show while each event is on, with an effect for each kind of event and What's on for phones. The credit `Source: goteborg.com/Göteborg & Co` comes with it. Photos from the feed are never fetched or shown.
+
+Any other feed:
+
 1. Under **Settings, Sources and keys**, add a **Data feed** with the feed's address and any key, and press **Test**. Keys stay on this computer.
 2. On the **Insert** tab, choose **Data feed**. Pick the source, say where the feed is on its server (such as `/v1/events?lang=en`) and how it pages, and press **Fetch a sample**. Fill in **Credit** with what the source asks you to show, such as `Source: goteborg.com/Göteborg & Co`, and its **Licence** if it has one. Any layer showing the feed then carries the credit on the controller.
 3. Match the fields: for each of **Title**, **Starts**, **Ends** (or **Dates**, a list), **Longitude** and **Latitude**, **Place**, **Category** and **Link**, pick the field that holds it. MR Studio guesses most of them, shows the first item as it reads it ("Sat 5 Dec 2026, 19:00, Stockholm time"), and says how many items have a place on the map. Pictures from feeds are never brought to the table.
