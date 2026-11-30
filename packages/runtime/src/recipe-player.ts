@@ -6,6 +6,12 @@
 // the table stays live and nothing replays unless the data changed.
 
 import {
+  datasetUrl,
+  feedAt,
+  feedToGeojson,
+  feedCredits,
+  readVenues,
+  sunPosition,
   applyLookExpressions,
   boundFilters,
   boundOverrides,
@@ -45,11 +51,8 @@ const FADE_S = 0.8;
 const files = new Map<string, Promise<GeoJsonCollection>>();
 
 /** Where a data entry's file is served, or null for map services (drawn by the WMS layer, not here). */
-export function dataUrl(data: RecipeData, site: Pick<SiteInfo, 'data'>): string | null {
-  if (data.dataset) {
-    const path = site.data?.[data.dataset];
-    return typeof path === 'string' ? `/site/${path}` : null;
-  }
+export function dataUrl(data: RecipeData, site: Pick<SiteInfo, 'data' | 'feeds'>): string | null {
+  if (data.dataset) return datasetUrl(site, data.dataset);
   if (data.path) return `/site/${data.path}`;
   return null;
 }
@@ -76,6 +79,13 @@ export function loadData(url: string): Promise<GeoJsonCollection> {
   if (!file) {
     file = fetch(url).then(async (response) => {
       if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      // A web feed (#820) is read and mapped into points as site.json says (#822).
+      const feed = feedAt(url);
+      if (feed) {
+        // Items that only name a venue take its spot from the table's venue list (#825).
+        const venues = feed.feed.venues ? await fetch(`/site/${feed.feed.venues}`).then((r) => (r.ok ? r.text() : '')).catch(() => '') : '';
+        return feedToGeojson(feed.feed, await response.text(), response.headers.get('content-type') ?? undefined, {}, readVenues(venues)) as GeoJsonCollection;
+      }
       if (/\.csv$/i.test(url)) return csvPoints(await response.text());
       const parsed = (await response.json()) as GeoJsonCollection;
       if (parsed?.type !== 'FeatureCollection' || !Array.isArray(parsed.features)) throw new Error(`${url} is not GeoJSON`);
@@ -103,7 +113,7 @@ export function loadTable(url: string): Promise<Record<string, unknown>[]> {
 }
 
 /** A site dataset by name, or a file in the site folder by path. */
-function siteFile(name: string, site: Pick<SiteInfo, 'data'>): string | null {
+function siteFile(name: string, site: Pick<SiteInfo, 'data' | 'feeds'>): string | null {
   return dataUrl({ id: name, dataset: name }, site) ?? (/\.[a-z0-9]+$/i.test(name) ? `/site/${name}` : null);
 }
 
@@ -207,6 +217,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       ctx.onCleanup(() => sounds.stop());
       let dataKey = '';
       let styleKey = '';
+      /** A jump on the time strip while playing (#829), taken by the next frame. */
+      let jump: number | null = null;
       let time = 0;
       let loading: Promise<void> | null = null;
       /** Where Next is in a place motion that steps (#341), and the time it got there. */
@@ -286,6 +298,9 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         const nextData = JSON.stringify([recipe.data ?? [], networks(), placeNeeds()]);
         if (nextData !== dataKey) {
           dataKey = nextData;
+          // The credits of the feeds it reads (#831), for the controller's Credits page.
+          const credits = feedCredits(recipe, ctx.site.feeds);
+          ctx.publish({ source: credits.length ? credits.join(' · ') : null });
           loading = loadAll().then(() => {
             loading = null;
           });
@@ -307,7 +322,23 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             if (motion.gravity) motion.gravity = { ...motion.gravity, streets: streets.get(String(motion.gravity.network ?? 'roads')) };
             if (motion.sound) motion.sound = { ...motion.sound, stage: sounds };
             // Through time (#95): the controller's Play and When hold the sweep where it is put.
-            if (motion.timeline) motion.timeline = { ...motion.timeline, position: () => (ctx.params.time_play === false ? Number(ctx.params.time_at) / 100 : null) };
+            if (motion.timeline) {
+              // Things that start and end (#828, #829): the controller picks the period and the pace.
+              const period = typeof ctx.params.time_period === 'string' && ctx.params.time_period ? { period: ctx.params.time_period } : {};
+              const speed = Number(ctx.params.time_speed) > 0 ? { speed: Number(ctx.params.time_speed) } : {};
+              motion.timeline = {
+                ...motion.timeline,
+                ...period,
+                ...speed,
+                position: () => {
+                  if (ctx.params.time_play === false) return Number(ctx.params.time_at) / 100;
+                  // A jump on the time strip while playing: play carries on from there.
+                  const at = jump;
+                  jump = null;
+                  return at;
+                },
+              };
+            }
             if (motion.network) {
               const f = networkFiles(motion.network);
               motion.network = {
@@ -335,7 +366,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             }
             // A look's own worked-out columns and "where" rule (#669), then the controller's "show only".
             const own = applyLookExpressions((block.data && shapes.get(block.data)) || EMPTY, block.props, vars);
-            return compileLook(block, filterShapes(own, filters[block.id]), palette, mm, motion, overrides.look[block.id]);
+            return compileLook(block, filterShapes(own, filters[block.id]), palette, mm, { ...motion, table: { width: frame.width, height: frame.height } }, overrides.look[block.id]);
           })
           .filter((look): look is CompiledLook => look !== null);
         drawRasters(overrides.look);
@@ -438,6 +469,11 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       if (Number(ctx.params.network_at) > 0) seek();
       let shownStep = -1;
       let shownTime: string | null = null;
+      let sinceBars = 1;
+      let shownShare: number | null = null;
+      let barsKey = '';
+      let sinceOn = 1;
+      let onKey = '';
 
       ctx.onFrame((dt) => {
         time += dt;
@@ -456,9 +492,42 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         // The year or date on show, for the controller's Now panel (#95).
         const timed = looks.find((look) => look.timeLabel);
         const label = timed ? timed.timeLabel!(time) : null;
-        if (label !== shownTime) {
+        // Where the play head is in the period, for the time strip's marker (#829), to a tenth of a percent.
+        const share = timed?.timeShare ? Math.round(timed.timeShare(time) * 1000) / 10 : null;
+        if (label !== shownTime || share !== shownShare) {
           shownTime = label;
-          ctx.publish({ time_label: label });
+          shownShare = share;
+          ctx.publish({ time_label: label, ...(share !== null ? { time_share: share } : {}) });
+        }
+        // The controller's time strip (#829): items per hour by group, night, starts. Worked out
+        // again only when the looks or the hour change.
+        sinceBars += dt;
+        if (sinceBars >= 1) {
+          sinceBars = 0;
+          const striped = looks.find((look) => look.bars);
+          const bars = striped ? striped.bars!({ where: ctx.site.origin, sunAltitude: (ms, lat, lon) => sunPosition(ms, lat, lon).altitude }) : null;
+          const key = bars ? JSON.stringify([bars.from, bars.to, bars.starts, bars.groups]) : '';
+          if (key !== barsKey) {
+            barsKey = key;
+            ctx.publish({ time_bars: bars });
+          }
+        }
+        // What is on at the play head (#832): the phones' list, the controller's, the TV's count.
+        sinceOn += dt;
+        if (sinceOn >= 0.5) {
+          sinceOn = 0;
+          const listed = looks.find((look) => look.onNow);
+          const on = listed ? listed.onNow!(time) : null;
+          const key = on ? JSON.stringify([on.label, on.total, on.items.map((i) => [i.id, i.state])]) : '';
+          if (key !== onKey) {
+            onKey = key;
+            ctx.publish({
+              whats_on: on,
+              on_total: on ? on.total : null,
+              on_caption: on ? (on.total === 1 ? `${on.label} · 1 on` : `${on.label} · ${on.total} on`) : null,
+              on_groups: on ? on.groups.slice(0, 6).map((g) => ({ label: g.name, value: g.count, ...(g.colour ? { slot: g.colour } : {}) })) : null,
+            });
+          }
         }
         sounds.audible = hearsSound();
         const view = surface.begin(time);
@@ -495,6 +564,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           if (changed.includes('play')) wanted = String(ctx.params.play ?? '').trim();
           if (changed.includes('network_play')) clock.playing = ctx.params.network_play !== false;
           if (changed.includes('network_at')) seek();
+          const events = (recipe.motion ?? []).some((m) => m.block === 'timeline' && m.props?.end_column);
+          if (events && changed.includes('time_at') && ctx.params.time_play !== false) jump = Number(ctx.params.time_at) / 100;
           refresh();
         },
         tool: (input) => {

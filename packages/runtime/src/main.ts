@@ -1,4 +1,4 @@
-import { Connection } from '@mrstudio/sdk';
+import { Connection, setSiteFeeds } from '@mrstudio/sdk';
 import { reportErrors } from './diagnostics.ts';
 import { meter } from './perf.ts';
 import { fitRail } from './rail-fit.ts';
@@ -191,6 +191,11 @@ async function main() {
   // A new front edge or ribbons (#62) only moves the ribbons: the table takes it in place.
   let tableChanged: (() => void) | null = null;
   connection.on('site.changed', (p: { site?: SiteInfo; table_only?: boolean }) => {
+    // The editor stays open: a feed added or changed (#822) is mapped as it now says.
+    if (p?.site) {
+      setSiteFeeds(p.site.feeds);
+      if (editing) store.state.site.feeds = p.site.feeds;
+    }
     if (p?.table_only && p.site) {
       store.state.site.table = p.site.table;
       tableChanged?.();

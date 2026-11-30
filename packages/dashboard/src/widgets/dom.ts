@@ -13,6 +13,8 @@ export function setText(node: HTMLElement, text: string): void {
 
 /** The CSS colour of a data slot, 1 to 6. */
 export function slotColor(slot: unknown, fallback = 1): string {
+  // A colour of the layer's own (a feed group's, #832) is used as it is.
+  if (typeof slot === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([0-9., ]+\))$/i.test(slot)) return slot;
   const n = Number.isInteger(slot) && (slot as number) >= 1 && (slot as number) <= 6 ? slot : fallback;
   return `var(--mrs-data-${n})`;
 }

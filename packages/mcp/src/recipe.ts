@@ -7,6 +7,7 @@ import { isIconFile } from '../../sdk/src/icon-files.ts';
 import { ARROWS, ICON_NAMES as MARK_ICONS, POINT_SHAPES } from '../../sdk/src/marks.ts';
 import { PALETTE_SETS, PALETTE_SLOTS } from '../../sdk/src/palette.ts';
 import { PLACE_MOTION_IDS } from '../../sdk/src/place-motions.ts';
+import { EVENT_TIME_DEFAULTS } from '../../sdk/src/event-time.ts';
 import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe.ts';
 import { EXPRESSION_OPERATORS } from '../../sdk/src/expression.ts';
 import { readShapes, type GeoJsonCollection } from '../../sdk/src/blocks/sources.ts';
@@ -30,7 +31,8 @@ export const RECIPE_VOCABULARY = {
   look: Object.fromEntries(Object.entries(LOOK_DEFAULTS).map(([k, v]) => [k, [...Object.keys(v), 'legend', 'columns', 'where']])) as Record<Look, string[]>,
   /** Safe expressions (#669): each operator with one line on what it does. */
   expression_operators: EXPRESSION_OPERATORS,
-  motion: Object.fromEntries(Object.entries(MOTION_DEFAULTS).map(([k, v]) => [k, Object.keys(v)])) as Record<string, string[]>,
+  // A timeline over things that start and end also takes the event time settings (#828).
+  motion: Object.fromEntries(Object.entries(MOTION_DEFAULTS).map(([k, v]) => [k, k === 'timeline' ? [...Object.keys(v), ...Object.keys(EVENT_TIME_DEFAULTS)] : Object.keys(v)])) as Record<string, string[]>,
   motions_for: MOTIONS_FOR as Record<Look, string[]>,
   place_motions: [...PLACE_MOTION_IDS],
   palette_slots: [...PALETTE_SLOTS],

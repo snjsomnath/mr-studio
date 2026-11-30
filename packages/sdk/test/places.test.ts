@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ARRIVAL_S, PLACE_MOTIONS, PLACE_DATA_HELP, placeData, placeFit, placeMotion, placeSpacing, placeStepTitles, placeUnit, resolvePalette } from '../src/index.ts';
+import { ARRIVAL_S, EVENT_EFFECT_IDS, PLACE_MOTIONS, ambientGlow, eventEffectFor, PLACE_DATA_HELP, placeData, placeFit, placeMotion, placeSpacing, placeStepTitles, placeUnit, resolvePalette } from '../src/index.ts';
 import type { Pen, Shapes, Spot, View } from '../src/index.ts';
 
 const spots: Spot[] = [
@@ -55,8 +55,8 @@ test('every place motion draws on a pen without throwing, and says what data it 
   const view: View = { pen, scale: 2, time: 0, detail: 1, toPx: ([x, y]) => [x * 2, y * 2] };
   const palette = resolvePalette();
   const data = placeData(spots, {}, {}, { streets: grid(), buildings, targets: { paths: [], areas: [], spots: [{ id: 't', point: [300, 300], properties: {} }] } }, palette, { width: 500, height: 500 });
-  assert.equal(PLACE_MOTIONS.length, 22);
-  assert.equal(new Set(PLACE_MOTIONS.map((m) => m.id)).size, 22);
+  assert.equal(PLACE_MOTIONS.length, 29, 'the 22 place motions and the 7 event effects (#830)');
+  assert.equal(new Set(PLACE_MOTIONS.map((m) => m.id)).size, 29);
   for (const def of PLACE_MOTIONS) {
     assert.ok(def.data in PLACE_DATA_HELP, `${def.id} names a data setup the ? panel knows`);
     const motion = def.create({ data, props: {}, u: placeUnit(0.5), palette });
@@ -102,4 +102,38 @@ test('a place motion that steps draws nothing, then the places, then the motion 
   motion.draw(view, 5 + 3 * ARRIVAL_S, 1);
   assert.ok(drawn > first, 'more places later');
   assert.deepEqual(placeStepTitles('pilgrims'), ['The places', 'Pilgrims']);
+});
+
+test('event effects play a prelude, a start, the effect and a wind-down, on any points (#830)', () => {
+  let drawn = 0;
+  const pen = new Proxy({}, { get: (_, key) => (key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : key === 'fill' || key === 'drawImage' || key === 'fillRect' ? () => drawn++ : () => {}), set: () => true }) as unknown as Pen;
+  const view: View = { pen, scale: 2, time: 0, detail: 1, toPx: ([x, y]) => [x * 2, y * 2] };
+  const palette = resolvePalette();
+  const data = placeData(spots, {}, {}, { streets: grid(), buildings }, palette, { width: 500, height: 500 });
+  assert.deepEqual(EVENT_EFFECT_IDS, ['light-cones', 'paint', 'snow', 'crowd-wave', 'festoon', 'tours']);
+  for (const id of ['event-mix', ...EVENT_EFFECT_IDS]) {
+    const def = placeMotion(id)!;
+    assert.equal(def.group, 'Event effects');
+    for (const phase of ['off', 'coming', 'starting', 'on', 'winding'] as const) {
+      const g = { off: 0, coming: 0.35, starting: 1, on: 1, winding: 0.4 }[phase];
+      const motion = def.create({ data, props: {}, u: placeUnit(0.5), palette, envelope: () => ({ alpha: g, fresh: phase === 'starting' ? 0.5 : 0, phase, age: phase === 'coming' ? -5 : 4 }) });
+      drawn = 0;
+      for (let t = 0; t < 2; t += 0.25) motion.draw(view, t, 1);
+      if (phase === 'off') assert.equal(drawn, 0, `${id} draws nothing while its event is off`);
+      else assert.ok(drawn > 0, `${id} draws while ${phase}`);
+    }
+    // No times: each place plays the sequence on its own.
+    drawn = 0;
+    const own = def.create({ data, props: {}, u: placeUnit(0.5), palette });
+    for (let t = 0; t < 20; t += 0.5) own.draw(view, t, 1);
+    assert.ok(drawn > 0, `${id} plays without times`);
+  }
+  const phases = new Set(Array.from({ length: 36 }, (_, s) => ambientGlow(0, s * 0.5).phase));
+  assert.deepEqual([...phases].sort(), ['coming', 'off', 'on', 'starting', 'winding']);
+  assert.equal(eventEffectFor('Konserter'), 'light-cones');
+  assert.equal(eventEffectFor('Julmarknad'), 'snow');
+  assert.equal(eventEffectFor('Konst & design'), 'paint');
+  assert.equal(eventEffectFor('Stadsvandring'), 'tours');
+  assert.equal(eventEffectFor('Sport'), 'crowd-wave');
+  assert.equal(eventEffectFor('Something else'), 'festoon');
 });

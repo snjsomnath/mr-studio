@@ -45,6 +45,11 @@ export interface RangeControl extends ControlBase {
    * Time slider is a share of its series but reads "19:00" (#338).
    */
   shows?: string;
+  /**
+   * A shared value with a time strip to draw behind the slider (#829): items per hour by group,
+   * night shaded, and where items start (`EventBars`). Tapping the strip jumps there.
+   */
+  bars?: string;
 }
 export interface SelectControl extends ControlBase {
   type: 'select';
@@ -602,6 +607,8 @@ export interface SiteInfo {
   } | null;
   /** Datasets layers may read, by name: site-relative paths served under `/site/`. */
   data: Record<string, string>;
+  /** Datasets from web feeds (#820), by name: fetched by the host through Sources, read at `/api/feeds/<name>`. */
+  feeds?: Record<string, SiteFeed>;
   tv?: TvConfig | null;
   /** How the table's surfaces render (#134). Without it, `good`. */
   /** How the table renders (#134) and its interface sounds' volume, 0 to 1 (#703). */
@@ -612,6 +619,38 @@ export interface SiteInfo {
   mesh?: SiteMesh;
   /** The credit lines the table's data asks for (#731), each once, for the Credits page. */
   attributions?: string[];
+}
+
+/** A dataset from a web feed (#820), as site.json writes it. */
+export interface SiteFeed {
+  name?: string;
+  /** The connection in Sources it is fetched through. */
+  source: string;
+  path?: string;
+  /** Where the list of items is in a JSON answer, as dotted keys. */
+  list?: string;
+  pages?: { by: 'page' | 'offset' | 'next'; param?: string; size_param?: string; size?: number; next?: string; max?: number };
+  every_min?: number;
+  preset?: string;
+  /** Which field fills each role of an item (#822). Guessed when left out. */
+  mapping?: import('./feed-map.ts').FeedMapping;
+  /** The venue list (#825): a CSV in the table's folder (name, aliases, lon, lat) giving items without coordinates a spot. */
+  venues?: string;
+  /** The category map (#826): provider categories folded into groups, tried in order. */
+  groups?: import('./feed-groups.ts').FeedGroup[];
+  /** The credit the source asks for (#831), shown while a layer reading the feed is on, and its licence. */
+  credit?: string;
+  licence?: string;
+  /** The group of items no group takes, and its colour. Default `Other`, `@neutral`. */
+  other_group?: string;
+  other_colour?: string;
+}
+
+/** Where a site dataset is read from: a file under `/site/`, or a feed at `/api/feeds/<name>` (#820). Null when the site has neither. */
+export function datasetUrl(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): string | null {
+  if (site.feeds?.[name]) return `/api/feeds/${encodeURIComponent(name)}`;
+  const path = site.data?.[name];
+  return typeof path === 'string' ? `/site/${path}` : null;
 }
 
 /** A placed 3D model: a file in the site folder and the numbers that put it on the ground. */

@@ -327,6 +327,13 @@
           },
           "description": "Datasets layers may read, by name, as site-relative paths served under `/site/`.\nHolds the scene's `buildings` and `trees` and everything in the manifest's `data`."
         },
+        "feeds": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Feed"
+          },
+          "description": "Datasets from web feeds (#820), by name, served at `/api/feeds/<name>` as last fetched."
+        },
         "tv": {
           "description": "The site's TV dashboard settings (theme, pages), as written. Validated on the TV by `@mrstudio/dashboard`."
         },
@@ -853,6 +860,307 @@
         "width_px",
         "height_px"
       ]
+    },
+    "Feed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its name for people. Default: the dataset's name."
+        },
+        "source": {
+          "type": "string",
+          "description": "The connection in Sources it is fetched through (its id), which holds the server and any key."
+        },
+        "path": {
+          "type": "string",
+          "description": "The address on that server: a path such as `/v1/events?lang=en`, added to the\nconnection's address, or a whole address on the same server."
+        },
+        "list": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`).\nNeeded for paging; pages' lists are joined into one answer."
+        },
+        "pages": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedPages"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How to ask for the next page. Without it, one request."
+        },
+        "every_min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Minutes between fetches. Default 60; at least 5."
+        },
+        "preset": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The ready-made reading this feed was set up with (`goteborg-co`), for the editor."
+        },
+        "venues": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The table's venue list for this feed (#825), a CSV in the site folder (`name`, `aliases`,\n`lon`, `lat`): items without coordinates take their venue's spot."
+        },
+        "mapping": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedMapping"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which field fills each role of an item (#822): `{ \"title\": \"title.rendered\", \"dates\":\n\"information.dates\", \"lat\": \"...\", \"keep\": [\"pricing.free\"] }`. Guessed when left out."
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeedGroup"
+          },
+          "description": "The category map (#826): the provider's categories folded into groups, tried in order."
+        },
+        "credit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The credit the source asks for (#831), shown while a layer reading this feed is on:\n\"Source: goteborg.com/Göteborg & Co\"."
+        },
+        "licence": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its licence, named beside the credit: \"CC BY 4.0\"."
+        },
+        "other_group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The group of items no group takes. Default \"Other\"."
+        },
+        "other_colour": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its colour: a palette slot or `#rrggbb`. Default `@neutral`."
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "description": "A dataset from a web feed (#820). Contract in docs/contracts/site.md, \"Feeds\"."
+    },
+    "FeedPages": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/FeedPaging",
+          "description": "`page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (an address in the answer)."
+        },
+        "param": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The query parameter that carries the page or offset (`page`, `offset`, `start`)."
+        },
+        "size_param": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The query parameter for the page size (`per_page`, `limit`), and the size asked for."
+        },
+        "size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "With `by: next`, where the next page's address is in the answer, as dotted keys (`links.next`)."
+        },
+        "max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The most pages fetched. Default and most: 50."
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "description": "How a feed asks for its pages (#820)."
+    },
+    "FeedPaging": {
+      "type": "string",
+      "enum": [
+        "page",
+        "offset",
+        "next"
+      ]
+    },
+    "FeedMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "end": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dates": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A list of dates, each with its own start and end."
+        },
+        "repeat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When it repeats (#824): an iCal RRULE or weekly opening hours such as \"Tue–Sun 11–17\"."
+        },
+        "lon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lat": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "category": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "free": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "keep": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Other fields to carry onto the table. Pictures never are (their rights are the photographer's)."
+        }
+      },
+      "description": "Which field of a feed's rows fills each role (#822). Fields are dotted paths in the rows."
+    },
+    "FeedGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "colour": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A palette slot (`@cat1`) or `#rrggbb`."
+        },
+        "match": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The provider's categories it takes, compared without case, accents or punctuation.",
+          "default": []
+        },
+        "season": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Only in this season, `MM-DD/MM-DD`; it may wrap the new year (`11-15/01-06`)."
+        }
+      },
+      "required": [
+        "name",
+        "match"
+      ],
+      "description": "A group of a feed's category map (#826)."
     },
     "Palette": {
       "type": "object",
