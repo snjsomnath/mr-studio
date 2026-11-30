@@ -31,7 +31,7 @@ test('the Göteborg & Co shape is mapped without help', () => {
   const mapping = guessMapping(rows);
   assert.deepEqual(mapping, {
     title: 'title.rendered', dates: 'information.dates', lat: 'information.contact.location.lat', lon: 'information.contact.location.lng',
-    place: 'information.place', address: 'information.contact.location.address', link: 'link', free: 'pricing.free', id: 'id',
+    place: 'information.place', address: 'information.contact.location.address', link: 'link', free: 'pricing.free', id: 'id', category: '_embedded.wp:term',
   });
   const items = mapRows(rows, mapping);
   assert.equal(items[0]!.title, 'Julkonsert – Göteborgs Symfoniker', 'HTML entities read as text');
@@ -82,4 +82,20 @@ test('the first page is the address the host asks for', async () => {
   assert.equal(feedFirstPage('https://api.example.org/v2', { path: 'events' }), 'https://api.example.org/v2/events');
   assert.equal(feedFirstPage('https://api.example.org/v2', { path: '/events' }), 'https://api.example.org/v2/events');
   assert.equal(feedFirstPage('https://x.org/cal.ics', {}), 'https://x.org/cal.ics');
+});
+
+test('a WordPress feed: the place title, and category names from wp:term, not a type that is the same for all (#819)', () => {
+  const rows = ['Music & concerts', 'Arts & culture', 'Christmas markets', 'Sports events'].map((c, i) => ({
+    id: i,
+    'title.rendered': `Event ${i}`,
+    type: 'event',
+    'information.place.title': `Venue ${i}`,
+    '_embedded.wp:term': [[{ name: c }, { name: 'Free' }], []],
+  }));
+  const mapping = guessMapping(rows);
+  assert.equal(mapping.place, 'information.place.title');
+  assert.equal(mapping.category, '_embedded.wp:term');
+  const items = mapRows(rows, mapping);
+  assert.deepEqual(items[0]!.category, ['Music & concerts', 'Free']);
+  assert.equal(items[2]!.place, 'Venue 2');
 });

@@ -9,3 +9,5 @@ The six event effects now follow the demo you approved. **Concert light** sweeps
 ![The six event effects on a small district](docs/screenshots/837-effects.png)
 
 A table that reads Göteborg & Co events now works on any computer as it is. The studio PC no longer needs **Göteborg & Co events** added under **Settings, Sources and keys** before a shared or published table can show its events.
+
+Göteborg & Co events now land in their real groups (Music & stage, Art & exhibitions and so on) instead of mostly **Other**. The feed's category names are read from where goteborg.com keeps them, and each event's venue name now shows in What's on.
