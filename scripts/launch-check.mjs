@@ -7,8 +7,8 @@
 //
 // It fails, with the app's own output, when the app exits or has not come up in 3 minutes.
 import { spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +26,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The app writes beside the table (its history, its cache), so it gets a copy.
 const site = join(mkdtempSync(join(tmpdir(), 'mrs-launch-')), 'sample');
 cpSync(join(root, 'sites/sample'), site, { recursive: true });
+
+// A computer that has used the app has recent tables, and a start with recent tables fills the
+// Windows jump list and the Dock menu. A fresh runner has none, which is how a crash there
+// shipped in 0.69-0.73 (#806). On CI, where the settings are new, the copy is a recent table.
+if (process.env.CI) {
+  const config = process.platform === 'win32'
+    ? join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'app.mrstudio.studio')
+    : process.platform === 'darwin'
+      ? join(homedir(), 'Library', 'Application Support', 'app.mrstudio.studio')
+      : join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'app.mrstudio.studio');
+  const settings = join(config, 'studio.json');
+  if (!existsSync(settings)) {
+    mkdirSync(config, { recursive: true });
+    writeFileSync(settings, JSON.stringify({ recent: [site] }));
+    console.log(`The sample is a recent table in ${settings}.`);
+  }
+}
+/** How long the app must keep running once it is up: the jump list is filled off the main thread. */
+const STAY_MS = 15_000;
 
 const app = spawn(program, [site], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MRS_LOG: 'info' } });
 let log = '';
@@ -56,6 +75,8 @@ while (Date.now() - started < WAIT_MS) {
     const windows = report?.windows ?? [];
     seen = `the host answered for '${name}' with ${windows.length} window(s) alive`;
     if (name === 'Sample district' && windows.length > 0) {
+      await sleep(STAY_MS);
+      if (exited) finish(`it came up and then stopped (${exited}) within ${STAY_MS / 1000} s`);
       console.log(`MR Studio ${report.version} came up in ${Math.round((Date.now() - started) / 1000)} s on ${report.os}: ${seen} (${windows.map((w) => w.role ?? w.window).join(', ')}).`);
       finish();
     }

@@ -164,14 +164,16 @@ mod dock {
 
 #[cfg(windows)]
 mod jump_list {
-    use windows::core::{Interface, HSTRING, PCWSTR, PWSTR};
+    use windows::core::{Interface, HSTRING, PCWSTR};
     use windows::Win32::Storage::EnhancedStorage::PKEY_Title;
     use windows::Win32::System::Com::StructuredStorage::{PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0};
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
     use windows::Win32::System::Variant::VT_LPWSTR;
     use windows::Win32::UI::Shell::Common::{IObjectArray, IObjectCollection};
     use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
-    use windows::Win32::UI::Shell::{DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, ShellLink};
+    use windows::Win32::UI::Shell::{
+        DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, SHStrDupW, ShellLink,
+    };
 
     use super::{Recent, OPEN_FLAG};
 
@@ -183,7 +185,10 @@ mod jump_list {
         link.SetDescription(&HSTRING::from(table.path.display().to_string()))?;
         link.SetIconLocation(icon, 0)?;
         // The jump list shows the link's title, which is a property, not its description.
-        let mut title: Vec<u16> = table.name.encode_utf16().chain(Some(0)).collect();
+        // The PROPVARIANT owns its string: its Drop calls PropVariantClear, which frees it with
+        // CoTaskMemFree. So the string must come from the COM allocator (SHStrDupW), never from
+        // a Rust buffer, or it is freed twice and the heap is corrupted (#806).
+        let title = SHStrDupW(&HSTRING::from(table.name.as_str()))?;
         let value = PROPVARIANT {
             Anonymous: PROPVARIANT_0 {
                 Anonymous: std::mem::ManuallyDrop::new(PROPVARIANT_0_0 {
@@ -191,12 +196,12 @@ mod jump_list {
                     wReserved1: 0,
                     wReserved2: 0,
                     wReserved3: 0,
-                    Anonymous: PROPVARIANT_0_0_0 { pwszVal: PWSTR(title.as_mut_ptr()) },
+                    Anonymous: PROPVARIANT_0_0_0 { pwszVal: title },
                 }),
             },
         };
         let store: IPropertyStore = link.cast()?;
-        // The store copies the string; `title` stays ours and is freed with this function.
+        // The store copies the value; `value` frees its own string when it goes.
         store.SetValue(&PKEY_Title, &value)?;
         store.Commit()?;
         Ok(link)
