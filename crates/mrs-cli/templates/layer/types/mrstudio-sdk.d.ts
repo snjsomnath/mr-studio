@@ -5210,32 +5210,6 @@ declare module "@mrstudio/sdk/places" {
     /** What each column a motion reads means. */
     export const PLACE_COLUMN_HELP: Record<string, string>;
 }
-declare module "@mrstudio/sdk/schemes" {
-    export interface CategoryScheme {
-        id: string;
-        label: string;
-        /** The categories in order, with their colours. */
-        classes: {
-            value: string;
-            color: string;
-        }[];
-        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
-        normalise(value: unknown): string | null;
-    }
-    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
-    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
-    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
-    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
-    /** A value's colour in a scheme, or null when the value is not one of its classes. */
-    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
-    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
-    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
-    /**
-     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
-     * `auto` (or nothing) picks the one every value belongs to.
-     */
-    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
-}
 declare module "@mrstudio/sdk/audio" {
     /** How a sound motion plays its points' sounds. */
     export interface SoundProps {
@@ -5822,21 +5796,35 @@ declare module "@mrstudio/sdk/spread" {
         frame(points: readonly SpreadInput[], room: [number, number], time: number): SpreadOffset[];
     }
 }
-declare module "@mrstudio/sdk/recipe" {
+declare module "@mrstudio/sdk/schemes" {
+    export interface CategoryScheme {
+        id: string;
+        label: string;
+        /** The categories in order, with their colours. */
+        classes: {
+            value: string;
+            color: string;
+        }[];
+        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
+        normalise(value: unknown): string | null;
+    }
+    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
+    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
+    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
+    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
+    /** A value's colour in a scheme, or null when the value is not one of its classes. */
+    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
+    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
+    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
+    /**
+     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
+     * `auto` (or nothing) picks the one every value belongs to.
+     */
+    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
+}
+declare module "@mrstudio/sdk/recipe-scales" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
-    import type { View } from "@mrstudio/sdk/blocks/view";
-    import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";
-    import type { Arrows, PointShape, TimelinePosition, TimelineProps } from "@mrstudio/sdk/marks";
-    import { SoundStage } from "@mrstudio/sdk/audio";
-    import type { SoundProps } from "@mrstudio/sdk/audio";
-    import type { PlaceExtras, PlaceTables } from "@mrstudio/sdk/places";
-    import type { PlaceStage } from "@mrstudio/sdk/place-motions";
-    import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
-    import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
-    import type { ExpressionScope } from "@mrstudio/sdk/expression";
-    import type { EventBars, WhatsOn } from "@mrstudio/sdk/event-time";
     /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
     export type Paint = string | PaintBy;
     export interface PaintBy {
@@ -5876,6 +5864,53 @@ declare module "@mrstudio/sdk/recipe" {
         by: string;
         range: [number, number];
     };
+    type Props = Record<string, any>;
+    /** The numeric values of a column, skipping blanks. */
+    export function columnNumbers(rows: readonly Props[], column: string): number[];
+    /** The distinct values of a column, most common first. */
+    export function columnCategories(rows: readonly Props[], column: string): string[];
+    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
+    export function profileColumns(rows: readonly Props[]): {
+        name: string;
+        kind: 'number' | 'category';
+        distinct: number;
+    }[];
+    /** Class breaks for numbers: the upper bound of each class but the last. */
+    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
+    /**
+     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
+     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
+     * `n - 1` breaks, each the lowest value of the class above it.
+     */
+    export function naturalBreaks(sorted: readonly number[], n: number): number[];
+    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
+    export interface PaintScale {
+        colour(properties: Props): Rgba;
+        legend: {
+            label: string;
+            color: string;
+        }[];
+    }
+    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
+    /** A size scale over the rows, in table mm. */
+    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
+}
+declare module "@mrstudio/sdk/recipe" {
+    import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
+    import type { View } from "@mrstudio/sdk/blocks/view";
+    import type { Point } from "@mrstudio/sdk/blocks/geo";
+    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    import type { Arrows, PointShape, TimelinePosition, TimelineProps } from "@mrstudio/sdk/marks";
+    import { SoundStage } from "@mrstudio/sdk/audio";
+    import type { SoundProps } from "@mrstudio/sdk/audio";
+    import type { PlaceExtras, PlaceTables } from "@mrstudio/sdk/places";
+    import type { PlaceStage } from "@mrstudio/sdk/place-motions";
+    import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
+    import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
+    import type { ExpressionScope } from "@mrstudio/sdk/expression";
+    import type { EventBars, WhatsOn } from "@mrstudio/sdk/event-time";
+    import type { Paint, Size } from "@mrstudio/sdk/recipe-scales";
+    export * from "@mrstudio/sdk/recipe-scales";
     /** `raster`: a GeoTIFF of values on the table's grid (#601), drawn by raster-look.ts. */
     export type GeometryKind = 'points' | 'lines' | 'fill' | 'raster';
     /** The props of each look block, with their defaults. */
@@ -6092,36 +6127,6 @@ declare module "@mrstudio/sdk/recipe" {
     export const MOTIONS_FOR: Record<GeometryKind, (keyof typeof MOTION_DEFAULTS)[]>;
     /** The look a geometry gets by default (D2: a single file can be a layer). */
     export function lookFor(shapes: Shapes): GeometryKind;
-    type Props = Record<string, any>;
-    /** The numeric values of a column, skipping blanks. */
-    export function columnNumbers(rows: readonly Props[], column: string): number[];
-    /** The distinct values of a column, most common first. */
-    export function columnCategories(rows: readonly Props[], column: string): string[];
-    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
-    export function profileColumns(rows: readonly Props[]): {
-        name: string;
-        kind: 'number' | 'category';
-        distinct: number;
-    }[];
-    /** Class breaks for numbers: the upper bound of each class but the last. */
-    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
-    /**
-     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
-     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
-     * `n - 1` breaks, each the lowest value of the class above it.
-     */
-    export function naturalBreaks(sorted: readonly number[], n: number): number[];
-    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
-    export interface PaintScale {
-        colour(properties: Props): Rgba;
-        legend: {
-            label: string;
-            color: string;
-        }[];
-    }
-    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
-    /** A size scale over the rows, in table mm. */
-    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
     /**
      * Metres on the ground per millimetre on the physical table. Sizes in a recipe are table
      * millimetres (E5: a line 2 mm, a point 4 mm), so they look the same on a 1 m and a 3 m table.
