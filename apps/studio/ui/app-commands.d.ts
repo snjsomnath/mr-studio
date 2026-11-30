@@ -87,6 +87,7 @@ type AppCommand =
   | 'open_operator'
   | 'operator_state'
   | 'operator_present'
+  | 'operator_choose_table'
   | 'operator_restart_screens'
   | 'operator_set_pin'
   | 'operator_exit'
@@ -105,6 +106,9 @@ interface Window {
     };
     event: {
       listen<T = any>(event: string, handler: (event: { payload: T }) => void): Promise<() => void>;
+    };
+    window: {
+      getCurrentWindow(): { close(): Promise<void> };
     };
   };
 }

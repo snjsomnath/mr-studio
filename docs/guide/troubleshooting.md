@@ -59,6 +59,14 @@ MR Studio watches its windows while presenting and reloads one that stops drawin
 
 In the operator window, **Leave operator mode…**, then **Forgot the PIN?**: this computer's password sets a new PIN. Or quit and start MR Studio with **Shift** held, which asks for the password and opens the editor. With no password at hand, `mrstudio operator off` in a terminal turns operator mode off and forgets the PIN.
 
+## On Windows the app closes a second or two after it opens
+
+MR Studio 0.69 to 0.73.0 closed by itself on Windows as soon as you had opened a table before: filling the taskbar's list of recent tables crashed it. Install **0.73.1** or newer from the releases page; your tables and settings are kept.
+
+## The table only fades in, with no light round the border and no build
+
+The opening builds the place from its streets, buildings and trees. It fades in instead when the table's **Opening** (Design, **Table size and place…**) is set to fade, or when the table has no streets or buildings. Before 0.73.2 it also faded when Windows' **Settings › Accessibility › Visual effects › Animation effects** was off, which managed PCs often do: turn it on, or update.
+
 ## The app will not open the first time
 
 - **Mac**: macOS may say the app is from an unidentified developer. Open **System Settings**, **Privacy and Security**, and press **Open Anyway** beside MR Studio. You only do this once per version.

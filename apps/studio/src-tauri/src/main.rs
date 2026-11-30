@@ -296,6 +296,7 @@ fn main() -> anyhow::Result<()> {
             operator_mode::open_operator,
             operator_mode::operator_state,
             operator_mode::operator_present,
+            operator_mode::operator_choose_table,
             operator_mode::operator_restart_screens,
             operator_mode::operator_set_pin,
             operator_mode::operator_exit,
@@ -325,7 +326,7 @@ fn main() -> anyhow::Result<()> {
                 install_cli_from_menu(app.clone());
             }
             if id == about::MENU_ID {
-                report(about::show(app).map_err(anyhow::Error::from));
+                about::open_from_menu(app);
             }
         })
         .setup(|app| {

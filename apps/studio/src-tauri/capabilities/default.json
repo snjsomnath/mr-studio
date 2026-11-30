@@ -8,6 +8,7 @@
   ],
   "permissions": [
     "core:event:default",
+    "core:window:allow-close",
     "allow-launcher-state",
     "allow-recording-host",
     "allow-set-recording-host",

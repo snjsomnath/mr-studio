@@ -185,10 +185,13 @@ pub fn verify_computer_password(password: &str) -> Result<bool, String> {
 // ---- The window and its commands ----
 
 use serde::Serialize;
+use std::path::PathBuf;
+
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use crate::{
-    is_presenting, launch, list_displays, open_editor, open_home_window, report, show, text, usual_displays, Shell, EDITOR, HOME, LAUNCHER,
+    is_presenting, launch, list_displays, open_editor, open_home_window, report, show, sites, text, usual_displays, Shell, EDITOR, HOME,
+    LAUNCHER,
 };
 
 /// The operator window's label.
@@ -290,6 +293,16 @@ pub struct OperatorState {
     problems: Vec<String>,
     version: String,
     mac: bool,
+    /// The tables on this computer to choose from (#815), and the one chosen: the open one,
+    /// else the last one.
+    tables: Vec<TableChoice>,
+    chosen: Option<PathBuf>,
+}
+
+#[derive(Serialize)]
+pub struct TableChoice {
+    path: PathBuf,
+    name: String,
 }
 
 #[derive(Serialize)]
@@ -380,6 +393,12 @@ pub async fn operator_state(app: AppHandle, shell: State<'_, Shell>) -> Result<O
         problems,
         version: app.package_info().version.to_string(),
         mac: cfg!(target_os = "macos"),
+        tables: sites::discover(&settings.sites, &shell.sites_folders, &shell.resources.join("sites"))
+            .into_iter()
+            .filter(|t| t.problem.is_none())
+            .map(|t| TableChoice { path: t.path, name: t.name })
+            .collect(),
+        chosen: running.as_ref().map(|r| r.site.clone()).or_else(|| settings.site.as_ref().map(|p| sites::canonical(p.clone()))),
     })
 }
 
@@ -393,6 +412,30 @@ pub async fn operator_present(app: AppHandle, shell: State<'_, Shell>) -> Result
     }
     shell.operator.note("Presented from the operator window.");
     crate::present(app.clone(), shell, None).await
+}
+
+/// Chooses the table operator mode runs (#815), with no PIN: it opens, it goes on the screens
+/// if a table is on them, and it is the last table, so a start in operator mode presents it.
+#[tauri::command]
+pub async fn operator_choose_table(app: AppHandle, shell: State<'_, Shell>, path: PathBuf) -> Result<(), String> {
+    let path = sites::canonical(path);
+    let known = sites::discover(&shell.settings().sites, &shell.sites_folders, &shell.resources.join("sites"));
+    let table = known.into_iter().find(|t| t.path == path).ok_or("That table is not on this computer any more.")?;
+    if let Some(problem) = table.problem {
+        return Err(problem);
+    }
+    let presenting = is_presenting(&app);
+    let site = crate::table::working_copy(&shell, &path).map_err(|e| format!("{e:#}"))?;
+    launch(&app, site.clone(), shell.settings().lan).await.map_err(|e| format!("{e:#}"))?;
+    let mut settings = shell.settings();
+    settings.opened(&site);
+    settings.write(&shell.settings_path()).map_err(text)?;
+    crate::recent_menu::refresh(&app);
+    shell.operator.note(format!("Chose '{}' in the operator window.", table.name));
+    if presenting {
+        crate::present(app.clone(), shell, None).await?;
+    }
+    Ok(())
 }
 
 /// Opens the screens' windows again: for a screen that went black or shows the wrong thing.

@@ -332,7 +332,7 @@ async function main() {
       const { loadOpening, hasShape } = await import('./opening.ts');
       const { openingLength, CURTAIN_MS } = await import('./opening-time.ts');
       const built = loadOpening(store.state.site);
-      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      const calm = (await import('./calm.ts')).asksCalm();
       let replay = false;
       let latest = 0;
       const opening = async () => {

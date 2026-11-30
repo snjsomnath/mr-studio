@@ -71,8 +71,34 @@ pub fn move_to_trash(path: &Path) -> anyhow::Result<()> {
         context.delete(path)?;
     }
     #[cfg(not(target_os = "macos"))]
-    trash::delete(path)?;
+    {
+        // Windows refuses while any file in the folder is open (0x80270021, a sharing
+        // violation): often for a moment while the host lets go, or the virus scanner reads a
+        // big file, so it is tried again before giving up (#814).
+        let mut tries = 0;
+        loop {
+            match trash::delete(path) {
+                Ok(()) => break,
+                Err(e) if tries < 4 && in_use(&e) => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(750));
+                }
+                Err(e) if in_use(&e) => anyhow::bail!(
+                    "A file in this table is still open in another program, so Windows will not move it. Close any File Explorer window showing its folder and any program using one of its files, then delete it again."
+                ),
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
     Ok(())
+}
+
+/// Whether the trash was refused because a file is in use: Windows' copy engine says
+/// "access denied to the source" (0x80270021) or a sharing violation.
+#[cfg(not(target_os = "macos"))]
+fn in_use(e: &trash::Error) -> bool {
+    let said = format!("{e:?}");
+    said.contains("0x80270021") || said.contains("-2144927711") || said.to_ascii_lowercase().contains("sharing violation")
 }
 
 /// Every site the picker offers: the ones added by hand, the ones in each sites folder

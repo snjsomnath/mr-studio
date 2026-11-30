@@ -11,6 +11,7 @@
     "allow-operator-phones",
     "allow-operator-guide",
     "allow-operator-present",
+    "allow-operator-choose-table",
     "allow-stop-presenting",
     "allow-identify",
     "allow-operator-restart-screens",

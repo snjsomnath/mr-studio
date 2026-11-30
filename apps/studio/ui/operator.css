@@ -74,6 +74,25 @@ footer { display: flex; align-items: center; gap: 8px; padding: 12px 22px; borde
 .dialog input { font: inherit; font-weight: 400; height: 32px; padding: 0 10px; border: 1px solid #c9cfda; border-radius: 6px; letter-spacing: 0.1em; user-select: text; -webkit-user-select: text; }
 .buttons { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 
+/* Which table operator mode runs (#815). */
+.table-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+.table-pick select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.375rem;
+  border: 1px solid #c9ced8;
+  background: #fff;
+}
+
 /* Record this session (#839). */
 #record .record-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 8px; }
 #record .field { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
