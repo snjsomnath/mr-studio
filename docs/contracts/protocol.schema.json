@@ -715,20 +715,20 @@
         {
           "type": "string",
           "const": "short",
-          "description": "A 4.5 s build: for a table that restarts often."
+          "description": "A 3.3 s build: for a table that restarts often."
         },
         {
           "type": "string",
           "const": "normal",
-          "description": "A 7.5 s build, long enough for the music to rise before the reveal."
+          "description": "A 5.5 s build, long enough for the music to rise before the reveal."
         },
         {
           "type": "string",
           "const": "long",
-          "description": "An 11 s build: for a grand start in front of an audience."
+          "description": "An 8 s build: for a grand start in front of an audience."
         }
       ],
-      "description": "The opening's length (present.md, Opening): the build, then the sun's sweep."
+      "description": "The opening's length (present.md, Opening): how long the build lasts."
     },
     "Basemap": {
       "type": "object",

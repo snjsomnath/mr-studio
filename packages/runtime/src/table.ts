@@ -12,9 +12,8 @@ import { MapFlowOverlay } from './flow-overlay.ts';
 import { MapSpriteOverlay } from './sprite-overlay.ts';
 import { MapStrokeOverlay } from './stroke-overlay.ts';
 import { ModelView } from './model/view.ts';
-import { drawOpening, drawSweep, PHASES } from './opening.ts';
-import type { Opening, SunSweep } from './opening.ts';
-import { SWEEP_SHARE } from './opening-time.ts';
+import { drawOpening, PHASES } from './opening.ts';
+import type { Opening } from './opening.ts';
 import { pixelRatio } from './quality.ts';
 import { tablePointer } from './table-pointer.ts';
 
@@ -990,10 +989,9 @@ export class TableView {
   /**
    * The signature opening (#697): the place builds itself from its streets, buildings and trees
    * on a dark table, and the layers at rest fade in as the dark lifts. `length` is the build's
-   * length in milliseconds. Then, with a `sweep`, the sun crosses the table once and the
-   * buildings' shadows settle at the time it is now (#775).
+   * length in milliseconds.
    */
-  playBuild(layers: readonly string[], opening: Opening, length: number, sweep: SunSweep | null = null): void {
+  playBuild(layers: readonly string[], opening: Opening, length: number): void {
     // The layers wait under the dark until it starts to lift. The build's first frame is as dark
     // as the curtain, so the curtain goes at once.
     this.playFade(layers, length * PHASES.lift[0], 0);
@@ -1007,12 +1005,10 @@ export class TableView {
       cancelAnimationFrame(frame);
       overlay.remove();
     };
-    const sweepMs = sweep ? length * SWEEP_SHARE : 0;
     const tick = () => {
       const elapsed = performance.now() - start;
-      if (elapsed >= length + sweepMs) return done();
-      if (elapsed < length) drawOpening(overlay.context, overlay, opening, (p) => overlay.project(p), elapsed / length, overlay.pixelsPerMetre);
-      else drawSweep(overlay.context, overlay, opening, (p) => overlay.project(p), sweep!, (elapsed - length) / sweepMs);
+      if (elapsed >= length) return done();
+      drawOpening(overlay.context, overlay, opening, (p) => overlay.project(p), elapsed / length, overlay.pixelsPerMetre);
       frame = requestAnimationFrame(tick);
     };
     tick();

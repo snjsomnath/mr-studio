@@ -99,7 +99,7 @@ export type Intro = 'build' | 'fade' | 'zoom';
 /** The opening's music (present.md, Opening), made live on the table, timed to the build. */
 export type IntroSound = 'reveal' | 'bloom' | 'sunrise';
 
-/** The opening's length (present.md, Opening): the build, then the sun's sweep. */
+/** The opening's length (present.md, Opening): how long the build lasts. */
 export type IntroLength = 'short' | 'normal' | 'long';
 
 export interface SceneSpec {

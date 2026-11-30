@@ -579,7 +579,7 @@ export interface SiteInfo {
     intro?: 'build' | 'fade' | 'zoom';
     /** The opening's music on the table's speakers (#784): the grand reveal (the default), a startup-style bloom, or a sunrise of two chords. */
     intro_sound?: 'reveal' | 'bloom' | 'sunrise';
-    /** How long the opening lasts (#775): a 4.5 s, 7.5 s (the default) or 11 s build, then the sun's sweep. */
+    /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
     intro_length?: 'short' | 'normal' | 'long';
   } | null;
   basemap: { background: string; style: string | null };

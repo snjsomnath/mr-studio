@@ -53,16 +53,16 @@ pub struct Table {
     pub intro_length: Option<IntroLength>,
 }
 
-/// The opening's length (present.md, Opening): the build, then the sun's sweep.
+/// The opening's length (present.md, Opening): how long the build lasts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum IntroLength {
-    /// A 4.5 s build: for a table that restarts often.
+    /// A 3.3 s build: for a table that restarts often.
     Short,
-    /// A 7.5 s build, long enough for the music to rise before the reveal.
+    /// A 5.5 s build, long enough for the music to rise before the reveal.
     #[default]
     Normal,
-    /// An 11 s build: for a grand start in front of an audience.
+    /// An 8 s build: for a grand start in front of an audience.
     Long,
 }
 
