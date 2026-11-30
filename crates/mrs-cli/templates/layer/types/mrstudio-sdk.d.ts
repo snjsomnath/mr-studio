@@ -725,6 +725,11 @@ declare module "@mrstudio/sdk/feed-map" {
     export const PICTURE_FIELD: RegExp;
     /** The fields rows have, as dotted paths, in the order first seen (pictures left out). */
     export function fieldsOf(rows: readonly ReadRow[], sample?: number): string[];
+    /**
+     * Whether a feed's items happen at times (#842): a start, a list of dates or a repeat rule. Such a
+     * feed becomes an Events layer; any other (a sensor list, places) a plain layer of its points.
+     */
+    export function mappingHasTimes(mapping: FeedMapping | undefined): boolean;
     /** Guesses the mapping from field names, checked against values (a start must read as a time, a latitude as -90..90). */
     export function guessMapping(rows: readonly ReadRow[]): FeedMapping;
     /** One item of a feed, read through its mapping. Times are ms; a missing end is null. */

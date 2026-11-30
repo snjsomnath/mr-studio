@@ -67,6 +67,14 @@ export function fieldsOf(rows: readonly ReadRow[], sample = 50): string[] {
 const last = (path: string) => path.split('.').pop() ?? path;
 const sampleOf = (rows: readonly ReadRow[], field: string) => rows.slice(0, 30).map((r) => r[field]).filter((v) => v !== undefined && v !== null && v !== '');
 
+/**
+ * Whether a feed's items happen at times (#842): a start, a list of dates or a repeat rule. Such a
+ * feed becomes an Events layer; any other (a sensor list, places) a plain layer of its points.
+ */
+export function mappingHasTimes(mapping: FeedMapping | undefined): boolean {
+  return Boolean(mapping && (mapping.start || mapping.dates || mapping.repeat));
+}
+
 /** Guesses the mapping from field names, checked against values (a start must read as a time, a latitude as -90..90). */
 export function guessMapping(rows: readonly ReadRow[]): FeedMapping {
   const fields = fieldsOf(rows);

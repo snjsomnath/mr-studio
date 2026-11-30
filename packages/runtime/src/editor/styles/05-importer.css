@@ -250,3 +250,23 @@
   height: 4px;
   border-radius: 2px;
 }
+
+/* Add data's two ways in (#841): a file, or a web address (a data feed, #820). */
+.im-dialog .im-tabs {
+  position: static;
+  grid-template-columns: repeat(2, 1fr);
+  margin: 0 -20px 12px;
+  padding: 0 12px;
+}
+
+.im-dialog .im-tabs .lb-tab {
+  grid-auto-flow: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.im-dialog.is-web {
+  width: min(1000px, calc(100vw - 32px));
+}

@@ -363,16 +363,9 @@ pub async fn fetch(feed: &Feed, sources: &Sources) -> Result<Answer, Refusal> {
 
 /// Keeps an answer: the body and its side file, each replaced in one step.
 fn save(site_dir: &Path, id: &str, answer: &Answer) -> std::io::Result<()> {
-    let dir = site_dir.join(DIR);
-    std::fs::create_dir_all(&dir)?;
-    let write = |path: PathBuf, bytes: &[u8]| -> std::io::Result<()> {
-        let part = path.with_extension("part");
-        std::fs::write(&part, bytes)?;
-        std::fs::rename(&part, &path)
-    };
-    write(file(site_dir, id), &answer.body)?;
+    crate::kept::replace(&file(site_dir, id), &answer.body)?;
     let meta = Kept { fetched: answer.fetched, pages: answer.pages, items: answer.items, content_type: answer.content_type.clone() };
-    write(side_file(site_dir, id), &serde_json::to_vec(&meta).map_err(std::io::Error::other)?)
+    crate::kept::replace(&side_file(site_dir, id), &serde_json::to_vec(&meta).map_err(std::io::Error::other)?)
 }
 
 #[cfg(test)]

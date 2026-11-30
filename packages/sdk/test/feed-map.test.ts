@@ -1,7 +1,7 @@
 // Field mapping (#822): guessed from names and values, then rows become points on the table.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guessMapping, mapRows, itemsToGeojson, fieldsOf, feedToGeojson, setSiteFeeds, feedAt } from '../src/feed-map.ts';
+import { guessMapping, mapRows, itemsToGeojson, fieldsOf, feedToGeojson, setSiteFeeds, feedAt, mappingHasTimes } from '../src/feed-map.ts';
 import { readRows } from '../src/readers.ts';
 import { setTableTimeZone } from '../src/time-read.ts';
 
@@ -98,4 +98,12 @@ test('a WordPress feed: the place title, and category names from wp:term, not a 
   const items = mapRows(rows, mapping);
   assert.deepEqual(items[0]!.category, ['Music & concerts', 'Free']);
   assert.equal(items[2]!.place, 'Venue 2');
+});
+
+test('a feed with times becomes events, one without becomes points (#842)', () => {
+  assert.equal(mappingHasTimes(guessMapping([{ title: 'Concert', start: '2026-12-05T19:00', lat: 57.7, lon: 11.9 }])), true);
+  assert.equal(mappingHasTimes({ dates: 'information.dates' }), true);
+  assert.equal(mappingHasTimes({ repeat: 'opening_hours' }), true);
+  assert.equal(mappingHasTimes(guessMapping([{ name: 'Sensor 1', value: 12.5, lat: 57.7, lon: 11.9 }])), false);
+  assert.equal(mappingHasTimes(undefined), false);
 });
