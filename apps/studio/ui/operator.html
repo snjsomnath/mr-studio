@@ -34,6 +34,33 @@
         <p id="phones" class="hint"></p>
       </section>
 
+      <!-- The visitors' phones and the guide's phone (#847), as Present › Phones… and Guide's phone… in the editor. -->
+      <section id="phones-panel" class="panel" hidden>
+        <div class="head">
+          <h2>Phones</h2>
+          <label class="check"><input id="phones-pause" type="checkbox" /> Pause the phones</label>
+        </div>
+        <ul id="phones-list" class="phones-list"></ul>
+        <div class="row">
+          <button type="button" id="phones-end">End the round</button>
+        </div>
+        <details id="guide" class="guide">
+          <summary>Guide’s phone</summary>
+          <div id="guide-body" class="guide-body"></div>
+        </details>
+        <p id="phones-error" class="error" role="alert" hidden></p>
+      </section>
+
+      <!-- Record this session (#839): the same as Present › Record in the editor. -->
+      <section id="record" class="panel" hidden>
+        <div class="head">
+          <h2>Record this session</h2>
+          <span id="record-time" class="record-time" hidden></span>
+        </div>
+        <div id="record-body"></div>
+        <p id="record-error" class="error" role="alert" hidden></p>
+      </section>
+
       <section class="panel">
         <div class="head">
           <h2>Screens</h2>
@@ -115,5 +142,7 @@
     </div>
 
     <script src="operator.js"></script>
+    <script src="operator-record.js"></script>
+    <script src="operator-phones.js"></script>
   </body>
 </html>

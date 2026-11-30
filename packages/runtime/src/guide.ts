@@ -5,6 +5,7 @@
 import type { Connection } from '@mrstudio/sdk';
 
 import { layerButton } from './controls.ts';
+import { clock } from './record.ts';
 import type { Store } from './store.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -51,6 +52,47 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
     return [el('p', 'guide-where', 'Controller page'), row];
   };
 
+  /**
+   * While a session is recorded (#839): its time and Mark chapter, so the guide can mark a moment
+   * without walking to the computer. Starting and stopping stay on the computer, with the consent details.
+   */
+  let ticking = 0;
+  const recordingRow = (): HTMLElement[] => {
+    clearInterval(ticking);
+    const recording = store.state.session?.recording;
+    if (!recording) return [];
+    const row = el('div', 'guide-recording');
+    const time = el('span', 'guide-recording-time');
+    const tick = () => (time.textContent = clock(Date.now() - recording.started));
+    tick();
+    ticking = window.setInterval(tick, 1000);
+    const mark = el('button', 'guide-chapter', 'Mark chapter');
+    mark.type = 'button';
+    mark.addEventListener('click', async () => {
+      mark.disabled = true;
+      await send('recording.chapter', {});
+      mark.textContent = `Marked (${recording.chapters.length + 1})`;
+      window.setTimeout(() => {
+        mark.disabled = false;
+        mark.textContent = 'Mark chapter';
+      }, 1500);
+    });
+    const label = el('span', 'guide-recording-label');
+    label.append(el('span', 'record-dot'), document.createTextNode('Recording '), time);
+    row.append(label, mark);
+    return [row];
+  };
+
+  /** Pause the phones (#847): the visitors' phones look but change nothing, while the guide talks. */
+  const pauseRow = (): HTMLElement => {
+    const paused = store.state.session?.phones_paused === true;
+    const b = el('button', `guide-page guide-pause${paused ? ' is-on' : ''}`, paused ? 'Phones paused. Tap to resume' : 'Pause the visitors’ phones');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(paused));
+    b.addEventListener('click', () => void send('phones.pause', { paused: !paused }));
+    return b;
+  };
+
   const draw = () => {
     problem.textContent = '';
     const all = tours(store);
@@ -74,6 +116,8 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
           ? list
           : el('p', 'guide-empty', 'Make one in the editor: a slideshow made of layers, with notes on each step for you.'),
         ...pagePin(),
+        ...recordingRow(),
+        pauseRow(),
         problem,
       );
       return;
@@ -106,7 +150,7 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
     end.addEventListener('click', () => void send('layers.reset', {}));
     const buttons = el('div', 'guide-buttons');
     buttons.append(previous, forward);
-    root.replaceChildren(head, where, el('h2', 'guide-title', title), notes, upcoming, ...pagePin(), problem, buttons, end);
+    root.replaceChildren(head, ...recordingRow(), where, el('h2', 'guide-title', title), notes, upcoming, ...pagePin(), pauseRow(), problem, buttons, end);
   };
   draw();
   store.onLayer(() => draw());

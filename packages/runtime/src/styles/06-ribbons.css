@@ -806,3 +806,30 @@ body[data-role='phone'] .control-presets > * {
   flex-basis: calc(26 * var(--mrs-u));
   height: calc(12 * var(--mrs-u));
 }
+
+/* While a session is recorded (#839): the guide marks chapters from the phone. */
+.guide-recording {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.guide-recording-label {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.guide-chapter {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}

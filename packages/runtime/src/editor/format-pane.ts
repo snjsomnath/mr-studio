@@ -15,6 +15,7 @@ import type { Editor } from './editor.ts';
 import { renderCanvas } from './canvas.ts';
 import { button, openHelp, troubleText } from './editor.ts';
 import { treeRow } from './layer-rows.ts';
+import { openDialog } from './dialogs.ts';
 
 /**
  * How a layer is offered on the controller: its name, a line of description, an icon
@@ -593,6 +594,7 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
               });
             },
             selected: ed.layerItem,
+            openGuide: () => openDialog(ed, 'guide'),
           },
           layer.id,
         ),
