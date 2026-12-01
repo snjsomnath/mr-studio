@@ -196,8 +196,8 @@ jobs:
           - os: windows-latest
             engine: msedge
     runs-on: ${{ matrix.os }}
-    # A hung browser once held a release for hours: stop at 45 minutes and go red instead.
-    timeout-minutes: 45
+    # A hung browser once held a release for hours (#848): a normal run takes about 10 minutes, so stop at 20 and go red instead.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.100.0
