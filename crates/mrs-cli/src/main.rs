@@ -839,7 +839,7 @@ mod validate_tests {
     fn unknown_layer_ids_fail() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let layers = Some(root.join("packages/layers"));
-        let sample = Site::load(&root.join("sites/sample")).unwrap();
+        let sample = Site::load(root.join("sites/sample")).unwrap();
         check_layer_ids(&sample, layers.clone()).unwrap();
 
         let mut site = sample;
