@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.75.0 (2026-12-01)
+
+### New
+
+#### Lines keep their real size on every table (#850)
+
+Lines and marks on the table are now sized in millimetres of the physical table instead of screen pixels. On a big table such as Universeum (3.2 m) the building outlines, CoolPaths' walkways and routes, Mobility's trips, the tile grid and the other layers' lines were about three times thicker than on the 1 m Chalmers table, because a projector spreads the same pixels over any table. Now a line is as wide on a 3.2 m table as on a 1 m one, and Chalmers looks as before. The grid's and Map data's Line width controls keep their numbers; each step is half a millimetre on the table. Text keeps its size in pixels so it stays readable.
+
+![The same 25 by 15 cm of a 1 m and a 3.2 m table, before and after](docs/screenshots/850-line-widths.png)
+
 ## 0.74.0 (2026-12-01)
 
 ### New
