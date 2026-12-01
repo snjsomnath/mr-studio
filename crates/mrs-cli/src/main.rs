@@ -115,7 +115,13 @@ enum Command {
         into: PathBuf,
     },
     /// Check a site package and report what the scene bake produces.
-    Validate { site: PathBuf },
+    Validate {
+        site: PathBuf,
+        /// Folder with the core layer packages, to check the scene's layer ids against. Default:
+        /// packages/layers here, else the layers inside the installed app beside this program.
+        #[arg(long)]
+        layers: Option<PathBuf>,
+    },
     /// Bake the scene and write the rasters to `<site>/scene/` for inspection.
     Prepare { site: PathBuf },
     /// Create a new site package with a valid site.json.
@@ -322,7 +328,10 @@ async fn main() -> anyhow::Result<()> {
         Command::StarterPack { site, out, features, apps, canvas, px_per_cm, json } => {
             starter_pack(&site, &out, &features, &apps, &canvas, px_per_cm, json)
         }
-        Command::Validate { site } => validate(&site).map(|_| ()),
+        Command::Validate { site, layers } => {
+            let (loaded, _) = validate(&site)?;
+            check_layer_ids(&loaded, layers)
+        }
         Command::Prepare { site } => prepare(&site),
         Command::NewSite { dir, name, lon, lat, width_m, height_m, rotation_deg } => {
             new_site(&dir, name, lon, lat, width_m, height_m, rotation_deg)
@@ -425,6 +434,64 @@ fn migrate(dir: &Path) -> anyhow::Result<()> {
             }
             println!("The original is kept as site.format-{}.json.", done.from);
         }
+    }
+    Ok(())
+}
+
+/// The core layer folder: the one given, else packages/layers in this folder, else the layers the
+/// installed app carries beside this program (MR Studio.app/Contents/Resources/layers on a Mac,
+/// the install folder's layers on Windows).
+fn core_layers_dir(given: Option<PathBuf>) -> Option<PathBuf> {
+    if given.is_some() {
+        return given;
+    }
+    let mut candidates = vec![PathBuf::from("packages/layers")];
+    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()).and_then(|p| p.parent().map(Path::to_path_buf))
+    {
+        candidates.push(exe_dir.join("../Resources/layers"));
+        candidates.push(exe_dir.join("layers"));
+    }
+    candidates.into_iter().find(|p| p.is_dir())
+}
+
+/// Every layer the scene uses must exist (#865): a core layer by its id, a site layer as
+/// `./layers/<name>` (Site::load checks those), a custom layer as `custom:<id>` in "custom". The app
+/// leaves an unknown one out without a word, so validate says it.
+fn check_layer_ids(site: &Site, layers: Option<PathBuf>) -> anyhow::Result<()> {
+    let core: Option<Vec<String>> = core_layers_dir(layers).map(|dir| {
+        let mut ids: Vec<String> = std::fs::read_dir(&dir)
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok())
+                    .filter(|e| e.path().join("layer.json").is_file())
+                    .filter_map(|e| e.file_name().to_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        ids.sort();
+        ids
+    });
+    let mut problems = Vec::new();
+    for (used, id, _) in site.instances() {
+        if let Some(custom) = used.strip_prefix(mrs_site::CUSTOM_PREFIX) {
+            if !site.manifest.custom.contains_key(custom) {
+                problems.push(format!("'{id}' uses the custom layer '{custom}', which is not in \"custom\""));
+            }
+        } else if used.starts_with('.') {
+            // Site::load already refuses a site layer folder without a layer.json.
+        } else if let Some(core) = &core {
+            if !core.iter().any(|c| c == used) {
+                let own = site.dir.join("layers").join(used).join("layer.json").is_file();
+                let hint = if own { format!(" A site layer is named by its folder: \"./layers/{used}\".") } else { String::new() };
+                problems.push(format!("'{id}' uses '{used}', which is not a core layer.{hint} Core layers: {}", core.join(", ")));
+            }
+        }
+    }
+    if core.is_none() {
+        println!("Note: no core layers folder was found, so core layer ids were not checked (pass --layers).");
+    }
+    if !problems.is_empty() {
+        bail!("the scene names layers that do not exist:\n  {}", problems.join("\n  "));
     }
     Ok(())
 }
@@ -760,5 +827,24 @@ mod operator_tests {
         assert_eq!(after, json!({ "lan": true, "operator_start": false }));
         operator_off(&dir.join("missing.json")).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod validate_tests {
+    use super::*;
+
+    /// A scene naming a layer that does not exist fails validate (#865); the sample passes.
+    #[test]
+    fn unknown_layer_ids_fail() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let layers = Some(root.join("packages/layers"));
+        let sample = Site::load(root.join("sites/sample")).unwrap();
+        check_layer_ids(&sample, layers.clone()).unwrap();
+
+        let mut site = sample;
+        site.manifest.layers.push(serde_json::from_value(json!({ "use": "vote", "id": "vote" })).unwrap());
+        let err = check_layer_ids(&site, layers).unwrap_err().to_string();
+        assert!(err.contains("'vote' uses 'vote', which is not a core layer"), "{err}");
     }
 }

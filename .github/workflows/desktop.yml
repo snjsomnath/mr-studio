@@ -155,6 +155,7 @@ jobs:
           # The mrstudio command line goes inside the app, beside its program (#320).
           node scripts/stage-cli.mjs ${{ matrix.cli_target }}
           args="$args --config src-tauri/tauri.cli.conf.json"
+          export MRS_CLI_STAGED=1
           # Making the dmg sometimes fails on the runner with "hdiutil: Resource busy". A second
           # try only repeats the packaging, because the compiled app is already there.
           pnpm app:build $args || { echo "::warning::The build failed once; trying again in 30 seconds."; sleep 30; pnpm app:build $args; }

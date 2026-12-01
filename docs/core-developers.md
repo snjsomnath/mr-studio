@@ -36,7 +36,7 @@ cargo run --release -p mrs-cli -- bench sites/sample   # time the kernels on GPU
 
 ```bash
 pnpm app          # build the surfaces and run the app from source
-pnpm app:build    # make an installer for this computer (target/release/bundle)
+pnpm app:build    # make an installer for this computer (target/release/bundle), with the mrstudio command line inside
 ```
 
 The app opens on Home: your tables, **New table** (a short wizard: name, place, size, then the editor takes you through the map, the layers and the controller) and **Open a folder**. A table opens in the editor; **Present** there puts it on the displays you chose under Displays and settings, one borderless fullscreen window each.

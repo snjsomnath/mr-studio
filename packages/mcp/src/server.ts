@@ -23,6 +23,8 @@ import {
   createSite,
   CUSTOM_PREFIX,
   findCli,
+  installedAppVersion,
+  olderThan,
   findLayer,
   freeId,
   instanceIds,
@@ -86,8 +88,9 @@ function asFields(data: unknown): Record<string, unknown> {
   return { result: data };
 }
 
+/** Compact JSON: indentation nearly doubles a result's tokens (get_site 34 KB pretty, 18 KB compact) and models read either (#857). */
 function text(summary: string, data?: unknown): string {
-  return data === undefined ? summary : `${summary}\n\n${typeof data === 'string' ? data : JSON.stringify(data, null, 2)}`;
+  return data === undefined ? summary : `${summary}\n\n${typeof data === 'string' ? data : JSON.stringify(data)}`;
 }
 
 function reply(summary: string, data?: unknown): Content {
@@ -250,8 +253,14 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description: 'Start here. What MR Studio is, how a project is structured, what this core offers, and the workflow for building a project with these tools.',
       inputSchema: {},
     },
-    async () =>
-      reply(serverInstructions(catalog), {
+    async () => {
+      // A server older than the app beside it misses what the app can do (#852): say so first.
+      const app = installedAppVersion(catalog);
+      const stale = app && SERVER_VERSION !== '0.0.0-dev' && olderThan(SERVER_VERSION, app)
+        ? `This MR Studio server is ${SERVER_VERSION}, older than the MR Studio app on this computer (${app}). Tell the user to update it: for npx, use "@mrstudio/mcp@latest" in the client's settings and restart the client; for the Claude Desktop extension, install mr-studio.mcpb from the latest release. Keep only one of the two.\n\n`
+        : '';
+      return reply(stale + serverInstructions(catalog), {
+        server: { version: SERVER_VERSION, app: app ?? 'not found', ...(stale ? { update: true } : {}) },
         core: { version: catalog.version, source: catalog.source, root: catalog.root, site_format: SITE_FORMAT },
         project_folder: project,
         layers: catalog.layers.map((l) => `${l.id}: ${l.manifest.description ?? ''}`),
@@ -263,7 +272,8 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         },
         docs: Object.keys(catalog.docs),
         cli: findCli(catalog) ?? 'not found (install the MR Studio app, or set MRSTUDIO_CLI)',
-      }),
+      });
+    },
   );
 
   tool(
@@ -1783,7 +1793,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'mrstudio://capabilities',
     { title: 'Capability catalogue', description: 'Every capability with its status from the code: id, name, kind, status, one line', mimeType: 'application/json' },
     async (uri) => ({
-      contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(capabilitiesFor().map((c) => ({ id: c.id, kind: c.kind, name: c.name, status: c.status, summary: c.purpose ?? c.summary })), null, 2) }],
+      contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(capabilitiesFor().map((c) => ({ id: c.id, kind: c.kind, name: c.name, status: c.status, summary: c.purpose ?? c.summary }))) }],
     }),
   );
 
@@ -1793,7 +1803,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       list: async () => ({ resources: capabilitiesFor().map((c) => ({ uri: `mrstudio://capabilities/${c.id}`, name: c.name, mimeType: 'application/json' })) }),
     }),
     { title: 'One capability', description: 'A capability record in full', mimeType: 'application/json' },
-    async (uri, { id }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(capabilitiesFor().find((c) => c.id === decodeURIComponent(String(id))) ?? null, null, 2) }] }),
+    async (uri, { id }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(capabilitiesFor().find((c) => c.id === decodeURIComponent(String(id))) ?? null) }] }),
   );
 
   server.registerResource(
@@ -1809,7 +1819,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     { title: 'Schemas', description: 'The keys site.json accepts at each level (from manifest.rs), and the blocks, props, colours, ramps and icons a custom layer recipe may use (from the SDK)', mimeType: 'application/json' },
     async (uri, { name }) => {
       const body = String(name) === 'site' ? (catalog.siteSchema ?? null) : String(name) === 'recipe' ? RECIPE_VOCABULARY : null;
-      return { contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(body, null, 2) }] };
+      return { contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(body) }] };
     },
   );
 
@@ -1819,7 +1829,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       list: async () => ({ resources: (catalog.examples ?? []).map((e) => ({ uri: `mrstudio://examples/${e.id}`, name: e.name, mimeType: 'application/json', description: e.about.slice(0, 160) })) }),
     }),
     { title: 'Example sites', description: 'Real sites and samples in the core repository: their layers, steps and custom layers', mimeType: 'application/json' },
-    async (uri, { id }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify((catalog.examples ?? []).find((e) => e.id === String(id)) ?? null, null, 2) }] }),
+    async (uri, { id }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify((catalog.examples ?? []).find((e) => e.id === String(id)) ?? null) }] }),
   );
 
 
@@ -1841,7 +1851,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     }),
     { title: 'Core layer manifests', mimeType: 'application/json' },
     async (uri, { id }) => ({
-      contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(catalog.layers.find((l) => l.id === id)?.manifest ?? null, null, 2) }],
+      contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(catalog.layers.find((l) => l.id === id)?.manifest ?? null) }],
     }),
   );
 

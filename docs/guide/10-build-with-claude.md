@@ -15,7 +15,7 @@ The easiest way. Nothing else to install.
 
 1. Install **Node.js** 20 or newer from nodejs.org.
 2. In a terminal, go to the folder your tables are in: `cd ~/Documents/"MR Studio"/sites`
-3. Add the server once: `claude mcp add mrstudio -- npx -y @mrstudio/mcp`
+3. Add the server once: `claude mcp add mrstudio -- npx -y @mrstudio/mcp@latest`
 4. Check it: `claude mcp list` should say **Connected**.
 5. Run `claude` in the same folder and start talking.
 
@@ -29,7 +29,7 @@ Codex, in the ChatGPT desktop app's **Work** tab, the `codex` command or the Cod
 2. In the ChatGPT app, open **Settings**, **Plugins** and the **MCPs** tab. Click **Add**, then **Add MCP server**.
 
    ![Settings, Plugins, MCPs, Add, Add MCP server](docs/screenshots/324-codex-add.png)
-3. Name it `mrstudio` and keep the type **STDIO**. Command to launch: `npx`. Arguments, one per row (**Add argument** adds a row): `-y`, `@mrstudio/mcp`, `--project`, `~/Documents/MR Studio/sites`. Click **Save** at the bottom.
+3. Name it `mrstudio` and keep the type **STDIO**. Command to launch: `npx`. Arguments, one per row (**Add argument** adds a row): `-y`, `@mrstudio/mcp@latest`, `--project`, `~/Documents/MR Studio/sites`. Click **Save** at the bottom.
 
    ![The form filled in for MR Studio](docs/screenshots/324-codex-form.png)
 4. **mrstudio** is now in the list, switched on.
@@ -37,11 +37,11 @@ Codex, in the ChatGPT desktop app's **Work** tab, the `codex` command or the Cod
    ![MR Studio in the list of MCP servers](docs/screenshots/324-codex-list.png)
 5. Start a new task in the **Work** tab and describe the table you want. If Codex asks to write to your tables folder, allow it.
 
-In a terminal the same is one line: `codex mcp add mrstudio -- npx -y @mrstudio/mcp --project ~/Documents/"MR Studio"/sites`
+In a terminal the same is one line: `codex mcp add mrstudio -- npx -y @mrstudio/mcp@latest --project ~/Documents/"MR Studio"/sites`
 
 ## Other AI apps
 
-Cursor, VS Code with GitHub Copilot, Windsurf, Gemini CLI, Zed and LM Studio work too. Each needs **Node.js** 20 or newer and the same command, `npx -y @mrstudio/mcp`; the page **docs/MCP.md** in the repository has the steps for each, including one-click links. The ChatGPT chat app cannot use it yet, because it only connects to servers on the internet, not on your computer; use Codex instead.
+Cursor, VS Code with GitHub Copilot, Windsurf, Gemini CLI, Zed and LM Studio work too. Each needs **Node.js** 20 or newer and the same command, `npx -y @mrstudio/mcp@latest`; the page **docs/MCP.md** in the repository has the steps for each, including one-click links. The ChatGPT chat app cannot use it yet, because it only connects to servers on the internet, not on your computer; use Codex instead.
 
 ## The mrstudio command
 

@@ -40,6 +40,16 @@ export interface ExperiencePlan {
   guided?: boolean;
 }
 
+/** Words in a step that point at a setting, and the controls they point at (by id). */
+const SETTING_WORDS: { words: RegExp; control: RegExp; because: string }[] = [
+  { words: /\b(\d{1,2}(:\d\d)?\s*(am|pm|h\b|o'clock)?|at \d|morning|noon|midday|afternoon|evening|sunset|sunrise|dawn|dusk|night|hour|time of day)\b/i, control: /^(hour|time)$/i, because: 'the step names a time of day' },
+  { words: /\b(january|february|march|april|may|june|july|august|september|october|november|december|midsummer|solstice|equinox|summer|winter|spring|autumn|date)\b/i, control: /^(date|month)$/i, because: 'the step names a day or season' },
+  { words: /\b(height|tall|taller|storeys?|stories|floors?|higher)\b/i, control: /height/i, because: 'the step names a building height' },
+];
+
+/** Layers that show only what is placed inside them. */
+const COMPARERS = ['swipe', 'lens'];
+
 export type StepStatus = 'buildable' | 'needs_setup' | 'needs_development' | 'unsupported';
 /** The development request kinds (devrequests.ts) a gap can need. */
 export type GapKind = 'layer-enhancement' | 'new-layer' | 'block' | 'kernel' | 'site-setting' | 'interaction' | 'data-integration';
@@ -66,6 +76,8 @@ export interface StepReport {
   gap?: Gap;
   /** A constraint the wording runs into ("3D", "text on the table"). */
   constraint?: { id: string; name: string; instead: string };
+  /** Settings the step's words point at (a time, a date, a height) that the plan leaves at their defaults (#853). */
+  suggested_params?: { id: string; label: string; because: string }[];
 }
 
 export interface NeedReport {
@@ -195,15 +207,26 @@ export function assessExperience(plan: ExperiencePlan, caps: Capability[], layer
 
     const layer = layerOf(report.layer.use);
     if (layer && step.params) report.issues.push(...checkParams(layer, step.params, `steps[${index}].params`).issues);
+    if (layer) {
+      const set = new Set(Object.keys(step.params ?? {}));
+      const hits = SETTING_WORDS.filter((w) => w.words.test(text)).flatMap((w) =>
+        (layer.manifest.controls ?? []).filter((c: { id: string }) => w.control.test(c.id) && !set.has(c.id)).map((c: { id: string; label?: string }) => ({ id: c.id, label: c.label ?? c.id, because: w.because })),
+      );
+      if (hits.length) report.suggested_params = hits;
+    }
     report.setup = setupOf(cap, siteKnown);
     for (const use of step.with ?? []) {
       const inner = resolveUse(use);
       report.with.push(inner ? { use: inner.use ?? use, ok: true } : { use, ok: false, why: `No layer '${use}'` });
     }
 
+    // Swipe and lens compare layers placed inside them; with none they show nothing (#853).
+    if (COMPARERS.includes(report.layer.use) && !(step.with ?? []).length)
+      report.issues.push({ level: 'error', path: `steps[${index}].with`, message: `${cap.name} shows only the layers placed inside it: name them in "with", for example ["plan", "basemap"] (the two states to compare).` });
     if (report.issues.some((i) => i.level === 'error') || report.with.some((w) => !w.ok)) report.status = 'needs_development';
     if (report.issues.some((i) => i.level === 'error')) report.gap ??= { for: step.title, kind: 'layer-enhancement', summary: `Fix the step first: ${report.issues.filter((i) => i.level === 'error').map((i) => i.message).join('; ')}`, related: [cap.id] };
-    else if (report.gap) report.status = 'buildable';
+    // A limit the layer cannot meet yet is development, not a buildable step (#853): build_experience skips it.
+    else if (report.gap) report.status = 'needs_development';
     else if (report.setup.length) report.status = 'needs_setup';
     return report;
   });

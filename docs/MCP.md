@@ -101,11 +101,13 @@ The server is published in four forms, all built from the same commit as the app
 | What | For | Where |
 | --- | --- | --- |
 | `mr-studio.mcpb`, a Claude Desktop extension | Claude Desktop. Double-click, no Node.js needed | Attached to every [release](https://github.com/snjsomnath/mr-studio/releases/latest) |
-| `@mrstudio/mcp` on npm | Every other AI app: `npx -y @mrstudio/mcp` (needs [Node.js](https://nodejs.org) 20 or newer) | [npmjs.com/package/@mrstudio/mcp](https://www.npmjs.com/package/@mrstudio/mcp) |
+| `@mrstudio/mcp` on npm | Every other AI app: `npx -y @mrstudio/mcp@latest` (needs [Node.js](https://nodejs.org) 20 or newer) | [npmjs.com/package/@mrstudio/mcp](https://www.npmjs.com/package/@mrstudio/mcp) |
 | `io.github.snjsomnath/mr-studio` in the [MCP Registry](https://registry.modelcontextprotocol.io) | Apps and catalogues that browse the registry | Listed by every release |
 | `mrstudio-mcp.mjs`, one file | Offline, or pinned to an exact version: `node mrstudio-mcp.mjs` | Attached to every release |
 
-Every client below uses the same server name, `mrstudio`, and the same command: `npx -y @mrstudio/mcp`.
+Every client below uses the same server name, `mrstudio`, and the same command: `npx -y @mrstudio/mcp@latest`.
+
+**Use one of them, not both.** The `@latest` is what keeps the server current: without it `npx` keeps the first version it downloaded. Install either the Claude Desktop extension or the npm server, not the two; with both, Claude sees every tool twice and may call the older one. The server says when it is older than the MR Studio app on the same computer (`overview`).
 
 **Which folder it works in.** Started from the home folder or the root of the disk, which is what desktop apps do, the server works in the app's tables folder, `Documents/MR Studio/sites`, so a table it makes shows up in MR Studio straight away. Started anywhere else, as Claude Code, Codex and Gemini CLI do, it works in that folder. Add `--project <folder>` to choose another one.
 
@@ -125,18 +127,18 @@ The extension carries the server and runs it on the Node.js inside Claude Deskto
 From the folder your tables are in (or a team's site repository):
 
 ```sh
-claude mcp add mrstudio -- npx -y @mrstudio/mcp
-claude mcp list          # mrstudio: npx -y @mrstudio/mcp - ✓ Connected
+claude mcp add mrstudio -- npx -y @mrstudio/mcp@latest
+claude mcp list          # mrstudio: npx -y @mrstudio/mcp@latest - ✓ Connected
 ```
 
-Add `--scope user` to have it in every folder, then pass the folder: `claude mcp add --scope user mrstudio -- npx -y @mrstudio/mcp --project "$HOME/Documents/MR Studio/sites"`.
+Add `--scope user` to have it in every folder, then pass the folder: `claude mcp add --scope user mrstudio -- npx -y @mrstudio/mcp@latest --project "$HOME/Documents/MR Studio/sites"`.
 
 ### Cursor
 
 [Add to Cursor](https://cursor.com/en/install-mcp?name=mrstudio&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBtcnN0dWRpby9tY3AiXX0=), then **Install** in Cursor. Or **Settings**, **Tools & MCP**, **New MCP server**, which opens `~/.cursor/mcp.json`:
 
 ```json
-{ "mcpServers": { "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp"] } } }
+{ "mcpServers": { "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp@latest"] } } }
 ```
 
 Use it from the chat in Agent mode.
@@ -146,13 +148,13 @@ Use it from the chat in Agent mode.
 Run once in a terminal:
 
 ```sh
-code --add-mcp '{"name":"mrstudio","type":"stdio","command":"npx","args":["-y","@mrstudio/mcp"]}'
+code --add-mcp '{"name":"mrstudio","type":"stdio","command":"npx","args":["-y","@mrstudio/mcp@latest"]}'
 ```
 
-Or in VS Code: Command Palette, **MCP: Add Server**, **Command (stdio)**, type `npx -y @mrstudio/mcp`, name it `mrstudio`. Then open Copilot Chat in **Agent** mode; the tools button lists MR Studio. A project-only setup goes in `.vscode/mcp.json`:
+Or in VS Code: Command Palette, **MCP: Add Server**, **Command (stdio)**, type `npx -y @mrstudio/mcp@latest`, name it `mrstudio`. Then open Copilot Chat in **Agent** mode; the tools button lists MR Studio. A project-only setup goes in `.vscode/mcp.json`:
 
 ```json
-{ "servers": { "mrstudio": { "type": "stdio", "command": "npx", "args": ["-y", "@mrstudio/mcp"] } } }
+{ "servers": { "mrstudio": { "type": "stdio", "command": "npx", "args": ["-y", "@mrstudio/mcp@latest"] } } }
 ```
 
 ### Windsurf
@@ -160,7 +162,7 @@ Or in VS Code: Command Palette, **MCP: Add Server**, **Command (stdio)**, type `
 **Settings**, **Cascade**, **MCP servers**, **Add custom server** (or **View raw config**), and add to `~/.codeium/windsurf/mcp_config.json`:
 
 ```json
-{ "mcpServers": { "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp"] } } }
+{ "mcpServers": { "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp@latest"] } } }
 ```
 
 ### ChatGPT Codex (app, CLI and IDE extension)
@@ -169,14 +171,14 @@ Codex is OpenAI's agent, part of a ChatGPT plan. Unlike the ChatGPT chat app, it
 
 1. Install [Node.js](https://nodejs.org) 20 or newer.
 2. Add the server. Either:
-   - In the **Codex app** (the ChatGPT desktop app, **Work** tab): **Settings**, **Plugins**, the **MCPs** tab, **Add**, **Add MCP server**. Name `mrstudio`, type **STDIO**, command to launch `npx`, and one argument per row: `-y`, `@mrstudio/mcp`, `--project`, `~/Documents/MR Studio/sites`. **Save**.
-   - In a terminal: `codex mcp add mrstudio -- npx -y @mrstudio/mcp`
+   - In the **Codex app** (the ChatGPT desktop app, **Work** tab): **Settings**, **Plugins**, the **MCPs** tab, **Add**, **Add MCP server**. Name `mrstudio`, type **STDIO**, command to launch `npx`, and one argument per row: `-y`, `@mrstudio/mcp@latest`, `--project`, `~/Documents/MR Studio/sites`. **Save**.
+   - In a terminal: `codex mcp add mrstudio -- npx -y @mrstudio/mcp@latest`
    - Or by hand, in `~/.codex/config.toml` (`%USERPROFILE%\.codex\config.toml` on Windows):
 
      ```toml
      [mcp_servers.mrstudio]
      command = "npx"
-     args = ["-y", "@mrstudio/mcp", "--project", "/Users/me/Documents/MR Studio/sites"]
+     args = ["-y", "@mrstudio/mcp@latest", "--project", "/Users/me/Documents/MR Studio/sites"]
      startup_timeout_sec = 60
      ```
 
@@ -191,22 +193,22 @@ Codex is OpenAI's agent, part of a ChatGPT plan. Unlike the ChatGPT chat app, it
 
 **Pick the folder.** Codex starts the server in the folder the session is working in. If that is not your tables folder, add `--project` as in the example above, so new tables show up in MR Studio. Codex runs tasks in a sandbox; if it asks for permission to write to the tables folder, allow it.
 
-The first start downloads the package and can take longer than Codex's default 10 seconds, so `startup_timeout_sec = 60` avoids a "server did not start" message. On Windows, if Codex cannot find `npx`, use `command = "cmd"` and `args = ["/c", "npx", "-y", "@mrstudio/mcp"]`.
+The first start downloads the package and can take longer than Codex's default 10 seconds, so `startup_timeout_sec = 60` avoids a "server did not start" message. On Windows, if Codex cannot find `npx`, use `command = "cmd"` and `args = ["/c", "npx", "-y", "@mrstudio/mcp@latest"]`.
 
 ### Gemini CLI
 
 ```sh
-gemini mcp add mrstudio npx -y @mrstudio/mcp
+gemini mcp add mrstudio npx -y @mrstudio/mcp@latest
 ```
 
-Or add `"mcpServers": { "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp"] } }` to `~/.gemini/settings.json`. `/mcp` in a session lists its tools.
+Or add `"mcpServers": { "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp@latest"] } }` to `~/.gemini/settings.json`. `/mcp` in a session lists its tools.
 
 ### Zed
 
 Agent panel, **Settings**, **Add Custom Server**, and paste:
 
 ```json
-{ "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp"] } }
+{ "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp@latest"] } }
 ```
 
 ### LM Studio (local models)
@@ -214,7 +216,7 @@ Agent panel, **Settings**, **Add Custom Server**, and paste:
 **Program** tab in the right sidebar, **Install**, **Edit mcp.json**, and add:
 
 ```json
-{ "mcpServers": { "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp"] } } }
+{ "mcpServers": { "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp@latest"] } } }
 ```
 
 Pick a model that is good at tool use; small models often call the tools with the wrong arguments.
@@ -225,7 +227,7 @@ ChatGPT connects only to remote servers on the internet (Settings, Apps & Connec
 
 ### Any other client
 
-Any client that starts a stdio server works: command `npx`, arguments `["-y", "@mrstudio/mcp"]`. Without npm, download `mrstudio-mcp.mjs` from the release and use command `node`, arguments `["/path/to/mrstudio-mcp.mjs"]`. On Windows, a client that cannot find `npx` needs command `cmd` and arguments `["/c", "npx", "-y", "@mrstudio/mcp"]`.
+Any client that starts a stdio server works: command `npx`, arguments `["-y", "@mrstudio/mcp@latest"]`. Without npm, download `mrstudio-mcp.mjs` from the release and use command `node`, arguments `["/path/to/mrstudio-mcp.mjs"]`. On Windows, a client that cannot find `npx` needs command `cmd` and arguments `["/c", "npx", "-y", "@mrstudio/mcp@latest"]`.
 
 ### Check that it works
 

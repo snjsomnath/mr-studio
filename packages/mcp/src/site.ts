@@ -3,7 +3,7 @@
 // at once, in words, before the app sees the file. `mrstudio validate` stays the authority
 // and is run as well when the CLI can be found.
 
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -617,6 +617,38 @@ export function runCli(cli: string, args: string[], timeoutMs = 120_000): Promis
 // ---- Previewing ----
 
 /** The installed MR Studio app: its program and the folder with its built surfaces and layers. */
+/**
+ * The version of the MR Studio app installed on this computer, when it can be told: the Mac app's
+ * Info.plist, else the command line beside the app (`mrstudio --version`). Null when neither is found.
+ */
+export function installedAppVersion(catalog: Catalog): string | null {
+  const app = findApp();
+  if (app && process.platform === 'darwin') {
+    try {
+      const plist = readFileSync(join(app.resources, '..', 'Info.plist'), 'utf8');
+      const v = plist.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
+      if (v) return v.trim();
+    } catch {
+      /* fall through to the command line */
+    }
+  }
+  const cli = findCli(catalog);
+  if (!cli) return null;
+  try {
+    return execFileSync(cli, ['--version'], { encoding: 'utf8', timeout: 3000 }).match(/(\d+\.\d+\.\d+)/)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when version a is older than b (major.minor.patch). */
+export function olderThan(a: string, b: string): boolean {
+  const x = a.split(/[.-]/).map(Number);
+  const y = b.split(/[.-]/).map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
+  return false;
+}
+
 export function findApp(): { program: string; resources: string; open: (site: string) => string } | null {
   const home = process.env.HOME ?? process.env.USERPROFILE ?? '';
   const quote = (p: string) => `"${p}"`;
