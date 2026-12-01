@@ -544,6 +544,12 @@ interface CanvasOverlay {
   remove(): void;
 }
 
+// Line widths and mark sizes are table millimetres (#850, visualisation.md E5), never fixed pixels or
+// ground metres: a projector spreads about the same pixels over any table, so a 1.5 px line is three
+// times thicker on a 3.2 m table than on a 1 m one.
+tableMmPx(canvas, ctx.site, 0.8);   // 0.8 mm on the table, in this canvas's pixels
+tableMm(ctx.site, 0.8);             // the same in ground metres, for addDrawing and addStrokes
+
 // A vector field drawn as moving tracers: ribbons or particles.
 interface FlowOverlay {
   set(u: FieldFrame, v: FieldFrame): void;   // components towards the right and the bottom of the table

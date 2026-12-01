@@ -1,4 +1,4 @@
-import { drainSteps, inSlices, pauseEvery, SLICE_FROM, readSiteGeometry, defineLayer, geojsonLines, hasSiteData, loadSiteField, sample, geojsonPolygons, readSiteData, STRAY_REACH, tableReach, tableSpace, traceLine, tracePolygon, withAlpha } from '@mrstudio/sdk';
+import { drainSteps, inSlices, pauseEvery, SLICE_FROM, readSiteGeometry, defineLayer, geojsonLines, hasSiteData, loadSiteField, sample, geojsonPolygons, readSiteData, STRAY_REACH, tableMm, tableReach, tableSpace, traceLine, tracePolygon, withAlpha } from '@mrstudio/sdk';
 import type { LayerManifest } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -93,7 +93,8 @@ export default defineLayer<Params>({
       }
       g.fillStyle = p.buildingColor;
       g.strokeStyle = withAlpha('#ffffff', 0.28);
-      g.lineWidth = 1.5 / canvas.scale;
+      // Outlines are table millimetres, so they stay hairlines on a big table (#850).
+      g.lineWidth = tableMm(ctx.site, 0.75);
       for (const building of buildings) {
         g.beginPath();
         tracePolygon(g, building.geometry);

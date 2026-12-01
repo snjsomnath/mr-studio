@@ -7,7 +7,7 @@
 // The phones send spots to the host (field.add / field.part, crates/mrs-host/src/field.rs). The
 // host bumps the state param `revision` when the list changes, and every view fetches it again.
 // The spot on show is the state param `shown`, so the table, the controller and the editor agree.
-import { defineLayer, tableFrame } from '@mrstudio/sdk';
+import { defineLayer, tableFrame, tableMmPx } from '@mrstudio/sdk';
 import type { CanvasOverlay, LayerManifest } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -30,9 +30,8 @@ export interface Params {
   saved: number;
 }
 
-/** Sizes in metres on the ground, kept at least so many pixels so they read on a small table. */
-const DOT_M = 6;
-const MIN_DOT_PX = 9;
+/** A spot's radius in table millimetres, the same on any table (#850). */
+const DOT_MM = 4.8;
 /** A tap within this many metres of a spot picks it. */
 const REACH_M = 18;
 /** A press that moves less than this, and lifts within this many seconds, is a tap. */
@@ -89,8 +88,7 @@ export default defineLayer<Params>({
     ctx.onFrame((dt) => {
       clock += dt;
       const g = canvas.context;
-      const px = canvas.pixelsPerMetre;
-      const dot = Math.max(MIN_DOT_PX, DOT_M * px);
+      const dot = tableMmPx(canvas, ctx.site, DOT_MM);
       canvas.clear();
       const shown = ctx.params.shown;
       const by = ctx.params.colour ?? 'walker';
@@ -105,7 +103,7 @@ export default defineLayer<Params>({
           g.save();
           g.strokeStyle = track.colour;
           g.globalAlpha = anyShown ? 0.18 : 0.35;
-          g.lineWidth = Math.max(1.5, 0.35 * dot);
+          g.lineWidth = 0.35 * dot;
           g.setLineDash([dot * 0.9, dot * 0.7]);
           g.lineCap = 'round';
           g.beginPath();
@@ -142,7 +140,7 @@ export default defineLayer<Params>({
             for (const offset of [0, 0.5]) {
               const t = (clock / 2.4 + offset + i * 0.13) % 1;
               g.strokeStyle = withAlpha(colour, 0.7 * (1 - t));
-              g.lineWidth = Math.max(1, 0.18 * dot);
+              g.lineWidth = 0.18 * dot;
               g.beginPath();
               g.arc(x, y, r * (1.2 + 2.6 * t), 0, Math.PI * 2);
               g.stroke();
@@ -153,7 +151,7 @@ export default defineLayer<Params>({
           g.beginPath();
           g.arc(x, y, r, 0, Math.PI * 2);
           g.fill();
-          g.lineWidth = Math.max(1, 0.22 * dot);
+          g.lineWidth = 0.22 * dot;
           g.strokeStyle = spot.kind === 'sound' ? 'rgb(10 12 20 / 0.85)' : 'rgb(255 255 255 / 0.9)';
           g.beginPath();
           g.arc(x, y, spot.kind === 'sound' ? r * 0.55 : r, 0, Math.PI * 2);
@@ -162,7 +160,7 @@ export default defineLayer<Params>({
           if (on) {
             const breath = 0.5 + 0.5 * Math.sin(clock * 3);
             g.strokeStyle = `rgb(255 255 255 / ${0.55 + 0.4 * breath})`;
-            g.lineWidth = Math.max(2, 0.3 * dot);
+            g.lineWidth = 0.3 * dot;
             g.beginPath();
             g.arc(x, y, r * (1.7 + 0.35 * breath), 0, Math.PI * 2);
             g.stroke();

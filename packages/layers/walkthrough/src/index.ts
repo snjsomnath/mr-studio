@@ -3,7 +3,7 @@
 // the whole walk, a bright trail of what is behind them, and what they could see from there.
 // The controller's hero owns playing, pausing and scrubbing; it writes the play state into
 // params that are never shown (tier "state"), so every view of the table follows the same clock.
-import { crownRadius, defineLayer, hasSiteData, isovist, readSiteData, siteDataUrl, tableFrame, viewScene } from '@mrstudio/sdk';
+import { crownRadius, defineLayer, hasSiteData, isovist, readSiteData, siteDataUrl, tableFrame, tableMmPx, viewScene } from '@mrstudio/sdk';
 import type { CanvasOverlay, Isovist, LayerManifest, ViewBuilding, ViewTree } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -34,9 +34,8 @@ const LOOK = {
 /** What the walker sees: a person's field of view, as far as a street reaches. */
 const FOV_DEG = 90;
 const SIGHT_M = 120;
-/** Sizes in metres, kept at least so many pixels so they read on a small table. */
-const WALKER_M = 3.2;
-const MIN_WALKER_PX = 11;
+/** The walker dot's radius in table millimetres (#850). */
+const WALKER_MM = 5.7;
 
 /** The video's length, from its own header, read by the browser. */
 function videoLength(url: string): Promise<number> {
@@ -138,6 +137,8 @@ export default defineLayer<Params>({
 
       const g = canvas.context;
       const px = canvas.pixelsPerMetre;
+      /** Table millimetres in pixels: lines keep their real size on any table (#850). */
+      const mm = (millimetres: number) => tableMmPx(canvas, ctx.site, millimetres);
       const project = (p: XY) => canvas.project(toLonLat(p));
       canvas.clear();
       g.lineCap = 'round';
@@ -160,16 +161,16 @@ export default defineLayer<Params>({
           g.closePath();
           g.fill();
           g.strokeStyle = LOOK.viewEdge;
-          g.lineWidth = 1.5;
+          g.lineWidth = mm(0.8);
           g.stroke();
         }
       }
 
       // The whole walk, faint and dashed, so where they will go reads ahead.
       const points = walk.points.map(project);
-      g.setLineDash([Math.max(3, 2 * px), Math.max(4, 3 * px)]);
+      g.setLineDash([mm(1.6), mm(2.1)]);
       g.strokeStyle = LOOK.route;
-      g.lineWidth = Math.max(2, 0.9 * px);
+      g.lineWidth = mm(1.05);
       g.beginPath();
       points.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.stroke();
@@ -181,9 +182,9 @@ export default defineLayer<Params>({
       behind.push(project(here.at));
       g.save();
       g.shadowColor = LOOK.glow;
-      g.shadowBlur = 14;
+      g.shadowBlur = mm(7.3);
       g.strokeStyle = LOOK.trail;
-      g.lineWidth = Math.max(4, 1.6 * px);
+      g.lineWidth = mm(2.1);
       g.beginPath();
       behind.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.stroke();
@@ -191,7 +192,7 @@ export default defineLayer<Params>({
 
       // The walker: a glowing dot with a ripple, and a short pointer the way they face.
       const [x, y] = project(here.at);
-      const r = Math.max(MIN_WALKER_PX, WALKER_M * px);
+      const r = mm(WALKER_MM);
       g.save();
       g.globalAlpha = (1 - pulse) * 0.8;
       g.strokeStyle = LOOK.glow;

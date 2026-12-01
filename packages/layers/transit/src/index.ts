@@ -1,4 +1,4 @@
-import { along, defineLayer, geojsonLines, geojsonPoints, readSiteData, nearestAlong, streetLines, tableSpace, traceLine, track, withAlpha } from '@mrstudio/sdk';
+import { along, defineLayer, geojsonLines, geojsonPoints, readSiteData, nearestAlong, streetLines, tableMm, tableSpace, traceLine, track, withAlpha } from '@mrstudio/sdk';
 import { SPRITE_FLOATS } from '@mrstudio/sdk';
 import type { LayerManifest, Stroke, XY, Track } from '@mrstudio/sdk';
 
@@ -79,9 +79,10 @@ const STOP_REACH_M = 15;
 const DWELL_S = 4;
 
 // The look of the Västtrafik layer on the interactive_map Chalmers table, which drew in projector pixels.
-// One of those pixels covered about 0.65 m of the table, so sizes here are those pixels in metres.
+// One of those pixels covered about 0.65 m of ground on the 1 m table, about 0.52 mm of table; sizes here
+// are those pixels in table millimetres, so the look keeps its real size on any table (#850).
 // At the default Vehicle size (2) a vehicle is exactly as large as it was there.
-const PX = 0.65;
+const PX_MM = 0.52;
 const MARKER_PX = 16;
 const GLOW_PX = 28;
 const SHADOW_PX = 15;
@@ -117,6 +118,8 @@ export default defineLayer<Params>({
     // Lines and stops change only with the controls, so they are a drawing; trails, wakes and
     // vehicles move every frame, so the graphics card draws them (#609).
     const canvas = ctx.map.addDrawing('transit', { opacity: ctx.params.opacity });
+    /** One old projector pixel, in ground metres. */
+    const PX = tableMm(ctx.site, PX_MM);
     const strokes = ctx.map.addStrokes('transit-trails', { opacity: ctx.params.opacity });
     const markers = ctx.map.addSprites('transit-vehicles', [], { opacity: ctx.params.opacity });
     /** Pixels per metre the vehicle pictures are painted at: a 2048-pixel table, as the drawing was. */
@@ -528,21 +531,21 @@ export default defineLayer<Params>({
       if (ctx.params.routes) {
         for (const route of network) {
           g.strokeStyle = withAlpha(route.colour, 0.3);
-          g.lineWidth = 2.5;
+          g.lineWidth = 3.8 * PX;
           g.beginPath();
           traceLine(g, route.track.points);
           g.stroke();
         }
       }
       if (ctx.params.stops) {
-        g.lineWidth = 1.2;
+        g.lineWidth = 1.85 * PX;
         for (const route of network) {
           g.strokeStyle = withAlpha(route.colour, 0.9);
           g.fillStyle = '#0b0e14';
           for (const stop of route.stops) {
             const p = along(route.track, stop);
             g.beginPath();
-            g.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+            g.arc(p.x, p.y, 5.4 * PX, 0, Math.PI * 2);
             g.fill();
             g.stroke();
           }

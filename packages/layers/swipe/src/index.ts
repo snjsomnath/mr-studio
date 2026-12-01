@@ -3,7 +3,7 @@
 // on the other the table stays as it is. Same reveal core as the Magnifier (#287): the runtime
 // clips the items to the side this layer sets. Where the line is lives in the host (`at`), so
 // every view, the controller's pad and the phones agree.
-import { defineLayer, otherSide, revealPath, tableFrame } from '@mrstudio/sdk';
+import { defineLayer, otherSide, revealPath, tableFrame, tableMmPx } from '@mrstudio/sdk';
 import type { LayerManifest, PanelContext, RevealShape } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -109,22 +109,24 @@ export default defineLayer<Params>({
       g.lineCap = 'round';
       g.strokeStyle = colour;
       g.shadowColor = colour;
-      g.shadowBlur = 18;
+      // Table millimetres, so the line is as wide on any table (#850).
+      const mm = (millimetres: number) => tableMmPx(top, ctx.site, millimetres);
+      g.shadowBlur = mm(9.4);
       g.globalAlpha = 0.35 * lift;
-      g.lineWidth = 10;
+      g.lineWidth = mm(5.2);
       g.beginPath();
       g.moveTo(a[0], a[1]);
       g.lineTo(b[0], b[1]);
       g.stroke();
       g.shadowBlur = 0;
       g.globalAlpha = 0.95;
-      g.lineWidth = 2.5;
+      g.lineWidth = mm(1.3);
       g.stroke();
       const cx = (a[0] + b[0]) / 2;
       const cy = (a[1] + b[1]) / 2;
       const r = Math.max(14, Math.min(top.width, top.height) * 0.028) * (dragging ? 1.15 : 1);
       g.fillStyle = 'rgb(8 12 20 / 0.85)';
-      g.lineWidth = 2.5;
+      g.lineWidth = mm(1.3);
       g.beginPath();
       g.arc(cx, cy, r, 0, Math.PI * 2);
       g.fill();

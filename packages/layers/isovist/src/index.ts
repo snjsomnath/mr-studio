@@ -1,5 +1,6 @@
 import {
   Soundscape,
+  tableMmPx,
   compassBearing,
   crownRadius,
   defineLayer,
@@ -46,8 +47,8 @@ const LOOK = {
   treeEdge: 'rgba(27, 61, 27, 0.9)',
   camera: '#00ff88',
 };
-/** The demo's pixels were drawn at about 1.5 pixels per metre. */
-const DEMO_PX_PER_M = 1.5;
+/** The demo's pixels were drawn at about 1.5 pixels per metre on a 1 m table showing 1.25 km: about half a table millimetre. */
+const DEMO_PX_MM = 0.53;
 /** A press this many metres from the viewer picks it up instead of placing it anew. */
 const GRAB_M = 14;
 /** Picks are sent on at most this often while the pointer moves. */
@@ -284,7 +285,8 @@ export default defineLayer<Params>({
       const g = canvas.context;
       canvas.clear();
       if (!view) return;
-      const s = Math.min(3, Math.max(0.6, canvas.pixelsPerMetre / DEMO_PX_PER_M));
+      // Table millimetres, so lines keep their real size on any table (#850).
+      const s = tableMmPx(canvas, ctx.site, DEMO_PX_MM);
       g.lineCap = 'round';
       g.lineJoin = 'round';
 
@@ -304,7 +306,7 @@ export default defineLayer<Params>({
         g.fillStyle = colour;
         g.fill('evenodd');
         g.globalAlpha = 1;
-        g.lineWidth = Math.max(1, 1.5 * s);
+        g.lineWidth = 1.5 * s;
         g.strokeStyle = colour;
         g.stroke();
       }
@@ -315,7 +317,7 @@ export default defineLayer<Params>({
         g.arc(x, y, Math.max(1.5, tree.r * canvas.pixelsPerMetre), 0, Math.PI * 2);
         g.fillStyle = LOOK.treeFill;
         g.fill();
-        g.lineWidth = Math.max(1, 1.5 * s);
+        g.lineWidth = 1.5 * s;
         g.strokeStyle = LOOK.treeEdge;
         g.stroke();
       }
@@ -418,10 +420,10 @@ export default defineLayer<Params>({
       g.lineWidth = 3 * s;
       g.stroke();
       g.beginPath();
-      g.arc(vx, vy, Math.max(4, 5 * s), 0, Math.PI * 2);
+      g.arc(vx, vy, 5 * s, 0, Math.PI * 2);
       g.fillStyle = LOOK.viewer;
       g.fill();
-      g.lineWidth = Math.max(1, 1.5 * s);
+      g.lineWidth = 1.5 * s;
       g.strokeStyle = '#ffffff';
       g.stroke();
     }

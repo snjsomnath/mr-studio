@@ -231,6 +231,24 @@ export function metresPerTableMm(site: Pick<SiteInfo, 'extent' | 'table'>): numb
   return site.extent.width_m / (widthCm * 10);
 }
 
+/**
+ * `mm` millimetres on the physical table, in ground metres: line widths for `addDrawing`, so a line is
+ * as wide on a 3.2 m table as on a 1 m one (#850).
+ */
+export function tableMm(site: Pick<SiteInfo, 'extent' | 'table'>, mm: number): number {
+  return mm * metresPerTableMm(site);
+}
+
+/**
+ * `mm` millimetres on the physical table, in a canvas overlay's pixels (`addCanvas`, `pixelsPerMetre`). Use it
+ * for line widths and mark sizes instead of fixed pixels: a projector spreads about the same pixels over any
+ * table, so a 1.5 px line is three times thicker on a 3.2 m table than on a 1 m one (#850). Lines under a
+ * pixel are fine; the canvas draws them fainter, which reads as thinner.
+ */
+export function tableMmPx(canvas: { readonly pixelsPerMetre: number }, site: Pick<SiteInfo, 'extent' | 'table'>, mm: number): number {
+  return mm * metresPerTableMm(site) * canvas.pixelsPerMetre;
+}
+
 // ---- Drawing --------------------------------------------------------------------------
 
 /** One look block made ready to draw: its scales computed over its data and the palette. */
@@ -489,7 +507,7 @@ function drawSpoke(pen: Pen, from: [number, number], to: [number, number], r: nu
   pen.save();
   pen.strokeStyle = css(colour, alpha * 0.85);
   pen.fillStyle = css(colour, alpha * 0.85);
-  pen.lineWidth = Math.max(1, r * 0.14);
+  pen.lineWidth = Math.max(0.5, r * 0.14);
   pen.lineCap = 'round';
   pen.beginPath();
   pen.moveTo(from[0] + ux * r * 0.3, from[1] + uy * r * 0.3);
@@ -558,7 +576,7 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
     if (seen && seen.fresh > 0) {
       // Just arrived: one ring opens out and fades (C3: the new thing is the brightest for a moment).
       pen.strokeStyle = css(colour, alpha * seen.fresh);
-      pen.lineWidth = Math.max(1, r * 0.3);
+      pen.lineWidth = Math.max(0.5, r * 0.3);
       pen.beginPath();
       pen.arc(x, y, r * (1 + 3 * (1 - seen.fresh)), 0, Math.PI * 2);
       pen.stroke();
@@ -617,7 +635,7 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
       fillIcon(pen, o.props.icon, x, y, r * 0.95, spot.properties);
     } else if (shape === 'ring') {
       pen.strokeStyle = css(colour, alpha);
-      pen.lineWidth = Math.max(1, r * 0.35);
+      pen.lineWidth = Math.max(0.5, r * 0.35);
       pen.beginPath();
       pen.arc(x, y, r * 0.85, 0, Math.PI * 2);
       pen.stroke();
@@ -723,7 +741,7 @@ function drawLines(view: View, paths: readonly Path[], o: LinesDraw): void {
       if (pass === 'casing') {
         pen.setLineDash([]);
         pen.strokeStyle = css([11, 14, 20, 0.85], alpha);
-        pen.lineWidth = width + 2 * Math.max(1, o.px(1.5));
+        pen.lineWidth = width + 2 * Math.max(0.5, o.px(1.5));
       } else if (pass === 'glow') {
         pen.setLineDash([]);
         pen.strokeStyle = css(colour, alpha * (0.22 * o.props.glow + 0.04));
@@ -846,7 +864,7 @@ function drawFills(view: View, areas: readonly Area[], o: FillsDraw): void {
       }
       const gap = Math.max(3, o.px(2.5));
       pen.strokeStyle = css(colour, alpha * clamp01(o.props.opacity + 0.3));
-      pen.lineWidth = Math.max(1, o.px(0.5));
+      pen.lineWidth = Math.max(0.5, o.px(0.5));
       pen.beginPath();
       for (let k = minX - (maxY - minY); k < maxX; k += gap) {
         pen.moveTo(k, maxY);
@@ -865,7 +883,7 @@ function drawFills(view: View, areas: readonly Area[], o: FillsDraw): void {
       pen.shadowColor = css(edge, alpha);
       pen.shadowBlur = o.px(2 + 6 * o.props.edge_glow);
       pen.strokeStyle = css(edge, alpha * 0.8);
-      pen.lineWidth = Math.max(1, o.px(Math.max(0.6, o.props.stroke_mm)));
+      pen.lineWidth = Math.max(0.5, o.px(Math.max(0.6, o.props.stroke_mm)));
       pen.stroke();
       pen.restore();
     }
@@ -881,7 +899,7 @@ function drawFills(view: View, areas: readonly Area[], o: FillsDraw): void {
       const phase = o.pulse.direction > 0 ? t : 1 - t;
       pen.save();
       pen.strokeStyle = css(edge, alpha * (1 - phase) * 0.9);
-      pen.lineWidth = Math.max(1, o.px(0.6 + o.pulse.size_mm * 0.35 * phase));
+      pen.lineWidth = Math.max(0.5, o.px(0.6 + o.pulse.size_mm * 0.35 * phase));
       pen.shadowColor = css(edge, alpha * (1 - phase));
       pen.shadowBlur = o.px(o.pulse.size_mm * 0.5 * phase);
       pen.stroke();

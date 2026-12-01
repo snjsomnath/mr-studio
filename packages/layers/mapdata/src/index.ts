@@ -1,4 +1,4 @@
-import { readSiteGeometry, categorySlots, defineLayer, pickScheme, schemeColour, schemeOrder, tablePalette, traceLine, tracePolygon, withAlpha } from '@mrstudio/sdk';
+import { readSiteGeometry, categorySlots, defineLayer, pickScheme, schemeColour, schemeOrder, tableMm, tablePalette, traceLine, tracePolygon, withAlpha } from '@mrstudio/sdk';
 import type { LayerManifest, Placed, XY } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -29,6 +29,8 @@ export default defineLayer<Params>({
 
   async table(ctx) {
     const canvas = ctx.map.addDrawing('mapdata', { opacity: ctx.params.opacity });
+    /** One step of the `width` control: half a millimetre on the table, so lines keep their size on any table (#850). */
+    const unit = () => tableMm(ctx.site, ctx.params.width * 0.5);
     let shapes: Shapes = { polygons: [], lines: [], points: [] };
     let names: string[] = [];
     let pulse = 0;
@@ -145,7 +147,7 @@ export default defineLayer<Params>({
         g.fillStyle = fill;
         g.fill('evenodd');
         g.strokeStyle = stroke;
-        g.lineWidth = (ctx.params.width / canvas.scale) * (1 + extra);
+        g.lineWidth = unit() * (1 + extra);
         g.stroke();
         if (++drawn % SLICE_SHAPES === 0) yield;
       }
@@ -154,14 +156,14 @@ export default defineLayer<Params>({
         g.beginPath();
         traceLine(g, line.geometry);
         g.strokeStyle = stroke;
-        g.lineWidth = ((ctx.params.width * 2) / canvas.scale) * (1 + extra);
+        g.lineWidth = unit() * 2 * (1 + extra);
         g.stroke();
         if (++drawn % SLICE_SHAPES === 0) yield;
       }
       for (const point of shapes.points) {
         const { stroke, extra } = style(point.properties);
         g.beginPath();
-        g.arc(point.geometry[0], point.geometry[1], ((ctx.params.width * 3) / canvas.scale) * (1 + extra), 0, Math.PI * 2);
+        g.arc(point.geometry[0], point.geometry[1], unit() * 3 * (1 + extra), 0, Math.PI * 2);
         g.fillStyle = stroke;
         g.fill();
         if (++drawn % SLICE_SHAPES === 0) yield;

@@ -4,7 +4,7 @@
 // amber where the evening does, stronger where shade lasts. Outlines of every hour tangle in a
 // dense city, so only the hour the controller is on is outlined, brightly. With a spot picked,
 // the trails show just around it, as a sun clock for that place.
-import { contours, tableFrame, zonedTimeToUtc } from '@mrstudio/sdk';
+import { contours, tableFrame, tableMm, zonedTimeToUtc } from '@mrstudio/sdk';
 import type { FieldFrame, TableContext } from '@mrstudio/sdk';
 
 import { sunAt } from './look.ts';
@@ -131,6 +131,8 @@ interface Trail {
 export function trailsOnTable(ctx: TableContext<Params>, spotAt: () => [number, number] | null) {
   const drawing = ctx.map.addDrawing('sunlight-trails', { opacity: ctx.params.opacity });
   const frame = tableFrame(ctx.site);
+  /** Table millimetres in ground metres: lines keep their real size on any table (#850). */
+  const mm = (millimetres: number) => tableMm(ctx.site, millimetres);
   let trails: Trail[] = [];
   let picture: HTMLCanvasElement | null = null;
   let asked = 0;
@@ -192,8 +194,8 @@ export function trailsOnTable(ctx: TableContext<Params>, spotAt: () => [number, 
         // Around a spot: the trails inside a circle, its edge marked faintly.
         const [cx, cy] = frame.toTable(spot);
         g.strokeStyle = 'rgb(255 255 255 / 0.45)';
-        g.lineWidth = 1.5 / drawing.scale;
-        g.setLineDash([4 / drawing.scale, 6 / drawing.scale]);
+        g.lineWidth = mm(0.75);
+        g.setLineDash([mm(2), mm(3)]);
         g.beginPath();
         g.arc(cx, cy, FOCUS_M, 0, Math.PI * 2);
         g.stroke();
@@ -217,10 +219,10 @@ export function trailsOnTable(ctx: TableContext<Params>, spotAt: () => [number, 
         }
         g.lineCap = 'round';
         g.strokeStyle = 'rgb(10 14 30 / 0.55)';
-        g.lineWidth = 4.5 / drawing.scale;
+        g.lineWidth = mm(2.2);
         g.stroke(path);
         g.strokeStyle = trailCss(trail.share);
-        g.lineWidth = 2.2 / drawing.scale;
+        g.lineWidth = mm(1.1);
         g.stroke(path);
       }
       g.restore();
