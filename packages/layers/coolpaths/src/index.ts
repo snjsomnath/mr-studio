@@ -20,6 +20,7 @@ import {
   sunPosition,
   sunShadeComfort,
   tableFrame,
+  tableMmPx,
   tablePalette,
   zonedTimeToUtc,
 } from '@mrstudio/sdk';
@@ -131,6 +132,8 @@ export default defineLayer<Params>({
     const shade = ctx.map.addField('shade', { colormap: petColormap(140), opacity: ctx.params.shade ? 0.75 : 0 });
     const paths = ctx.map.addCanvas('paths');
     const walk = ctx.map.addCanvas('walk');
+    /** Table millimetres in the canvases' pixels: lines and marks keep their real size on any table (#850). */
+    const mm = (millimetres: number) => tableMmPx(paths, ctx.site, millimetres);
 
     // Built in the data worker and kept per file (#484); each start gets its own copy to mark.
     const [read, packedNetwork] = await Promise.all([
@@ -351,7 +354,6 @@ export default defineLayer<Params>({
 
     function drawPaths(): void {
       const g = paths.context;
-      const scale = paths.pixelsPerMetre;
       paths.clear();
       // The walkways can reach past the table; the drawing stops at its edge, as the other layers do (#203).
       g.save();
@@ -360,7 +362,7 @@ export default defineLayer<Params>({
       g.lineJoin = 'round';
       if (ctx.params.network) {
         // One stroke per colour keeps a large network cheap to draw.
-        g.lineWidth = Math.max(1.5, 1.8 * scale);
+        g.lineWidth = mm(1.4);
         g.globalAlpha = 0.75;
         const bin = (pet: number) => Math.min(PET_BINS.length - 1, Math.max(0, Math.round((pet - PET_BINS[0]!) / 2)));
         PET_BINS.forEach((pet, index) => {
@@ -371,15 +373,16 @@ export default defineLayer<Params>({
         });
         g.globalAlpha = 1;
       }
-      if (pair) drawRoutes(scale);
+      if (pair) drawRoutes();
       drawEnds();
       g.restore();
     }
 
-    function drawRoutes(scale: number): void {
+    function drawRoutes(): void {
       if (!pair) return;
       const g = paths.context;
-      const width = Math.max(4, 5 * scale);
+      const width = mm(4);
+      const casing = width + mm(2);
       const stroke = (r: Route, colour: string, lineWidth: number, dash: number[]) => {
         g.beginPath();
         trace(paths, r.coordinates);
@@ -390,16 +393,16 @@ export default defineLayer<Params>({
         g.setLineDash([]);
       };
       // A dark casing keeps the routes readable over the coloured network.
-      stroke(pair.shortest, '#0b0e14', width + 4, []);
+      stroke(pair.shortest, '#0b0e14', casing, []);
       if (pair.coolest !== pair.shortest) {
-        stroke(pair.coolest, '#0b0e14', width + 4, []);
+        stroke(pair.coolest, '#0b0e14', casing, []);
         stroke(pair.coolest, coolColour(ctx.site), width, []);
       }
       stroke(pair.shortest, shortColour(ctx.site), width * 0.6, pair.coolest === pair.shortest ? [] : [width * 1.2, width * 1.6]);
     }
 
     /** The marker radius in CSS pixels, the same for drawing and for picking a marker up. */
-    const markerRadius = () => Math.max(9, 9 * paths.pixelsPerMetre);
+    const markerRadius = () => mm(7);
 
     /** A and B. The one under the mouse, or being dragged, wears a ring. */
     function drawEnds(): void {
@@ -416,7 +419,7 @@ export default defineLayer<Params>({
           g.arc(x, y, radius * 1.65, 0, Math.PI * 2);
           g.fillStyle = 'rgba(255, 255, 255, 0.18)';
           g.fill();
-          g.lineWidth = Math.max(1.5, radius * 0.14);
+          g.lineWidth = radius * 0.14;
           g.strokeStyle = '#ffffff';
           g.stroke();
         }
@@ -424,7 +427,7 @@ export default defineLayer<Params>({
         g.arc(x, y, radius, 0, Math.PI * 2);
         g.fillStyle = '#0b0e14';
         g.fill();
-        g.lineWidth = Math.max(2, radius * 0.22);
+        g.lineWidth = radius * 0.22;
         g.strokeStyle = '#ffffff';
         g.stroke();
         g.fillStyle = '#ffffff';
@@ -441,7 +444,7 @@ export default defineLayer<Params>({
       clipToTable(walk, ctx.site);
       const longest = pair.coolest.length;
       const metres = Math.min(clock, longest / WALKER_M_PER_S) * WALKER_M_PER_S;
-      const radius = Math.max(5, 5 * walk.pixelsPerMetre);
+      const radius = mm(4);
       const [cool, short] = [coolColour(ctx.site), shortColour(ctx.site)];
       const routes: [Route, string][] = pair.coolest === pair.shortest ? [[pair.shortest, short]] : [[pair.shortest, short], [pair.coolest, cool]];
       for (const [r, colour] of routes) {
@@ -450,7 +453,7 @@ export default defineLayer<Params>({
         g.arc(x, y, radius, 0, Math.PI * 2);
         g.fillStyle = colour;
         g.fill();
-        g.lineWidth = Math.max(1.5, radius * 0.35);
+        g.lineWidth = radius * 0.35;
         g.strokeStyle = '#0b0e14';
         g.stroke();
       }

@@ -1,4 +1,4 @@
-import { colormaps, cssGradient, defineLayer, hasSiteData, loadSiteData, lut, paletteHex, siteProjection, tablePalette } from '@mrstudio/sdk';
+import { colormaps, cssGradient, defineLayer, hasSiteData, loadSiteData, lut, paletteHex, siteProjection, tableMmPx, tablePalette } from '@mrstudio/sdk';
 import type { CanvasOverlay, LayerManifest } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -52,6 +52,8 @@ export default defineLayer<Params>({
     const cellCanvas = ctx.map.addCanvas('cells', { opacity: ctx.params.opacity });
     const routeCanvas = ctx.map.addCanvas('routes', { opacity: ctx.params.opacity });
     const tripCanvas = ctx.map.addCanvas('trips', { opacity: ctx.params.opacity });
+    /** Table millimetres in canvas pixels, so lines and dots keep their real size on any table (#850). */
+    const mm = (millimetres: number) => tableMmPx(tripCanvas, ctx.site, millimetres);
 
     /** No trips: the layer plays only the map of values, a step at a time (#486). */
     const NO_TRIPS: Trips = { title: null, duration: 0, groups: [], destination: null, trips: [] };
@@ -124,7 +126,7 @@ export default defineLayer<Params>({
       const g = routeCanvas.context;
       routeCanvas.clear();
       if (!ctx.params.trips || !ctx.params.routes || trips.trips.length === 0) return;
-      g.lineWidth = Math.max(1, 1.2 * routeCanvas.pixelsPerMetre);
+      g.lineWidth = mm(1);
       g.lineJoin = 'round';
       // Many faint lines add up, so busy corridors read brighter.
       g.globalAlpha = Math.min(0.5, Math.max(0.06, 8 / Math.max(1, trips.trips.length)));
@@ -142,7 +144,7 @@ export default defineLayer<Params>({
       const scale = tripCanvas.pixelsPerMetre;
       tripCanvas.clear();
       if (ctx.params.trips) {
-        const radius = Math.max(3, 4 * scale);
+        const radius = mm(3.2);
         for (const trip of trips.trips) {
           const { point, state } = positionAt(trip, time);
           if (state === 'arrived') continue;
@@ -155,7 +157,7 @@ export default defineLayer<Params>({
           g.fillStyle = colour;
           g.fill();
           if (state === 'home') continue;
-          g.lineWidth = Math.max(1, radius * 0.3);
+          g.lineWidth = radius * 0.3;
           g.strokeStyle = '#0b0e14';
           g.stroke();
           if (state === 'waiting') {
@@ -170,12 +172,12 @@ export default defineLayer<Params>({
       }
       if (!trips.destination) return;
       const [x, y] = tripCanvas.project(trips.destination.coordinates);
-      const radius = Math.max(6, 7 * scale);
+      const radius = mm(5.6);
       g.beginPath();
       g.arc(x, y, radius, 0, Math.PI * 2);
       g.fillStyle = '#ffffff';
       g.fill();
-      g.lineWidth = Math.max(2, radius * 0.4);
+      g.lineWidth = radius * 0.4;
       g.strokeStyle = '#0b0e14';
       g.stroke();
       const label = trips.destination.label;

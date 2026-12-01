@@ -2,7 +2,7 @@
 // this file loads each set's features, picks one where the table is tapped and marks the picked
 // one, and the ones whose values were changed, on the table. No layer code takes part.
 
-import { categorySlots, drawGlyph, entityFeatures, entityOverrides, glyphColours, glyphProblems, glyphProperties, glyphShares, loadSiteData, pickEntity, tablePalette } from '@mrstudio/sdk';
+import { categorySlots, drawGlyph, entityFeatures, entityOverrides, glyphColours, glyphProblems, glyphProperties, glyphShares, loadSiteData, pickEntity, tableMmPx, tablePalette } from '@mrstudio/sdk';
 import type { CanvasOverlay, Connection, EntityFeature, EntitySet, MapHandle, Position, SiteInfo, TablePointer, ToolGeometry } from '@mrstudio/sdk';
 
 import type { Store } from './store.ts';
@@ -111,6 +111,8 @@ export function entitiesOnTable(options: {
     drawn = key;
     canvas.clear();
     const g = canvas.context;
+    /** Table millimetres in pixels, so outlines keep their real size on any table (#850). */
+    const mm = (millimetres: number) => tableMmPx(canvas, store.state.site, millimetres);
     const trace = (feature: EntityFeature) => {
       const geometry = feature.geometry;
       g.beginPath();
@@ -125,7 +127,7 @@ export function entitiesOnTable(options: {
       switch (geometry.type) {
         case 'Point': {
           const [x, y] = canvas.project(geometry.coordinates);
-          g.arc(x, y, Math.max(6, 4 * canvas.pixelsPerMetre), 0, Math.PI * 2);
+          g.arc(x, y, mm(3.2), 0, Math.PI * 2);
           break;
         }
         case 'LineString':
@@ -159,8 +161,8 @@ export function entitiesOnTable(options: {
     sets.forEach((set, n) => {
       const list = features.get(set.id) ?? [];
       const marked = new Set(changed[n]);
-      g.setLineDash([6, 5]);
-      g.lineWidth = 2;
+      g.setLineDash([mm(3.1), mm(2.6)]);
+      g.lineWidth = mm(1);
       g.strokeStyle = 'rgba(255, 209, 102, 0.9)';
       for (const feature of list) {
         if (!marked.has(feature.id) || (selection?.set === set.id && selection.id === feature.id)) continue;
@@ -177,8 +179,8 @@ export function entitiesOnTable(options: {
         g.fill('evenodd');
       }
       g.shadowColor = 'rgba(255, 255, 255, 0.9)';
-      g.shadowBlur = 8 + 10 * glow;
-      g.lineWidth = 3.5;
+      g.shadowBlur = mm(4.2) + mm(5.2) * glow;
+      g.lineWidth = mm(1.8);
       g.strokeStyle = '#ffffff';
       g.stroke();
       g.shadowBlur = 0;

@@ -1,4 +1,4 @@
-import { CUE_SECONDS, cuePoints, drawCue, tableFrame } from '@mrstudio/sdk';
+import { CUE_SECONDS, cuePoints, drawCue, tableFrame, tableMmPx } from '@mrstudio/sdk';
 
 import { ANIMALS } from './avatars.ts';
 import type { CanvasOverlay, CueTarget, Point, Rgba, SiteInfo, ToolGeometry, View } from '@mrstudio/sdk';
@@ -93,7 +93,9 @@ export class Cues {
       pen: canvas.context,
       scale: canvas.pixelsPerMetre,
       time: now / 1000,
-      detail: 1,
+      // A cue's pixel sizes were drawn for the 1 m table, about half a millimetre each; in table millimetres
+      // a cue is as large on any table (#850).
+      detail: tableMmPx(canvas, this.view.site, 0.52),
       toPx: (point) => canvas.project(frame.toLonLat(point)),
     };
     this.playing = this.playing.filter((cue) => {

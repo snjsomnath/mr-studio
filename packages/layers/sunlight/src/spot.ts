@@ -2,7 +2,7 @@
 // phone's point picks a spot; the engine marches the sun's rays from that one cell every five
 // minutes across the day, and the controller's hero shows the spot's day as a strip of sun and
 // shade. The table only marks the spot: a ring that glows while the spot is in the sun.
-import { zonedTimeToUtc } from '@mrstudio/sdk';
+import { tableMmPx, zonedTimeToUtc } from '@mrstudio/sdk';
 import type { CanvasOverlay, PointerSample, TableContext, ToolInput } from '@mrstudio/sdk';
 
 /** What the engine's sunlight probe returns (crates/mrs-engine/src/kernels/sunlight). */
@@ -41,9 +41,8 @@ export interface SpotDay {
 
 type Params = { mode: string; date: string; hour: number; trees: boolean };
 
-/** Ring radius on the table, in metres, so the mark keeps its size on any table. */
-const RING_M = 12;
-const MIN_RING_PX = 14;
+/** Ring radius in table millimetres, so the mark keeps its size on any table (#850). */
+const RING_MM = 9.6;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -111,7 +110,7 @@ export function spotOnTable(ctx: TableContext<Params>) {
     if (!at) return;
     const g = canvas.context;
     const [x, y] = canvas.project(at);
-    const r = Math.max(MIN_RING_PX, RING_M * canvas.pixelsPerMetre);
+    const r = tableMmPx(canvas, ctx.site, RING_MM);
     const lit = lightNow();
     // A dark halo keeps the ring readable on lit ground; the ring itself is warm in the sun, cool in shade.
     g.lineWidth = r * 0.5;

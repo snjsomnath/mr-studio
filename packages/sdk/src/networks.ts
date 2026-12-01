@@ -487,7 +487,7 @@ export function networkLook(data: NetworkData, props: Partial<NetworkProps>, pal
         for (const point of holes) {
           const [x, y] = view.toPx(point);
           pen.strokeStyle = css(quiet, alpha * spot * (0.4 + 0.6 * (1 - open)));
-          pen.lineWidth = Math.max(1.5, px(0.8));
+          pen.lineWidth = Math.max(0.5, px(0.8));
           pen.beginPath();
           pen.arc(x, y, r * (1 + 1.4 * (1 - open)), 0, Math.PI * 2);
           pen.stroke();
@@ -507,10 +507,10 @@ export function networkLook(data: NetworkData, props: Partial<NetworkProps>, pal
         const share = clamp01(Math.abs(values[i]!) / peak);
         trace(link.path);
         pen.strokeStyle = css(quiet, alpha * 0.12);
-        pen.lineWidth = Math.max(1, px(0.5));
+        pen.lineWidth = Math.max(0.5, px(0.5));
         pen.stroke();
         if (share < 0.01) return;
-        const width = Math.max(1, px(0.4 + (o.width_mm - 0.4) * Math.sqrt(share)));
+        const width = Math.max(0.5, px(0.4 + (o.width_mm - 0.4) * Math.sqrt(share)));
         const flowColour = flowColours[i]!;
         pen.strokeStyle = css(flowColour, alpha * 0.22 * share);
         pen.lineWidth = width * 3;
@@ -535,7 +535,7 @@ export function networkLook(data: NetworkData, props: Partial<NetworkProps>, pal
             const [x, y] = view.toPx(at.point);
             // Lights fade in as they leave and flare as they land.
             const fade = alpha * Math.min(1, t / 0.08) * (t > 0.92 ? 1 - (t - 0.92) / 0.08 : 1) * (0.4 + 0.6 * share);
-            const r = Math.max(1.5, px(1.4 + 1.6 * share));
+            const r = Math.max(0.5, px(1.4 + 1.6 * share));
             const glow = pen.createRadialGradient(x, y, 0, x, y, r * 3);
             glow.addColorStop(0, css(flowColours[i]!, fade * 0.7));
             glow.addColorStop(1, css(flowColours[i]!, 0));
@@ -566,7 +566,7 @@ export function networkLook(data: NetworkData, props: Partial<NetworkProps>, pal
       if (movers.length) {
         pen.globalCompositeOperation = 'lighter';
         const n = Math.max(1, data.steps);
-        const r = Math.max(1.5, px(o.mover_mm / 2));
+        const r = Math.max(0.5, px(o.mover_mm / 2));
         for (const mover of movers) {
           // How far into its trip the play head is, the right way round the loop.
           let t = (((position - (mover.due - 1)) % n) + n) % n;
@@ -597,7 +597,7 @@ export function networkLook(data: NetworkData, props: Partial<NetworkProps>, pal
           const level = clamp01(sampleSeries(node.gauge, position, { wrap: true }));
           const [x, y] = view.toPx(node.point);
           const r = Math.max(5, px(8));
-          pen.lineWidth = Math.max(2, px(2));
+          pen.lineWidth = Math.max(0.5, px(2));
           pen.strokeStyle = css(quiet, alpha * 0.16);
           pen.beginPath();
           pen.arc(x, y, r, 0, Math.PI * 2);

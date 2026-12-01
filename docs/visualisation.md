@@ -281,7 +281,7 @@ Where each idea above lives in the core today, and what is missing. Gaps marked 
 | **Abstraction** | `description` on the manifest and button; legend and info strip (with `source`) proposed in present.md | No place for method and limits. **Proposal:** an `explain: { method, source, limits }` block in the manifest, shown on the info strip, TV `text` panel or phone, with the amount required by the abstraction level. |
 | **Layer roles** | `category`: `base`, `ambient`, `analysis`, `media`; `alongside`; per-layer `intensity` 0–2 (`layer.intensity`) | S4 (ambient dims when a layer opens) is manual: intensity exists, but nothing lowers ambient layers automatically. |
 | **Colour** (§6) | Named ramps in `colormaps` (`daylight`, `sun`, `speed`); Sunlight's own ramps in `look.ts`; `color` control. Site `palette` with slots and ramps (`palette.ts`), used by custom layers and the builder's picker, which warns below lightness 45 | CoolPaths (coolest walk `@green`, shortest `@focus`), Mobility (groups without their own colour take `@cat1`…) and Map data (categories take `@cat1`…`@cat8` first) follow the palette through `tablePalette(ctx.site)` and recolour live (#93). Transit modes and car paints keep their real-world colours on purpose (iconic, D3). The controller and TV theme do not follow the palette yet. `daylight`, `sun` and `sunHoursColormap` overlap and should become one palette's named ramps. |
-| **Sizes** (E5) | `CanvasOverlay.pixelsPerMetre`, `DrawingOverlay.scale`, table `width_cm` in `SiteInfo`; `metresPerTableMm(site)`, which custom layers use for every size | Core layers still size in px or metres. |
+| **Sizes** (E5) | `CanvasOverlay.pixelsPerMetre`, `DrawingOverlay.scale`, table `width_cm` in `SiteInfo`; `metresPerTableMm(site)`, `tableMm(site, mm)` (ground metres) and `tableMmPx(canvas, site, mm)` (canvas pixels), which custom layers and the core layers' lines and marks use (#850) | Street glow and building lights still size in ground metres (their controls are metres); text keeps pixel sizes so it stays readable on a big table's coarse pixels. |
 | **Density on the TV** | `@mrstudio/dashboard` validators: grid, sizes, read budget | None; this is the one part where the rules are already code. The table has no equivalent check yet (S1 text, C5 category count). |
 
 ## 10. The bar: the sun study
@@ -325,6 +325,15 @@ Change the rule in the same PR.
 - Seen: …
 - Rule: E5 changed from … to … (or: confirms C2)
 ```
+
+### 2026-12-01 · Universeum, 3.2 m table, one projector
+
+- Seen: lines that look right on the 1 m Chalmers table are heavy on the 3.2 m Universeum table: the base map's
+  building outlines dominate the model, and CoolPaths' network and routes are thick. Most core layers sized
+  lines in screen pixels (with pixel floors), and a projector spreads about the same pixels over any table, so
+  every line was about three times thicker on the table there.
+- Rule: E5 now holds in code for the core layers (#850): lines and marks are table millimetres through
+  `tableMm` and `tableMmPx`, chosen so Chalmers looks as before. Text keeps its pixel sizes.
 
 ### 2026-11-26 · Chalmers, presented from a Mac (projector and controller)
 
