@@ -1,4 +1,4 @@
-import { fitTable, revealPath, revealPolygon, sameReveal, tableFrame } from '@mrstudio/sdk';
+import { fitTable, revealPath, revealPolygon, sameReveal, tableFrame, tableMmPx } from '@mrstudio/sdk';
 import type { CanvasOverlay, DrawingOverlay, Colormap, FieldOverlay, FieldOverlayStyle, FlowOverlay, FlowOverlayStyle, MapHandle, ModelHandle, PixelRect, RevealShape, Shape, ShapeOverlay, SiteInfo, SpriteImage, SpriteOverlay, SpriteStyle, StrokeOverlay, TablePicture, TablePointer, DisplayQuality } from '@mrstudio/sdk';
 import maplibregl from './maplibre';
 
@@ -1008,7 +1008,7 @@ export class TableView {
     const tick = () => {
       const elapsed = performance.now() - start;
       if (elapsed >= length) return done();
-      drawOpening(overlay.context, overlay, opening, (p) => overlay.project(p), elapsed / length, overlay.pixelsPerMetre);
+      drawOpening(overlay.context, overlay, opening, (p) => overlay.project(p), elapsed / length, tableMmPx(overlay, this.site, 1));
       frame = requestAnimationFrame(tick);
     };
     tick();

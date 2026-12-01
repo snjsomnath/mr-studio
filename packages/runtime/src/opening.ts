@@ -39,8 +39,28 @@ export const PHASES = {
   wave: [LIFT_AT - 0.027, LIFT_AT + 0.205],
 } as const;
 
-/** Features drawn at most of each kind, so a city stays smooth on the studio projector. */
-const MOST = 6000;
+/**
+ * Features drawn at most of each kind, so a city stays smooth on the studio projector. A bigger
+ * site keeps the ones that shape it (#874): the longest streets, the largest buildings and an even
+ * spread of trees, never just the first ones in the file, so the whole table still builds.
+ */
+export const MOST = 6000;
+
+/** The `most` items with the highest `size`, in their own order; all of them when there are fewer. */
+function largest<T>(items: T[], size: (item: T) => number, most = MOST): T[] {
+  if (items.length <= most) return items;
+  const sizes = items.map(size);
+  const cut = [...sizes].sort((a, b) => b - a)[most - 1]!;
+  let room = most - sizes.filter((s) => s > cut).length;
+  return items.filter((_, i) => sizes[i]! > cut || (sizes[i] === cut && room-- > 0));
+}
+
+/** Every `n`th item, so `most` of them are spread over the whole list. */
+function spread<T>(items: T[], most = MOST): T[] {
+  if (items.length <= most) return items;
+  const step = items.length / most;
+  return Array.from({ length: most }, (_, i) => items[Math.floor(i * step)]!);
+}
 
 type Geometry = { type: string; coordinates: unknown } | null | undefined;
 
@@ -87,18 +107,19 @@ export function planOpening(
     line.forEach((p, j) => (away(p) < away(line[i]!) ? (i = j) : 0));
     return [line.slice(0, i + 1).reverse(), line.slice(i)].filter((half) => half.length > 1);
   };
-  const streets = data.streets
-    .flatMap(linesOf)
-    .filter((l) => l.length > 1)
-    .slice(0, MOST)
+  const span = (line: Position[]) => line.reduce((sum, p, i) => (i ? sum + Math.hypot((p[0] - line[i - 1]![0]) * k, p[1] - line[i - 1]![1]) : 0), 0);
+  const area = (ring: Position[]) => Math.abs(ring.reduce((sum, p, i) => sum + ring[(i || ring.length) - 1]![0] * p[1] - p[0] * ring[(i || ring.length) - 1]![1], 0));
+  const streets = largest(
+    data.streets.flatMap(linesOf).filter((l) => l.length > 1),
+    span,
+  )
     .flatMap(outwards)
     .map((line) => ({ line, d: nearest(line) }));
-  const buildings = data.buildings
-    .flatMap((g) => (g?.type === 'Polygon' ? [linesOf(g)[0]!] : g?.type === 'MultiPolygon' ? linesOf(g) : []))
-    .filter((ring) => ring && ring.length > 2)
-    .slice(0, MOST)
-    .map((ring) => ({ ring, d: middle(ring) }));
-  const trees = data.trees.flatMap(pointsOf).slice(0, MOST).map((point) => ({ point, d: away(point) }));
+  const buildings = largest(
+    data.buildings.flatMap((g) => (g?.type === 'Polygon' ? [linesOf(g)[0]!] : g?.type === 'MultiPolygon' ? linesOf(g) : [])).filter((ring) => ring && ring.length > 2),
+    area,
+  ).map((ring) => ({ ring, d: middle(ring) }));
+  const trees = spread(data.trees.flatMap(pointsOf)).map((point) => ({ point, d: away(point) }));
   const far = Math.max(1e-9, ...streets.map((s) => s.d), ...buildings.map((b) => b.d), ...trees.map((t) => t.d));
   return {
     centre,
@@ -128,10 +149,10 @@ export const hasShape = (opening: Opening): boolean => opening.streets.length + 
 /** Loads the table's streets, buildings and trees. A missing file is just left out. */
 export async function loadOpening(site: SiteInfo): Promise<Opening> {
   const load = async (names: string[]): Promise<Geometry[]> => {
+    // Two names can share a file (Universeum's roads are its walkways): load it once (#874).
+    const paths = [...new Set(names.map((name) => site.data?.[name]).filter((path): path is string => typeof path === 'string'))];
     const all = await Promise.all(
-      names.map((name) => {
-        const path = site.data?.[name];
-        if (typeof path !== 'string') return Promise.resolve([]);
+      paths.map((path) => {
         return fetch(`/site/${path}`)
           .then((r) => (r.ok ? (r.json() as Promise<{ features?: { geometry: Geometry }[] }>) : { features: [] }))
           .then((c) => (Array.isArray(c.features) ? c.features : []).map((f) => f.geometry))
@@ -145,6 +166,12 @@ export async function loadOpening(site: SiteInfo): Promise<Opening> {
   const centre: Position = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   return planOpening(centre, { streets, buildings, trees }, site.corners.map(([x, y]) => [x, y] as Position));
 }
+
+/**
+ * The opening's sizes in millimetres on the physical table (#874), so it looks the same on a 1 m
+ * and a 3.2 m table. They keep the Chalmers table's look from before (1.25 ground metres a millimetre).
+ */
+export const SIZES = { street: 1.2, edge: 0.64, tree: 2, spark: 11, border: 4.5 } as const;
 
 const STREET = 'rgb(214 228 255)';
 const BUILDING = 'rgb(201 211 230)';
@@ -202,7 +229,7 @@ export function borderAt(t: number): { traced: number; glow: number } {
  * starts the streets; the border then breathes up with the swell, flares at the reveal and fades
  * as the ambient glow outside the table takes over.
  */
-function drawBorder(context: CanvasRenderingContext2D, corners: Position[], t: number, sprite: HTMLCanvasElement | OffscreenCanvas | null): void {
+function drawBorder(context: CanvasRenderingContext2D, corners: Position[], t: number, sprite: HTMLCanvasElement | OffscreenCanvas | null, mm: number): void {
   const { traced, glow: strength } = borderAt(t);
   if (strength <= 0.001 || corners.length !== 4) return;
   const [tl, tr, br, bl] = corners as [Position, Position, Position, Position];
@@ -213,8 +240,8 @@ function drawBorder(context: CanvasRenderingContext2D, corners: Position[], t: n
     [front, br, tr, back],
     [front, bl, tl, back],
   ];
-  // Sized by the table, not in metres: the border reads the same on a small model and a large one.
-  const width = Math.max(1.5, Math.hypot(br[0] - tl[0], br[1] - tl[1]) * 0.004);
+  // In table millimetres (#874): sized from the table's pixels it was three times thicker on a 3.2 m table.
+  const width = SIZES.border * mm;
   const heads: Position[] = [];
   for (const way of ways) {
     let total = 0;
@@ -244,7 +271,7 @@ function drawBorder(context: CanvasRenderingContext2D, corners: Position[], t: n
     if (traced < 1) heads.push(head);
   }
   if (sprite && heads.length) {
-    const s = Math.max(24, width * 22);
+    const s = width * 22;
     context.globalAlpha = 0.9;
     for (const [x, y] of heads) context.drawImage(sprite, x - s / 2, y - s / 2, s, s);
   }
@@ -257,14 +284,14 @@ export function wave(t: number): number {
   return (t - from) / (to - from);
 }
 
-/** Draws the build at time `t` (0 to 1) on `context`, `project` turning a position into pixels. */
+/** Draws the build at time `t` (0 to 1) on `context`, `project` turning a position into pixels; `mm` is a millimetre on the table in pixels. */
 export function drawOpening(
   context: CanvasRenderingContext2D,
   size: { width: number; height: number },
   opening: Opening,
   project: (p: Position) => Position,
   t: number,
-  pixelsPerMetre: number,
+  mm: number,
 ): void {
   context.clearRect(0, 0, size.width, size.height);
   const lift = darkness(t);
@@ -276,7 +303,7 @@ export function drawOpening(
   context.globalAlpha = shown;
   // Streets trace in: a line's drawn length grows with its progress, a spark of light at its tip.
   context.strokeStyle = STREET;
-  context.lineWidth = Math.max(1, pixelsPerMetre * 1.5);
+  context.lineWidth = SIZES.street * mm;
   context.lineCap = 'round';
   context.lineJoin = 'round';
   const tips: Position[] = [];
@@ -296,7 +323,7 @@ export function drawOpening(
   // Buildings fill in, each with a brief bright edge as it lands.
   context.fillStyle = BUILDING;
   context.strokeStyle = 'rgb(240 246 255)';
-  context.lineWidth = Math.max(1, pixelsPerMetre * 0.8);
+  context.lineWidth = SIZES.edge * mm;
   for (const building of opening.buildings) {
     const p = progress(b, PHASES.buildings, building.at);
     if (p <= 0) continue;
@@ -312,7 +339,7 @@ export function drawOpening(
   }
   // Trees pop in as dots, a little large at first, then settling.
   context.fillStyle = TREE;
-  const r = Math.max(1.5, pixelsPerMetre * 2.5);
+  const r = SIZES.tree * mm;
   for (const tree of opening.trees) {
     const p = progress(b, PHASES.trees, tree.at);
     if (p <= 0) continue;
@@ -326,9 +353,9 @@ export function drawOpening(
   // The light: the table's border, sparks at the tips of the tracing streets, and the wave of the reveal.
   const sprite = glow();
   context.globalCompositeOperation = 'lighter';
-  if (opening.corners) drawBorder(context, opening.corners.map(project), t, sprite);
+  if (opening.corners) drawBorder(context, opening.corners.map(project), t, sprite, mm);
   if (sprite && tips.length) {
-    const s = Math.max(10, pixelsPerMetre * 14);
+    const s = SIZES.spark * mm;
     context.globalAlpha = shown * 0.8;
     for (const [x, y] of tips) context.drawImage(sprite, x - s / 2, y - s / 2, s, s);
   }
