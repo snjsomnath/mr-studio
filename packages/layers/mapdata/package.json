@@ -1,6 +1,6 @@
 {
   "name": "@mrstudio/layer-mapdata",
-  "version": "0.75.0",
+  "version": "0.75.1",
   "license": "SEE LICENSE IN ../../../LICENSE",
   "private": true,
   "type": "module",
