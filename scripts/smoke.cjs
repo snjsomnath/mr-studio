@@ -32,6 +32,17 @@ const CODE_FAULT = /is not a function|is not defined|is not iterable|is not a co
 /** What the run is doing now, for page errors. */
 let step = 'loading';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** How long one step may take before the run fails and names it. A browser or host that stops
+ * answering once held a release for six hours with no line in the log (#848). */
+const STEP_MS = 120000;
+/** `work`, or a failure naming `what` after `ms`. */
+function within(what, work, ms = STEP_MS) {
+  let timer;
+  const late = new Promise((_, fail) => {
+    timer = setTimeout(() => fail(new Error(`${what}: no answer within ${ms / 1000} s (${step})`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 /** A screenshot for the run's artifacts, tried twice. Without a frame it is said, not failed. */
 async function picture(page, file, what) {
@@ -68,6 +79,12 @@ function join(role) {
     let next = 1;
     socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', protocol: 1, role }));
     socket.onerror = () => reject(new Error('could not reach the host'));
+    // A closed socket answers nothing more: fail what is waiting rather than wait for ever.
+    socket.onclose = () => {
+      for (const waiting of pending.values()) waiting.fail(new Error('the host closed the connection'));
+      pending.clear();
+      reject(new Error('the host closed the connection'));
+    };
     socket.onmessage = (event) => {
       if (typeof event.data !== 'string') return;
       const message = JSON.parse(event.data);
@@ -75,11 +92,14 @@ function join(role) {
         resolve({
           state: message.state,
           request: (m, p) =>
-            new Promise((done, fail) => {
-              const id = next++;
-              pending.set(id, { done, fail });
-              socket.send(JSON.stringify({ t: 'req', id, m, p }));
-            }),
+            within(
+              `the host, asked ${m}`,
+              new Promise((done, fail) => {
+                const id = next++;
+                pending.set(id, { done, fail });
+                socket.send(JSON.stringify({ t: 'req', id, m, p }));
+              }),
+            ),
           close: () => socket.close(),
         });
       } else if (message.t === 'res') {
@@ -121,7 +141,7 @@ function launch() {
       if (i > 300 || host.exitCode !== null) throw new Error(`host did not start:\n${log}`);
       await sleep(100);
     }
-    const dev = await join('dev');
+    const dev = await within('the host, joining', join('dev'));
     // Every core layer, the ones the sample does not have added off.
     const have = new Set(Object.values(dev.state.layers).map((l) => l.layer));
     for (const dir of fs.readdirSync(path.join(root, 'packages/layers'))) {
@@ -161,13 +181,13 @@ function launch() {
     // The desktop app's colour pass, exactly as the shell injects it on a surface.
     const table = await open('/table?intro=0', { width: 1500, height: 800 }, { path: path.join(root, 'apps/studio/src-tauri/src/colour.js') });
     // What draws WebGL here: on a runner without a graphics card it is a software renderer.
-    const renderer = await table.evaluate(() => {
+    const renderer = await within('the table page', table.evaluate(() => {
       const gl = document.createElement('canvas').getContext('webgl2');
       const info = gl?.getExtension('WEBGL_debug_renderer_info');
       return gl ? String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'no WebGL 2';
-    });
+    }));
     console.log(`  WebGL: ${renderer}`);
-    await table.evaluate((s) => window.__mrsColour(s), COLOUR);
+    await within('the table page', table.evaluate((s) => window.__mrsColour(s), COLOUR));
     const tv = await open('/tv', { width: 1920, height: 1080 });
     // With every core layer the controller's sides can run out of room, for example when a
     // layer that cannot start shows a note under its name, and the editor warns (#614). The
@@ -181,15 +201,15 @@ function launch() {
     const pages = { table, tv, editor };
     const frames = async (what) => {
       for (const [name, page] of Object.entries(pages)) {
-        const longest = await page.evaluate(() => window.__mrsFrames.longest());
+        const longest = await within(`the ${name} page`, page.evaluate(() => window.__mrsFrames.longest()));
         if (longest > LONGEST_FRAME_MS) problems.push(`${name}: a frame took ${Math.round(longest)} ms ${what}`);
         else if (longest > 1000) console.log(`  ${name}: slowest frame ${Math.round(longest)} ms ${what}`);
-        await page.evaluate(() => window.__mrsFrames.reset());
+        await within(`the ${name} page`, page.evaluate(() => window.__mrsFrames.reset()));
       }
     };
     await frames('while loading');
 
-    const now = await join('dev');
+    const now = await within('the host, joining', join('dev'));
     const layers = Object.entries(now.state.layers).filter(([, l]) => !l.parent);
     for (const [id, state] of layers) {
       const was = state.active;
@@ -200,7 +220,7 @@ function launch() {
       // A layer that throws when it starts or draws is caught by the table and shown as trouble,
       // so no page error names it. Its health does (#514): a layer that is on and not running fails the run by name.
       if (!was) {
-        const seen = await join('dev');
+        const seen = await within('the host, joining', join('dev'));
         const health = seen.state.layers[id]?.health;
         seen.close();
         if (health && health.status !== 'running') {
@@ -232,7 +252,7 @@ function launch() {
     // 1. SVG filters over the animated map: WebKit drew them in software and froze (PR 220, #181).
     //    A small one (the sun's soft glow in Sunlight's hero) is fine; one over half the screen is not.
     for (const [name, page] of Object.entries(pages)) {
-      const large = await page.evaluate(() => {
+      const large = await within(`the ${name} page`, page.evaluate(() => {
         const half = (window.innerWidth * window.innerHeight) / 2;
         const area = (e) => {
           const r = e.getBoundingClientRect();
@@ -241,7 +261,7 @@ function launch() {
         const svgs = [...document.querySelectorAll('svg')].filter((svg) => svg.querySelector('filter') && area(svg) > half);
         const styled = [...document.querySelectorAll('*')].filter((e) => /url\(/.test(getComputedStyle(e).filter) && area(e) > half);
         return svgs.length + styled.length;
-      });
+      }));
       if (large > 0) problems.push(`${name}: ${large} SVG filter(s) over more than half the screen; WebKit draws them in software (#181)`);
     }
 
@@ -250,8 +270,13 @@ function launch() {
       await picture(editor, `${engine}-editor.png`, 'editor');
     }
     dev.close();
+  } catch (e) {
+    // Say what the host last wrote: a step with no answer is often the host, not the page.
+    console.error(`host log, last lines:\n${log.split('\n').slice(-30).join('\n')}`);
+    throw e;
   } finally {
-    await browser.close();
+    // A browser that stopped answering may not close either.
+    await within('the browser, closing', browser.close(), 30000).catch((e) => console.warn(`  ${e.message}`));
     host.kill();
   }
   if (problems.length > 0) {
