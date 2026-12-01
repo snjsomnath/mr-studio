@@ -1,6 +1,6 @@
 {
   "name": "@mrstudio/layer-wind",
-  "version": "0.76.1",
+  "version": "0.76.2",
   "license": "SEE LICENSE IN ../../../LICENSE",
   "private": true,
   "type": "module",
