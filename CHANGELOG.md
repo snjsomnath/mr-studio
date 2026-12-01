@@ -4,6 +4,45 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.76.0 (2026-12-01)
+
+### Breaking changes
+
+- The MR Studio AI server's tools have new names (start_table, edit_layer, add_files and the rest). A script that calls the old names needs --legacy-tools for this release; chatting with Claude needs no change. (#863, #855, #856, #857)
+
+### New
+
+#### Building with Claude: twelve tools instead of forty-two (#863, #855, #856, #857)
+
+The MR Studio AI server now offers tools shaped like the jobs an author does:
+- explore what is possible
+- plan and build an experience
+- start a table
+- read it
+- change a layer
+- make a look from data
+- bring files in
+- change settings
+- check it
+- go back to an earlier version
+- ask the MR Studio team for something
+
+The list Claude reads before every conversation is about a third of the size it was, so answers start sooner and cost less. A new table can fetch its buildings from OpenStreetMap in the same step, and a look made from data goes straight onto the table. The tools for code layers and services are listed only for developers (`--developer`).
+
+### Fixes
+
+#### Building with Claude: the MR Studio skill (#861, #862, #857)
+
+A new MR Studio skill teaches Claude how tables are designed:
+- the three surfaces and the 2D table
+- worked recipes for colouring areas, points and lines by a column
+- the layer that answers common asks
+- what to do when something cannot be built yet
+
+In Claude Code, the `mr-studio` plugin installs the skill together with the MCP server. In Claude Desktop and claude.ai, upload the skill under Settings, Capabilities, Skills (docs/MCP.md says how).
+
+When Claude checks a file before bringing it in, it now sees the file's columns and their values, so it can plan a look without changing the table. A set of 15 real tasks in `packages/mcp/eval` measures whether a change to the server or the skill helps.
+
 ## 0.75.1 (2026-12-01)
 
 ### Fixes
