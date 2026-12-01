@@ -36,7 +36,7 @@ The server writes `site.json`, never layer code. When a project needs a new laye
 | `add_feed` | A dataset from a web feed in `site.json` "feeds" (#820), with the mapping of its fields |
 | `export_starter_pack` | The table's outline, tiles, buildings and boxes for QGIS, Illustrator, Photoshop and PowerPoint (#450) |
 
-The tool names from before 0.76 (`create_site`, `add_layer`, `import_data` and the rest) are still served for one release with `--legacy-tools` (or `MRSTUDIO_LEGACY_TOOLS=1`), for scripts that call them. The four that were superseded in 0.1x (`list_building_blocks`, `check_layer_idea`, `draft_module_request`, `submit_module_request`) are gone (#856).
+The tools listed above replaced the 42 of earlier versions in 0.76 (#863).
 
 **Prompts**: `design_experience` (from a goal to a plan, its assessment, the build and requests for gaps), `plan_workshop` (a timed workshop with a contribution step), `compare_scenarios` (today and a proposal on a one-layer-at-a-time table), `build_from_data` (a dataset as a custom layer and a step), `new_project` (story, place, scene, data, branding and welcome, TV, validation; starts from the experience), `build_code_layer` (a site layer with its own code, like ECOM: no-code options first, a service for a model, then scaffold, check, build and preview), `build_controller_app` (something people do on the controller that changes the table), `brainstorm_layer`, `design_dashboard`, `request_module`.
 

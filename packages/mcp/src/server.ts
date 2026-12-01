@@ -59,8 +59,6 @@ export interface ServerOptions extends CoreOptions {
   project?: string;
   /** Also list the tools for code layers and services (#863): --developer or MRSTUDIO_DEVELOPER=1. */
   developer?: boolean;
-  /** Also list the pre-#863 tool names, for one release: --legacy-tools or MRSTUDIO_LEGACY_TOOLS=1. */
-  legacyTools?: boolean;
 }
 
 type Content = { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
@@ -221,17 +219,15 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   // cannot name one. These are the only loose types left in the server (#543).
   /* eslint-disable @typescript-eslint/no-explicit-any */
   // Every implementation is kept in `impl`; the task tools (#863) call them. Only the task tools,
-  // read_doc and set_steps are listed by default; the developer set with --developer, and every
-  // older name for one release with --legacy-tools.
+  // read_doc and set_steps are listed by default, and the developer set with --developer.
   const developer = options.developer ?? process.env.MRSTUDIO_DEVELOPER === '1';
-  const legacy = options.legacyTools ?? process.env.MRSTUDIO_LEGACY_TOOLS === '1';
   const impl = new Map<string, { schema: z.ZodTypeAny; run: (args: any, extra: any) => Promise<Content> | Content }>();
   const tool = <S extends z.ZodRawShape>(name: string, config: { title: string; description: string; inputSchema: S; outputSchema?: unknown }, cb: (args: z.infer<z.ZodObject<S>>, extra: any) => any) => {
     const annotations = ANNOTATIONS[name];
     if (!annotations) throw new Error(`Tool '${name}' has no entry in ANNOTATIONS`);
     const run = HINT_AFTER.has(name) ? withHint(cb as any) : cb;
     impl.set(name, { schema: z.object(config.inputSchema), run });
-    if (!(legacy || LISTED.has(name) || (developer && DEVELOPER_TOOLS.has(name)))) return;
+    if (!(LISTED.has(name) || (developer && DEVELOPER_TOOLS.has(name)))) return;
     server.registerTool(name, { ...config, outputSchema: (config.outputSchema ?? RESULT) as any, annotations: { title: config.title, ...annotations } }, run as any);
   };
 
@@ -1778,7 +1774,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         'Change the scene (drawn bottom to top). layer names the layer: for add and describe, what to add ("sunlight", "./layers/<name>", "custom:<id>"); otherwise one in the scene by its id, "#<index>", or its layer id when it appears once. action add: params (checked against its controls), active, button, parent (becomes an item shown only while that layer is open, e.g. transit inside a sun study, or the two states inside a swipe), position, stack (1 or 2, inside a lens or swipe). set: params merge (null removes one; replace_params to replace), active, button { name, description, icon, side, group, order, credit, legend }. move: position (new index), parent (null for the scene). remove: takes its items and steps with it. describe: the layer\'s controls, ranges, options and defaults; read it before setting params. A layer with no button that starts active plays at rest.',
       inputSchema: {
-        site: z.string(),
+        site: z.string().optional().describe('Table folder; needed for every action but describe'),
         action: z.enum(['add', 'set', 'move', 'remove', 'describe']),
         layer: z.string(),
         id: z.string().optional().describe('For add: the new instance id'),
@@ -1793,6 +1789,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     },
     async ({ site, action, layer, id, params, replace_params, active, button, parent, position, stack }, extra) => {
       if (action === 'describe') return inner('describe_layer', { layer, site }, extra);
+      if (!site) return fail('Give site: the table folder.', undefined, { code: 'invalid_params', next: [] });
       if (action === 'add') {
         const out = await inner('add_layer', { site, use: layer, id, parent: parent ?? undefined, active, params, position, stack }, extra);
         if (out.isError || !button) return out;
