@@ -11,11 +11,10 @@ import { assessExperience, buildExperience, type BuildResult, type ExperiencePla
 import { DEV_KINDS, DUPLICATE_AT, KIND_ALIASES, searchIssues, submitDevDraft, writeDevDraft, type DevKind, type DevRequest, type SubmitOutcome } from './devrequests.ts';
 import { checkLayerPackage, searchSdk } from './devlayer.ts';
 import { describeDataFile, listSiteFiles } from './files.ts';
-import { checkIdea } from './ideas.ts';
 import { FEATURE_CARDS, layerCards, readSignals, suggest } from './suggest.ts';
 import { RECIPE_VOCABULARY, legendFor } from './recipe.ts';
 import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, buildFromDataPrompt, compareScenariosPrompt, designExperiencePrompt, planWorkshopPrompt, dashboardPrompt, newProjectPrompt, requestPrompt, serverInstructions } from './prompts.ts';
-import { CORE_REPO, REQUEST_KINDS, submitDraft, writeDraft, type RequestKind } from './requests.ts';
+import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../runtime/src/data-formats.ts';
 import {
   availableLayers,
@@ -58,6 +57,10 @@ export const SERVER_VERSION = typeof __MRSTUDIO_SERVER_VERSION__ === 'string' ? 
 export interface ServerOptions extends CoreOptions {
   /** Folder that relative site paths are resolved against. */
   project?: string;
+  /** Also list the tools for code layers and services (#863): --developer or MRSTUDIO_DEVELOPER=1. */
+  developer?: boolean;
+  /** Also list the pre-#863 tool names, for one release: --legacy-tools or MRSTUDIO_LEGACY_TOOLS=1. */
+  legacyTools?: boolean;
 }
 
 type Content = { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
@@ -88,7 +91,7 @@ function asFields(data: unknown): Record<string, unknown> {
   return { result: data };
 }
 
-/** Compact JSON: indentation nearly doubles a result's tokens (get_site 34 KB pretty, 18 KB compact) and models read either (#857). */
+/** Compact JSON: indentation nearly doubles a result's tokens (get_table 34 KB pretty, 18 KB compact) and models read either (#857). */
 function text(summary: string, data?: unknown): string {
   return data === undefined ? summary : `${summary}\n\n${typeof data === 'string' ? data : JSON.stringify(data)}`;
 }
@@ -111,13 +114,13 @@ function fail(message: string, data?: unknown, how: Partial<Omit<ToolError, 'mes
  * What each tool does to the world (MCP tool annotations). Every tool is listed; a test checks
  * that none is missing. Writes touch only the site folder unless openWorldHint says otherwise.
  */
-const ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint: boolean }> = {
+type ToolAnnotations = { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint: boolean };
+const ANNOTATIONS: Record<string, ToolAnnotations> = {
   overview: { readOnlyHint: true, openWorldHint: false },
   read_doc: { readOnlyHint: true, openWorldHint: false },
   whats_new: { readOnlyHint: true, openWorldHint: false },
   list_layers: { readOnlyHint: true, openWorldHint: false },
   describe_layer: { readOnlyHint: true, openWorldHint: false },
-  list_building_blocks: { readOnlyHint: true, openWorldHint: false },
   find_capabilities: { readOnlyHint: true, openWorldHint: false },
   describe_capability: { readOnlyHint: true, openWorldHint: false },
   suggest_features: { readOnlyHint: true, openWorldHint: false },
@@ -151,12 +154,28 @@ const ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint?: boo
   save_custom_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   validate_site: { readOnlyHint: true, openWorldHint: false },
   preview_site: { readOnlyHint: true, openWorldHint: false },
-  check_layer_idea: { readOnlyHint: true, openWorldHint: false },
-  draft_module_request: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  submit_module_request: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
 };
 
-export const TOOL_NAMES = Object.keys(ANNOTATIONS);
+/** The task tools (#863): what an author does, each calling the implementations above. */
+export const TASK_ANNOTATIONS: Record<string, ToolAnnotations> = {
+  explore: { readOnlyHint: true, openWorldHint: false },
+  plan_experience: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  start_table: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  get_table: { readOnlyHint: true, openWorldHint: false },
+  edit_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  design_look: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  add_files: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  table_settings: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  check_table: { readOnlyHint: true, openWorldHint: false },
+  history: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  request_feature: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+};
+/** Older tools still listed as they are: their task needs nothing more. */
+const LISTED = new Set(['read_doc', 'set_steps']);
+/** Code layers, services, feeds and the designers' pack: listed with --developer (#863). */
+const DEVELOPER_TOOLS = new Set(['sdk_reference', 'create_layer', 'check_layer', 'build_layer', 'preview_layer', 'add_service', 'add_feed', 'export_starter_pack']);
+/** What a client lists by default. */
+export const TOOL_NAMES = [...Object.keys(TASK_ANNOTATIONS), ...LISTED];
 
 function counts(issues: Issue[]): string {
   const e = issues.filter((i) => i.level === 'error').length;
@@ -201,11 +220,19 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   // The SDK types each tool's callback from its own input schema; this wrapper serves every tool, so it
   // cannot name one. These are the only loose types left in the server (#543).
   /* eslint-disable @typescript-eslint/no-explicit-any */
-  const tool: typeof server.registerTool = (name, config, cb) => {
+  // Every implementation is kept in `impl`; the task tools (#863) call them. Only the task tools,
+  // read_doc and set_steps are listed by default; the developer set with --developer, and every
+  // older name for one release with --legacy-tools.
+  const developer = options.developer ?? process.env.MRSTUDIO_DEVELOPER === '1';
+  const legacy = options.legacyTools ?? process.env.MRSTUDIO_LEGACY_TOOLS === '1';
+  const impl = new Map<string, { schema: z.ZodTypeAny; run: (args: any, extra: any) => Promise<Content> | Content }>();
+  const tool = <S extends z.ZodRawShape>(name: string, config: { title: string; description: string; inputSchema: S; outputSchema?: unknown }, cb: (args: z.infer<z.ZodObject<S>>, extra: any) => any) => {
     const annotations = ANNOTATIONS[name];
     if (!annotations) throw new Error(`Tool '${name}' has no entry in ANNOTATIONS`);
     const run = HINT_AFTER.has(name) ? withHint(cb as any) : cb;
-    return server.registerTool(name, { ...config, outputSchema: (config.outputSchema ?? RESULT) as any, annotations: { title: config.title, ...annotations } }, run as typeof cb);
+    impl.set(name, { schema: z.object(config.inputSchema), run });
+    if (!(legacy || LISTED.has(name) || (developer && DEVELOPER_TOOLS.has(name)))) return;
+    server.registerTool(name, { ...config, outputSchema: (config.outputSchema ?? RESULT) as any, annotations: { title: config.title, ...annotations } }, run as any);
   };
 
   // ---- Suggestions (#477) ----
@@ -237,7 +264,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (!pick) return out;
       hinted.add(pick.id);
       sc.you_might_also_like = pick;
-      (out.content[0] as { text: string }).text += `\nYou might also like: ${pick.name}. ${pick.reason}. Offer it if it fits their idea; do not switch it on unasked (suggest_features gives more).`;
+      (out.content[0] as { text: string }).text += `\nYou might also like: ${pick.name}. ${pick.reason}. Offer it if it fits their idea; do not switch it on unasked (explore (action suggest) gives more).`;
       return out;
     };
   }
@@ -280,12 +307,23 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'read_doc',
     {
       title: 'Read an MR Studio doc',
-      description: 'Read a core document: "architecture", "roadmap", "changelog", a Help guide such as "guide/13-controller-pages", or a contract such as "contracts/site", "contracts/layer", "contracts/dashboard" (panels, data queries, text values, tone and showIf rules, drawings, charts, linked panels, pages that follow the table), "contracts/expressions" (safe formulas), "contracts/recording", "contracts/session" or "contracts/engine". Call with no name to list them.',
-      inputSchema: { name: z.string().optional().describe('Doc name, e.g. "contracts/site"') },
+      description: 'Read the reference: "concepts" (the three surfaces, what goes where, read it first), "patterns" or "patterns/<id>" (experience shapes that work at a table), "schema/recipe" (every block, prop, colour, ramp and icon a design_look recipe may use), "schema/site" (the keys site.json takes), "data-formats", a contract such as "contracts/site", "contracts/layer", "contracts/dashboard", "contracts/expressions", a Help guide such as "guide/13-controller-pages", "roadmap" or "changelog". Call with no name to list them.',
+      inputSchema: { name: z.string().optional().describe('e.g. "concepts", "schema/recipe", "contracts/site"') },
     },
     async ({ name }) => {
-      if (!name) return reply('Docs in this core:', Object.keys(catalog.docs));
-      const key = name.toLowerCase().replace(/\.md$/, '').replace(/^docs\//, '');
+      const reference = ['concepts', 'patterns', 'schema/recipe', 'schema/site', 'data-formats'];
+      if (!name) return reply('Reference and docs in this core:', [...reference, ...patterns().map((p) => `patterns/${p.id}`), ...Object.keys(catalog.docs)]);
+      const key = name.toLowerCase().replace(/\.md$/, '').replace(/^(docs\/|mrstudio:\/\/)/, '');
+      // The resources' content, for clients whose model cannot read resources itself (#855).
+      if (key === 'concepts') return { ...reply('Concepts.', { name: key }), content: [{ type: 'text' as const, text: catalog.docs['experience-design'] ?? 'docs/experience-design.md is missing from this core.' }] };
+      if (key === 'patterns') return reply('Experience patterns: read one with read_doc "patterns/<id>".', patterns().map((p) => ({ id: p.id, name: p.name, uses: p.capabilities })));
+      if (key.startsWith('patterns/')) {
+        const p = patterns().find((x) => x.id === key.slice(9));
+        return p ? { ...reply(`Pattern '${p.id}'.`, { name: key }), content: [{ type: 'text' as const, text: p.text }] } : fail(`No pattern '${key.slice(9)}'. Patterns: ${patterns().map((x) => x.id).join(', ')}`, undefined, { code: 'unknown_doc' });
+      }
+      if (key === 'schema/recipe') return reply('The recipe vocabulary for design_look.', RECIPE_VOCABULARY);
+      if (key === 'schema/site') return reply('The keys site.json takes at each level.', catalog.siteSchema ?? {});
+      if (key === 'data-formats') return { ...reply('Data formats.', { name: key }), content: [{ type: 'text' as const, text: DATA_FORMATS.map((f) => `## ${f.name} (\`${f.dataset}\`, ${f.files})\n\n${f.example}`).join('\n\n') }] };
       const text = catalog.docs[key] ?? catalog.docs[`contracts/${key}`];
       return text ? { ...reply(`Doc '${name}'.`, { name, text }), content: [{ type: 'text' as const, text }] } : fail(`No doc '${name}'. Docs: ${Object.keys(catalog.docs).join(', ')}`, undefined, { code: 'unknown_doc' });
     },
@@ -332,7 +370,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     async ({ site, include_roadmap }) => {
       const layers = availableLayers(catalog, site ? at(site) : null).map(layerSummary);
       const roadmap = include_roadmap === false ? undefined : catalog.roadmap.filter((r) => !r.built).map((r) => ({ section: r.section, layer: r.layer, kernel: r.kernel, blocks: r.blocks }));
-      return reply(`${layers.length} layer${layers.length === 1 ? '' : 's'} available now${roadmap ? `, ${roadmap.length} planned` : ''}. Use describe_layer for controls before setting params.`, { available: layers, planned: roadmap });
+      return reply(`${layers.length} layer${layers.length === 1 ? '' : 's'} available now${roadmap ? `, ${roadmap.length} planned` : ''}. Use edit_layer (action describe) for controls before setting params.`, { available: layers, planned: roadmap });
     },
   );
 
@@ -348,26 +386,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     },
     async ({ layer, site }) => {
       const found = findLayer(catalog, site ? at(site) : null, layer);
-      if (!found) return fail(`No layer '${layer}'. Core layers: ${catalog.layers.map((l) => l.id).join(', ')}`, undefined, { code: 'unknown_layer', next: ['Pick one of the core layers, or find_capabilities and assess_experience for something new.'] });
+      if (!found) return fail(`No layer '${layer}'. Core layers: ${catalog.layers.map((l) => l.id).join(', ')}`, undefined, { code: 'unknown_layer', next: ['Pick one of the core layers, or explore and plan_experience for something new.'] });
       return reply(`${found.manifest.name} (${found.origin} layer). Params are the control ids; set them in the site's layer entry.`, found.manifest);
     },
   );
 
-  tool(
-    'list_building_blocks',
-    {
-      title: 'List building blocks',
-      description: 'The shared primitives layers are composed from (visuals, data sources, interactions, TV panels), whether each is built or planned in this core, and the kernels. Superseded by find_capabilities with kind "block" or "kernel", which gives the same with evidence; this name works for this release only.',
-      inputSchema: { group: z.enum(['visual', 'data', 'interaction', 'tv']).optional() },
-    },
-    async ({ group }) => {
-      const blocks = catalog.blocks.filter((b) => !group || b.group === group).map(({ detect: _d, ...b }) => b);
-      return reply('Building blocks. A planned block is a module request, not something to write in a site.', {
-        blocks,
-        kernels: { built: catalog.kernels, planned: catalog.plannedKernels },
-      });
-    },
-  );
 
   // ---- Capabilities (#326) ----
 
@@ -432,7 +455,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       }
       const ranked = rank(caps, goal).slice(0, limit ?? 12);
       if (!ranked.length) {
-        return reply('Nothing in MR Studio matches those words. If it is truly missing, it is a development request: find_related_issues, then draft_development_request.', { matches: [] });
+        return reply('Nothing in MR Studio matches those words. If it is truly missing, it is a development request: request_feature (action search), then request_feature (action draft).', { matches: [] });
       }
       const matches = ranked.map((m) => ({ ...brief(m.capability), matched: m.why }));
       const counts = STATUSES.map((st) => [st, matches.filter((x) => x.status === st).length] as const).filter(([, n]) => n);
@@ -447,7 +470,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'describe_capability',
     {
       title: 'Describe one capability',
-      description: 'Everything known about one capability by id (from find_capabilities): purpose, questions it answers, status and why, requirements, surfaces, interactions, what it uses and pairs with, limits, example sites that use it, evidence files and related issues. For a layer, also its controls (the params a site sets).',
+      description: 'Everything known about one capability by id (from explore): purpose, questions it answers, status and why, requirements, surfaces, interactions, what it uses and pairs with, limits, example sites that use it, evidence files and related issues. For a layer, also its controls (the params a site sets).',
       inputSchema: {
         id: z.string().describe('e.g. "layer:sunlight", "block:phone-tools", "kernel:thermal", "site:ribbons", "constraint:table-3d"'),
         site: z.string().optional().describe('Site folder, to check requirements and include its own layers'),
@@ -459,7 +482,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const c = caps.find((x) => x.id === key || (x.use !== undefined && x.use === id));
       if (!c) {
         const near = closestIds(caps, id);
-        return fail(`No capability '${id}'.`, { similar: near }, { code: 'unknown_capability', next: ['Use one of the similar ids, or find_capabilities with a goal.'] });
+        return fail(`No capability '${id}'.`, { similar: near }, { code: 'unknown_capability', next: ['Use one of the similar ids, or explore with a goal.'] });
       }
       const layer = c.kind === 'layer' && c.use ? findLayer(catalog, site ? at(site) : null, c.use) : undefined;
       const controls = layer ? (layer.manifest.controls ?? []).map((control) => {
@@ -489,7 +512,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const signals = site ? signalsFor(at(site)) : null;
       if (site && !signals) return fail(`No site at ${at(site)}.`, undefined, { code: 'no_site', next: ['Check the folder, or call with only a goal.'] });
       const { suggestions, coming } = suggest(cardsFor(site), goal ?? '', signals, site ?? null, limit ?? 5);
-      if (!suggestions.length) return reply('Nothing else stands out for this idea and table. find_capabilities searches everything.', { suggestions, coming });
+      if (!suggestions.length) return reply('Nothing else stands out for this idea and table. explore searches everything.', { suggestions, coming });
       for (const x of suggestions) hinted.add(x.id);
       const lines = suggestions.map((x, i) => `${i + 1}. ${x.name}: ${x.reason}.`);
       return reply(`${suggestions.length} feature${suggestions.length === 1 ? '' : 's'} that could help:\n${lines.join('\n')}${coming.length ? `\nComing: ${coming.map((c) => `${c.name} (#${c.issue})`).join(', ')}.` : ''}\nOffer these; switch one on only when the person says yes, with its enable call.`, { suggestions, coming });
@@ -501,8 +524,8 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   const STEP = z.object({
     title: z.string().describe('Short, in the person\'s words; becomes the step title on the controller'),
     want: z.string().optional().describe('What the table shows and people do in this step, in plain words'),
-    use: z.string().optional().describe('The layer, if chosen with find_capabilities: "sunlight", "layer:sunlight", "custom:zones"'),
-    params: z.record(z.string(), z.unknown()).optional().describe('Settings for this step by control id (describe_layer)'),
+    use: z.string().optional().describe('The layer, if chosen with explore: "sunlight", "layer:sunlight", "custom:zones"'),
+    params: z.record(z.string(), z.unknown()).optional().describe('Settings for this step by control id (edit_layer (action describe))'),
     with: z.array(z.string()).optional().describe('Layers shown inside this one while it is open, e.g. ["transit"]'),
     controller: z.string().optional().describe('What the controller says for this step'),
     phone: z.string().optional().describe('What phones do in this step'),
@@ -527,7 +550,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Check an experience plan',
       description:
-        'Check a whole experience against what MR Studio can do, before building it. A plan is a title, a goal, the audience, and steps: each step is what the table shows and people do (want, or a layer chosen with find_capabilities as use), its settings, layers inside it (with), what the controller says, what phones do, and notes for the guide. Add layers at rest and other needs. Returns, per step and need, the layer that serves it and why, alternatives, setup still needed (data, services), param problems, a constraint it runs into, and gaps with the kind of development request they need; and a verdict: buildable, buildable_with_setup, partly_buildable or needs_development. Writes nothing. Read mrstudio://concepts and mrstudio://patterns first.',
+        'Check a whole experience against what MR Studio can do, before building it. A plan is a title, a goal, the audience, and steps: each step is what the table shows and people do (want, or a layer chosen with explore as use), its settings, layers inside it (with), what the controller says, what phones do, and notes for the guide. Add layers at rest and other needs. Returns, per step and need, the layer that serves it and why, alternatives, setup still needed (data, services), param problems, a constraint it runs into, and gaps with the kind of development request they need; and a verdict: buildable, buildable_with_setup, partly_buildable or needs_development. Writes nothing. Read read_doc "concepts" first.',
       inputSchema: { ...PLAN, site: z.string().optional().describe('Site folder: check data and services against it') },
     },
     async ({ site, ...plan }) => {
@@ -541,7 +564,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Build an experience plan',
       description:
-        'Build the parts of an experience plan that exist, in one validated change to the site: a layer for each buildable step (an existing instance is reused), the layers inside them, the layers at rest, and, for two or more steps, a guided sequence (a slideshow named after the plan) with each step\'s settings, title, controller text and notes. Steps that need development or run into a constraint are skipped and listed with their gaps; nothing that does not exist is written. Call assess_experience first and show the person the result.',
+        'Build the parts of an experience plan that exist, in one validated change to the site: a layer for each buildable step (an existing instance is reused), the layers inside them, the layers at rest, and, for two or more steps, a guided sequence (a slideshow named after the plan) with each step\'s settings, title, controller text and notes. Steps that need development or run into a constraint are skipped and listed with their gaps; nothing that does not exist is written. Call plan_experience first and show the person the result.',
       inputSchema: { site: z.string(), ...PLAN },
     },
     async ({ site, ...plan }) => {
@@ -549,14 +572,14 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       let result: BuildResult | undefined;
       const out = editScene(site, (m) => {
         result = buildExperience(m, plan as ExperiencePlan, a, availableLayers(catalog, at(site)));
-        if (!result.built.length && !m.layers?.length) return 'Nothing in this plan can be built yet; see assess_experience for the gaps.';
+        if (!result.built.length && !m.layers?.length) return 'Nothing in this plan can be built yet; see plan_experience for the gaps.';
         return { message: result.message, issues: result.issues };
       });
       const sc = out.structuredContent as Record<string, unknown> | undefined;
       if (sc && result) {
         Object.assign(sc, { verdict: a.verdict, built: result.built, skipped: result.skipped, gaps: a.gaps, setup: a.setup });
         if (sc.ok && a.gaps.length) {
-          sc.next = [`Show the person the ${a.gaps.length} gap${a.gaps.length === 1 ? '' : 's'}; with their yes, look for an existing issue with find_related_issues, then draft a request for each with draft_development_request.`];
+          sc.next = [`Show the person the ${a.gaps.length} gap${a.gaps.length === 1 ? '' : 's'}; with their yes, look for an existing issue with request_feature (action search), then draft a request for each with request_feature (action draft).`];
           (out.content[0] as { text: string }).text += `\nGaps: ${a.gaps.map((g) => `${g.for} (${g.kind})`).join('; ')}`;
         }
       }
@@ -593,8 +616,8 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     async (args) => {
       try {
         const result = createSite({ ...args, dir: at(args.dir) }, catalog);
-        if (!result.files.length) return fail('The site was not created.', { issues: result.issues }, { code: 'invalid_site', next: ['Fix the values listed and call create_site again.'] });
-        return reply(`Created ${result.manifest.name} in ${at(args.dir)} (${counts(result.issues)}). Next: add data to data/, compose the scene with add_layer, then validate_site.`, {
+        if (!result.files.length) return fail('The site was not created.', { issues: result.issues }, { code: 'invalid_site', next: ['Fix the values listed and call start_table again.'] });
+        return reply(`Created ${result.manifest.name} in ${at(args.dir)} (${counts(result.issues)}). Next: add data to data/, compose the scene with edit_layer (action add), then check_table.`, {
           files: result.files,
           site: result.manifest,
           issues: result.issues,
@@ -615,7 +638,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     async ({ site }) => {
       const dir = at(site);
       const { manifest, issues } = validateSiteDir(dir, catalog);
-      if (!manifest) return fail(issues[0]!.message, undefined, { code: 'no_site', next: ['Check the folder, or create the site with create_site.'] });
+      if (!manifest) return fail(issues[0]!.message, undefined, { code: 'no_site', next: ['Check the folder, or create the site with start_table.'] });
       const describe = (ref: SceneEntry) => {
         const layer = findLayer(catalog, dir, ref.use, manifest);
         const defaults = Object.fromEntries((layer?.manifest.controls ?? []).filter((c) => c.type !== 'action').map((c) => [c.id, c.default]));
@@ -657,11 +680,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       }
       const next: SiteManifest = structuredClone(manifest);
       for (const [key, value] of Object.entries(set)) {
-        if (key === 'layers') return fail('Use add_layer, set_layer, move_layer, remove_layer and set_steps to change the scene.');
-        if (key === 'custom') return fail('Use save_custom_layer to save or remove a custom layer.');
+        if (key === 'layers') return fail('Use edit_layer (action add), edit_layer (action set), edit_layer (action move), edit_layer (action remove) and set_steps to change the scene.');
+        if (key === 'custom') return fail('Use design_look to save or remove a custom layer.');
         if (key === 'format' || key === 'id') return fail(`'${key}' cannot be changed here.`);
         if (!editable.includes(key)) {
-          return fail(`'${key}' is not a site.json setting in format ${SITE_FORMAT}. Settable: ${editable.join(', ')}.`, undefined, { code: 'unknown_setting', next: ['If the site really needs it, it is a core change: find_related_issues, then draft_development_request (kind "site-setting").'] });
+          return fail(`'${key}' is not a site.json setting in format ${SITE_FORMAT}. Settable: ${editable.join(', ')}.`, undefined, { code: 'unknown_setting', next: ['If the site really needs it, it is a core change: request_feature (action search), then request_feature (action draft) (kind "site-setting").'] });
         }
         // Any top-level setting by name, checked as a whole by validateManifest below.
         const bag = next as unknown as Record<string, unknown>;
@@ -680,7 +703,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const issues = validateManifest(next, dir, catalog);
       const before = new Set(validateManifest(manifest, dir, catalog).filter((i) => i.level === 'error').map((i) => `${i.path}|${i.message}`));
       const added = issues.filter((i) => i.level === 'error' && !before.has(`${i.path}|${i.message}`));
-      if (added.length) return fail('Not saved: the change would make the site invalid.', { issues: added }, { code: 'would_invalidate', next: ['Fix the values listed and call update_site again; nothing was written.'] });
+      if (added.length) return fail('Not saved: the change would make the site invalid.', { issues: added }, { code: 'would_invalidate', next: ['Fix the values listed and call table_settings again; nothing was written.'] });
       writeSite(dir, next, `Changed ${Object.keys(set).join(', ')}`);
       return reply(`Saved (${counts(issues)}).`, { issues, changed: Object.keys(set) });
     },
@@ -704,7 +727,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'restore_version',
     {
       title: 'Go back to a saved version',
-      description: 'Puts back a version from list_versions. The app records it as a new version on top ("Went back to: …"), so nothing is lost and Undo in the editor takes it back. Ask the person first: it replaces the current layers and settings.',
+      description: 'Puts back a version from history. The app records it as a new version on top ("Went back to: …"), so nothing is lost and Undo in the editor takes it back. Ask the person first: it replaces the current layers and settings.',
       inputSchema: { site: z.string().describe('Site folder'), revision: z.number().int().positive().describe('The rev from list_versions') },
     },
     async ({ site, revision }) => {
@@ -712,13 +735,13 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         const back = restoreVersion(at(site), revision);
         return reply(`Went back to version ${revision}: ${back.summary}.`, { revision, summary: back.summary });
       } catch (error) {
-        return fail((error as Error).message, undefined, { code: 'unknown_version', next: ['Call list_versions to see the versions kept.'] });
+        return fail((error as Error).message, undefined, { code: 'unknown_version', next: ['Call history to see the versions kept.'] });
       }
     },
   );
 
   const target = {
-    id: z.string().optional().describe('Instance id of a layer or item (from get_site); the surest way to name one'),
+    id: z.string().optional().describe('Instance id of a layer or item (from get_table); the surest way to name one'),
     index: z.number().int().optional().describe('Position in the scene (0 is the bottom)'),
     use: z.string().optional().describe('Layer id, if it appears once in the scene'),
   };
@@ -754,7 +777,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     }
     manifest.layers = Array.isArray(manifest.layers) ? manifest.layers : [];
     const result = edit(manifest);
-    if (typeof result === 'string') return fail(result, undefined, { code: 'not_found', next: ['Call get_site to see the scene and its ids.'] });
+    if (typeof result === 'string') return fail(result, undefined, { code: 'not_found', next: ['Call get_table to see the scene and its ids.'] });
     // A refusal never repeats the success line it would have had (#321): say what was refused and why.
     const next = ['Fix the issues listed and call the tool again; nothing was written.'];
     if (result.issues?.some((i) => i.level === 'error')) return fail('Not saved: the values given are not valid.', { attempted: result.message, issues: result.issues }, { code: 'invalid_params', next });
@@ -788,7 +811,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     async ({ site, use, id, parent, active, params, position, stack }) =>
       editScene(site, (m) => {
         const layer = findLayer(catalog, at(site), use, m);
-        if (!layer) return `No layer '${use}'. Core layers: ${catalog.layers.map((l) => l.id).join(', ')}. For something new, use find_capabilities and assess_experience.`;
+        if (!layer) return `No layer '${use}'. Core layers: ${catalog.layers.map((l) => l.id).join(', ')}. For something new, use explore and plan_experience.`;
         const checked = params ? checkParams(layer, params, 'params') : { issues: [], cleaned: undefined };
         const name = id ?? freeId(m, use);
         if (instanceIds(m).includes(name)) return `'${name}' is already the id of a layer or item; give another id.`;
@@ -955,7 +978,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Save a custom layer',
       description:
-        'Save (or with recipe null, remove) a custom layer in the site: a recipe of blocks the runtime draws without code. A recipe has name, description, icon, category, data (each { id, and one of dataset | path | wms { url, layers, styles, format, source } | tiles }), look, motion and interaction (each a list of { id, block, data?, on?, props }), enter (cut or fade), controls (as in layer.json, with bind: "look.<block id>.<prop>", or "filter.<look id>.<column>" to show only matching features), interaction tap-info (props label, name, facts: the features become pickable, their facts on the controller), timeline motion series (columns in time order, coloured in turn, with time_play/time_at controls), legend and attract. Leave legend out and it is worked out from the looks and their data, as the editor does. The table is 2D only. Then add it to the scene with add_layer use "custom:<id>". The block names are in docs/blocks.md.',
+        'Save (or with recipe null, remove) a custom layer in the site: a recipe of blocks the runtime draws without code. A recipe has name, description, icon, category, data (each { id, and one of dataset | path | wms { url, layers, styles, format, source } | tiles }), look, motion and interaction (each a list of { id, block, data?, on?, props }), enter (cut or fade), controls (as in layer.json, with bind: "look.<block id>.<prop>", or "filter.<look id>.<column>" to show only matching features), interaction tap-info (props label, name, facts: the features become pickable, their facts on the controller), timeline motion series (columns in time order, coloured in turn, with time_play/time_at controls), legend and attract. Leave legend out and it is worked out from the looks and their data, as the editor does. The table is 2D only. Then add it to the scene with edit_layer (action add) use "custom:<id>". The block names are in docs/blocks.md.',
       inputSchema: {
         site: z.string(),
         id: z.string().describe('Custom layer id: lowercase letters, digits and dashes'),
@@ -985,7 +1008,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           else if ((saved.look ?? []).length) legendNote = ' No legend yet: the looks\' data could not be read; save again once the data is in the site, or give legend yourself.';
         }
         m.custom = { ...(m.custom ?? {}), [id]: saved };
-        return { message: `Saved the custom layer '${id}'. Add it with add_layer use "${use}".${legendNote}` };
+        return { message: `Saved the custom layer '${id}'. Add it with edit_layer (action add) use "${use}".${legendNote}` };
       }),
   );
 
@@ -994,7 +1017,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   const noCli = () =>
     fail('The mrstudio command line is not on this computer, so data cannot be brought in from here.', undefined, {
       code: 'no_cli',
-      next: ['Install or update the MR Studio app (it ships the command line inside it), then in the app use Displays and settings, Command line, Install command line tool so terminals find mrstudio; or set MRSTUDIO_CLI to an mrstudio program.', "Or add the data in the editor's Your place or Add data, then call list_site_files."],
+      next: ['Install or update the MR Studio app (it ships the command line inside it), then in the app use Displays and settings, Command line, Install command line tool so terminals find mrstudio; or set MRSTUDIO_CLI to an mrstudio program.', "Or add the data in the editor's Your place or Add data, then call get_table (part files)."],
     });
   const TARGETS = 'buildings, trees, water, context (buildings around the table, felt only by the wind), walkways, trips, terrain, or data:<name> for any other dataset (data:roads, data:zones)';
 
@@ -1105,7 +1128,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (px_per_cm) args.push('--px-per-cm', String(px_per_cm));
       const run = await runCliJson<{ ok?: boolean; error?: string; path: string; written: { files: string[]; picture: [number, number]; notes: string[] } }>(cli, args);
       const result = run.json;
-      if (!result?.ok) return fail(result?.error ?? `The command line failed: ${run.output.slice(-400)}`, undefined, { code: 'starter_pack_failed', next: ['Check that the site loads (validate_site) and that at least one chosen feature exists.'] });
+      if (!result?.ok) return fail(result?.error ?? `The command line failed: ${run.output.slice(-400)}`, undefined, { code: 'starter_pack_failed', next: ['Check that the site loads (check_table) and that at least one chosen feature exists.'] });
       const w = result.written;
       return reply(`Wrote ${result.path}: ${w.files.length} files for ${(apps ?? ['qgis', 'illustrator', 'photoshop', 'powerpoint']).join(', ')}, pictures ${w.picture[0]} x ${w.picture[1]} px. Open README.md inside first.${w.notes.length ? ` Notes: ${w.notes.join(' ')}` : ''}`, { path: result.path, ...w });
     },
@@ -1128,7 +1151,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       try {
         manifest = readSite(dir);
       } catch (error) {
-        return fail((error as Error).message, undefined, { code: 'no_site', next: ['Give the site folder, or create one with create_site.'] });
+        return fail((error as Error).message, undefined, { code: 'no_site', next: ['Give the site folder, or create one with start_table.'] });
       }
       const files = listSiteFiles(dir, manifest, kind);
       const unused = files.filter((f) => !f.used_by.length).length;
@@ -1197,7 +1220,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Look up the layer SDK',
       description:
-        "What @mrstudio/sdk really exports, read from its source: functions, classes, constants, interfaces and types, each with its doc comment and declaration (an interface with its members, such as TableContext with ctx.publish, ctx.pointer, ctx.service). Search in words or by name (\"rings that pulse\", \"service jobs\", \"ctx.sendTool\", \"defineLayer\"). Write layer code only against what this returns; anything missing is a development request (kind sdk-runtime), never a copy of core code. Use find_capabilities first: most ideas need no code at all.",
+        "What @mrstudio/sdk really exports, read from its source: functions, classes, constants, interfaces and types, each with its doc comment and declaration (an interface with its members, such as TableContext with ctx.publish, ctx.pointer, ctx.service). Search in words or by name (\"rings that pulse\", \"service jobs\", \"ctx.sendTool\", \"defineLayer\"). Write layer code only against what this returns; anything missing is a development request (kind sdk-runtime), never a copy of core code. Use explore first: most ideas need no code at all.",
       inputSchema: {
         query: z.string().optional().describe('Words or a name. Leave out for the list of SDK files and what each exports'),
         name: z.string().optional().describe('One export by its exact name, in full'),
@@ -1227,7 +1250,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Start a site code layer',
       description:
-        "Create a layer with its own code inside a site, for what recipes and existing layers cannot do (check find_capabilities and save_custom_layer first). Runs `mrstudio layer new`: <site>/layers/<id>/ with layer.json, src/index.ts (table(), a primary action, a stat panel bound to ctx.publish and a custom panel), locales/sv.json, build.mjs and a README. With plain: true, index.js in plain JavaScript instead, which needs no build and no Node anywhere. It runs in the installed app without changing the core. Then edit the files, check_layer, build_layer, add_layer with use './layers/<id>', and preview_layer. Needs the mrstudio command line.",
+        "Create a layer with its own code inside a site, for what recipes and existing layers cannot do (check explore and design_look first). Runs `mrstudio layer new`: <site>/layers/<id>/ with layer.json, src/index.ts (table(), a primary action, a stat panel bound to ctx.publish and a custom panel), locales/sv.json, build.mjs and a README. With plain: true, index.js in plain JavaScript instead, which needs no build and no Node anywhere. It runs in the installed app without changing the core. Then edit the files, check_layer, build_layer, edit_layer (action add) with use './layers/<id>', and preview_layer. Needs the mrstudio command line.",
       inputSchema: {
         site: z.string(),
         id: z.string().describe('Lowercase letters, digits and dashes: energy-flows'),
@@ -1247,14 +1270,14 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           path: relative(project, dir).replace(/\\/g, '/'),
           files,
           use: `./layers/${id}`,
-          next: ['sdk_reference for the API (as globalThis.MRStudio.sdk)', `check_layer { id: "${id}" }`, `add_layer { use: "./layers/${id}" }`, `preview_layer { id: "${id}" }`],
+          next: ['sdk_reference for the API (as globalThis.MRStudio.sdk)', `check_layer { id: "${id}" }`, `edit_layer (action add) { use: "./layers/${id}" }`, `preview_layer { id: "${id}" }`],
         });
       }
       return reply(`Made layers/${id}. Edit src/index.ts and layer.json, then check_layer and build_layer; add it to the scene with use "./layers/${id}".`, {
         path: relative(project, dir).replace(/\\/g, '/'),
         files,
         use: `./layers/${id}`,
-        next: ['sdk_reference for the API', `check_layer { id: "${id}" }`, `build_layer { id: "${id}" }`, `add_layer { use: "./layers/${id}" }`, `preview_layer { id: "${id}" }`],
+        next: ['sdk_reference for the API', `check_layer { id: "${id}" }`, `build_layer { id: "${id}" }`, `edit_layer (action add) { use: "./layers/${id}" }`, `preview_layer { id: "${id}" }`],
       });
     },
   );
@@ -1272,7 +1295,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const { site: m, issues } = checkFor(site, id);
       const errors = issues.filter((i) => i.level === 'error').length;
       const used = sceneUses(m, id);
-      const summary = errors ? `layers/${id} breaks ${errors} rule${errors === 1 ? '' : 's'}; fix ${errors === 1 ? 'it' : 'them'} before building.` : `layers/${id} follows the layer rules${issues.length ? ` (${issues.length} warning${issues.length === 1 ? '' : 's'})` : ''}.${used ? '' : ` The scene does not use it yet: add_layer with use "./layers/${id}".`}`;
+      const summary = errors ? `layers/${id} breaks ${errors} rule${errors === 1 ? '' : 's'}; fix ${errors === 1 ? 'it' : 'them'} before building.` : `layers/${id} follows the layer rules${issues.length ? ` (${issues.length} warning${issues.length === 1 ? '' : 's'})` : ''}.${used ? '' : ` The scene does not use it yet: edit_layer (action add) with use "./layers/${id}".`}`;
       return reply(summary, { ok_to_build: errors === 0, used_by_scene: used, issues });
     },
   );
@@ -1313,7 +1336,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const plan = await previewPlan(at(site), catalog, { lan: lan === true });
       const built = !issues.some((i) => i.rule === 'build' && /missing/.test(i.message));
       const used = sceneUses(m, id);
-      const before = [...(built ? [] : [`build_layer { id: "${id}" } (unbuilt layers draw nothing)`]), ...(used ? [] : [`add_layer { use: "./layers/${id}", active: true } (only layers in the scene run)`])];
+      const before = [...(built ? [] : [`build_layer { id: "${id}" } (unbuilt layers draw nothing)`]), ...(used ? [] : [`edit_layer (action add) { use: "./layers/${id}", active: true } (only layers in the scene run)`])];
       const dev = plan.urls?.dev;
       return reply(`${before.length ? `First: ${before.join('; ')}. Then: ` : ''}${plan.summary}${dev ? ` Open ${dev} to see the layer with its controls and panels.` : ''}`, { ...plan, built, used_by_scene: used, before });
     },
@@ -1477,9 +1500,9 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (out.isError) return out;
       // Things at times get the Events layer (#842); any other feed is styled like a file of points.
       const layerRecipe = preset || mappingHasTimes(used) ? eventsLayer(name, display_name ?? name, preset?.effects ?? {}) : undefined;
-      if (!fields) return layerRecipe ? reply(said, { layer_recipe: layerRecipe, next: [`Save layer_recipe with save_custom_layer to show it on the table.`] }) : out;
+      if (!fields) return layerRecipe ? reply(said, { layer_recipe: layerRecipe, next: [`Save layer_recipe with design_look to show it on the table.`] }) : out;
       const placesNext = unknownPlaces?.length ? [`${unknownPlaces.length} places have no position (unknown_places). Ask the person where they are, or for a map link, then call add_feed again with venues. Never guess a position.`] : [];
-      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, ...(layerRecipe ? { layer_recipe: layerRecipe } : {}), next: [...(layerRecipe ? ['Save layer_recipe with save_custom_layer to show it on the table.'] : []), ...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
+      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, ...(layerRecipe ? { layer_recipe: layerRecipe } : {}), next: [...(layerRecipe ? ['Save layer_recipe with design_look to show it on the table.'] : []), ...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
     },
   );
 
@@ -1509,12 +1532,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     },
   );
 
-  tool(
-    'draft_development_request',
-    {
-      title: 'Draft a development request',
-      description: `Write an actionable issue for the MR Studio core when an experience needs something it cannot do (a gap from assess_experience, or a planned or missing capability). Searches existing issues first and returns them: if one is a likely duplicate, do not file, comment there. Saves a markdown draft in <site>/requests/ and returns a prefilled issue link; nothing is sent. Kinds: ${Object.entries(DEV_KINDS).map(([k, v]) => `${k} (${v})`).join('; ')}. The issue gets the labels development-request, its kind and needs-triage.`,
-      inputSchema: {
+  const DRAFT_FIELDS = {
         kind: z.string().describe(`One of ${Object.keys(DEV_KINDS).join(', ')} (the older kinds and assess_experience's gap kinds are accepted)`),
         title: z.string().describe('Specific and short: "Voting on sketch marks from phones"'),
         context: z.string().describe('The site, the people at the table, and what they are trying to do'),
@@ -1530,7 +1548,13 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         related_issues: z.array(z.object({ number: z.number().int(), why: z.string() })).optional().describe('Related issues this is not a duplicate of, and how it differs'),
         example: z.unknown().optional().describe('The layer.json or site.json fragment a team would write once it exists'),
         site: z.string().optional().describe('Site folder; the draft is saved in its requests/ folder'),
-      },
+  };
+  tool(
+    'draft_development_request',
+    {
+      title: 'Draft a development request',
+      description: `Write an actionable issue for the MR Studio core when an experience needs something it cannot do (a gap from plan_experience, or a planned or missing capability). Searches existing issues first and returns them: if one is a likely duplicate, do not file, comment there. Saves a markdown draft in <site>/requests/ and returns a prefilled issue link; nothing is sent. Kinds: ${Object.entries(DEV_KINDS).map(([k, v]) => `${k} (${v})`).join('; ')}. The issue gets the labels development-request, its kind and needs-triage.`,
+      inputSchema: DRAFT_FIELDS,
     },
     async (args) => {
       const kind = (args.kind in DEV_KINDS ? args.kind : KIND_ALIASES[args.kind]) as DevKind | undefined;
@@ -1549,7 +1573,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const likely = found.issues.filter((i) => i.similarity >= DUPLICATE_AT && !(args.related_issues ?? []).some((r) => r.number === i.number));
       const warn = likely.length ? ` Careful: #${likely[0]!.number} "${likely[0]!.title}" may already ask for this; show it to the person before filing.` : found.error ? ` GitHub could not be searched (${found.error.code}); check for duplicates by hand.` : '';
       return reply(
-        `Drafted "${draft.title}" (${kind}).${draft.path ? ` Saved to ${draft.path}.` : ''}${warn} Show the person the draft; send it with submit_development_request only after they say yes (one yes may cover several drafts).`,
+        `Drafted "${draft.title}" (${kind}).${draft.path ? ` Saved to ${draft.path}.` : ''}${warn} Show the person the draft; send it with request_feature (action submit) only after they say yes (one yes may cover several drafts).`,
         { path: draft.path, issue_link: draft.url, labels: draft.labels, body: draft.body, related_issues: found.issues, likely_duplicates: likely.map((i) => i.number), ...(found.error ? { github_error: found.error } : {}) },
       );
     },
@@ -1581,89 +1605,330 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
 
   // ---- Ideas and requests ----
 
-  tool(
-    'check_layer_idea',
-    {
-      title: 'Check a layer idea',
-      description:
-        'Superseded by assess_experience (a one-step plan gives the same answer); this name works for this release only. Check a sketched layer against the core: which existing layers already cover it, which kernels and building blocks exist or are planned, and whether it should be configured from an existing layer, requested as a new core layer from existing blocks, or needs new blocks or kernels first.',
-      inputSchema: {
-        title: z.string(),
-        description: z.string().describe('What it shows and what people do with it'),
-        kernels: z.array(z.string()).optional().describe('Kernel ids it needs, e.g. ["sunlight"]'),
-        blocks: z.array(z.string()).optional().describe('Block ids or names from list_building_blocks, e.g. ["field-overlay", "animated-paths"]'),
-        data: z.array(z.string()).optional().describe('Site data it reads'),
-        tools: z.array(z.enum(['point', 'line', 'polygon'])).optional(),
-        site: z.string().optional(),
-      },
-    },
-    async (args) => {
-      const extra = args.site ? availableLayers(catalog, at(args.site)).filter((l) => l.origin === 'site') : [];
-      const report = checkIdea(args, catalog, extra);
-      // The same idea as a one-step experience plan, so callers can move to assess_experience (#327).
-      const assessment = assessFor({ title: args.title, goal: args.description, steps: [{ title: args.title, want: args.description }] }, args.site);
-      return reply(`${report.verdict}: ${report.summary}\nNext: ${report.next_step}`, { ...report, assessment: { verdict: assessment.verdict, step: assessment.steps[0], gaps: assessment.gaps } });
-    },
-  );
 
-  tool(
-    'draft_module_request',
-    {
-      title: 'Draft a module request',
-      description: `Superseded by draft_development_request, which also searches existing issues; this name works for this release only. Write a request for the MR Studio core team when a project needs something the core lacks, instead of writing custom code. Saves a markdown draft in <site>/requests/ and returns a prefilled GitHub issue link for ${process.env.MRSTUDIO_REPO ?? 'snjsomnath/mr-studio'}. Nothing is sent. Kinds: ${Object.entries(REQUEST_KINDS).map(([k, v]) => `${k} (${v})`).join('; ')}.`,
-      inputSchema: {
-        kind: z.enum(Object.keys(REQUEST_KINDS) as [RequestKind, ...RequestKind[]]),
-        title: z.string().describe('Short, specific: "Animated paths block for vehicles along road data"'),
-        goal: z.string().describe('What the team wants to show or let people do'),
-        why: z.string().describe('Who it is for and why existing layers and blocks fall short'),
-        proposal: z.string().describe('How it could be built from reusable blocks'),
-        reuses: z.array(z.string()).optional(),
-        missing: z.array(z.string()).optional(),
-        example: z.unknown().optional().describe('The layer.json or site.json fragment the team would write once it exists'),
-        roadmap: z.array(z.string()).optional(),
-        site: z.string().optional().describe('Site folder; the draft is saved in its requests/ folder'),
-      },
-    },
-    async (args) => {
-      const dir = args.site ? at(args.site) : null;
-      let siteName: string | undefined;
-      if (dir) {
-        try {
-          siteName = readSite(dir).name;
-        } catch {
-          siteName = undefined;
-        }
-      }
-      const draft = writeDraft({ ...args, site: siteName ?? args.site }, catalog.version, dir);
-      return reply(
-        `Drafted "${draft.title}".${draft.path ? ` Saved to ${draft.path}.` : ''} Show it to the person. To file it: open the link, or call submit_module_request${draft.path ? '' : ' (needs a site, so the draft is saved first)'} once they agree.`,
-        { path: draft.path, issue_link: draft.url, labels: draft.labels, body: draft.body },
-      );
-    },
-  );
 
-  tool(
-    'submit_module_request',
-    {
-      title: 'Submit a module request',
-      description: 'Superseded by submit_development_request, which checks for duplicates and sends a batch; this name works for this release only. Open a drafted module request as a GitHub issue on the core repository. Only call this after the person has read the draft and agreed: it posts publicly. Uses GITHUB_TOKEN or GH_TOKEN, else a signed-in gh CLI, else returns the link to file by hand.',
-      inputSchema: { path: z.string().describe('Path of the draft in <site>/requests/') },
-    },
-    async ({ path }) => {
-      try {
-        const result = await submitDraft(at(path));
-        if (result.submitted) {
-          const number = Number(/\/issues\/(\d+)/.exec(result.url)?.[1]) || null;
-          return reply(`Opened ${number ? `#${number}` : 'the issue'}: ${result.url} (${result.how}).`, { submitted: true, number, url: result.url, how: result.how });
-        }
-        return fail(`Not sent: ${result.how}.`, { submitted: false, issue_link: result.url }, { code: 'not_submitted', next: ['Give the person the issue_link to file it by hand, or sign in (GITHUB_TOKEN, GH_TOKEN or gh auth login) and try again. Never say it was filed.'] });
-      } catch (error) {
-        return fail((error as Error).message, undefined, { code: 'no_draft', next: ['Draft it first with draft_module_request and pass the path it returns.'] });
-      }
-    },
-  );
 
   // ---- Prompts ----
+
+  // ---- Task tools (#863) ----
+  // They pass arguments and results between tools of many shapes, so they are loosely typed like
+  // the wrapper above; each implementation still checks its own arguments with its own schema.
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  // Each is a few lines over the implementations, which keep every check they had: arguments
+  // are checked against the implementation's own schema before it runs.
+  const task = <S extends z.ZodRawShape>(name: string, config: { title: string; description: string; inputSchema: S }, cb: (args: z.infer<z.ZodObject<S>>, extra: any) => Promise<Content>) => {
+    const annotations = TASK_ANNOTATIONS[name];
+    if (!annotations) throw new Error(`Task tool '${name}' has no entry in TASK_ANNOTATIONS`);
+    server.registerTool(name, { ...config, outputSchema: RESULT as any, annotations: { title: config.title, ...annotations } }, cb as any);
+  };
+  const inner = async (name: string, args: Record<string, unknown>, extra: any): Promise<Content> => {
+    const t = impl.get(name)!;
+    const parsed = t.schema.safeParse(Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined)));
+    if (!parsed.success) {
+      const what = parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ');
+      return fail(`Not done: ${what}.`, undefined, { code: 'invalid_params', next: ['Fix the values listed and call again; nothing was written.'] });
+    }
+    return t.run(parsed.data, extra);
+  };
+  const sc = (out: Content) => (out.structuredContent ?? {}) as Record<string, any>;
+  const firstText = (out: Content) => out.content[0]?.text ?? '';
+  /** Turns "#3", an instance id or a layer id into what locate() takes. */
+  const which = (site: string, layer: string) => {
+    if (/^#\d+$/.test(layer)) return { index: Number(layer.slice(1)) };
+    try {
+      if (instanceIds(readSite(at(site))).includes(layer)) return { id: layer };
+    } catch {
+      /* the implementation says what is wrong with the site */
+    }
+    return { use: layer };
+  };
+
+  task(
+    'explore',
+    {
+      title: 'Explore what MR Studio can do',
+      description:
+        'Start here. With a goal in plain words ("residents see how a new block shades the courtyards"), ranked capabilities: layers, blocks, kernels, site features and constraints, each with its status from the code (available, needs_setup, planned, unsupported), what it needs and what each surface does. A planned or unsupported one is a request, never something to configure. action: find (default with a goal), explore (default without: what MR Studio is and this core), describe (one capability or layer by id, e.g. "sunlight" or "site:ribbons", with a layer\'s controls), suggest (features that fit an idea and a table, each with the call that switches it on; offer, never apply unasked), layers (every layer, with the planned ones), explore (action whats_new) (the changelog, newest first).',
+      inputSchema: {
+        action: z.enum(['find', 'overview', 'describe', 'suggest', 'layers', 'whats_new']).optional(),
+        goal: z.string().optional().describe('The idea or question, in the person\'s words'),
+        id: z.string().optional().describe('For describe: "sunlight", "layer:sunlight", "block:phone-tools", "constraint:table-3d"'),
+        site: z.string().optional().describe('Table folder: check requirements against its data, and include its own layers'),
+        kind: z.enum(KINDS).optional().describe('For find: only this kind'),
+        since: z.string().optional().describe('For explore (action whats_new): only versions newer than this'),
+      },
+    },
+    async ({ action, goal, id, site, kind, since }, extra) => {
+      const a = action ?? (id ? 'describe' : goal ? 'find' : 'overview');
+      if (a === 'overview') return inner('overview', {}, extra);
+      if (a === 'whats_new') return inner('whats_new', { since }, extra);
+      if (a === 'layers') return inner('list_layers', { site }, extra);
+      if (a === 'suggest') return inner('suggest_features', { goal, site }, extra);
+      if (a === 'describe') return id ? inner('describe_capability', { id, site }, extra) : fail('Give id: a capability or layer id from explore.', undefined, { code: 'invalid_params', next: [] });
+      return inner('find_capabilities', { goal, site, kind }, extra);
+    },
+  );
+
+  task(
+    'plan_experience',
+    {
+      title: 'Plan an experience, then build it',
+      description:
+        'Check a whole experience against what MR Studio can do, then (build: true) write the buildable part into the table in one validated change. A plan is a title, a goal, the audience and steps: each step is what the table shows and people do (want, or use: a layer from explore), its params, layers shown inside it (with), what the controller says, what phones do, and notes for the guide; plus layers at rest and other needs. Each step comes back buildable, needs_setup (bring in what setup names first), needs_development (a request, never written) or unsupported; suggested_params are settings its words point to. Two or more steps become a guided tour. Show the person the result before building.',
+      inputSchema: { build: z.boolean().optional().describe('Write the buildable steps into the table (default false: check only)'), site: z.string().optional().describe('Table folder; needed to build'), ...PLAN },
+    },
+    async ({ build, site, ...plan }, extra) => {
+      if (!build) return inner('assess_experience', { site, ...plan }, extra);
+      if (!site) return fail('Give site: the table to build into.', undefined, { code: 'invalid_params', next: [] });
+      return inner('build_experience', { site, ...plan }, extra);
+    },
+  );
+
+  task(
+    'start_table',
+    {
+      title: 'Start a new table',
+      description:
+        'Make a new table: a folder with a valid site.json for a place, a width_m by height_m area centred on lat/lon (match the physical table\'s proportions, often 5:3), rotated by rotation_deg, in a time zone. fetch brings OpenStreetMap buildings, trees, walking paths or streets and free elevation for the area in the same call (each reported on its own; one that fails leaves the table as it is). Without buildings, sun, wind and rain studies show nothing: fetch them or bring a file in with add_files.',
+      inputSchema: {
+        dir: z.string().describe('Folder to make the table in, e.g. "haga"'),
+        name: z.string().describe('Name, e.g. "Haga courtyards"'),
+        lat: z.number().describe('Centre latitude, WGS84'),
+        lon: z.number().describe('Centre longitude, WGS84'),
+        width_m: z.number().positive(),
+        height_m: z.number().positive(),
+        rotation_deg: z.number().optional().describe("Bearing of the table's top edge, clockwise from north"),
+        timezone: z.string().describe('IANA time zone, e.g. Europe/Stockholm'),
+        table_width_cm: z.number().positive().optional().describe('Physical table width; height follows the aspect ratio'),
+        layers: z.array(z.object({ use: z.string(), active: z.boolean().optional(), params: z.record(z.string(), z.unknown()).optional() })).optional().describe('First layers, bottom to top. Default: a sun study'),
+        fetch: z.array(z.enum(['buildings', 'trees', 'walkways', 'roads', 'terrain'])).optional().describe('Bring these in for the area: OpenStreetMap, or free elevation for terrain'),
+      },
+    },
+    async ({ fetch, ...args }, extra) => {
+      const made = await inner('create_site', args, extra);
+      if (made.isError || !fetch?.length) return made;
+      const fetched: { what: string; ok: boolean; summary: string }[] = [];
+      for (const what of fetch) {
+        const out = await inner('import_data', { site: args.dir, target: what === 'roads' ? 'data:roads' : what, source: what === 'terrain' ? 'elevation' : 'osm', write: true, crop: true }, extra);
+        fetched.push({ what, ok: !out.isError, summary: sc(out).summary ?? firstText(out) });
+      }
+      const failed = fetched.filter((f) => !f.ok);
+      const line = fetched.map((f) => `${f.what}: ${f.ok ? 'brought in' : 'not brought in'}`).join('; ');
+      Object.assign(sc(made), { fetched, ...(failed.length ? { next: [`Bring ${failed.map((f) => f.what).join(', ')} in from a file with add_files, or ask the person for one.`] } : {}) });
+      made.content[0]!.text = `${firstText(made)}\nFetched: ${line}.`;
+      return made;
+    },
+  );
+
+  task(
+    'get_table',
+    {
+      title: 'Read a table',
+      description:
+        'Read a table. part: summary (default: name, place, the scene bottom to top with ids, what each overrides, and problems), settings (everything in site.json but the scene), files (what is in data/: each dataset\'s features, geometry and columns with their values, pictures and sounds, and what uses each), layer:<id> (one layer with its effective params, or a custom layer\'s recipe), full (all of it, long).',
+      inputSchema: { site: z.string().describe('Table folder'), part: z.string().optional().describe('summary, settings, files, layer:<id> or full') },
+    },
+    async ({ site, part }, extra) => {
+      const p = part ?? 'summary';
+      if (p === 'files') return inner('list_site_files', { site }, extra);
+      const out = await inner('get_site', { site }, extra);
+      if (out.isError || p === 'full') return out;
+      const { scene, issues, manifest } = sc(out) as { scene: any[]; issues: Issue[]; manifest: SiteManifest };
+      if (p === 'settings') {
+        const { layers: _l, custom: _c, ...settings } = manifest as any;
+        return reply(`${manifest.name}: settings (the scene is in part summary).`, settings);
+      }
+      if (p.startsWith('layer:')) {
+        const id = p.slice(6);
+        const all = scene.flatMap((l: any) => [l, ...(l.items ?? [])]);
+        const hit = all.find((l: any) => l.id === id) ?? all.find((l: any) => l.use === id);
+        if (!hit) return fail(`No layer '${id}'. Ids: ${all.map((l: any) => l.id).join(', ')}.`, undefined, { code: 'not_found', next: [] });
+        const recipe = String(hit.use).startsWith('custom:') ? manifest.custom?.[String(hit.use).slice(7)] : undefined;
+        return reply(`${hit.name} (${hit.id}).`, { ...hit, ...(recipe ? { recipe } : {}) });
+      }
+      const brief = scene.map((l: any) => ({
+        index: l.index,
+        id: l.id,
+        use: l.use,
+        name: l.name,
+        ...(l.active ? { active: true } : {}),
+        ...(Object.keys(l.overrides ?? {}).length ? { params: l.overrides } : {}),
+        ...((manifest.layers?.[l.index] as any)?.button ? { button: (manifest.layers![l.index] as any).button } : {}),
+        ...(l.items ? { items: l.items.map((i: any) => i.id) } : {}),
+        ...(l.steps?.sequence ? { steps: l.steps.sequence.length } : {}),
+      }));
+      const data = Object.keys(manifest.scene ?? {}).filter((k) => k !== 'cell_m').concat(Object.keys(manifest.data ?? {}).map((k) => `data:${k}`));
+      return reply(firstText(out), {
+        name: manifest.name,
+        origin: manifest.origin,
+        extent: manifest.extent,
+        languages: manifest.branding?.languages,
+        data,
+        custom: Object.keys(manifest.custom ?? {}),
+        scene: brief,
+        issues: issues.filter((i) => i.level !== 'note'),
+      });
+    },
+  );
+
+  task(
+    'edit_layer',
+    {
+      title: 'Add, change, move or remove a layer',
+      description:
+        'Change the scene (drawn bottom to top). layer names the layer: for add and describe, what to add ("sunlight", "./layers/<name>", "custom:<id>"); otherwise one in the scene by its id, "#<index>", or its layer id when it appears once. action add: params (checked against its controls), active, button, parent (becomes an item shown only while that layer is open, e.g. transit inside a sun study, or the two states inside a swipe), position, stack (1 or 2, inside a lens or swipe). set: params merge (null removes one; replace_params to replace), active, button { name, description, icon, side, group, order, credit, legend }. move: position (new index), parent (null for the scene). remove: takes its items and steps with it. describe: the layer\'s controls, ranges, options and defaults; read it before setting params. A layer with no button that starts active plays at rest.',
+      inputSchema: {
+        site: z.string(),
+        action: z.enum(['add', 'set', 'move', 'remove', 'describe']),
+        layer: z.string(),
+        id: z.string().optional().describe('For add: the new instance id'),
+        params: z.record(z.string(), z.unknown()).optional(),
+        replace_params: z.boolean().optional(),
+        active: z.boolean().optional(),
+        button: z.record(z.string(), z.unknown()).optional().describe('e.g. { "name": "Sun study", "group": "Simulations", "side": "left" }'),
+        parent: z.string().nullable().optional(),
+        position: z.number().int().optional(),
+        stack: z.union([z.literal(1), z.literal(2)]).optional(),
+      },
+    },
+    async ({ site, action, layer, id, params, replace_params, active, button, parent, position, stack }, extra) => {
+      if (action === 'describe') return inner('describe_layer', { layer, site }, extra);
+      if (action === 'add') {
+        const out = await inner('add_layer', { site, use: layer, id, parent: parent ?? undefined, active, params, position, stack }, extra);
+        if (out.isError || !button) return out;
+        const added = (sc(out).scene_bottom_to_top as string[] | undefined) ?? [];
+        const newId = id ?? (added.map((l) => l.split(' ')[1]).filter((x) => x === layer || x?.startsWith(`${layer}-`)).pop() ?? layer);
+        const named = await inner('set_layer', { site, id: newId, button }, extra);
+        return named.isError ? named : out;
+      }
+      const target = which(site, layer);
+      if (action === 'set') return inner('set_layer', { site, ...target, params, replace_params, active, button }, extra);
+      if (action === 'move') return position === undefined ? fail('Give position: the new index.', undefined, { code: 'invalid_params', next: [] }) : inner('move_layer', { site, ...target, to: position, parent }, extra);
+      return inner('remove_layer', { site, ...target }, extra);
+    },
+  );
+
+  task(
+    'design_look',
+    {
+      title: 'Make a layer from data',
+      description:
+        'Make a custom layer from the table\'s data with no code, check it and (add, default true) put it in the scene. A recipe: name, description, icon, data [{ id, dataset: "<data name>" | path: "data/x.geojson" }], look [{ id, block: points | lines | fill | raster, data: <data id>, props }], optional motion and interaction. A colour is "@accent", "#rrggbb", { by: <column>, kind: "category" } or { by: <column>, kind: "number", ramp, classes: continuous | equal | quantile, count }; a size { by: <column>, range: [2, 8] } (millimetres on the table; points radius_mm, lines width_mm). Example: { name: "Building use", data: [{ id: "b", dataset: "buildings" }], look: [{ id: "f", block: "fill", data: "b", props: { color: { by: "kind", kind: "category" } } }] }. Take columns from get_table part files. The legend is worked out for you. recipe null removes it. Full vocabulary: read_doc "schema/recipe".',
+      inputSchema: {
+        site: z.string(),
+        id: z.string().describe('Lowercase letters, digits and dashes'),
+        recipe: z.record(z.string(), z.unknown()).nullable(),
+        add: z.boolean().optional().describe('Put it in the scene when it is not there yet (default true)'),
+        active: z.boolean().optional(),
+      },
+    },
+    async ({ site, id, recipe, add, active }, extra) => {
+      const saved = await inner('save_custom_layer', { site, id, recipe }, extra);
+      if (saved.isError || recipe === null || add === false) return saved;
+      let present = false;
+      try {
+        present = (readSite(at(site)).layers ?? []).some((l) => l.use === `custom:${id}` || (l.items ?? []).some((i) => i.use === `custom:${id}`));
+      } catch {
+        present = false;
+      }
+      if (present) return saved;
+      const added = await inner('add_layer', { site, use: `custom:${id}`, active }, extra);
+      if (added.isError) return added;
+      Object.assign(sc(saved), { added: true, scene_bottom_to_top: sc(added).scene_bottom_to_top });
+      saved.content[0]!.text = `${firstText(saved)}\nAdded to the scene as ${id}.`;
+      return saved;
+    },
+  );
+
+  task(
+    'add_files',
+    {
+      title: 'Bring files into a table',
+      description: `Bring a file into a table, with the editor's own checks. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, walkways, data:roads) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ and points site.json at it. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
+      inputSchema: {
+        site: z.string(),
+        kind: z.enum(['data', 'picture', 'video', 'sound']).optional(),
+        file: z.string().optional().describe('Path of the file on this computer'),
+        target: z.string().optional().describe('For data: buildings, trees, walkways, trips, terrain or data:<name>'),
+        source: z.enum(['file', 'osm', 'elevation']).optional(),
+        write: z.boolean().optional(),
+        crop: z.boolean().optional().describe('Leave out what lies well outside the table'),
+        swap: z.boolean().optional().describe('The file has latitude first'),
+        crs: z.string().optional().describe('For a GeoTIFF that does not say: "EPSG:3006"'),
+        layer: z.string().optional().describe('For a zip or GeoPackage with several layers: which one'),
+      },
+    },
+    async ({ site, kind, file, ...rest }, extra) => {
+      if (kind === 'picture' || kind === 'video') return inner('add_media', { site, file }, extra);
+      if (kind === 'sound') return inner('add_sound', { site, file }, extra);
+      if (!rest.target) return fail('Give target: buildings, trees, walkways, trips, terrain or data:<name>.', undefined, { code: 'invalid_params', next: [] });
+      return inner('import_data', { site, file, ...rest }, extra);
+    },
+  );
+
+  task(
+    'table_settings',
+    {
+      title: 'Change table settings',
+      description: impl.get('update_site') ? `Change the table's settings other than the scene, in sections: ${editable.join(', ')}. branding: title, logo, welcome (the controller's line), languages (["sv", "en"]: the first is where visitors start), translations ({ "sv": { "<English words>": "<Swedish>" } } for the table's own words, button names included). table: size, front, ribbons (strips in the projector's margin), glow, intro, intro_sound, intro_length. basemap: style, black and white, brightness. palette, display, tv (with about.credits). Objects merge one level deep; null removes a key. Refused, with nothing written, if it would make the table invalid. Full list: read_doc "contracts/site".` : '',
+      inputSchema: { site: z.string(), set: z.record(z.string(), z.unknown()).describe('e.g. { "branding": { "languages": ["sv", "en"] } }') },
+    },
+    async (args, extra) => inner('update_site', args, extra),
+  );
+
+  task(
+    'check_table',
+    {
+      title: 'Check a table',
+      description: 'Check a table against the site and layer contracts (keys, data paths, layer ids, params, recipes) and run the app\'s own check (`mrstudio validate`, which bakes the scene) when it is installed. Do this after every change and fix each error. preview: true also says how to see it running on this computer, with the URLs of the table, controller and phone views.',
+      inputSchema: { site: z.string(), preview: z.boolean().optional() },
+    },
+    async ({ site, preview }, extra) => {
+      const checked = await inner('validate_site', { site }, extra);
+      if (!preview) return checked;
+      const how = await inner('preview_site', { site }, extra);
+      Object.assign(sc(checked), { preview: sc(how) });
+      checked.content[0]!.text = `${firstText(checked)}\n${firstText(how)}`;
+      return checked;
+    },
+  );
+
+  task(
+    'history',
+    {
+      title: 'Saved versions of a table',
+      description: 'action list (default): the versions of site.json the MR Studio app keeps on this computer, newest first, with who made each and what it changed. action restore: put back version revision. It is recorded as a new version, so nothing is lost, but it replaces the current layers and settings: ask the person first.',
+      inputSchema: { site: z.string(), action: z.enum(['list', 'restore']).optional(), revision: z.number().int().positive().optional(), limit: z.number().int().positive().optional() },
+    },
+    async ({ site, action, revision, limit }, extra) => {
+      if (action !== 'restore') return inner('list_versions', { site, limit }, extra);
+      return revision === undefined ? fail('Give revision: a rev from action list.', undefined, { code: 'invalid_params', next: [] }) : inner('restore_version', { site, revision }, extra);
+    },
+  );
+
+  task(
+    'request_feature',
+    {
+      title: 'Ask the core team for something',
+      description: `When MR Studio cannot do something yet (a needs_development step, voting, 3D, a new simulation): say so to the person, offer the nearest thing that exists, and never build a stand-in. action search: issues on ${CORE_REPO} that may already ask for it (a similarity of 0.6 or more is a likely duplicate: comment there instead). action draft: write the request into <site>/requests/ with request { kind, title, context, user_story, proposal, acceptance, … } (it searches too); nothing is sent. action submit: open the drafts as public GitHub issues, only after the person has read them and said yes. Kinds: ${Object.keys(DEV_KINDS).join(', ')}.`,
+      inputSchema: {
+        action: z.enum(['search', 'draft', 'submit']),
+        title: z.string().optional().describe('For search: what is missing, as an issue title'),
+        context: z.string().optional(),
+        site: z.string().optional().describe('For draft: the table; the draft goes in its requests/'),
+        request: z.object(DRAFT_FIELDS).partial().optional().describe('For draft'),
+        paths: z.array(z.string()).optional().describe('For submit: the draft paths'),
+        not_duplicate_of: z.array(z.number().int()).optional().describe('For submit: issues the person agreed these do not duplicate'),
+      },
+    },
+    async ({ action, title, context, site, request, paths, not_duplicate_of }, extra) => {
+      if (action === 'search') return inner('find_related_issues', { title: title ?? request?.title, context: context ?? request?.context }, extra);
+      if (action === 'draft') return inner('draft_development_request', { ...(request ?? {}), title: request?.title ?? title, context: request?.context ?? context, site: site ?? request?.site }, extra);
+      return inner('submit_development_request', { paths, not_duplicate_of }, extra);
+    },
+  );
+
+  /* eslint-enable @typescript-eslint/no-explicit-any */
 
   server.registerPrompt(
     'design_experience',

@@ -22,7 +22,7 @@ const bundle = join(pkg, 'dist', 'mrstudio-mcp.mjs');
 
 // No GitHub credentials and no gh on PATH, so nothing can be posted by a test.
 // GitHub is a dead local address unless a test stands one in, so a test can never reach the real one.
-const safeEnv = { PATH: dirname(process.execPath), MRSTUDIO_REPO: 'example/not-a-repo', MRSTUDIO_CLI: join(tmpdir(), 'no-cli-here'), MRSTUDIO_GITHUB_API: 'http://127.0.0.1:9', MRSTUDIO_NO_GH: '1' };
+const safeEnv = { MRSTUDIO_LEGACY_TOOLS: '1', MRSTUDIO_DEVELOPER: '1', PATH: dirname(process.execPath), MRSTUDIO_REPO: 'example/not-a-repo', MRSTUDIO_CLI: join(tmpdir(), 'no-cli-here'), MRSTUDIO_GITHUB_API: 'http://127.0.0.1:9', MRSTUDIO_NO_GH: '1' };
 
 async function connect(script: string, cwd: string, args: string[] = [], env: Record<string, string> = {}): Promise<Client> {
   const client = new Client({ name: 'test', version: '0.0.0' });
@@ -192,21 +192,21 @@ describe('server over stdio', () => {
 
   test('offers tools, prompts and docs', async () => {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
-    for (const name of ['overview', 'read_doc', 'list_layers', 'describe_layer', 'list_building_blocks', 'find_capabilities', 'describe_capability', 'assess_experience', 'build_experience', 'list_site_files', 'import_data', 'add_media', 'add_sound', 'sdk_reference', 'create_layer', 'check_layer', 'build_layer', 'preview_layer', 'add_service', 'find_related_issues', 'draft_development_request', 'submit_development_request', 'create_site', 'get_site', 'update_site', 'add_layer', 'set_layer', 'move_layer', 'remove_layer', 'validate_site', 'preview_site', 'check_layer_idea', 'draft_module_request', 'submit_module_request', 'whats_new']) {
+    for (const name of ['overview', 'read_doc', 'list_layers', 'describe_layer', 'find_capabilities', 'describe_capability', 'assess_experience', 'build_experience', 'list_site_files', 'import_data', 'add_media', 'add_sound', 'sdk_reference', 'create_layer', 'check_layer', 'build_layer', 'preview_layer', 'add_service', 'find_related_issues', 'draft_development_request', 'submit_development_request', 'create_site', 'get_site', 'update_site', 'add_layer', 'set_layer', 'move_layer', 'remove_layer', 'validate_site', 'preview_site', 'explore', 'plan_experience', 'start_table', 'get_table', 'edit_layer', 'design_look', 'add_files', 'table_settings', 'check_table', 'history', 'request_feature', 'whats_new']) {
       assert.ok(tools.includes(name), `missing tool ${name}`);
     }
     const prompts = (await client.listPrompts()).prompts.map((p) => p.name).sort();
     assert.deepEqual(prompts, ['brainstorm_layer', 'build_code_layer', 'build_controller_app', 'build_from_data', 'compare_scenarios', 'design_dashboard', 'design_experience', 'new_project', 'plan_workshop', 'request_module']);
     const design = await client.getPrompt({ name: 'design_experience', arguments: { goal: 'residents see the new blocks' } });
-    assert.match((design.messages[0]!.content as { text: string }).text, /assess_experience/);
+    assert.match((design.messages[0]!.content as { text: string }).text, /plan_experience/);
     const prompt = await client.getPrompt({ name: 'brainstorm_layer', arguments: { idea: 'buses moving' } });
-    assert.match((prompt.messages[0]!.content as { text: string }).text, /check_layer_idea/);
+    assert.match((prompt.messages[0]!.content as { text: string }).text, /plan_experience/);
     const docs = await client.listResources();
     assert.ok(docs.resources.some((r) => r.uri === 'mrstudio://docs/contracts/site'));
     const site = await client.readResource({ uri: 'mrstudio://docs/contracts/site' });
     assert.match(String((site.contents[0] as { text: string }).text), /Site package contract/);
     const instructions = client.getInstructions() ?? '';
-    assert.match(instructions, /Configure before you code/);
+    assert.match(instructions, /Configure before code/);
   });
 
   test('every tool says what it touches and returns structured results (#325)', async () => {
@@ -308,19 +308,74 @@ describe('server over stdio', () => {
     assert.deepEqual(again.structured.built, []);
     assert.equal((await call(client, 'validate_site', { site: 'harbour-2040' })).isError, false);
 
-    const idea = await call(client, 'check_layer_idea', { title: 'Ambient trams', description: 'Trams moving along their lines' });
-    assert.equal(idea.structured.assessment.step.layer.use, 'transit');
   });
 
-  // What every chat pays before the first word (#857): the tool list and the instructions. Lower
-  // these numbers as tools merge (#863); a change that raises them should say why.
-  test('the tool list stays inside its token budget (#857)', async () => {
-    const { tools } = await client.listTools();
-    const size = JSON.stringify(tools).length;
-    const instructions = client.getInstructions() ?? '';
-    assert.ok(tools.length <= 42, `${tools.length} tools; the budget is 42`);
-    assert.ok(size <= 84_000, `the tool list is ${size} characters (about ${Math.round(size / 4)} tokens); the budget is 84,000`);
-    assert.ok(instructions.length <= 3_200, `the instructions are ${instructions.length} characters; the budget is 3,200`);
+  // What every chat pays before the first word (#857): the tool list and the instructions, as a
+  // client sees them by default. A change that raises these numbers should say why.
+  test('the default tool list is the task tools, inside its token budget (#857, #863)', async () => {
+    const plain = await connect(bundle, work, [], { MRSTUDIO_LEGACY_TOOLS: '0', MRSTUDIO_DEVELOPER: '0' });
+    try {
+      const { tools } = await plain.listTools();
+      assert.deepEqual(tools.map((t) => t.name).sort(), ['add_files', 'check_table', 'design_look', 'edit_layer', 'explore', 'get_table', 'history', 'plan_experience', 'read_doc', 'request_feature', 'set_steps', 'start_table', 'table_settings']);
+      const size = JSON.stringify(tools).length;
+      const instructions = plain.getInstructions() ?? '';
+      assert.ok(size <= 32_000, `the tool list is ${size} characters (about ${Math.round(size / 4)} tokens); the budget is 32,000`);
+      assert.ok(instructions.length <= 2_200, `the instructions are ${instructions.length} characters; the budget is 2,200`);
+      // Nothing a client lists by default sends the model to a tool it cannot see (#856).
+      const hidden = /\b(find_capabilities|describe_capability|suggest_features|list_layers|describe_layer|assess_experience|build_experience|create_site|get_site|update_site|list_site_files|import_data|add_media|add_sound|add_layer|set_layer|move_layer|remove_layer|save_custom_layer|validate_site|preview_site|list_versions|restore_version|find_related_issues|draft_development_request|submit_development_request|list_building_blocks|check_layer_idea|draft_module_request|submit_module_request)\b/;
+      for (const t of tools) assert.doesNotMatch(t.description ?? '', hidden, `${t.name}'s description names a tool that is not listed`);
+      assert.doesNotMatch(instructions, hidden);
+      for (const p of (await plain.listPrompts()).prompts) {
+        const text = (await plain.getPrompt({ name: p.name, arguments: {} })).messages.map((m) => (m.content as { text: string }).text).join('\n');
+        assert.doesNotMatch(text, hidden, `prompt ${p.name} names a tool that is not listed`);
+      }
+    } finally {
+      await plain.close();
+    }
+  });
+
+  test('the task tools do what the tools behind them do (#863)', async () => {
+    const made = await call(client, 'start_table', { dir: 'tasks-863', name: 'Tasks', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' });
+    assert.equal(made.isError, false, made.text);
+    const found = await call(client, 'explore', { goal: 'sun and shadows on a square' });
+    assert.ok(found.structured.matches.some((m: any) => m.id === 'layer:sunlight'));
+    assert.equal((await call(client, 'explore', { id: 'sunlight' })).structured.id, 'layer:sunlight');
+    const described = await call(client, 'edit_layer', { site: 'tasks-863', action: 'describe', layer: 'wind' });
+    assert.ok(described.structured.controls?.length || described.data?.controls?.length, described.text);
+    // add with a button, then set, move and remove by id, index or layer id.
+    const added = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'wind', button: { name: 'Draughts', group: 'Climate' } });
+    assert.equal(added.isError, false, added.text);
+    let site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.equal(site.layers.find((l: any) => l.use === 'wind').button.name, 'Draughts');
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlight', params: { hour: 9 } })).isError, false);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'move', layer: 'wind', position: 1 })).isError, false);
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.deepEqual(site.layers.map((l: any) => l.use), ['basemap', 'wind', 'sunlight']);
+    assert.equal(site.layers[2].params.hour, 9);
+    const bad = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlight', params: { nope: 1 } });
+    assert.equal(bad.isError, true);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: '#1' })).isError, false);
+    // A look from data goes into the scene in one call.
+    mkdirSync(join(work, 'tasks-863', 'data'), { recursive: true });
+    writeFileSync(join(work, 'tasks-863', 'data', 'zones.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { use: 'park' }, geometry: { type: 'Polygon', coordinates: [[[11.969, 57.699], [11.971, 57.699], [11.971, 57.701], [11.969, 57.699]]] } }] }));
+    const look = await call(client, 'design_look', { site: 'tasks-863', id: 'zones', recipe: { name: 'Land use', data: [{ id: 'z', path: 'data/zones.geojson' }], look: [{ id: 'f', block: 'fill', data: 'z', props: { color: { by: 'use', kind: 'category' } } }] } });
+    assert.equal(look.isError, false, look.text);
+    assert.equal(look.structured.added, true);
+    const summary = await call(client, 'get_table', { site: 'tasks-863' });
+    assert.deepEqual(summary.structured.scene.map((l: any) => l.use), ['basemap', 'sunlight', 'custom:zones']);
+    assert.equal((await call(client, 'get_table', { site: 'tasks-863', part: 'layer:zones' })).structured.recipe.name, 'Land use');
+    assert.ok((await call(client, 'get_table', { site: 'tasks-863', part: 'files' })).structured.files.some((f: any) => f.path === 'data/zones.geojson'));
+    assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { branding: { languages: ['sv', 'en'] } } })).isError, false);
+    assert.equal((await call(client, 'check_table', { site: 'tasks-863' })).isError, false);
+    // A plan is checked, then built.
+    const plan = { title: 'Sun', goal: 'see the shade', steps: [{ title: 'Morning', use: 'sunlight' }, { title: 'Wind', use: 'wind' }] };
+    assert.equal((await call(client, 'plan_experience', { site: 'tasks-863', ...plan })).structured.steps.length, 2);
+    assert.ok((await call(client, 'plan_experience', { site: 'tasks-863', build: true, ...plan })).structured.built.length > 0);
+    // Wrong arguments are refused with the inner tool's own check, and nothing is written.
+    const wrong = await call(client, 'add_files', { site: 'tasks-863', kind: 'data', file: 'x.geojson' });
+    assert.equal(wrong.isError, true);
+    assert.match((await call(client, 'read_doc', { name: 'schema/recipe' })).text, /fill/);
+    assert.match((await call(client, 'read_doc', { name: 'concepts' })).text, /controller/i);
   });
 
   test('the planner does not overclaim (#853)', async () => {
@@ -369,8 +424,8 @@ describe('server over stdio', () => {
   test("says what's new and knows the recent building blocks", async () => {
     const news = await call(client, 'whats_new');
     assert.ok(!news.isError, news.text);
-    const blocks = await call(client, 'list_building_blocks');
-    const built = new Set(blocks.data.blocks.filter((b: any) => b.status === 'built').map((b: any) => b.id));
+    const blocks = await call(client, 'explore', { action: 'find', kind: 'block' });
+    const built = new Set(blocks.structured.matches.filter((b: any) => b.status !== 'planned').map((b: any) => b.id.replace(/^block:/, '')));
     for (const id of ['marks', 'place-motions', 'palette', 'ribbons', 'engine-probe', 'street-network', 'thermal-comfort', 'view-analysis', 'sound', 'languages', 'guided-tour', 'attract-loop']) {
       assert.ok(built.has(id), `block ${id} should be found in the core source`);
     }
@@ -484,7 +539,7 @@ describe('server over stdio', () => {
     assert.equal((await call(client, 'update_site', { site: 'harbour', set: { basemap: { background: '#101418' } } })).isError, false);
     const welcome = await call(client, 'update_site', { site: 'harbour', set: { welcome: { title: 'Hi' } } });
     assert.equal(welcome.isError, true);
-    assert.match(welcome.text, /draft_development_request/);
+    assert.match(welcome.text, /request_feature/);
     assert.equal(welcome.structured.error.code, "unknown_setting");
     const badLogo = await call(client, 'update_site', { site: 'harbour', set: { branding: { logo: '../logo.png' } } });
     assert.equal(badLogo.isError, true);
@@ -512,51 +567,6 @@ describe('server over stdio', () => {
     if (invalid.data.cli.ran) assert.equal(invalid.data.cli.ok, false, 'mrstudio validate refuses the unknown key too');
     assert.ok(invalid.data.issues.some((i: any) => i.path === 'extra'));
     assert.ok(invalid.data.issues.some((i: any) => /^layers\[\d+\]\.use$/.test(i.path)));
-  });
-
-  test('routes layer ideas to configuration or a core request', async () => {
-    const sun = await call(client, 'check_layer_idea', {
-      title: 'Afternoon shadows on the square', description: 'Show shadows and sun hours on the new square for an autumn date', kernels: ['sunlight'], blocks: ['field overlay', 'time control'],
-    });
-    assert.equal(sun.data.verdict, 'use-existing', sun.text);
-
-    // A layer named as a kernel is that layer, not a missing kernel (#319).
-    const trams = await call(client, 'check_layer_idea', { title: 'Ambient trams', description: 'Trams moving along their lines while nobody touches the table', kernels: ['transit'] });
-    assert.equal(trams.data.verdict, 'use-existing', trams.text);
-    assert.equal(trams.data.existing_layers[0].id, 'transit');
-    assert.deepEqual(trams.data.missing, []);
-
-    // The service gateway is built (#278): a model behind a layer needs no new module.
-    const energy = await call(client, 'check_layer_idea', {
-      title: 'Energy use per building', description: 'Energy use of each building computed by an energy model service', blocks: ['service gateway', 'choropleth'],
-    });
-    assert.notEqual(energy.data.verdict, 'needs-new-module', energy.text);
-    assert.ok(!energy.data.missing.some((m: string) => m.includes('service')), energy.text);
-    // Something the core does not have still becomes a request.
-    const lidar = await call(client, 'check_layer_idea', {
-      title: 'Live lidar crowd', description: 'People counted by a lidar scanner', kernels: ['lidar-crowd'],
-    });
-    assert.equal(lidar.data.verdict, 'needs-new-module', lidar.text);
-
-    const draft = await call(client, 'draft_module_request', {
-      site: 'harbour', kind: 'contract', title: 'Welcome screen for the TV and table',
-      goal: 'Show a welcome screen with the project title, a short intro and the phone QR code when nobody has touched the table for a while.',
-      why: 'site.json has branding (title, logo) but no welcome or attract screen.',
-      proposal: 'A "welcome" section in site.json with title, text, image and idle_s, rendered by the runtime on the TV and table.',
-      example: { welcome: { title: 'Harbour 2040', text: 'Explore how the harbour changes', idle_s: 120 } },
-    });
-    assert.equal(draft.isError, false, draft.text);
-    assert.ok(existsSync(draft.data.path));
-    assert.match(draft.data.issue_link, /^https:\/\/github\.com\/example\/not-a-repo\/issues\/new\?/);
-    assert.match(readFileSync(draft.data.path, 'utf8'), /status: draft/);
-
-    // No token and no gh: the server hands back the link and sends nothing.
-    const submit = await call(client, 'submit_module_request', { path: draft.data.path });
-    assert.equal(submit.isError, true, submit.text);
-    assert.match(submit.text, /Not sent/);
-    assert.equal(submit.structured.error.code, 'not_submitted');
-    assert.equal(submit.structured.submitted, false);
-    assert.match(submit.structured.issue_link, /issues\/new/);
   });
 
   test('works from the embedded snapshot outside a core checkout', async () => {
@@ -800,7 +810,7 @@ describe('for layer developers (#284)', () => {
       assert.equal(checked.structured.used_by_scene, false);
       const preview = await call(client, 'preview_layer', { site: '.', id: 'rings' });
       assert.match(preview.text, /build_layer/);
-      assert.match(preview.text, /add_layer/);
+      assert.match(preview.text, /edit_layer/);
       const both = await call(client, 'add_service', { site: '.', id: 'ecom', url: 'https://ecom.example.org', cwd: 'services/ecom', command: ['x'] });
       assert.equal(both.structured.error.code, 'invalid_params');
       const added = await call(client, 'add_service', { site: '.', id: 'ecom', cwd: 'services/ecom', command: ['{python}', '-m', 'uvicorn', 'app:app', '--port', '{port}'], venv: '.venv', requirements: 'requirements.txt' });

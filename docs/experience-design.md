@@ -2,7 +2,7 @@
 
 An MR Studio experience is a group standing around a real place, exploring it together. It is not a website, a dashboard or a GIS map. Design the experience first (who is there, what they should leave understanding or having said), then pick the layers that serve it.
 
-This page is what the MCP server gives an LLM as `mrstudio://concepts` and `mrstudio://patterns/<id>`. Every capability id it names (`layer:sunlight`, `block:phone-tools`) is checked against the code by the MCP tests, so a pattern never promises something that does not exist. Status, data needs and evidence for each id come from `find_capabilities` and `describe_capability`, never from this page.
+This page is what the MCP server gives an LLM as `read_doc "concepts"` and `read_doc "patterns/<id>"` (also the resources `mrstudio://concepts` and `mrstudio://patterns/<id>`). Every capability id it names (`layer:sunlight`, `block:phone-tools`) is checked against the code by the MCP tests, so a pattern never promises something that does not exist. Status, data needs and evidence for each id come from `find_capabilities` and `describe_capability`, never from this page.
 
 ## The three surfaces
 

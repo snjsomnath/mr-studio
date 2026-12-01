@@ -12,7 +12,7 @@ export interface PlanStep {
   title: string;
   /** What the table shows and people do, in plain words. Used to find a layer when `use` is not given. */
   want?: string;
-  /** A layer (`sunlight`, `custom:zones`, `./layers/x`) or capability id (`layer:sunlight`) chosen with find_capabilities. */
+  /** A layer (`sunlight`, `custom:zones`, `./layers/x`) or capability id (`layer:sunlight`) chosen with explore. */
   use?: string;
   /** Settings for this step, by control id. */
   params?: Record<string, unknown>;
@@ -225,7 +225,7 @@ export function assessExperience(plan: ExperiencePlan, caps: Capability[], layer
       report.issues.push({ level: 'error', path: `steps[${index}].with`, message: `${cap.name} shows only the layers placed inside it: name them in "with", for example ["plan", "basemap"] (the two states to compare).` });
     if (report.issues.some((i) => i.level === 'error') || report.with.some((w) => !w.ok)) report.status = 'needs_development';
     if (report.issues.some((i) => i.level === 'error')) report.gap ??= { for: step.title, kind: 'layer-enhancement', summary: `Fix the step first: ${report.issues.filter((i) => i.level === 'error').map((i) => i.message).join('; ')}`, related: [cap.id] };
-    // A limit the layer cannot meet yet is development, not a buildable step (#853): build_experience skips it.
+    // A limit the layer cannot meet yet is development, not a buildable step (#853): plan_experience (build true) skips it.
     else if (report.gap) report.status = 'needs_development';
     else if (report.setup.length) report.status = 'needs_setup';
     return report;
@@ -262,10 +262,10 @@ export function assessExperience(plan: ExperiencePlan, caps: Capability[], layer
     : setup.length ? 'buildable_with_setup' : 'buildable';
 
   const next: string[] = [];
-  if (built) next.push(`build_experience writes the ${built} step${built === 1 ? '' : 's'} that exist${built === 1 ? 's' : ''}${plan.steps.length > 1 && plan.guided !== false ? ' and a guided sequence of them' : ''}; gaps are never written into site.json.`);
+  if (built) next.push(`plan_experience (build true) writes the ${built} step${built === 1 ? '' : 's'} that exist${built === 1 ? 's' : ''}${plan.steps.length > 1 && plan.guided !== false ? ' and a guided sequence of them' : ''}; gaps are never written into site.json.`);
   if (setup.length) next.push('Bring in what setup lists (data files into the site, keys in the app\'s Sources and keys) before the session.');
   if (steps.some((s) => s.constraint)) next.push('A step runs into a constraint; rephrase it with the alternative given.');
-  if (gaps.length) next.push(`Show the person the ${gaps.length} gap${gaps.length === 1 ? '' : 's'}; with their yes, look for an existing issue (find_related_issues), then draft a development request for each (draft_development_request with the kind given).`);
+  if (gaps.length) next.push(`Show the person the ${gaps.length} gap${gaps.length === 1 ? '' : 's'}; with their yes, look for an existing issue (request_feature (action search)), then draft a development request for each (request_feature (action draft) with the kind given).`);
   const summary = `${plan.title}: ${verdict.replace(/_/g, ' ')}. ${built} of ${plan.steps.length} steps exist${setup.length ? `, ${setup.length} setup item${setup.length === 1 ? '' : 's'}` : ''}${gaps.length ? `, ${gaps.length} gap${gaps.length === 1 ? '' : 's'}` : ''}.`;
   return { verdict, summary, steps, at_rest, needs, gaps, setup, next };
 }

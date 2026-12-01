@@ -25,7 +25,7 @@ export const DEV_KINDS = {
 } as const;
 export type DevKind = keyof typeof DEV_KINDS;
 
-/** The older module-request kinds, and the gap kinds assess_experience gives, as development kinds. */
+/** The older module-request kinds, and the gap kinds plan_experience gives, as development kinds. */
 export const KIND_ALIASES: Record<string, DevKind> = {
   'layer-change': 'layer-enhancement',
   layer: 'new-layer',
@@ -52,9 +52,9 @@ export interface DevRequest {
   /** What MR Studio does today, and why that falls short. */
   limitations?: string;
   references?: string[];
-  /** Capability ids it reuses or extends (from find_capabilities or assess_experience). */
+  /** Capability ids it reuses or extends (from explore or plan_experience). */
   related_capabilities?: string[];
-  /** Issues found by find_related_issues that this one is not a duplicate of, with why. */
+  /** Issues found by request_feature (action search) that this one is not a duplicate of, with why. */
   related_issues?: { number: number; why: string }[];
   example?: unknown;
   site?: string;
@@ -277,7 +277,7 @@ export async function submitDevDraft(path: string, notDuplicateOf: number[] = []
   try {
     draft = readDevDraft(path);
   } catch (error) {
-    return { path, submitted: false, error: { code: 'no_draft', message: (error as Error).message, recoverable: true, next: ['Draft it first with draft_development_request.'] } };
+    return { path, submitted: false, error: { code: 'no_draft', message: (error as Error).message, recoverable: true, next: ['Draft it first with request_feature (action draft).'] } };
   }
   const link = issueUrl(draft.title, draft.body, draft.labels);
   if (draft.status === 'submitted') return { path, submitted: false, error: { code: 'already_submitted', message: 'This draft was already sent; its front matter names the issue.', recoverable: false, next: [] } };

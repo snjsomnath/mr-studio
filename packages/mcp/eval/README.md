@@ -23,7 +23,7 @@ node packages/mcp/eval/check.mjs packages/mcp/eval/runs/<date>
 
 `claude` must be logged in. The default model is Sonnet (`--model` to change it), with one run
 per task. The tuning set costs about $1.30 and the whole set about $2. Nothing can be posted:
-GitHub is a dead address, `gh` is a stub that fails, and the submit tools are not allowed.
+GitHub is a dead address and `gh` is a stub that fails, so nothing reaches GitHub.
 Fetching from OpenStreetMap may be blocked where it runs (it is in the cloud), so t01 checks that
 Claude asks for buildings instead of needing them.
 
@@ -38,6 +38,8 @@ run's `stream.jsonl` before changing the task: a failure is either the server's 
 | Server 0.75.1, no skill | the 10 tuning tasks | 9 | 96 | 15 | 2.98 M | $1.64 |
 | With the skill, and import_data showing columns | the 10 tuning tasks | 10 | 63 | 3 | 1.87 M | $1.27 |
 | Server 0.75.1, no skill | all 15 | 14 | 111 | 17 | 3.49 M | $1.88 |
+| Twelve task tools (#863), with the skill | the 10 tuning tasks | 10 | 48 | 2 | 1.16 M | $0.95 |
+| Twelve task tools (#863), with the skill | the 5 hold-out tasks | 5 | 21 | 1 | 0.50 M | $0.27 |
 
 Most baseline errors were the model reaching for a file reader or a shell it does not have in a
 chat app, to see a file's columns. The skill says what to use instead, and `import_data` now

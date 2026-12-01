@@ -6,8 +6,8 @@
 //                                  [--jobs 3] [--out packages/mcp/eval/runs/<date>] [--skill]
 //
 // Needs: `claude` logged in, `pnpm mcp` (dist/mrstudio-mcp.mjs) and `cargo build -p mrs-cli --release`.
-// Then score with check.mjs. Nothing can be posted: GitHub is a dead address, gh is a stub that
-// fails, and the submit tools are not allowed.
+// Then score with check.mjs. Nothing can be posted: GitHub is a dead address and gh is a stub that
+// fails, so request_feature's submit (and the older submit tools) cannot reach GitHub.
 import { spawn } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, createWriteStream } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
