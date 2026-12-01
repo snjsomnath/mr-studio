@@ -1,5 +1,7 @@
+---
 bump: patch
 issues: 874
+---
 
 ### The opening builds the whole of a large table, with a finer border
 
