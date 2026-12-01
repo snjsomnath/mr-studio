@@ -4,6 +4,14 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.76.1 (2026-12-01)
+
+### Fixes
+
+#### Building with Claude: one set of tool names (#863)
+
+The MCP server no longer offers the old tool names behind `--legacy-tools`. The task tools are the only ones, plus the developer set behind `--developer`. `edit_layer` with action `describe` no longer needs a table.
+
 ## 0.76.0 (2026-12-01)
 
 ### Breaking changes
