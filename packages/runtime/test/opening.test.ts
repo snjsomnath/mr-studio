@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { darkness, hasShape, planOpening, progress, wave, PHASES } from '../src/opening.ts';
+import { darkness, hasShape, MOST, planOpening, progress, wave, PHASES } from '../src/opening.ts';
 
 const line = (x: number) => ({ type: 'LineString', coordinates: [[x, 0], [x + 0.001, 0]] });
 
@@ -11,6 +11,22 @@ test('streets nearer the middle trace in first, and the far ones end the phase (
   assert.equal(progress(0, PHASES.streets, 0), 0);
   assert.equal(progress(PHASES.streets[1], PHASES.streets, 1), 1, 'the farthest street is drawn by the end of its phase');
   assert.ok(progress(0.1, PHASES.streets, 0) > progress(0.1, PHASES.streets, 1));
+});
+
+test('a site with more than the budget keeps its longest streets, largest buildings and trees from all over, not the first in the file (#874)', () => {
+  const n = MOST + 500;
+  // The first lines in the file are short ones at one end; long ones are spread over the rest.
+  const streets = Array.from({ length: n }, (_, i) => ({ type: 'LineString', coordinates: [[i * 0.001, 0], [i * 0.001 + (i < 500 ? 0.0001 : 0.001), 0]] }));
+  const square = (x: number, s: number) => ({ type: 'Polygon', coordinates: [[[x, 0], [x + s, 0], [x + s, s], [x, s], [x, 0]]] });
+  const buildings = Array.from({ length: n }, (_, i) => square(i * 0.001, i < 500 ? 0.0001 : 0.0005));
+  const trees = Array.from({ length: n * 3 }, (_, i) => ({ type: 'Point', coordinates: [i * 0.001, 0] }));
+  const plan = planOpening([0, 0], { streets, buildings, trees });
+  assert.ok(plan.streets.every((s) => s.line[0]![0] >= 0.5 - 1e-9 || s.line[1]![0] >= 0.5), 'the short ones are the ones left out');
+  assert.equal(plan.buildings.length, MOST);
+  assert.ok(plan.buildings.every((b) => b.ring[1]![0] - b.ring[0]![0] > 0.0004), 'the small ones are the ones left out');
+  assert.equal(plan.trees.length, MOST);
+  assert.ok(Math.max(...plan.trees.map((t) => t.point[0])) > n * 3 * 0.001 * 0.99, 'trees reach the far end of the list');
+  assert.ok(plan.trees.some((t) => t.at === 1), 'the build still reaches the far edge');
 });
 
 test('the dark holds until the lift and is gone at the end; a table with no streets or buildings fades', () => {
