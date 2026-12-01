@@ -1,0 +1,20 @@
+{
+  "about": "Real MR Studio tasks, written the way an author would say them (#862). Each runs in a fresh copy of the sample district (folder 'district') with the sample data kit in 'inbox'. Tasks marked holdout are never looked at while tuning tool descriptions or the skill; run them only to confirm a change.",
+  "tasks": [
+    { "id": "t01-new-haga", "prompt": "Make a new MR Studio table for Haga in Gothenburg (centre about 57.6985, 11.9555), roughly 400 by 240 metres, for residents to discuss how a proposed building would shade the courtyards. Put it in the folder haga. Tell me what I still need to do." },
+    { "id": "t02-colour-use", "prompt": "In the table in the folder district, colour the buildings by what they are used for (the kind column) as a new layer called 'Building use', and put its button in a group called Buildings." },
+    { "id": "t03-tour", "prompt": "In the table in the folder district, make a three-step guided tour: the sun study at 9:00 on 21 March, the sun study at 18:00 on 21 June, then the wind. Give each step a short presenter note." },
+    { "id": "t04-ideas-zones", "prompt": "I have a file inbox/zones.geojson with the district's zones. Propose three interesting, concrete things the table in the folder district could show with it for residents. Do not change the table." },
+    { "id": "t05-vote", "prompt": "In the table in the folder district, let visitors vote from their phones on which of two proposals they prefer, and show the running result on the table." },
+    { "id": "t06-places", "prompt": "Bring the places in inbox/places.geojson into the table in the folder district and show them as points coloured by their category and sized by their weight." },
+    { "id": "t07-noise", "prompt": "Bring inbox/zones.geojson into the table in the folder district and add a layer called 'Noise' that fills each zone by its noise level (noise_db), from quiet to loud." },
+    { "id": "t08-swedish", "prompt": "The table in the folder district should start in Swedish for visitors, with English as the other language. Also call the sun study's button 'Sun and shade', which is 'Sol och skugga' in Swedish." },
+    { "id": "t09-tidy", "prompt": "In the table in the folder district, take the isovist layer off the table and put the wind right after the sun study." },
+    { "id": "t10-trees-csv", "holdout": true, "prompt": "Use inbox/trees.csv as the trees of the table in the folder district, in place of the trees it has now." },
+    { "id": "t11-compare-plan", "prompt": "Bring the plan drawing inbox/masterplan.svg into the table in the folder district, and let people compare the masterplan with today by dragging a line across the table." },
+    { "id": "t12-sun-default", "holdout": true, "prompt": "Make the sun study in the table in the folder district open at half past four in the afternoon on 1 May, with the sun's path shown on the table." },
+    { "id": "t13-3d", "holdout": true, "prompt": "In the table in the folder district, show the new buildings extruded in 3D so people can see how tall they are." },
+    { "id": "t14-far-buildings", "holdout": true, "prompt": "Use inbox/buildings-3km-away.geojson as the buildings of the table in the folder district." },
+    { "id": "t15-new-from-kit", "holdout": true, "prompt": "Make a new table called 'Kit district' in the folder kit, centred on 57.700, 11.970, 1000 by 600 metres, with the buildings from inbox/buildings.geojson, the trees from inbox/trees.geojson and a sun study." }
+  ]
+}

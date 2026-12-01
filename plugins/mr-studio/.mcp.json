@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "mrstudio": { "command": "npx", "args": ["-y", "@mrstudio/mcp@latest"] }
+  }
+}

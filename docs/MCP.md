@@ -133,6 +133,15 @@ claude mcp list          # mrstudio: npx -y @mrstudio/mcp@latest - ✓ Connected
 
 Add `--scope user` to have it in every folder, then pass the folder: `claude mcp add --scope user mrstudio -- npx -y @mrstudio/mcp@latest --project "$HOME/Documents/MR Studio/sites"`.
 
+**With the MR Studio skill (recommended).** The `mr-studio` plugin brings the server and the MR Studio skill together. The skill teaches Claude how tables are designed: the three surfaces, the 2D table, worked custom layer recipes and what to do when something cannot be built yet. Use it in place of `claude mcp add`, not alongside it:
+
+```sh
+claude plugin marketplace add snjsomnath/mr-studio
+claude plugin install mr-studio@mr-studio
+```
+
+Inside Claude Code the same is `/plugin marketplace add snjsomnath/mr-studio`, then `/plugin install mr-studio@mr-studio`.
+
 ### Cursor
 
 [Add to Cursor](https://cursor.com/en/install-mcp?name=mrstudio&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBtcnN0dWRpby9tY3AiXX0=), then **Install** in Cursor. Or **Settings**, **Tools & MCP**, **New MCP server**, which opens `~/.cursor/mcp.json`:
@@ -228,6 +237,10 @@ ChatGPT connects only to remote servers on the internet (Settings, Apps & Connec
 ### Any other client
 
 Any client that starts a stdio server works: command `npx`, arguments `["-y", "@mrstudio/mcp@latest"]`. Without npm, download `mrstudio-mcp.mjs` from the release and use command `node`, arguments `["/path/to/mrstudio-mcp.mjs"]`. On Windows, a client that cannot find `npx` needs command `cmd` and arguments `["/c", "npx", "-y", "@mrstudio/mcp@latest"]`.
+
+### The MR Studio skill in other apps
+
+The skill is one file, [`plugins/mr-studio/skills/mr-studio/SKILL.md`](../plugins/mr-studio/skills/mr-studio/SKILL.md). In Claude Desktop and claude.ai, zip the `mr-studio` folder that holds it and upload the zip under Settings, Capabilities, Skills. Other apps can be given the same text as project instructions or rules (Cursor rules, Codex `AGENTS.md`). The server works without it. With it, Claude needs fewer tries and fewer questions. `scripts/check-docs.mjs` fails if the skill names a tool the server no longer has.
 
 ### Check that it works
 
@@ -350,6 +363,10 @@ pnpm --filter @mrstudio/mcp test       # builds, then drives the bundle over std
 
 The allowed `site.json` keys are read from the serde structs in `crates/mrs-site/src/manifest.rs`, so a new site setting reaches the server without a change here. Param checks mirror the host's control validation (`crates/mrs-host/src/layers.rs`); when that changes, change `src/site.ts` in the same pull request. `mrstudio validate` stays the authority and runs whenever it is found.
 The block list is `src/blocks.ts`: add a block there when it is planned, with the pattern that will prove it exists.
+
+### The eval set
+
+`packages/mcp/eval` holds 15 real tasks (a new sun-study table, colouring buildings by a column, a guided tour, a vote that has to become a request, a 3D ask, a file 3 km off the table, and others). Each one runs in a fresh copy of the sample district, through Claude Code in headless mode, and its files and reply are checked by a script. Run it before an MCP release, or when tool descriptions or the skill change. It calls a model, so it is not run on every push. See its [README](../packages/mcp/eval/README.md).
 
 ### Packaging and publishing
 

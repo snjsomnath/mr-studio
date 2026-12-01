@@ -128,44 +128,63 @@ export function listSiteFiles(dir: string, manifest: Partial<SiteManifest> | nul
     const kind = KINDS[extname(full).toLowerCase()] ?? 'other';
     if (only && kind !== only) continue;
     const file: SiteFile = { path, kind, bytes: statSync(full).size, used_by: used.get(path) ?? [] };
-    try {
-      if (kind === 'geojson' && file.bytes < 200 * 1024 * 1024) {
-        const json = JSON.parse(readFileSync(full, 'utf8')) as { type?: string; features?: { geometry?: { type?: string; coordinates?: unknown } | null; properties?: Record<string, unknown> | null }[] };
-        if (json?.type !== 'FeatureCollection' || !Array.isArray(json.features)) {
-          file.kind = 'other';
-        } else {
-          file.features = json.features.length;
-          file.geometry = [...new Set(json.features.map((f) => f?.geometry?.type).filter((t): t is string => Boolean(t)))];
-          file.columns = columns(json.features.map((f) => f?.properties ?? {}));
-          let b: [number, number, number, number] | undefined;
-          for (const f of json.features) coords(f?.geometry?.coordinates, (x, y) => (b = extend(b, x, y)));
-          if (b) file.bounds = b.map((v) => Math.round(v * 1e6) / 1e6) as [number, number, number, number];
-          if (b && (Math.abs(b[0]) > 180 || Math.abs(b[1]) > 90)) file.problem = 'Coordinates are not longitude and latitude (WGS84); the editor\'s Add data reprojects files.';
-        }
-      } else if (kind === 'drawing') {
-        // A drawing for an svg panel (#673) is checked against the safe list; a plan for the
-        // masterplan layer is imported separately and may break it without harm.
-        const problems = svgProblems(readFileSync(full, 'utf8'));
-        if (problems.length) file.problem = `Not shown on an svg panel: ${problems.slice(0, 3).join('; ')}.`;
-      } else if (kind === 'csv') {
-        const lines = readFileSync(full, 'utf8').split(/\r?\n/).filter((l) => l.trim());
-        const head = cells(lines[0] ?? '');
-        const rows = lines.slice(1).map((l) => Object.fromEntries(cells(l).map((v, i) => [head[i] ?? `col${i}`, v])));
-        file.features = rows.length;
-        file.columns = columns(rows);
-        const lon = head.find((k) => ['lon', 'lng', 'long', 'longitude', 'x'].includes(k.toLowerCase()));
-        const lat = head.find((k) => ['lat', 'latitude', 'y'].includes(k.toLowerCase()));
-        file.points = Boolean(lon && lat);
-        if (lon && lat) {
-          let b: [number, number, number, number] | undefined;
-          for (const r of rows) if (Number.isFinite(Number(r[lon])) && Number.isFinite(Number(r[lat]))) b = extend(b, Number(r[lon]), Number(r[lat]));
-          if (b) file.bounds = b;
-        }
-      }
-    } catch (error) {
-      file.problem = `Could not be read: ${(error as Error).message.slice(0, 120)}`;
-    }
+    readInto(file, full);
     files.push(file);
   }
   return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Reads a dataset's features, geometry, columns and bounds into its entry. */
+function readInto(file: SiteFile, full: string): void {
+  const kind = file.kind;
+  try {
+    if (kind === 'geojson' && file.bytes < 200 * 1024 * 1024) {
+      const json = JSON.parse(readFileSync(full, 'utf8')) as { type?: string; features?: { geometry?: { type?: string; coordinates?: unknown } | null; properties?: Record<string, unknown> | null }[] };
+      if (json?.type !== 'FeatureCollection' || !Array.isArray(json.features)) {
+        file.kind = 'other';
+      } else {
+        file.features = json.features.length;
+        file.geometry = [...new Set(json.features.map((f) => f?.geometry?.type).filter((t): t is string => Boolean(t)))];
+        file.columns = columns(json.features.map((f) => f?.properties ?? {}));
+        let b: [number, number, number, number] | undefined;
+        for (const f of json.features) coords(f?.geometry?.coordinates, (x, y) => (b = extend(b, x, y)));
+        if (b) file.bounds = b.map((v) => Math.round(v * 1e6) / 1e6) as [number, number, number, number];
+        if (b && (Math.abs(b[0]) > 180 || Math.abs(b[1]) > 90)) file.problem = 'Coordinates are not longitude and latitude (WGS84); the editor\'s Add data reprojects files.';
+      }
+    } else if (kind === 'drawing') {
+      // A drawing for an svg panel (#673) is checked against the safe list; a plan for the
+      // masterplan layer is imported separately and may break it without harm.
+      const problems = svgProblems(readFileSync(full, 'utf8'));
+      if (problems.length) file.problem = `Not shown on an svg panel: ${problems.slice(0, 3).join('; ')}.`;
+    } else if (kind === 'csv') {
+      const lines = readFileSync(full, 'utf8').split(/\r?\n/).filter((l) => l.trim());
+      const head = cells(lines[0] ?? '');
+      const rows = lines.slice(1).map((l) => Object.fromEntries(cells(l).map((v, i) => [head[i] ?? `col${i}`, v])));
+      file.features = rows.length;
+      file.columns = columns(rows);
+      const lon = head.find((k) => ['lon', 'lng', 'long', 'longitude', 'x'].includes(k.toLowerCase()));
+      const lat = head.find((k) => ['lat', 'latitude', 'y'].includes(k.toLowerCase()));
+      file.points = Boolean(lon && lat);
+      if (lon && lat) {
+        let b: [number, number, number, number] | undefined;
+        for (const r of rows) if (Number.isFinite(Number(r[lon])) && Number.isFinite(Number(r[lat]))) b = extend(b, Number(r[lon]), Number(r[lat]));
+        if (b) file.bounds = b;
+      }
+    }
+  } catch (error) {
+    file.problem = `Could not be read: ${(error as Error).message.slice(0, 120)}`;
+  }
+}
+
+/**
+ * What a GeoJSON or CSV file anywhere holds (#862): features, geometry and columns, so a file can be
+ * looked at before it is brought into a table. Null for other kinds.
+ */
+export function describeDataFile(full: string): Pick<SiteFile, 'features' | 'geometry' | 'columns' | 'points' | 'problem'> | null {
+  const kind = KINDS[extname(full).toLowerCase()] ?? 'other';
+  if (kind !== 'geojson' && kind !== 'csv') return null;
+  const file: SiteFile = { path: full, kind, bytes: statSync(full).size, used_by: [] };
+  readInto(file, full);
+  const { features, geometry, columns, points, problem } = file;
+  return { features, geometry, columns, points, problem };
 }

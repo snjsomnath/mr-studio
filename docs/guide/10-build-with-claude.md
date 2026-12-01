@@ -19,6 +19,8 @@ The easiest way. Nothing else to install.
 4. Check it: `claude mcp list` should say **Connected**.
 5. Run `claude` in the same folder and start talking.
 
+Even better: in place of step 3, add the MR Studio plugin. It brings the same server plus the MR Studio skill, which teaches Claude how tables are designed: `claude plugin marketplace add snjsomnath/mr-studio`, then `claude plugin install mr-studio@mr-studio`.
+
 ![Adding MR Studio to Claude Code, and the check that it is connected](docs/screenshots/324-claude-code.png)
 
 ## Connect ChatGPT Codex

@@ -10,7 +10,7 @@ import { buildCapabilities, closestIds, parsePatterns, rank, withSite, type Capa
 import { assessExperience, buildExperience, type BuildResult, type ExperiencePlan } from './experience.ts';
 import { DEV_KINDS, DUPLICATE_AT, KIND_ALIASES, searchIssues, submitDevDraft, writeDevDraft, type DevKind, type DevRequest, type SubmitOutcome } from './devrequests.ts';
 import { checkLayerPackage, searchSdk } from './devlayer.ts';
-import { listSiteFiles } from './files.ts';
+import { describeDataFile, listSiteFiles } from './files.ts';
 import { checkIdea } from './ideas.ts';
 import { FEATURE_CARDS, layerCards, readSignals, suggest } from './suggest.ts';
 import { RECIPE_VOCABULARY, legendFor } from './recipe.ts';
@@ -1002,7 +1002,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'import_data',
     {
       title: 'Bring data into a site',
-      description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, walkways, data:roads), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, issues, blockers); with write it saves the file into data/ and points site.json at it (scene.* or data.<name>). Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
+      description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, walkways, data:roads), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, the columns and their values, issues, blockers), so a file can be looked at before anything changes; with write it saves the file into data/ and points site.json at it (scene.* or data.<name>). Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
       inputSchema: {
         site: z.string(),
         target: z.string().describe(TARGETS),
@@ -1032,6 +1032,15 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const report = run.json;
       if (!report || report.error) return fail(report?.error ?? `The command line failed: ${run.output.slice(-400)}`, undefined, { code: 'import_failed', next: [] });
       const { preview: _preview, ...rest } = report;
+      // The file's columns and values, so a chat client with no file reader can plan a look before
+      // anything is written (#862: models reached for Read and Bash to see them).
+      let content: ReturnType<typeof describeDataFile> = null;
+      try {
+        content = from === 'file' ? describeDataFile(at(file!)) : null;
+      } catch {
+        content = null;
+      }
+      if (content?.columns) Object.assign(rest, { columns: content.columns });
       const blockers = (report.issues ?? []).filter((i) => i.severity === 'blocker');
       if (!report.ok) {
         return fail(`Not brought in: ${report.summary}`, { report: rest }, { code: 'import_refused', next: blockers.map((b) => (b.fix ? `${b.message} Try again with ${b.fix}: true.` : b.message)).concat(['Nothing was written.']) });

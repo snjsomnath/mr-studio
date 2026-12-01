@@ -140,6 +140,13 @@ for (const [, tool] of server.matchAll(/registerTool\(\s*'([a-z_]+)'/g)) {
   if (!mentions(mcpDoc, `\`${tool}\``)) problems.push(`docs/MCP.md does not list the MCP tool "${tool}".`);
 }
 
+// The MR Studio skill (#861) names only tools the server has, so it cannot drift behind a rename.
+const toolNames = new Set([...server.matchAll(/^  ([a-z_]+): \{ readOnlyHint/gm)].map((m) => m[1]));
+const skill = read('plugins', 'mr-studio', 'skills', 'mr-studio', 'SKILL.md');
+for (const [, name] of skill.matchAll(/`((?:find|describe|assess|build|create|update|add|set|move|remove|import|list|save|validate|preview|suggest|draft|submit|read|get|whats|check|export|restore)_[a-z_]+)`/g)) {
+  if (!toolNames.has(name)) problems.push(`plugins/mr-studio/skills/mr-studio/SKILL.md names "${name}", which is not an MCP tool.`);
+}
+
 // SDK modules are building blocks the MCP server can offer.
 const blocks = read('packages', 'mcp', 'src', 'blocks.ts') + read('docs', 'blocks.md');
 const sdk = join(root, 'packages', 'sdk', 'src');

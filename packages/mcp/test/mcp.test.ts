@@ -312,6 +312,17 @@ describe('server over stdio', () => {
     assert.equal(idea.structured.assessment.step.layer.use, 'transit');
   });
 
+  // What every chat pays before the first word (#857): the tool list and the instructions. Lower
+  // these numbers as tools merge (#863); a change that raises them should say why.
+  test('the tool list stays inside its token budget (#857)', async () => {
+    const { tools } = await client.listTools();
+    const size = JSON.stringify(tools).length;
+    const instructions = client.getInstructions() ?? '';
+    assert.ok(tools.length <= 42, `${tools.length} tools; the budget is 42`);
+    assert.ok(size <= 84_000, `the tool list is ${size} characters (about ${Math.round(size / 4)} tokens); the budget is 84,000`);
+    assert.ok(instructions.length <= 3_200, `the instructions are ${instructions.length} characters; the budget is 3,200`);
+  });
+
   test('the planner does not overclaim (#853)', async () => {
     assert.equal((await call(client, 'create_site', { dir: 'haga-853', name: 'Haga', lon: 11.955, lat: 57.698, width_m: 400, height_m: 240, timezone: 'Europe/Stockholm' })).isError, false);
     const plan = {
@@ -698,6 +709,8 @@ describe('bringing data in through the mrstudio command line (#320)', () => {
       assert.equal(dry.structured.written, false);
       assert.ok(dry.structured.report.count > 0);
       assert.equal(dry.structured.report.preview, undefined, 'the preview is left out');
+      // The columns come back before anything is written, for clients with no file reader (#862).
+      assert.deepEqual(dry.structured.report.columns.find((c: any) => c.name === 'kind')?.values, ['housing', 'offices', 'public', 'shops']);
       assert.equal(existsSync(join(work, 'kit', 'data', 'buildings.geojson')), false);
       const wrote = await call(client, 'import_data', { site: 'kit', target: 'buildings', file: join(kit, 'buildings.geojson'), write: true });
       assert.equal(wrote.isError, false, wrote.text);
