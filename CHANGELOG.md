@@ -4,6 +4,186 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.74.0 (2026-12-01)
+
+### New
+
+#### Data feeds: a table's data can come from a web address (#820)
+
+Sources has a new kind, **Data feed**, for any web address that answers with data, such as an events list or a calendar, open or with a key. A table names its feeds under `feeds` in site.json, and MR Studio fetches each one through its source, page by page, every hour or as often as you set. It keeps the last good copy, so a table without internet still shows it, and a recorded session plays a feed back as it was. Layers read a feed by name like any dataset. A table opened on a computer without the feed's source says which source to add. This is the second piece of events on the table (#819).
+
+![A Data feed in Sources, beside the other sources and the new Data feed card](docs/screenshots/820-data-feed.png)
+
+#### Match a feed's fields to what the table shows (#822)
+
+**Insert, Data feed** adds data from a web feed to the table: pick its source from Sources and keys, say where the feed is and how it pages, and fetch a sample. Then match its fields to the title, when it starts and ends (or a list of dates), where it is, its category and its link, with pickers. MR Studio guesses most of them, shows the first item as it reads it, and says how many have a place on the map. A custom layer shows a feed like a file of points, through time included. Pictures from feeds are never brought to the table. The MCP server does the same with `add_feed`. Fourth piece of events on the table (#819).
+
+![Insert, Data feed: the fields of an events feed matched, with the first item as the table reads it](docs/screenshots/822-match-fields.png)
+
+#### Times in your data read the same on every computer (#823)
+
+A time in a data file or a feed is now read the same way on the Mac and on Windows, and a time without its own zone, such as `2026-12-05 19:00` or `lör 5 dec kl 19.30`, is read as that time at the table (its time zone in Table settings, summer time included) instead of the time zone of the computer showing it. Layers that appear through time read ISO dates, iCal times, day-first dates such as 05/12/2026 and 5.12.2026, Swedish and English month and day names, 19.30, kl 19 and 7pm, and Unix times. Text that isn't a time is no longer guessed at. This is the first piece of events on the table (#819).
+
+#### Events on several days show each time they are on (#824)
+
+An item in a data feed that runs on several dates, repeats by a calendar rule or has opening hours ("Tue–Sun 11–17", "mån–fre 10–18") now shows on the table once for each time it is on, from yesterday to two months ahead. A concert on two evenings is two, an exhibition open six days a week for three months is one for each open day, and a weekly 19:00 concert stays at 19:00 after the clocks change. The **Repeats** row in **Insert, Data feed** picks the field with the rule or hours. Fifth piece of events on the table (#819).
+
+#### Feed items that only name a place get a spot on the map (#825)
+
+Some event feeds say where an event is ("Ullevi", "Konserthuset") but give no coordinates. **Insert, Data feed** now lists those places under **Places**, with how many items name each one. Paste a position or a map link once for each place and press **Save the places**. The table keeps them in `data/<feed>-venues.csv` and from then on every item at that place shows on the map, also in later fetches. Matching ignores case, accents and punctuation and tries the address too. A position is never guessed. Sixth piece of events on the table (#819).
+
+![Places in the Data feed dialog](docs/screenshots/825-places.png)
+
+#### A feed's categories fold into a few coloured groups (#826)
+
+**Insert, Data feed** has a new **Groups** section. Add a few groups such as Music & stage, Christmas or Sport & outdoors, give each a colour, and pick the group for each of the feed's own categories. Groups are tried from the top, and a group with a season (Christmas, 15 Nov to 6 Jan) only takes events on in that season, so a concert in March falls back to Music & stage. Events no group takes go to Other. On the table, points coloured by group use these colours, and later effects and filters use the groups too. Seventh piece of events on the table (#819).
+
+![Groups in the Data feed dialog](docs/screenshots/826-groups.png)
+
+#### Points at one spot move apart, with arrows back to it (#827)
+
+Two concerts at the Concert Hall at the same hour no longer hide each other. A points look with **Space out at one spot** turned on moves points that are on at the same time and share a spot (or touch) evenly around it, each with a thin arrow from the true spot, which keeps a small white dot. When one ends, the other glides back. Each point keeps its side while it is on, so scrubbing through time doesn't shuffle them. Works on any points layer, with or without time. Eighth piece of events on the table (#819).
+
+![Three events at one spot and two at another, spaced out with arrows](docs/screenshots/827-spread.png)
+
+#### Events come up, start, run and wind down through time (#828)
+
+A **Through time** motion can now take an **Ends** column as well as a start. Things that start and end, such as events, then show faintly an hour before they start, flash as they start, stay on, and wind down for 20 minutes after they end. Exhibitions and other items over a day sit at a calmer level so the evening's concerts stand out. **Shows** picks the stretch of time: tonight, this weekend, the next 7 days, the next hours, or dates. Scrubbing back and forth with **When** always gives the same picture at the same time. It works for a data feed and for a plain CSV with start and end alike. Ninth piece of events on the table (#819).
+
+![Two concerts on and spaced out at 19:24, Lucia coming up, the exhibition calmer](docs/screenshots/828-evening.png)
+
+#### Scrub events through an evening or a weekend on the controller (#829)
+
+A layer of events with start and end times now has a time strip on the controller's **When**: a small chart of how many events are on each hour, coloured by group, with night shaded. Drag along it or tap it to jump, and press **Next start** to go to the next event's start. **Shows** picks tonight, this weekend or the next 7 days, and **Pace** plays it live or at 15 minutes, an hour or three hours a second, carrying on from where you jumped. Visitors' phones follow, the guide's phone scrubs, and a Present step can play a stretch at a pace. Tenth piece of events on the table (#819). Moving Sunlight and walkers with the same strip is #836.
+
+![The time strip for a weekend, at Sunday morning](docs/screenshots/829-strip.png)
+
+#### Event effects: concert light, paint, snow and Santa, a crowd wave, festoon lights, tour travellers (#830)
+
+Place motions get a new family, **Event effects**: light cones that sweep out and catch the roofs, paint that swirls and fills the buildings, snow settling on roofs with elves, presents and Santa's sleigh, a crowd wave over the blocks with camera flashes, festoon lights along the streets with embers, and tour travellers lighting up the sights they pass. Each plays within a venue's reach and follows the layer's Time motion: a prelude while the event is coming up, a start moment, and a wind-down. **Each kind its own** gives every kind of event its own effect, picked per kind in the Motion tab, with a suggestion from the kind's name. They work on any points: without times each place plays them in turn. Twelfth piece of events on the table (#819).
+
+![The six event effects on a small district](docs/screenshots/830-effects.png)
+
+#### A feed's credit shows with any layer that uses it (#831)
+
+A data feed now has a **Credit** and a **Licence** in **Insert, Data feed**, such as "Source: goteborg.com/Göteborg & Co". Whenever a layer showing that feed is on, the controller shows the credit under the layer's name and on its Credits page, without any setup in the layer. Credits stay with the layer and never go in About. Custom layers can now also read a feed by its name, as they read a file. Eleventh piece of events on the table (#819).
+
+![The credit under the layer's name on the controller](docs/screenshots/831-credit.png)
+
+#### What's on: a list on phones and the controller, and the count on the TV (#832)
+
+A layer of things that start and end now lists **What's on** at the time the table shows, on visitors' phones and on the controller: what is on first, then what is coming up, with chips to show one kind or only free ones. A tap opens the details: when, where, what kind, a link to read more, and the source's credit (never photos). The TV shows **On now**, the count with its time, and **On now by kind**. Everything follows the guide's scrubbing. Works for any layer whose Time motion reads a start and an end. Thirteenth piece of events on the table (#819).
+
+![On now and On now by kind on the TV](docs/screenshots/832-tv.png)
+
+#### Göteborg & Co events, ready-made (#833)
+
+**Settings, Sources and keys** now offers **Göteborg & Co events**, open and with no key. With it, **Insert, Data feed** fills in everything: the address, the pages, six groups (Music & stage, Art & exhibitions, Christmas in its season, Sport & outdoors, Markets & festivals, Sights & tours) and the credit "Source: goteborg.com/Göteborg & Co". **Insert, New custom layer** then lists the feed under **From a data feed**, and one click makes its Events layer: dots by group, spaced out where several share a spot, showing while each event is on through the next seven days, each group with its own effect, and What's on for phones and the TV. Photos from the feed are never fetched or shown. Fourteenth piece of events on the table (#819).
+
+![The Data feed dialog with Göteborg & Co filled in](docs/screenshots/833-ready-made.png)
+
+#### Events just off the table, at its edge (#834)
+
+A points look can now show what is nearby but off the model: **Nearby, off the table** in the layer builder's Look (`edge_m` in site.json) brings points within that many metres to just inside the nearest edge, with a small arrow pointing their way, and What's on says how far off each one is ("300 m off the table"). The Göteborg & Co Events layer uses 500 m, so a concert at Draken shows at the edge of a Chalmers or Lindholmen table. Last piece of events on the table (#819).
+
+![A Saturday evening of Göteborg & Co events on the table, one at the edge](docs/screenshots/834-saturday.png)
+
+#### Event effects that look like the demo (#837)
+
+The six event effects now follow the demo you approved. **Concert light** sweeps five beams in pink, cyan, purple and amber that light up the roofs they cross, and the venue strobes on the beat. **Paint and colour** sends loose strokes with fading trails through the streets while buildings fill from the bottom like poured paint, then wash away. **Snow and Santa** blows snow across the table and whitens the roofs unevenly, with presents on the snowiest roofs, elves in red hats circling, and a sleigh with reindeer leaving gold sparkles. **Crowd wave** rolls sharper rings and adds camera flashes. **Festoon lights** string warm bulbs along the real streets in a pool of light, with embers rising. **Tour travellers** walk a moving dashed route with long glowing tails.
+
+![The six event effects on a small district](docs/screenshots/837-effects.png)
+
+A table that reads Göteborg & Co events now works on any computer as it is. The studio PC no longer needs **Göteborg & Co events** added under **Settings, Sources and keys** before a shared or published table can show its events.
+
+Göteborg & Co events now land in their real groups (Music & stage, Art & exhibitions and so on) instead of mostly **Other**. The feed's category names are read from where goteborg.com keeps them, and each event's venue name now shows in What's on.
+
+#### Record this session moves to Present, and who is responsible is set once (#839)
+
+**Present › Record** in the editor starts a recording. It opens the Record window: the form, then the time, chapters and **Stop recording**, then the wrap-up. **Present › Mark chapter** marks a moment while a recording runs. The operator window has the same **Record this session…**, so an exhibition computer records without the editor, and the guide's phone shows the time and a **Mark chapter** button. The Developer window no longer has a Record panel.
+
+Who is responsible for recordings and the notice for phones now have one home: **File › Settings › This computer › Recording**. They are kept on this computer, never in a table, and every Record form shows them with **Change…**. Nothing is recorded until someone is named there.
+
+![Present › Record with the Record window and the host details line](docs/screenshots/839-present-record.png)
+
+#### Göteborg & Co events in one click (#840)
+
+**Insert, New custom layer** now lists **Göteborg & Co events** under **From a data feed** even when the table has no feed yet. One click adds the feed and makes its Events layer, the same layer as before. There is no need to visit **Settings, Sources and keys** or **Data file** first. If the table already has the feed, the card uses it rather than adding it twice.
+
+![New custom layer with the ready-made Göteborg & Co events card](docs/screenshots/840-one-click.png)
+
+#### One way to bring data in (#841)
+
+**Data file** on the **Insert** tab now has two tabs: **A file**, and **From a web address** for data that changes, such as an events list or a calendar. The separate **Data feed** button is gone from the ribbon. Searching for "Data feed" still finds it and opens the same tab. Feeds saved before work as they did.
+
+![Add data with its From a web address tab](docs/screenshots/841-add-data-web.png)
+
+#### A feed without times gets a plain layer (#842)
+
+Under **New custom layer, From a data feed**, a feed whose items have times (a start, a list of dates or a repeat rule) still becomes an Events layer, with effects and What's on. Any other feed, such as a list of sensors, now starts as a plain layer of its points, which you style like a file of points. The MCP's `add_feed` offers the Events layer recipe on the same rule.
+
+#### Fewer sliders on Through time for events (#843)
+
+When **Through time** has an end column, the builder's Motion tab shows **Time from**, **Ends** and **Shows** up front. **Coming up**, **Winds down** and **Long-running** now wait behind **More**. **More** opens by itself when one of them has been changed from its default. Nothing about the layer itself changes.
+
+![Through time with its fine-tuning behind More](docs/screenshots/843-more.png)
+
+#### Phones and the guide's phone move to Present (#847)
+
+The Present tab's new **Session** group has everything for running a session: **Record** and **Mark chapter**, then **Phones…** (the phones at the table, Let go, End the round and the session log), **Pause phones**, and **Guide's phone…** with its QR code and code. A slideshow's **Run it from the guide's phone…** opens that same window. The operator window has a Phones section with the guide's phone code and QR, and the guide's phone can pause the visitors' phones from the table. The Developer window no longer has a Phones panel.
+
+![Present › Session with the Phones window](docs/screenshots/847-present-phones.png)
+
+### Fixes
+
+#### The full opening on PCs with Windows animations switched off (#808)
+
+On a computer with Windows' Animation effects switched off, as many managed PCs have, the table opened with a plain fade instead of building itself, and the magnifier's light shimmer stayed off. That setting is for the computer's own desktop, so the table, the TV and the controller in the app now ignore it. If a table should open calmly, choose the fade opening under Design, Table size and place, Opening.
+
+#### The About window opens in front, with its contents, on Windows (#810)
+
+On Windows the About window opened behind MR Studio and stayed empty. It now opens in front of the window you opened it from and shows the version, the system and the open-source notices.
+
+#### Start recording is always within reach on the Developer window (#811)
+
+On a short Developer window the Record this session form ran past the bottom edge, and Start recording could not be reached. The side column now scrolls as a whole.
+
+#### Getting a table from git shows how far it is (#812)
+
+After Get the table, the dialog now shows what git is doing (asking the repository, downloading, unpacking, writing the files, the large files), a progress bar and how much has come in, so a big table no longer looks frozen. A slow download is no longer cut off after ten minutes. It stops only if the repository says nothing for two minutes.
+
+#### Done after calibrating closes the window (#813)
+
+The Calibration page's button is now **Done, close the tool**. It takes the tool off the table and closes the settings window, instead of leaving the window open.
+
+#### Deleting a table on Windows says what to close (#814)
+
+When a file in a table was still open, deleting the table on Windows failed with a raw error code. MR Studio now tries again for a few seconds. If a file is still in use, it says to close any File Explorer window or program using the table's files.
+
+#### Choose the table in operator mode (#815)
+
+The operator window, which Home's Open operator mode opens, now has a **Table** choice listing the tables on this computer. Pick one and it opens, without the PIN. If a table is on the screens, the new one replaces it, and it is the table the next start in operator mode presents.
+
+#### A quicker opening, without the sun (#816)
+
+The table's opening no longer ends with the sun sweeping across the table: it ends as the place is built and the chord rings. The music's near-silent start is trimmed by 2 seconds, so it is heard straight away, and the build starts on the same beat: the border light, the streets with the harp, the buildings, then the reveal, all as before but 5.5 s instead of 7.5 s at the normal length (short and long are shorter by the same share).
+
+![The opening: border light, streets, buildings, reveal](docs/screenshots/816-opening-trimmed.png)
+
+#### Calibration shows clean building outlines and a cursor you can see (#818)
+
+Once six corners are placed, calibration now checks the fit with the buildings' outlines as clean lines on a dark table, with the current corner's building in yellow. Before, it showed a light shaded map that was hard to judge on a white model. The pointer and the cross are yellow with a dark edge, so they no longer disappear on the model.
+
+#### Data feeds count in what a table keeps offline (#844)
+
+**Kept for offline use** under the media library now includes the data feeds' last copies, beside map tiles, map pictures and service answers. **Clear** still leaves each feed's copy alone, so a table always has its events without internet. Feeds and services now write what they keep the same way, through one helper in the host.
+
+### For developers
+
+#### Readers for JSON, GeoJSON, CSV, iCal and schema.org events (#821)
+
+The SDK reads a file or a feed's answer into rows whatever its format: JSON (the list it names, or the longest), GeoJSON, CSV, iCal calendars (.ics, with each time in its own zone and repeating events kept) and schema.org events in JSON-LD, the shape Visit Sweden and many venue sites publish. Nested values become dotted names such as `information.place`, so the next step, matching fields, can point at any of them. Third piece of events on the table (#819).
+
 ## 0.73.1 (2026-11-30)
 
 ### Fixes
