@@ -6137,6 +6137,20 @@ declare module "@mrstudio/sdk/recipe" {
      * millimetres (E5: a line 2 mm, a point 4 mm), so they look the same on a 1 m and a 3 m table.
      */
     export function metresPerTableMm(site: Pick<SiteInfo, 'extent' | 'table'>): number;
+    /**
+     * `mm` millimetres on the physical table, in ground metres: line widths for `addDrawing`, so a line is
+     * as wide on a 3.2 m table as on a 1 m one (#850).
+     */
+    export function tableMm(site: Pick<SiteInfo, 'extent' | 'table'>, mm: number): number;
+    /**
+     * `mm` millimetres on the physical table, in a canvas overlay's pixels (`addCanvas`, `pixelsPerMetre`). Use it
+     * for line widths and mark sizes instead of fixed pixels: a projector spreads about the same pixels over any
+     * table, so a 1.5 px line is three times thicker on a 3.2 m table than on a 1 m one (#850). Lines under a
+     * pixel are fine; the canvas draws them fainter, which reads as thinner.
+     */
+    export function tableMmPx(canvas: {
+        readonly pixelsPerMetre: number;
+    }, site: Pick<SiteInfo, 'extent' | 'table'>, mm: number): number;
     /** One look block made ready to draw: its scales computed over its data and the palette. */
     export interface CompiledLook {
         id: string;
