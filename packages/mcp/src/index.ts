@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // mrstudio-mcp: the MR Studio MCP server over stdio.
 //
-//   mrstudio-mcp [--project <folder>] [--core <mr-studio checkout>]
+//   mrstudio-mcp [--project <folder>] [--core <mr-studio checkout>] [--developer] [--legacy-tools]
 //
 // --project  folder that relative site paths are resolved against (default: the working folder,
 //            or the app's tables folder when a desktop client starts the server in home or /)
 // --core     read layers and docs from a core checkout instead of the built-in snapshot
+// --developer     also list the tools for code layers, services, feeds and the starter pack (#863)
+// --legacy-tools  also list the tool names from before 0.76, for one release
 
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -59,13 +61,18 @@ async function main() {
     return;
   }
   if (process.argv.includes('--help')) {
-    console.log(`mrstudio-mcp [--project <folder>] [--core <mr-studio checkout>]
+    console.log(`mrstudio-mcp [--project <folder>] [--core <mr-studio checkout>] [--developer] [--legacy-tools]
 Runs the MR Studio MCP server on stdio.
+--developer lists the tools for code layers, services, feeds and the starter pack too; --legacy-tools the tool names from before 0.76.
 Without --project it works in the current folder, or in ${appTablesFolder()} when started from the home folder.
 Setup for each AI app: https://github.com/snjsomnath/mr-studio/blob/main/docs/MCP.md`);
     return;
   }
-  const { server, catalog } = createServer({ project: expandHome(arg('project') || process.env.MRSTUDIO_PROJECT) || defaultProject(), core: arg('core') });
+  const { server, catalog } = createServer({ project: expandHome(arg('project') || process.env.MRSTUDIO_PROJECT) || defaultProject(),
+    core: arg('core'),
+    developer: process.argv.includes('--developer') || undefined,
+    legacyTools: process.argv.includes('--legacy-tools') || undefined,
+  });
   await server.connect(new StdioServerTransport());
   // stdout carries the protocol; logs go to stderr.
   console.error(`mrstudio-mcp ${SERVER_VERSION}: core ${catalog.version} (${catalog.source}${catalog.root ? ` at ${catalog.root}` : ''}), ${catalog.layers.length} layers`);

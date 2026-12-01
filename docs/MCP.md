@@ -8,45 +8,35 @@ The server writes `site.json`, never layer code. When a project needs a new laye
 
 ## What it offers
 
-**Tools**
+**Tools.** Since 0.76 (#863) a client sees eleven task tools, plus `read_doc` and `set_steps`: about 30 KB of definitions instead of 82 KB. Each one calls the same checks as before.
 
 | Tool | Does |
 | --- | --- |
-| `overview` | What MR Studio is, the core version, the layers, kernels and blocks it has, and the workflow |
-| `read_doc` | Architecture, roadmap, the changelog and every contract, verbatim |
-| `whats_new` | What changed in the core, newest version first, from `CHANGELOG.md`, plus notes merged but not yet released; `since` limits it to versions newer than a team's |
-| `list_layers`, `describe_layer` | Core (and site) layers with their controls, tools, data needs and panels; planned roadmap layers |
-| `find_capabilities` | Everything MR Studio can and cannot do for a goal in plain words: layers, building blocks, kernels, site features, planned work and constraints, ranked, each with why it matched, its status from the code (`available`, `needs_setup`, `planned`, `unsupported`), what it needs, what the table, controller and phones do, what it pairs with and the files that prove it. With `site`, requirements say whether that site meets them |
-| `suggest_features` | Three to five existing features that would help this idea and this table, including ones nobody searches for (life at rest, ribbons in the projector's margin, two layers at once, a tour with notes, languages, a starter pack). Reads the table's shape, data, layers and languages from the site and leaves out what is already on. Each comes with a one-line reason, what it needs and the exact tool call that switches it on; planned features that would fit come back as `coming`. After `create_site`, `import_data`, `add_layer`, `update_site` and `build_experience`, the result carries one `you_might_also_like`, never the same one twice in a session. The assistant offers them and applies one only after a yes (#477) |
-| `describe_capability` | One capability in full: purpose, questions it answers, requirements, surfaces, limits, example sites, evidence, related issues, and a layer's controls |
-| `assess_experience` | Checks a whole experience plan (title, goal, audience, steps with what the table shows, the controller says, phones do and the guide's notes; layers at rest; other needs) against the catalogue: per step the layer that serves it and why, alternatives, setup still needed, param problems, a constraint it runs into, and gaps with the kind of development request each needs. Verdict `buildable`, `buildable_with_setup`, `partly_buildable` or `needs_development`. Writes nothing |
-| `build_experience` | Builds the parts of a plan that exist in one validated change: a layer per step (reusing instances), items inside them, layers at rest, and for two or more steps a guided sequence (a slideshow named after the plan) with titles, controller text and notes. Skipped steps and gaps are listed, never written |
-| `list_building_blocks` | Older name, kept for this release only: visual, data, interaction and TV primitives, each marked built or planned from the code itself (`find_capabilities` with `kind` gives the same with evidence) |
-| `create_site` | A new site package: `site.json`, `data/`, `requests/`, README, `.gitignore` |
-| `get_site`, `update_site` | Read a site with effective params; change settings (place, table, scene sources, basemap, branding, tv) |
-| `list_versions`, `restore_version` | The versions of site.json the app keeps on this computer (#395), and going back to one as a new version on top |
-| `add_layer`, `set_layer`, `move_layer`, `remove_layer` | Compose the scene by instance id: layers, items inside a layer (`parent`), and buttons with groups; params are checked against the layer's controls with the host's rules |
+| `explore` | Start here. With a goal in plain words, it ranks everything MR Studio can and cannot do: layers, building blocks, kernels, site features, planned work and constraints. Each comes with why it matched, its status from the code (`available`, `needs_setup`, `planned`, `unsupported`), what it needs, and what the table, controller and phones do. Other actions: `overview`; `describe` (one capability or layer in full, with its controls); `suggest` (features that fit an idea and a table, each with the call that switches it on, #477); `layers` (every layer, plus planned ones); and `whats_new` (the changelog) |
+| `plan_experience` | Checks a whole experience plan against the catalogue: title, goal, audience and steps, plus layers at rest and other needs. For each step it gives the layer that serves it, alternatives, setup still needed, `suggested_params`, constraints and gaps. Each step is `buildable`, `needs_setup`, `needs_development` or `unsupported`. With `build: true` it writes the buildable part in one validated change: a layer per step, items inside them, layers at rest, and a guided tour for two or more steps. Gaps are never written |
+| `start_table` | A new table: `site.json`, `data/`, `requests/` and a README for a place and size. `fetch` brings OpenStreetMap buildings, trees, paths or streets, and free elevation, in the same call |
+| `get_table` | Reads a table. `summary` (the default) gives the scene with ids, overrides and problems. Other parts: `settings`, `files` (each dataset's features, geometry, columns and values, and what uses it), `layer:<id>` (with a custom layer's recipe) and `full` |
+| `edit_layer` | `add`, `set`, `move`, `remove` or `describe` a layer. The layer is named by id, `#<index>`, or its layer id. Covers items inside a layer (`parent`), buttons and groups. Params are checked against the layer's controls with the host's rules |
 | `set_steps` | How Next moves through a layer, and a slideshow's sequence of layers, with presenter `notes` per step for the guide's phone |
-| `save_custom_layer` | Save or remove a custom layer: a recipe of data, look, motion and interaction blocks, used as `custom:<id>`. Blocks, props, colours, ramps, pictograms and icons are checked against the recipe player in `packages/sdk`, and the controller's legend is worked out from the looks and their data, as the editor does |
-| `import_data` | Brings a dataset into the site with the editor's own Add data code (the `mrstudio data add` command): from a file (GeoJSON, CSV with lon and lat, zipped Shapefiles or a GeoPackage with `layer` naming which layer to take, GeoTIFF for terrain or as a raster of values), from OpenStreetMap for the table's area, or free elevation for the ground. Detects and reprojects the coordinate system and reports the count, what is on and off the table, issues and blockers. Checks only, unless `write`; then it saves into `data/` and points `site.json` at it |
-| `export_starter_pack` | Makes a starter pack (#450, the `mrstudio starter-pack` command): the table's outline, tiles, buildings, streets, projection area and at-a-glance boxes as GeoJSON and a placed picture for QGIS, a layered SVG for Illustrator, PNG layers for Photoshop and a .pptx for PowerPoint, with a README of steps per program and how to bring the result back. The same as the editor's File, Export starter pack |
-| `add_media`, `add_sound` | Copies a picture or video into `data/media/`, or a sound into `data/sounds/`, with the editor's checks, and returns the path to use |
-| `list_site_files` | What is in the site's `data/` folder: datasets with feature counts, geometry, columns (number ranges, the values of a category) and bounds; pictures, video, sounds and models; and which `site.json` keys use each file |
-| `sdk_reference` | What `@mrstudio/sdk` really exports, read from its source: functions, constants, classes, interfaces (with their members, such as `TableContext` with `ctx.publish`) and types, each with its doc comment and declaration; searchable in words or by name |
-| `create_layer` | A site code layer, with `mrstudio layer new`: `layers/<id>/` with layer.json, src/index.ts, Swedish words, build script and README, running in the installed app without changing the core |
-| `check_layer` | The layer rules for a site layer: layer.json (api, id, controls, panels within the TV's density budget, text lengths), every visible word in `locales/sv.json`, the code (no site coordinates, no talking to surfaces or the host directly, only `@mrstudio/sdk` from the core), the datasets, services and kernels it needs, and whether its build is current |
-| `build_layer` | Bundles a site layer into `dist/index.js` with `mrstudio layer build` and returns the build errors, or the layer's checks when it builds. Needs Node 20+ for building only |
-| `preview_layer` | Whether a site layer is built and in the scene, and the dev view (`/dev`) to see it with its controls and the TV dashboard |
-| `add_feed` | Adds a dataset from a web feed to `site.json` "feeds" (#820, #822): the Sources connection it is fetched through, its address, list and paging, how often, and the mapping of its fields to title, times, place, category and link. With a `sample` (an open address or a saved answer) it lists the fields and guesses the mapping |
-| `add_service` | Declares an outside compute service in `site.json` "services": a program the host starts with the table (folder, command with `{port}` and `{python}`, venv, requirements) or a URL, for layers that call `ctx.service(id)` |
-| `validate_site` | The site and layer contracts, plus `mrstudio validate` when the CLI is installed |
-| `preview_site` | How to see the site on this computer: open it in the installed app, or a `mrstudio dev` command on a free port (never the app's 4170) with the app's own surfaces; URLs of the editor, table, controller, guide's phone, phone and dev view |
-| `check_layer_idea` | Older name, kept for this release only: says whether an idea is an existing layer to configure, a new core layer from existing blocks, or needs new blocks or kernels; also returns the idea assessed as a one-step experience plan |
-| `find_related_issues` | Issues on the core repository (open and closed) that may already ask for something, ranked by how much of the title they share, plus the capabilities that match; 0.6 or more is a likely duplicate |
-| `draft_development_request` | Writes an actionable issue for a gap: kind (layer-enhancement, new-layer, block, kernel, data-integration, interaction, site-setting, sdk-runtime, architecture, other), context, user story, proposal, the experience on the table, controller and phones, technical considerations, acceptance criteria, dependencies, current limitations, related issues. Searches existing issues first. Saves `requests/<date>-<title>.md` and a prefilled link; sends nothing. Labels: `development-request`, the kind, `needs-triage` |
-| `submit_development_request` | Sends one or more drafts after the person's yes (one yes may cover the batch). Searches again and holds back a likely duplicate unless `not_duplicate_of` names it. Signs in with `GITHUB_TOKEN`, `GH_TOKEN` or the gh CLI; reports an issue number and link only when GitHub returned them, and otherwise `github_not_signed_in` or `github_forbidden` with the prefilled link |
-| `draft_module_request` | Older name, kept for this release only: writes `requests/<date>-<title>.md` and a prefilled GitHub issue link. Sends nothing |
-| `submit_module_request` | Older name, kept for this release only: opens a draft as an issue, with `GITHUB_TOKEN`/`GH_TOKEN` or a signed-in `gh`; otherwise returns the link |
+| `design_look` | A custom layer from a recipe of data, look, motion and interaction blocks, checked against the recipe player in `packages/sdk`, with the legend worked out from the data. It is added to the scene in the same call. `recipe: null` removes it |
+| `add_files` | Brings in data with the editor's own Add data code (`mrstudio data add`). Sources: a file (GeoJSON, CSV, zipped Shapefiles, GeoPackage, GeoTIFF), OpenStreetMap for the table's area, or free elevation. It reprojects the data and reports the count, what lands on the table, the columns and their values, and any blockers. It only checks unless `write` is set. `kind` picture, video or sound copies a file into `data/media/` or `data/sounds/` |
+| `table_settings` | Changes settings other than the scene, such as branding and languages, table, basemap, palette, display and tv. It refuses, with nothing written, a change that would break the table |
+| `check_table` | Checks the site and layer contracts, plus `mrstudio validate` when the command line is installed. With `preview: true` it also says how to see the table running on this computer |
+| `history` | The versions of site.json the app keeps on this computer (#395), and `restore` to go back to one as a new version on top |
+| `request_feature` | For what MR Studio cannot do yet. `search` finds issues that already ask for it (0.6 or more is a likely duplicate). `draft` writes an actionable request into `requests/` and sends nothing. `submit` opens the drafts only after the person says yes. Labels: `development-request`, the kind, `needs-triage` |
+| `read_doc` | The reference, for clients whose model cannot read resources: `concepts`, `patterns/<id>`, `schema/recipe`, `schema/site`, `data-formats`, every contract and Help guide, the roadmap and the changelog |
+
+**For developers**, listed only with `--developer` (or `MRSTUDIO_DEVELOPER=1`):
+
+| Tool | Does |
+| --- | --- |
+| `sdk_reference` | What `@mrstudio/sdk` really exports, read from its source, searchable in words or by name |
+| `create_layer`, `check_layer`, `build_layer`, `preview_layer` | A site code layer: scaffold it, check it against the layer rules, bundle it and see it in the dev view |
+| `add_service` | An outside compute service in `site.json` "services", for layers that call `ctx.service(id)` |
+| `add_feed` | A dataset from a web feed in `site.json` "feeds" (#820), with the mapping of its fields |
+| `export_starter_pack` | The table's outline, tiles, buildings and boxes for QGIS, Illustrator, Photoshop and PowerPoint (#450) |
+
+The tool names from before 0.76 (`create_site`, `add_layer`, `import_data` and the rest) are still served for one release with `--legacy-tools` (or `MRSTUDIO_LEGACY_TOOLS=1`), for scripts that call them. The four that were superseded in 0.1x (`list_building_blocks`, `check_layer_idea`, `draft_module_request`, `submit_module_request`) are gone (#856).
 
 **Prompts**: `design_experience` (from a goal to a plan, its assessment, the build and requests for gaps), `plan_workshop` (a timed workshop with a contribution step), `compare_scenarios` (today and a proposal on a one-layer-at-a-time table), `build_from_data` (a dataset as a custom layer and a step), `new_project` (story, place, scene, data, branding and welcome, TV, validation; starts from the experience), `build_code_layer` (a site layer with its own code, like ECOM: no-code options first, a service for a model, then scaffold, check, build and preview), `build_controller_app` (something people do on the controller that changes the table), `brainstorm_layer`, `design_dashboard`, `request_module`.
 
@@ -54,7 +44,7 @@ The server writes `site.json`, never layer code. When a project needs a new laye
 
 | Resource | Holds |
 | --- | --- |
-| `mrstudio://concepts` | How to design an experience: the three surfaces, what goes where, the words and the constraints ([experience-design.md](experience-design.md)) |
+| `mrstudio://concepts` (also `read_doc "concepts"`) | How to design an experience: the three surfaces, what goes where, the words and the constraints ([experience-design.md](experience-design.md)) |
 | `mrstudio://patterns/<id>` | Experience patterns (compare today and the proposal, map it together, a guided story…), each with the table, controller and phone roles and the capability ids it uses |
 | `mrstudio://data-formats` | What a good file looks like for each kind of data a table takes, in the words of the editor's "?" |
 | `mrstudio://capabilities`, `mrstudio://capabilities/<id>` | The capability catalogue, and one record in full |
@@ -62,9 +52,9 @@ The server writes `site.json`, never layer code. When a project needs a new laye
 | `mrstudio://examples/<id>` | Real sites and samples in the core: their layers, steps and custom layers |
 | `mrstudio://docs/<name>`, `mrstudio://layers/<id>` | Every doc verbatim, and each layer's `layer.json` |
 
-**Results.** Every tool declares an output schema and returns `structuredContent` (with a text copy for older clients): `ok`, a one-line `summary`, and the tool's own fields. A refusal has `ok: false` and `error: { code, message, recoverable, next }`, for example `would_invalidate`, `unknown_layer`, `unknown_setting`, `site_invalid` or `not_submitted`; nothing is written when a tool refuses. Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`); only `find_related_issues`, `draft_development_request` (which searches), `submit_development_request`, `submit_module_request` and `import_data` (for OpenStreetMap or elevation) reach outside the computer.
+**Results.** Every tool declares an output schema and returns `structuredContent` (with a text copy for older clients): `ok`, a one-line `summary`, and the tool's own fields. A refusal has `ok: false` and `error: { code, message, recoverable, next }`, for example `would_invalidate`, `unknown_layer`, `unknown_setting`, `site_invalid` or `not_submitted`; nothing is written when a tool refuses. Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`); only `request_feature`, and `add_files` and `start_table` when they fetch from OpenStreetMap or elevation, reach outside the computer.
 
-**Bringing data in.** `import_data`, `add_media` and `add_sound` run the `mrstudio` command line, which the app installer puts beside the app (inside `MR Studio.app/Contents/MacOS` on a Mac, the install folder on Windows), so they work with the app closed and use exactly the editor's checks. Without it they answer `no_cli` with what to do. The same commands work by hand once the command is on the PATH: in the app, **File › Settings**, **Command line**, **Install command line tool** (also in the MR Studio menu on a Mac and the editor's File menu on Windows). On a Mac it links `/usr/local/bin/mrstudio` to the copy inside the app, asking for the password once; on Windows it adds the install folder to your own PATH. Open a new terminal afterwards.
+**Bringing data in.** `add_files` runs the `mrstudio` command line, which the app installer puts beside the app (inside `MR Studio.app/Contents/MacOS` on a Mac, the install folder on Windows), so it works with the app closed and uses exactly the editor's checks. Without it, it answers `no_cli` with what to do. The same commands work by hand once the command is on the PATH: in the app, **File › Settings**, **Command line**, **Install command line tool** (also in the MR Studio menu on a Mac and the editor's File menu on Windows). On a Mac it links `/usr/local/bin/mrstudio` to the copy inside the app, asking for the password once; on Windows it adds the install folder to your own PATH. Open a new terminal afterwards.
 
 ```sh
 mrstudio data add <site> --target buildings --file buildings.geojson            # check only
@@ -276,7 +266,7 @@ Good habits:
 What the tools do not do yet:
 
 - Bring data in. Copy files into the table's `data/` folder yourself, or use Add data and OpenStreetMap in the app, then ask the model to use them (#320).
-- Check every detail of a custom layer. A misspelt block, colour or ramp name can pass `validate_site`; if something does not show, look at it in the editor's layer builder (#321).
+- Check every detail of a custom layer. A misspelt block, colour or ramp name can pass `check_table`; if something does not show, look at it in the editor's layer builder (#321).
 - Start a preview. `preview_site` gives a command for a checkout of this repository; with the installed app, open the folder in the app instead (#322).
 
 ## A sample conversation
@@ -293,7 +283,7 @@ From a rough idea and a spreadsheet of points to a table ready for a workshop. T
 >
 > **Person**: Yes.
 >
-> **Model**: The table is made. It has no buildings yet, so it shows flat ground. `[create_site]`
+> **Model**: The table is made. It has no buildings yet, so it shows flat ground. `[start_table]`
 >
 > **Person**: The spreadsheet is `spots.csv`, with lat, lon, type and score.
 >
@@ -301,27 +291,27 @@ From a rough idea and a spreadsheet of points to a table ready for a workshop. T
 >
 > **Person**: It's in my Downloads folder.
 >
-> **Model**: 40 spots, all on the table. Buildings: 118 from OpenStreetMap, 104 with a height. The scene now uses them, and your file is the dataset `spots`, with `type` (bench, tree, kiosk) and `score` (1 to 5). `[import_data, list_site_files]`
+> **Model**: 40 spots, all on the table. Buildings: 118 from OpenStreetMap, 104 with a height. The scene now uses them, and your file is the dataset `spots`, with `type` (bench, tree, kiosk) and `score` (1 to 5). `[add_files, get_table]`
 >
-> **Model**: At rest, while nobody touches the controller, I suggest a dark base map, trees, light traffic and lit windows. Then two buttons: "Morning sun", to see which spots are in shade, and "Suggested spots". `[find_capabilities, assess_experience, build_experience]`
+> **Model**: At rest, while nobody touches the controller, I suggest a dark base map, trees, light traffic and lit windows. Then two buttons: "Morning sun", to see which spots are in shade, and "Suggested spots". `[explore, plan_experience]`
 >
 > **Person**: Good. Make the spots glow, coloured by type, bigger for a higher score.
 >
-> **Model**: Saved a custom layer, "Suggested spots": points coloured by type from the table's palette, 2 to 8 mm by score, with a slow pulse and a Glow slider on the controller. It has its own button in a "Workshop" group. `[save_custom_layer, add_layer, set_layer]`
+> **Model**: Saved a custom layer, "Suggested spots": points coloured by type from the table's palette, 2 to 8 mm by score, with a slow pulse and a Glow slider on the controller. It has its own button in a "Workshop" group. `[design_look, edit_layer]`
 >
 > **Person**: Can people vote for spots from their phones?
 >
-> **Model**: Not as votes yet. The Sketch layer lets phones drop pins, which works for "a bench here". Real voting would be a change to the Sketch layer; nothing on GitHub asks for it yet, so I've drafted a request in `requests/` for you to read. I won't file it unless you say so. `[assess_experience, find_related_issues, draft_development_request]`
+> **Model**: Not as votes yet. The Sketch layer lets phones drop pins, which works for "a bench here". Real voting would be a change to the Sketch layer; nothing on GitHub asks for it yet, so I've drafted a request in `requests/` for you to read. I won't file it unless you say so. `[plan_experience, request_feature]`
 >
 > **Person**: Add Sketch, and leave the request for now. For the opening talk I'd like a short slideshow: an old photo, morning sun, afternoon sun, then the spots.
 >
-> **Model**: Added the photo to `data/media/`. The tour now has four steps that dip through the empty map, each with a note for your phone, such as "Ask: which spots are in shade at nine?" `[add_media, add_layer with parent, set_steps]`
+> **Model**: Added the photo to `data/media/`. The tour now has four steps that dip through the empty map, each with a note for your phone, such as "Ask: which spots are in shade at nine?" `[add_files, edit_layer with parent, set_steps]`
 >
 > **Person**: Swedish first, please, and call it "Bänkar i Lindholmen".
 >
-> **Model**: The table starts in Swedish, with English one tap away. The title, welcome line, buttons and slide titles are translated. `[update_site]`
+> **Model**: The table starts in Swedish, with English one tap away. The title, welcome line, buttons and slide titles are translated. `[table_settings]`
 >
-> **Model**: The table is valid, and the app's own check reads 118 buildings and 40 spots. Open it in MR Studio to look; tell me what to change. `[validate_site]`
+> **Model**: The table is valid, and the app's own check reads 118 buildings and 40 spots. Open it in MR Studio to look; tell me what to change. `[check_table]`
 
 What it wrote, in short:
 

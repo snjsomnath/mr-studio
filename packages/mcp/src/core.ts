@@ -141,7 +141,7 @@ export function readLayerDir(dir: string, origin: 'core' | 'site'): LayerEntry[]
       const manifest = readJson<LayerManifest>(path);
       out.push({ id: String(manifest.id ?? name), origin, use: origin === 'core' ? String(manifest.id ?? name) : `./layers/${name}`, manifest });
     } catch {
-      // A broken manifest is reported by validate_site, not here.
+      // A broken manifest is reported by check_table, not here.
     }
   }
   return out;

@@ -6,7 +6,7 @@
 // app cards are below, each tied to the site.json setting or file that proves it. check-docs fails
 // when a site.json setting is neither on a card nor in NOT_SUGGESTED, so the cards keep up.
 //
-// The fit is two things: the person's words (ranked like find_capabilities) and what the table
+// The fit is two things: the person's words (ranked like explore) and what the table
 // already has (signals read from site.json). A suggestion says why in one line, and gives the
 // exact tool call that switches it on. Suggestions are offered, never applied unasked.
 
@@ -139,7 +139,7 @@ export const FEATURE_CARDS: FeatureCard[] = [
     id: 'site:branding', name: 'Title, welcome line and logo', status: 'available', covers: ['branding.title', 'branding.welcome', 'branding.logo'],
     what: "The table's title and a welcome line on the controller's home screen, with a logo there and on phones.",
     when: ['welcome', 'first impression', 'brand', 'logo', 'name of the project', 'exhibition'],
-    needs: ['A logo picture in the site (add_media) if there is one'],
+    needs: ['A logo picture in the site (add_files) if there is one'],
     enable: { tool: 'update_site', arguments: { site: SITE, set: { branding: { title: '<title>', welcome: '<one line that invites people in>' } } } },
     on: (s) => s.welcome && s.logo,
     fits: (s) => (!s.welcome ? 'the controller greets visitors with a default sentence; one line in your words says what the table is for' : !s.logo ? 'the controller shows no logo yet' : null),
@@ -193,7 +193,7 @@ export const FEATURE_CARDS: FeatureCard[] = [
     id: 'site:custom-layers', name: 'A layer from your own data', status: 'available', covers: ['custom'],
     what: 'A layer made from a dataset with looks, motion and a legend, with no code: colour by a column, pulse, tap for facts, step through years.',
     when: ['our data', 'survey', 'csv', 'results', 'statistics', 'map our', 'show where'],
-    needs: ['The dataset in the site (import_data)'],
+    needs: ['The dataset in the site (add_files)'],
     enable: { tool: 'save_custom_layer', arguments: { site: SITE, id: '<id>', recipe: '<see the build_from_data prompt>' } },
     on: () => false,
     fits: (s) => (s.unusedData.length ? `${s.unusedData.slice(0, 3).map((d) => `'${d}'`).join(', ')} ${s.unusedData.length === 1 ? 'is' : 'are'} in the table but no layer shows ${s.unusedData.length === 1 ? 'it' : 'them'} yet` : null),
@@ -253,7 +253,7 @@ export interface Suggestion {
 
 /**
  * The cards that fit a goal and a table, best first. A card scores for the person's words (as in
- * find_capabilities) and for what the table says (fits); one that is already on is left out.
+ * explore) and for what the table says (fits); one that is already on is left out.
  * Planned cards come back separately, as coming.
  */
 export function suggest(cards: FeatureCard[], goal: string, signals: SiteSignals | null, site: string | null, limit = 5): { suggestions: Suggestion[]; coming: Suggestion[] } {

@@ -136,12 +136,18 @@ for (const [struct, prefix] of [['SiteManifest', ''], ['Table', 'table.'], ['Bra
 // MCP tools
 const server = read('packages', 'mcp', 'src', 'server.ts');
 const mcpDoc = read('docs', 'MCP.md');
-for (const [, tool] of server.matchAll(/registerTool\(\s*'([a-z_]+)'/g)) {
+// The tools a client lists (#863): the task tools, the few listed as they are, and the developer set.
+const block = (start) => server.slice(server.indexOf(start), server.indexOf('};', server.indexOf(start)));
+const taskTools = [...block('export const TASK_ANNOTATIONS').matchAll(/^  ([a-z_]+): \{/gm)].map((m) => m[1]);
+const setOf = (name) => [...(new RegExp(`const ${name} = new Set\\(\\[([^\\]]*)\\]`).exec(server)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+const listedTools = [...taskTools, ...setOf('LISTED')];
+if (taskTools.length < 5) problems.push('scripts/check-docs.mjs could not read TASK_ANNOTATIONS in packages/mcp/src/server.ts.');
+for (const tool of [...listedTools, ...setOf('DEVELOPER_TOOLS')]) {
   if (!mentions(mcpDoc, `\`${tool}\``)) problems.push(`docs/MCP.md does not list the MCP tool "${tool}".`);
 }
 
 // The MR Studio skill (#861) names only tools the server has, so it cannot drift behind a rename.
-const toolNames = new Set([...server.matchAll(/^  ([a-z_]+): \{ readOnlyHint/gm)].map((m) => m[1]));
+const toolNames = new Set(listedTools);
 const skill = read('plugins', 'mr-studio', 'skills', 'mr-studio', 'SKILL.md');
 for (const [, name] of skill.matchAll(/`((?:find|describe|assess|build|create|update|add|set|move|remove|import|list|save|validate|preview|suggest|draft|submit|read|get|whats|check|export|restore)_[a-z_]+)`/g)) {
   if (!toolNames.has(name)) problems.push(`plugins/mr-studio/skills/mr-studio/SKILL.md names "${name}", which is not an MCP tool.`);

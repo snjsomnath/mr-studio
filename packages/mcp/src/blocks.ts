@@ -81,7 +81,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'choropleth', group: 'visual', name: 'Choropleth',
     description: 'Polygons from a dataset filled by a property through a colormap, with a legend.',
-    usage: "a custom layer's Look block: zones coloured by a column, with class breaks (save_custom_layer)",
+    usage: "a custom layer's Look block: zones coloured by a column, with class breaks (design_look)",
     detect: 'addChoropleth|Choropleth|export function paintScale',
     unlocks: ['Building heights and age', 'Green and blue areas', 'Carbon and materials'],
   },
@@ -102,7 +102,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'marks', group: 'visual', name: 'Marks, icons and arrows',
     description: 'Point shapes (circle, square, diamond, triangle, ring, icon), a built-in icon set, and arrows at line ends or along lines.',
-    usage: "the custom layer builder's Look block (save_custom_layer), or traceShape/fillIcon/arrowMarks from @mrstudio/sdk",
+    usage: "the custom layer builder's Look block (design_look), or traceShape/fillIcon/arrowMarks from @mrstudio/sdk",
     detect: 'export function traceShape',
   },
   {
@@ -114,7 +114,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'network-flows', group: 'visual', name: 'Network of flows',
     description: 'Nodes joined by links whose flows follow a time series (#280): links widen and carry travelling lights as busy as the flow, rings travel out of nodes that give and into nodes that take, gauges fill from a level series, and links without a line of their own follow the streets. One shared play head walks the series; the controller gets Play and Time. Fits energy communities, district heating, stormwater pipes and commuter flows.',
-    usage: "a custom layer's 'network' motion on a points look (props links, series, streets, flow, gauge, step_s, width_mm, heads, speed_mm, rings, gauges; save_custom_layer), or networkData + networkLook from @mrstudio/sdk. Data: links CSV from,to; series CSV time,id or from,to, flow, level; or, with no series, a list of flows on each link named by flow (e.g. flow_hourly: [3,5,2]) plays one step each. The builder's 'Energy network' test data shows the shape",
+    usage: "a custom layer's 'network' motion on a points look (props links, series, streets, flow, gauge, step_s, width_mm, heads, speed_mm, rings, gauges; design_look), or networkData + networkLook from @mrstudio/sdk. Data: links CSV from,to; series CSV time,id or from,to, flow, level; or, with no series, a list of flows on each link named by flow (e.g. flow_hourly: [3,5,2]) plays one step each. The builder's 'Energy network' test data shows the shape",
     detect: 'export function networkData',
     unlocks: ['Energy communities (ECOM, #192)', 'District heating and pipe networks', 'Commuter flows between places'],
   },
@@ -135,13 +135,13 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'palette', group: 'visual', name: 'Table palette',
     description: "The table's named colour slots (accent, warm, cool, categories) that every layer and the custom builder colour from, with a warning for colours a projector washes out.",
-    usage: "site.json 'palette' (update_site), resolvePalette(site.palette) in a layer",
+    usage: "site.json 'palette' (table_settings), resolvePalette(site.palette) in a layer",
     detect: 'export const PALETTE_SLOTS',
   },
   {
     id: 'custom-layer', group: 'visual', name: 'Custom layer recipe',
     description: "A layer made without code: data, look (points, lines, zones, rasters coloured by data), motion and interaction blocks, saved in the site and played by the runtime.",
-    usage: "save_custom_layer, then add_layer with use 'custom:<id>' (docs/contracts/site.md, Custom layers)",
+    usage: "design_look, then edit_layer (action add) with use 'custom:<id>' (docs/contracts/site.md, Custom layers)",
     detect: 'export function compileLook',
   },
   {
@@ -171,7 +171,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'svg-panel', group: 'visual', name: 'Drawing panel (SVG)',
     description: "An SVG from the table folder on a TV or controller panel (#673): data-bind writes a live value in, data-bind-<attr> moves a shape, data-fill/data-stroke take a theme colour by rule, data-rotate/data-opacity/data-show follow expressions, its own CSS or SMIL animation plays (play prop pauses it), and shapes with data-action or data-param=\"id=value\" are buttons on touch screens. Checked against the safe list: no script, handlers, links out, images, filters, glows or blur, at most 200 kB.",
-    usage: "put the .svg under data/media/ (or use the editor's + in the Drawing panel), then a panel { widget: 'svg', props: { path: 'data/media/dial.svg' } }; list_site_files shows a drawing's problems (docs/contracts/dashboard.md, Drawings)",
+    usage: "put the .svg under data/media/ (or use the editor's + in the Drawing panel), then a panel { widget: 'svg', props: { path: 'data/media/dial.svg' } }; get_table (part files) shows a drawing's problems (docs/contracts/dashboard.md, Drawings)",
     detect: 'export function svgProblems',
   },
   {
@@ -243,7 +243,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'ribbons', group: 'visual', name: 'Table ribbons',
     description: "At-a-glance strips in the projector's blank space around the model, on any side, sized from the table and the projector.",
-    usage: "site.json 'table.ribbons' and 'table.front' (update_site); panels as for the TV",
+    usage: "site.json 'table.ribbons' and 'table.front' (table_settings); panels as for the TV",
     detect: 'export function ribbonBands',
   },
 

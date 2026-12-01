@@ -14,7 +14,7 @@ export type CapabilityKind = 'layer' | 'block' | 'kernel' | 'site' | 'constraint
 /**
  * available: in the code, nothing else needed. needs_setup: in the code, but needs data, a key
  * in Sources and keys, or a service. planned: on the roadmap, not in the code. unsupported: the
- * architecture rules it out. unknown is never stored; find_capabilities says nothing matched.
+ * architecture rules it out. unknown is never stored; explore says nothing matched.
  */
 export type CapabilityStatus = 'available' | 'needs_setup' | 'planned' | 'unsupported';
 
@@ -111,12 +111,12 @@ function layerCapability(l: LayerEntry, catalog: Catalog, roadmap: RoadmapRow[])
   const tools = m.tools ?? [];
   const panels = m.panels ?? [];
   const requires: Requirement[] = [];
-  for (const d of m.requires?.data ?? []) requires.push({ kind: 'data', what: d, how: `a '${d}' dataset in the site (scene.${d} or data.${d}): bring the file in with import_data (target ${['buildings', 'trees', 'walkways', 'trips', 'terrain'].includes(d) ? d : `data:${d}`}), or the editor's Add data` });
+  for (const d of m.requires?.data ?? []) requires.push({ kind: 'data', what: d, how: `a '${d}' dataset in the site (scene.${d} or data.${d}): bring the file in with add_files (target ${['buildings', 'trees', 'walkways', 'trips', 'terrain'].includes(d) ? d : `data:${d}`}), or the editor's Add data` });
   for (const k of m.requires?.kernels ?? []) if (!catalog.kernels.includes(k)) requires.push({ kind: 'kernel', what: k, how: 'not in this core' });
   // The sun, wind and rain kernels work on the site's buildings: without them sunlight casts no
   // shadow, wind flows unbroken and rain has no roofs (#853). layer.json names only the kernel.
   if ((m.requires?.kernels ?? []).some((k: string) => KERNELS_ON_BUILDINGS.includes(k)) && !requires.some((r) => r.kind === 'data' && r.what === 'buildings'))
-    requires.push({ kind: 'data', what: 'buildings', how: "the site's buildings (scene.buildings): fetch them for the place (create_site with a place, or the editor's Your place), or bring a file in with import_data (target buildings)" });
+    requires.push({ kind: 'data', what: 'buildings', how: "the site's buildings (scene.buildings): fetch them for the place (start_table with a place, or the editor's Your place), or bring a file in with add_files (target buildings)" });
   for (const s of m.requires?.services ?? []) requires.push({ kind: 'service', what: s, how: `a service '${s}' under "services" in site.json` });
   const keys = new Set<string>();
   for (const c of controls) if (c.type === 'text') for (const s of c.sources ?? []) keys.add(s);
