@@ -22,7 +22,7 @@ const bundle = join(pkg, 'dist', 'mrstudio-mcp.mjs');
 
 // No GitHub credentials and no gh on PATH, so nothing can be posted by a test.
 // GitHub is a dead local address unless a test stands one in, so a test can never reach the real one.
-const safeEnv = { MRSTUDIO_LEGACY_TOOLS: '1', MRSTUDIO_DEVELOPER: '1', PATH: dirname(process.execPath), MRSTUDIO_REPO: 'example/not-a-repo', MRSTUDIO_CLI: join(tmpdir(), 'no-cli-here'), MRSTUDIO_GITHUB_API: 'http://127.0.0.1:9', MRSTUDIO_NO_GH: '1' };
+const safeEnv = { MRSTUDIO_DEVELOPER: '1', PATH: dirname(process.execPath), MRSTUDIO_REPO: 'example/not-a-repo', MRSTUDIO_CLI: join(tmpdir(), 'no-cli-here'), MRSTUDIO_GITHUB_API: 'http://127.0.0.1:9', MRSTUDIO_NO_GH: '1' };
 
 async function connect(script: string, cwd: string, args: string[] = [], env: Record<string, string> = {}): Promise<Client> {
   const client = new Client({ name: 'test', version: '0.0.0' });
@@ -31,7 +31,39 @@ async function connect(script: string, cwd: string, args: string[] = [], env: Re
 }
 
 type Result = { content: { type: string; text: string }[]; isError?: boolean; structuredContent?: any };
-async function call(client: Client, name: string, args: Record<string, unknown> = {}): Promise<{ text: string; isError: boolean; data: any; structured: any }> {
+// Many tests were written against the implementations' own names (before #863). Those are no longer
+// listed, so each goes through the task tool that serves it: the tests exercise what a client calls.
+const via: Record<string, (a: any) => [string, Record<string, unknown>]> = {
+  overview: () => ['explore', { action: 'overview' }],
+  whats_new: (a) => ['explore', { action: 'whats_new', ...a }],
+  list_layers: (a) => ['explore', { action: 'layers', ...a }],
+  suggest_features: (a) => ['explore', { action: 'suggest', ...a }],
+  describe_capability: (a) => ['explore', { action: 'describe', ...a }],
+  find_capabilities: ({ limit: _l, ...a }) => ['explore', { action: 'find', ...a }],
+  describe_layer: (a) => ['edit_layer', { action: 'describe', ...a }],
+  assess_experience: (a) => ['plan_experience', a],
+  build_experience: (a) => ['plan_experience', { build: true, ...a }],
+  create_site: (a) => ['start_table', a],
+  get_site: (a) => ['get_table', { part: 'full', ...a }],
+  list_site_files: (a) => ['get_table', { part: 'files', ...a }],
+  update_site: (a) => ['table_settings', a],
+  validate_site: (a) => ['check_table', a],
+  import_data: (a) => ['add_files', a],
+  add_media: (a) => ['add_files', { kind: 'picture', ...a }],
+  add_sound: (a) => ['add_files', { kind: 'sound', ...a }],
+  save_custom_layer: (a) => ['design_look', { add: false, ...a }],
+  add_layer: ({ use, ...a }) => ['edit_layer', { action: 'add', layer: use, ...a }],
+  set_layer: ({ id, index, use, ...a }) => ['edit_layer', { action: 'set', layer: id ?? (index !== undefined ? `#${index}` : use), ...a }],
+  move_layer: ({ id, index, use, to, ...a }) => ['edit_layer', { action: 'move', layer: id ?? (index !== undefined ? `#${index}` : use), position: to, ...a }],
+  remove_layer: ({ id, index, use, ...a }) => ['edit_layer', { action: 'remove', layer: id ?? (index !== undefined ? `#${index}` : use), ...a }],
+  list_versions: (a) => ['history', a],
+  restore_version: (a) => ['history', { action: 'restore', ...a }],
+  find_related_issues: (a) => ['request_feature', { action: 'search', ...a }],
+  draft_development_request: ({ site, ...a }) => ['request_feature', { action: 'draft', site, request: a }],
+  submit_development_request: (a) => ['request_feature', { action: 'submit', ...a }],
+};
+async function call(client: Client, tool: string, input: Record<string, unknown> = {}): Promise<{ text: string; isError: boolean; data: any; structured: any }> {
+  const [name, args] = via[tool]?.(input) ?? [tool, input];
   const result = (await client.callTool({ name, arguments: args })) as Result;
   const text = result.content.map((c) => c.text).join('\n');
   const brace = text.indexOf('\n\n{');
@@ -192,8 +224,11 @@ describe('server over stdio', () => {
 
   test('offers tools, prompts and docs', async () => {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
-    for (const name of ['overview', 'read_doc', 'list_layers', 'describe_layer', 'find_capabilities', 'describe_capability', 'assess_experience', 'build_experience', 'list_site_files', 'import_data', 'add_media', 'add_sound', 'sdk_reference', 'create_layer', 'check_layer', 'build_layer', 'preview_layer', 'add_service', 'find_related_issues', 'draft_development_request', 'submit_development_request', 'create_site', 'get_site', 'update_site', 'add_layer', 'set_layer', 'move_layer', 'remove_layer', 'validate_site', 'preview_site', 'explore', 'plan_experience', 'start_table', 'get_table', 'edit_layer', 'design_look', 'add_files', 'table_settings', 'check_table', 'history', 'request_feature', 'whats_new']) {
+    for (const name of ['read_doc', 'set_steps', 'sdk_reference', 'create_layer', 'check_layer', 'build_layer', 'preview_layer', 'add_service', 'add_feed', 'export_starter_pack', 'explore', 'plan_experience', 'start_table', 'get_table', 'edit_layer', 'design_look', 'add_files', 'table_settings', 'check_table', 'history', 'request_feature']) {
       assert.ok(tools.includes(name), `missing tool ${name}`);
+    }
+    for (const name of ['create_site', 'add_layer', 'import_data', 'get_site']) {
+      assert.ok(!tools.includes(name), `${name} is served by a task tool and not listed`);
     }
     const prompts = (await client.listPrompts()).prompts.map((p) => p.name).sort();
     assert.deepEqual(prompts, ['brainstorm_layer', 'build_code_layer', 'build_controller_app', 'build_from_data', 'compare_scenarios', 'design_dashboard', 'design_experience', 'new_project', 'plan_workshop', 'request_module']);
@@ -313,7 +348,7 @@ describe('server over stdio', () => {
   // What every chat pays before the first word (#857): the tool list and the instructions, as a
   // client sees them by default. A change that raises these numbers should say why.
   test('the default tool list is the task tools, inside its token budget (#857, #863)', async () => {
-    const plain = await connect(bundle, work, [], { MRSTUDIO_LEGACY_TOOLS: '0', MRSTUDIO_DEVELOPER: '0' });
+    const plain = await connect(bundle, work, [], { MRSTUDIO_DEVELOPER: '0' });
     try {
       const { tools } = await plain.listTools();
       assert.deepEqual(tools.map((t) => t.name).sort(), ['add_files', 'check_table', 'design_look', 'edit_layer', 'explore', 'get_table', 'history', 'plan_experience', 'read_doc', 'request_feature', 'set_steps', 'start_table', 'table_settings']);
@@ -461,7 +496,8 @@ describe('server over stdio', () => {
     assert.equal(two.data.scene.length, 3);
     assert.equal(two.data.scene[0].id, 'sunlight-2');
     assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'sunlight-2', to: 1 })).isError, false);
-    assert.equal((await call(client, 'set_layer', { site: 'harbour', use: 'sunlight', active: false })).isError, true, 'ambiguous use needs an id');
+    // Two sun studies: "sunlight" is the first one's id, so it names that one, not either.
+    assert.equal((await call(client, 'edit_layer', { site: 'harbour', action: 'set', layer: 'sunlight', active: false })).isError, false, 'an id wins over a layer id');
     assert.equal((await call(client, 'add_layer', { site: 'harbour', use: 'trees', id: 'sunlight' })).isError, true, 'ids are unique');
 
     // Items: trees that show only with the sun study, and a button in a group.
@@ -544,10 +580,9 @@ describe('server over stdio', () => {
     const badLogo = await call(client, 'update_site', { site: 'harbour', set: { branding: { logo: '../logo.png' } } });
     assert.equal(badLogo.isError, true);
 
-    const valid = await call(client, 'validate_site', { site: 'harbour', run_cli: false });
+    const valid = await call(client, 'validate_site', { site: 'harbour' });
     assert.equal(valid.isError, false, valid.text);
     assert.ok(!valid.data.issues.some((i: any) => /check the layer's docs/.test(i.message)), 'no boilerplate data notes (#321)');
-    assert.equal(valid.data.cli.ran, false);
 
     // With the real CLI built (cargo build -p mrs-cli), the app's own check agrees.
     const exe = join(pkg, '..', '..', 'target', 'debug', process.platform === 'win32' ? 'mrstudio.exe' : 'mrstudio');
