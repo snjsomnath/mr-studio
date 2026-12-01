@@ -312,6 +312,37 @@ describe('server over stdio', () => {
     assert.equal(idea.structured.assessment.step.layer.use, 'transit');
   });
 
+  test('the planner does not overclaim (#853)', async () => {
+    assert.equal((await call(client, 'create_site', { dir: 'haga-853', name: 'Haga', lon: 11.955, lat: 57.698, width_m: 400, height_m: 240, timezone: 'Europe/Stockholm' })).isError, false);
+    const plan = {
+      title: 'Haga courtyards',
+      goal: 'People see which courtyards keep their sun',
+      steps: [
+        { title: 'Evening', use: 'sunlight', controller: 'Shadows at 18 in June' },
+        { title: 'Before and after', use: 'swipe' },
+        { title: 'Taller', use: 'sunlight', want: 'a building two floors higher' },
+      ],
+    };
+    const a = await call(client, 'assess_experience', { site: 'haga-853', ...plan });
+    assert.equal(a.isError, false, a.text);
+    const [evening, swipe, taller] = a.structured.steps;
+    // Sunlight on a site with no buildings is setup, not ready.
+    assert.equal(evening.status, 'needs_setup');
+    assert.ok(evening.setup.some((s: any) => /buildings/.test(s.what)), JSON.stringify(evening.setup));
+    // The words name a time and a month, so the matching settings are pointed out.
+    assert.deepEqual(evening.suggested_params.map((p: any) => p.id).sort(), ['date', 'hour']);
+    assert.ok(taller.suggested_params.some((p: any) => p.id === 'whatIfHeight'));
+    // A swipe with nothing inside it is not buildable, and is not written.
+    assert.equal(swipe.status, 'needs_development');
+    assert.match(swipe.issues[0].message, /"with"/);
+    // One status per step: a step with a gap is never buildable.
+    for (const s of a.structured.steps) assert.ok(!(s.gap && (s.status === 'buildable' || s.status === 'needs_setup')), JSON.stringify(s));
+    const b = await call(client, 'build_experience', { site: 'haga-853', ...plan });
+    assert.ok(b.structured.skipped.some((s: any) => s.step === 'Before and after'), JSON.stringify(b.structured.skipped));
+    const site = JSON.parse(readFileSync(join(work, 'haga-853', 'site.json'), 'utf8'));
+    assert.ok(!site.layers.some((l: any) => l.use === 'swipe'));
+  });
+
   test('knows the core layers and docs', async () => {
     const layers = await call(client, 'list_layers');
     assert.ok(layers.data.available.some((l: any) => l.use === 'sunlight'));
