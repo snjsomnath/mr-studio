@@ -159,6 +159,9 @@ function setVersions(from, to) {
     const text = readFileSync(path, 'utf8');
     writeFileSync(path, text.replace(/^(\s*"version"\s*:\s*")[^"]+"/m, `$1${to}"`));
   }
+  // The Claude Code plugin (#861) names the same version.
+  const plugin = at('plugins/mr-studio/.claude-plugin/plugin.json');
+  if (existsSync(plugin)) writeFileSync(plugin, readFileSync(plugin, 'utf8').replace(/^(\s*"version"\s*:\s*")[^"]+"/m, `$1${to}"`));
 }
 
 function apply() {

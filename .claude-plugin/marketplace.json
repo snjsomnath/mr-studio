@@ -1,0 +1,11 @@
+{
+  "name": "mr-studio",
+  "owner": { "name": "MR Studio" },
+  "plugins": [
+    {
+      "name": "mr-studio",
+      "source": "./plugins/mr-studio",
+      "description": "The MR Studio MCP server and the MR Studio skill, for building tables with Claude Code."
+    }
+  ]
+}
