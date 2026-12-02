@@ -679,8 +679,12 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
             .map(|m| m.props.get("period").and_then(Value::as_str).unwrap_or("next7").to_string());
         if let Some(controls) = manifest["controls"].as_array_mut() {
             if !taken("time_play") {
-                controls
-                    .push(serde_json::json!({ "id": "time_play", "type": "toggle", "label": "Play", "default": true, "tier": "primary" }));
+                let mut play = serde_json::json!({ "id": "time_play", "type": "toggle", "label": "Play", "default": true, "tier": "primary" });
+                // Over events the guide plays the time strip; a phone lists its own stretch instead (#921).
+                if events.is_some() {
+                    play["phone"] = Value::Bool(false);
+                }
+                controls.push(play);
             }
             if !taken("time_at") {
                 // The slider reads the year or column it lands on (#408), and with a series of
@@ -1281,6 +1285,7 @@ mod tests {
         let control = |id: &str| def.manifest["controls"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap().clone();
         assert_eq!(control("time_at")["bars"], json!("time_bars"));
         assert_eq!(control("time_at")["phone"], json!(false));
+        assert_eq!(control("time_play")["phone"], json!(false), "a phone lists its own stretch instead (#921)");
         assert_eq!(control("time_period")["default"], json!("custom"));
         // What is on (#832): the TV's count and its split by kind.
         let panels = def.manifest["panels"].as_array().unwrap();

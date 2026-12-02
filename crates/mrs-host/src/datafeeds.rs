@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mrs_site::{Feed, FeedPaging};
+use mrs_site::{Feed, FeedMapping, FeedPaging};
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::Value;
@@ -182,6 +182,139 @@ pub fn join_pages(first: &mut Value, list: &str, more: Vec<Value>) -> usize {
     }
 }
 
+/// Field names that hold pictures, never kept from a feed (their rights are the photographer's);
+/// the same words as the SDK's `PICTURE_FIELD`.
+const PICTURE_WORDS: [&str; 15] =
+    ["image", "images", "img", "thumbnail", "thumb", "photo", "photos", "picture", "pictures", "bild", "bilder", "media", "featured_media", "og_image", "_links"];
+
+fn is_picture_or_links(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    key == "_links" || key.split('_').any(|part| PICTURE_WORDS.contains(&part)) || PICTURE_WORDS.contains(&key.as_str())
+}
+
+/// The fields of an item that a mapping reads, as dotted paths (#921).
+fn mapped_paths(mapping: &FeedMapping) -> Vec<String> {
+    let roles = [
+        &mapping.id,
+        &mapping.title,
+        &mapping.start,
+        &mapping.end,
+        &mapping.dates,
+        &mapping.repeat,
+        &mapping.lon,
+        &mapping.lat,
+        &mapping.place,
+        &mapping.address,
+        &mapping.category,
+        &mapping.link,
+        &mapping.free,
+    ];
+    let mut paths: Vec<String> = roles.into_iter().flatten().cloned().collect();
+    // A repeat rule's exceptions sit beside it (`rrule` and `exdate`), read with it.
+    if let Some(repeat) = &mapping.repeat {
+        if repeat.to_ascii_lowercase().ends_with("rrule") {
+            paths.push(format!("{}exdate", &repeat[..repeat.len() - 5]));
+        }
+    }
+    paths.extend(mapping.keep.iter().cloned());
+    paths.retain(|p| !p.is_empty());
+    paths
+}
+
+/// Copies the value at a dotted path of `from` into the same place in `to`.
+fn copy_path(from: &Value, to: &mut Value, path: &str) {
+    // A key that holds a dot itself is copied whole.
+    if let (Some(v), Value::Object(out)) = (from.get(path), &mut *to) {
+        out.insert(path.to_string(), v.clone());
+        return;
+    }
+    let keys: Vec<&str> = path.split('.').collect();
+    let Some(v) = keys.iter().try_fold(from, |v, k| v.get(*k)) else { return };
+    let mut at = to;
+    for (i, key) in keys.iter().enumerate() {
+        let Value::Object(out) = at else { return };
+        if i + 1 == keys.len() {
+            out.insert((*key).to_string(), v.clone());
+            return;
+        }
+        at = out.entry((*key).to_string()).or_insert_with(|| Value::Object(Default::default()));
+    }
+}
+
+/// What is left of a WordPress category (`wp:term`) once the table has what it reads: its name.
+fn trim_terms(value: &mut Value) {
+    match value {
+        Value::Array(list) => list.iter_mut().for_each(trim_terms),
+        Value::Object(term) if term.contains_key("name") => term.retain(|k, _| matches!(k.as_str(), "id" | "name" | "slug" | "taxonomy")),
+        _ => {}
+    }
+}
+
+/// Leaves out pictures and link lists anywhere in an item, and all but the name of a category.
+fn trim_unread(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|k, _| !is_picture_or_links(k));
+            for (key, v) in fields.iter_mut() {
+                if key == "wp:term" {
+                    trim_terms(v);
+                } else {
+                    trim_unread(v);
+                }
+            }
+        }
+        Value::Array(list) => {
+            // A list of categories or tags ({ id, name, slug, description, count, … }): the table reads their names.
+            for entry in list.iter_mut() {
+                if entry.get("name").is_some_and(Value::is_string) && entry.get("slug").is_some() {
+                    trim_terms(entry);
+                } else {
+                    trim_unread(entry);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Keeps only what the table reads of a feed's answer (#921): the list of items, and of each item
+/// the fields its mapping names. Without a mapping (it is guessed on the table), every field
+/// stays but pictures, link lists and category details. Göteborg & Co's 3.6 MB answer is mostly
+/// categories, pictures and page text the table never shows.
+pub fn trim(answer: &mut Value, list: &str, mapping: Option<&FeedMapping>) {
+    let paths = mapping.map(mapped_paths).unwrap_or_default();
+    let Some(Value::Array(items)) = at_mut(answer, list) else { return };
+    for item in items.iter_mut() {
+        // GeoJSON features keep their shape; their columns are trimmed like any item's.
+        let is_feature = item.get("type").and_then(Value::as_str) == Some("Feature");
+        if !paths.is_empty() && !is_feature && item.is_object() {
+            let mut kept = Value::Object(Default::default());
+            for path in &paths {
+                copy_path(item, &mut kept, path);
+            }
+            *item = kept;
+        }
+        trim_unread(item);
+    }
+    if paths.is_empty() {
+        return;
+    }
+    // Only the list: the rest of the answer (map markers, paging) is not read.
+    let items = std::mem::take(at_mut(answer, list).expect("the list was found above"));
+    let mut lean = Value::Object(Default::default());
+    let keys: Vec<&str> = list.split('.').filter(|k| !k.is_empty()).collect();
+    if keys.is_empty() || keys.iter().any(|k| k.parse::<usize>().is_ok()) {
+        *at_mut(answer, list).expect("the list was found above") = items;
+        return;
+    }
+    let mut at = &mut lean;
+    for key in &keys[..keys.len() - 1] {
+        at = at.as_object_mut().expect("built as objects").entry((*key).to_string()).or_insert_with(|| Value::Object(Default::default()));
+    }
+    at.as_object_mut().expect("built as objects").insert(keys[keys.len() - 1].to_string(), items);
+    *answer = lean;
+}
+
 impl Feeds {
     /// How each of the site's feeds is doing.
     pub fn list(&self, site_dir: &Path, feeds: &BTreeMap<String, Feed>, sources: &Sources) -> Vec<FeedStatus> {
@@ -305,11 +438,17 @@ pub async fn fetch(feed: &Feed, sources: &Sources) -> Result<Answer, Refusal> {
     let (kind, body) = get(page_address(&first, feed, 0)).await?;
     let fetched = now_s();
     let (Some(pages), Some(list)) = (&feed.pages, feed.list.as_deref()) else {
-        let items = feed
-            .list
-            .as_deref()
-            .and_then(|l| serde_json::from_slice::<Value>(&body).ok().and_then(|v| at(&v, l).and_then(Value::as_array).map(Vec::len)));
-        return Ok(Answer { body, content_type: kind, pages: 1, items, fetched, note: None });
+        // A JSON answer with a list is trimmed to what the table reads (#921); any other is kept as it came.
+        if let Some(list) = feed.list.as_deref() {
+            if let Ok(mut value) = serde_json::from_slice::<Value>(&body) {
+                if let Some(items) = at(&value, list).and_then(Value::as_array).map(Vec::len) {
+                    trim(&mut value, list, feed.mapping.as_ref());
+                    let body = serde_json::to_vec(&value).map_err(|e| Refusal { status: 500, message: e.to_string() })?;
+                    return Ok(Answer { body, content_type: "application/json".into(), pages: 1, items: Some(items), fetched, note: None });
+                }
+            }
+        }
+        return Ok(Answer { body, content_type: kind, pages: 1, items: None, fetched, note: None });
     };
     let mut joined: Value = serde_json::from_slice(&body)
         .map_err(|_| Refusal { status: 502, message: "the feed's answer is not JSON, so its pages can't be joined".into() })?;
@@ -357,6 +496,7 @@ pub async fn fetch(feed: &Feed, sources: &Sources) -> Result<Answer, Refusal> {
         note = Some(format!("stopped at {max} pages"));
     }
     let items = Some(join_pages(&mut joined, list, more));
+    trim(&mut joined, list, feed.mapping.as_ref());
     let body = serde_json::to_vec(&joined).map_err(|e| Refusal { status: 500, message: e.to_string() })?;
     Ok(Answer { body, content_type: "application/json".into(), pages: n, items, fetched, note })
 }
@@ -440,6 +580,65 @@ mod tests {
         assert_eq!(join_pages(&mut nested, "data.items", vec![json!("a")]), 1);
         assert_eq!(at(&json!({ "links": { "next": "/p2" } }), "links.next"), Some(&json!("/p2")));
         assert_eq!(at(&json!({ "a": [{ "b": 1 }] }), "a.0.b"), Some(&json!(1)));
+    }
+
+    /// One Göteborg & Co event as api.goteborg.com sends it (2026-11-30), cut down.
+    fn goteborg() -> Value {
+        json!({
+            "events": [{
+                "id": 101, "slug": "julkonsert", "title": { "rendered": "Julkonsert" }, "link": "https://www.goteborg.com/evenemang/julkonsert",
+                "content": { "rendered": "<p>A long text the table never shows</p>" },
+                "featured_image": { "url": "https://img.example/photo.jpg", "credit": "N.N." },
+                "information": { "place": "Konserthuset", "dates": [{ "start": "2026-12-05 19:00", "end": "2026-12-05 21:00" }],
+                    "contact": { "location": { "lat": 57.6967, "lng": 11.9792, "address": "Götaplatsen 8" }, "phone": "031-00 00 00" } },
+                "pricing": { "free": false, "price": "300 kr" },
+                "_links": { "self": [{ "href": "https://api.goteborg.com/x" }] },
+                "_embedded": { "wp:term": [[{ "id": 7, "name": "Music & concerts", "slug": "music", "taxonomy": "category", "description": "long", "_links": {} }]] }
+            }],
+            "paging": { "total": 1 },
+            "markers": { "type": "FeatureCollection", "features": [{ "properties": { "thumbnail": "x" } }] }
+        })
+    }
+
+    #[test]
+    fn a_feed_keeps_only_what_its_mapping_reads() {
+        let mapping: FeedMapping = serde_json::from_value(json!({
+            "id": "id", "title": "title.rendered", "dates": "information.dates", "lat": "information.contact.location.lat",
+            "lon": "information.contact.location.lng", "place": "information.place", "address": "information.contact.location.address",
+            "category": "_embedded.wp:term", "link": "link", "free": "pricing.free"
+        }))
+        .unwrap();
+        let mut answer = goteborg();
+        trim(&mut answer, "events", Some(&mapping));
+        assert_eq!(
+            answer,
+            json!({ "events": [{
+                "id": 101, "title": { "rendered": "Julkonsert" }, "link": "https://www.goteborg.com/evenemang/julkonsert",
+                "information": { "place": "Konserthuset", "dates": [{ "start": "2026-12-05 19:00", "end": "2026-12-05 21:00" }],
+                    "contact": { "location": { "lat": 57.6967, "lng": 11.9792, "address": "Götaplatsen 8" } } },
+                "pricing": { "free": false },
+                "_embedded": { "wp:term": [[{ "id": 7, "name": "Music & concerts", "slug": "music", "taxonomy": "category" }]] }
+            }] })
+        );
+        // A list deeper in the answer stays where it was.
+        let mut nested = json!({ "data": { "items": [{ "title": "A", "photo": "p.jpg", "x": 1 }] }, "meta": {} });
+        trim(&mut nested, "data.items", Some(&serde_json::from_value(json!({ "title": "title" })).unwrap()));
+        assert_eq!(nested, json!({ "data": { "items": [{ "title": "A" }] } }));
+    }
+
+    #[test]
+    fn without_a_mapping_only_pictures_links_and_category_details_go() {
+        let mut answer = goteborg();
+        trim(&mut answer, "events", None);
+        let event = &answer["events"][0];
+        assert!(event.get("featured_image").is_none() && event.get("_links").is_none());
+        assert_eq!(event["_embedded"]["wp:term"], json!([[{ "id": 7, "name": "Music & concerts", "slug": "music", "taxonomy": "category" }]]));
+        assert_eq!(event["content"]["rendered"], "<p>A long text the table never shows</p>");
+        assert_eq!(event["pricing"]["price"], "300 kr");
+        let mut tagged = json!({ "items": [{ "categories": [{ "id": 3, "name": "Jul", "slug": "jul", "description": "long", "count": 40, "meta": {} }] }] });
+        trim(&mut tagged, "items", None);
+        assert_eq!(tagged["items"][0]["categories"], json!([{ "id": 3, "name": "Jul", "slug": "jul" }]));
+        assert_eq!(answer["paging"], json!({ "total": 1 }), "the rest of the answer stays without a mapping");
     }
 
     #[test]

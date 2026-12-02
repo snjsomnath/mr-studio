@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventSpan, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn } from '../src/event-time.ts';
+import { eventSpan, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn, whatsOnIn } from '../src/event-time.ts';
 import { timeReveal } from '../src/marks.ts';
 import { setTableTimeZone } from '../src/time-read.ts';
 
@@ -136,4 +136,21 @@ test('what is on at the play head: on first, then coming up, counted by group (#
   assert.equal(on.items[1]!.when, '19:00–22:00');
   assert.equal(on.items[1]!.place, 'Nefertiti');
   assert.equal(eventSpan(T('2026-12-04T16:00:00Z'), T('2026-12-06T16:00:00Z'), 'Europe/Stockholm'), 'Fri 4 Dec 17:00 – Sun 6 Dec 17:00');
+});
+
+test("a phone's own stretch lists everything in it by start, each with its day (#921)", () => {
+  const T = (s: string) => Date.parse(s);
+  const items = [
+    { id: 'derby', title: 'Derby', start: T('2026-12-06T14:00:00Z'), end: T('2026-12-06T16:00:00Z'), group: 'Sport' },
+    { id: 'jazz', title: 'Jazz', start: T('2026-12-04T18:00:00Z'), end: T('2026-12-04T21:00:00Z'), group: 'Music' },
+    { id: 'later', title: 'Next month', start: T('2027-01-10T18:00:00Z'), end: T('2027-01-10T20:00:00Z'), group: 'Music' },
+  ];
+  const now = T('2026-12-04T18:30:00Z');
+  const range = periodRange('weekend', now, {}, 'Europe/Stockholm');
+  const own = whatsOnIn(items, range, now, 'This weekend', { zone: 'Europe/Stockholm' });
+  assert.equal(own.label, 'This weekend');
+  assert.deepEqual(own.items.map((i) => [i.id, i.state]), [['jazz', 'on'], ['derby', 'coming']]);
+  assert.equal(own.total, 2);
+  assert.equal(own.items[1]!.when, 'Sun 6 Dec 15:00–17:00');
+  assert.deepEqual(own.groups.map((g) => g.name).sort(), ['Music', 'Sport']);
 });

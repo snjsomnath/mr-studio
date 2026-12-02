@@ -34,8 +34,9 @@ import {
   readShapes,
   resolvePalette,
   tableFrame,
+  OWN_PERIODS,
 } from '@mrstudio/sdk';
-import type { CompiledLook, CustomLayer, FieldFrame, FieldOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext } from '@mrstudio/sdk';
+import type { CompiledLook, CustomLayer, FieldFrame, FieldOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
 
 const EMPTY: Shapes = { areas: [], paths: [], spots: [] };
 
@@ -99,6 +100,33 @@ export function loadData(url: string): Promise<GeoJsonCollection> {
   }
   return file;
 }
+
+const geometries = new Map<string, Promise<Shapes>>();
+/**
+ * Streets, buildings and targets that motions move along or around (#921): only their shapes, in
+ * table metres, read once per table and shared by every layer that needs them. Unlike loadData,
+ * the GeoJSON itself is not kept, nor the features' columns: Universeum's 39 MB of walkways held
+ * the heap at 300 MB or more while Events was on.
+ */
+export function loadGeometry(url: string, frame: TableFrame): Promise<Shapes> {
+  const key = `${url}|${frame.width}|${frame.height}|${frame.toLonLat([0, 0]).join(',')}`;
+  let shapes = geometries.get(key);
+  if (!shapes) {
+    shapes = fetch(url).then(async (response) => {
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      const parsed = /\.csv$/i.test(url) ? csvPoints(await response.text()) : ((await response.json()) as GeoJsonCollection);
+      if (!Array.isArray(parsed?.features)) throw new Error(`${url} is not GeoJSON`);
+      for (const feature of parsed.features) feature.properties = {};
+      return readShapes(parsed, frame);
+    });
+    shapes.catch(() => geometries.delete(key));
+    geometries.set(key, shapes);
+  }
+  return shapes;
+}
+
+/** A phone's own stretches (#921), as the phone's chips say them. */
+const PERIOD_WORDS: Record<OwnPeriod, string> = { tonight: 'Tonight', weekend: 'This weekend', next7: 'Next 7 days' };
 
 const tables = new Map<string, Promise<Record<string, unknown>[]>>();
 /** Loads a CSV table (activity, flows, links for place motions), cached. */
@@ -192,13 +220,15 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       let extraTables = new Map<string, Record<string, unknown>[]>();
       const placeNeeds = () => {
         const datasets = new Set<string>();
+        /** Of those, the ones only their shapes are read from (#921). */
+        const shapesOnly = new Set<string>();
         const csvs = new Set<string>();
         // The controller may switch the motion (a bound select): the files follow the motion on show.
         const bound = boundOverrides(recipe, ctx.params).motion;
         for (const m of recipe.motion ?? []) {
           if (m.block !== 'place') continue;
           const { datasets: d, tables: t } = placeFiles({ ...(m.props ?? {}), ...(bound[m.id] ?? {}) });
-          Object.values(d).forEach((name) => datasets.add(name!));
+          Object.values(d).forEach((name) => (datasets.add(name!), shapesOnly.add(name!)));
           Object.values(t).forEach((name) => csvs.add(name!));
         }
         // A network's links are a table or lines, its series a table, its streets lines (#280).
@@ -207,9 +237,11 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           const f = networkFiles(m.props ?? {});
           if (f.links) (isTable(f.links) ? csvs : datasets).add(f.links);
           if (f.series) csvs.add(f.series);
-          if (f.streets) datasets.add(f.streets);
+          if (f.streets) (datasets.add(f.streets), shapesOnly.add(f.streets));
         }
-        return { datasets: [...datasets], csvs: [...csvs] };
+        // A file another motion reads columns from is read whole.
+        for (const m of recipe.motion ?? []) if (m.block === 'network' && networkFiles(m.props ?? {}).links) shapesOnly.delete(networkFiles(m.props ?? {}).links!);
+        return { datasets: [...datasets], shapesOnly: [...shapesOnly], csvs: [...csvs] };
       };
       const isTable = (name: string) => /\.csv$/i.test(siteFile(name, ctx.site) ?? '');
       const networks = () => [...new Set((recipe.motion ?? []).filter((m) => m.block === 'gravity').map((m) => String(m.props?.network ?? 'roads')))];
@@ -259,7 +291,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             const url = dataUrl({ id: name, dataset: name }, ctx.site);
             if (!url) return console.warn(`[custom ${recipe.name}] the site has no '${name}' dataset for a crowd to walk on`);
             try {
-              nextStreets.set(name, readShapes(await loadData(url), frame));
+              nextStreets.set(name, await loadGeometry(url, frame));
             } catch (error) {
               console.warn(`[custom ${recipe.name}] ${name}: ${(error as Error).message}`);
             }
@@ -273,7 +305,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             const url = siteFile(name, ctx.site);
             if (!url) return console.warn(`[custom ${recipe.name}] the site has no '${name}' dataset`);
             try {
-              nextExtra.set(name, readShapes(await loadData(url), frame));
+              nextExtra.set(name, needs.shapesOnly.includes(name) ? await loadGeometry(url, frame) : readShapes(await loadData(url), frame));
             } catch (error) {
               console.warn(`[custom ${recipe.name}] ${name}: ${(error as Error).message}`);
             }
@@ -486,6 +518,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       // The time and play head go to every screen; 5 a second is smooth there and cheap (#919).
       let sinceTime = 1;
       let onKey = '';
+      let sincePeriods = 2;
+      let periodsKey = '';
 
       ctx.onFrame((dt) => {
         time += dt;
@@ -541,6 +575,19 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
               on_caption: on ? (on.total === 1 ? `${on.label} · 1 on` : `${on.label} · ${on.total} on`) : null,
               on_groups: on ? on.groups.slice(0, 6).map((g) => ({ label: g.name, value: g.count, ...(g.colour ? { slot: g.colour } : {}) })) : null,
             });
+          }
+        }
+        // A phone's own list (#921): everything on tonight, this weekend and the next 7 days, so a
+        // visitor can look ahead without moving the table. Sent again only when a list changes.
+        sincePeriods += dt;
+        if (sincePeriods >= 2) {
+          sincePeriods = 0;
+          const listed = looks.find((look) => look.onIn);
+          const lists = listed ? Object.fromEntries(OWN_PERIODS.map((p) => [p, listed.onIn!(p, PERIOD_WORDS[p])])) : null;
+          const key = lists ? JSON.stringify(Object.values(lists).map((l) => [l.label, l.items.map((i) => [i.id, i.state])])) : '';
+          if (key !== periodsKey) {
+            periodsKey = key;
+            ctx.publish({ whats_on_periods: lists });
           }
         }
         sounds.audible = hearsSound();
