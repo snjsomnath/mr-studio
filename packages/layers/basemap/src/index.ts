@@ -93,13 +93,21 @@ export default defineLayer<Params>({
       }
       g.fillStyle = p.buildingColor;
       g.strokeStyle = withAlpha('#ffffff', 0.28);
-      // Outlines are table millimetres, so they stay hairlines on a big table (#850).
-      g.lineWidth = tableMm(ctx.site, 0.75);
+      // Outlines are table millimetres, so they stay hairlines on a big table (#850). They lie
+      // inside the footprint, twice as wide and clipped to it: centred on the edge, half of the
+      // line falls down a model's wall and the half left on the roof is thinner than a projector
+      // pixel, which looks jagged (#922).
+      g.lineWidth = tableMm(ctx.site, 0.75) * 2;
       for (const building of buildings) {
         g.beginPath();
         tracePolygon(g, building.geometry);
         g.fill('evenodd');
-        if (p.outlines) g.stroke();
+        if (p.outlines) {
+          g.save();
+          g.clip('evenodd');
+          g.stroke();
+          g.restore();
+        }
         if (pause()) yield;
       }
     }
