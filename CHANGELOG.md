@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.77.4 (2026-12-02)
+
+### Fixes
+
+#### Calibration offers every point where the tiles meet (#928)
+
+On a tiled model, calibration now lists every point where four tiles meet, row by row from the top left, instead of a few that bunched up on the left of the table. Skip any you cannot see, such as one under a building. Saved calibrations open as they were.
+
+![Calibration with every tile crossing on the plan](docs/screenshots/928-every-crossing.png)
+
 ## 0.77.3 (2026-12-02)
 
 ### Fixes

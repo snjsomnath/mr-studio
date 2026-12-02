@@ -2794,7 +2794,7 @@ dependencies = [
 
 [[package]]
 name = "mr-studio-app"
-version = "0.77.3"
+version = "0.77.4"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2831,7 +2831,7 @@ dependencies = [
 
 [[package]]
 name = "mrs-cli"
-version = "0.77.3"
+version = "0.77.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -2847,7 +2847,7 @@ dependencies = [
 
 [[package]]
 name = "mrs-engine"
-version = "0.77.3"
+version = "0.77.4"
 dependencies = [
  "bytemuck",
  "pollster",
@@ -2861,7 +2861,7 @@ dependencies = [
 
 [[package]]
 name = "mrs-host"
-version = "0.77.3"
+version = "0.77.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -2888,7 +2888,7 @@ dependencies = [
 
 [[package]]
 name = "mrs-licence"
-version = "0.77.3"
+version = "0.77.4"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -2902,7 +2902,7 @@ dependencies = [
 
 [[package]]
 name = "mrs-relay"
-version = "0.77.3"
+version = "0.77.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -2919,7 +2919,7 @@ dependencies = [
 
 [[package]]
 name = "mrs-site"
-version = "0.77.3"
+version = "0.77.4"
 dependencies = [
  "mrs-engine",
  "png",
