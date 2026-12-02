@@ -353,6 +353,10 @@ describe('server over stdio', () => {
       const { tools } = await plain.listTools();
       assert.deepEqual(tools.map((t) => t.name).sort(), ['add_files', 'check_table', 'design_look', 'edit_layer', 'explore', 'get_table', 'history', 'plan_experience', 'read_doc', 'request_feature', 'set_steps', 'start_table', 'table_settings']);
       const size = JSON.stringify(tools).length;
+      // The main tools say what they return (#858).
+      const out = (n: string) => Object.keys((tools.find((t) => t.name === n)?.outputSchema as any)?.properties ?? {});
+      assert.ok(out('get_table').includes('scene') && out('get_table').includes('files'));
+      assert.ok(out('check_table').includes('valid') && out('plan_experience').includes('verdict'));
       const instructions = plain.getInstructions() ?? '';
       assert.ok(size <= 32_000, `the tool list is ${size} characters (about ${Math.round(size / 4)} tokens); the budget is 32,000`);
       assert.ok(instructions.length <= 2_200, `the instructions are ${instructions.length} characters; the budget is 2,200`);
@@ -402,6 +406,24 @@ describe('server over stdio', () => {
     assert.ok((await call(client, 'get_table', { site: 'tasks-863', part: 'files' })).structured.files.some((f: any) => f.path === 'data/zones.geojson'));
     assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { branding: { languages: ['sv', 'en'] } } })).isError, false);
     assert.equal((await call(client, 'check_table', { site: 'tasks-863' })).isError, false);
+    // #858: near misses get a "did you mean", readiness hints name the tool call, failed saves say so.
+    const typo = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'sunlite' });
+    assert.equal(typo.isError, true);
+    assert.match(typo.text, /Did you mean 'sunlight'\?/);
+    assert.match((await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlihgt', params: { hour: 8 } })).text, /Did you mean 'sunlight'/);
+    assert.match((await call(client, 'get_table', { site: 'tasks-863', part: 'layer:zone' })).text, /Did you mean 'zones'/);
+    const guide = await call(client, 'read_doc', { name: 'guide/20-custom-layers' });
+    assert.equal(guide.isError, true);
+    assert.match(guide.text, /Did you mean/);
+    const hints = (await call(client, 'check_table', { site: 'tasks-863' })).structured.issues.filter((i: any) => i.path.startsWith('ready.'));
+    assert.ok(hints.length > 0);
+    for (const h of hints) assert.doesNotMatch(h.message, /in the editor\.\)/, h.message);
+    assert.ok(hints.some((h: any) => /table_settings \{|edit_layer \{|add_files \{/.test(h.message)), JSON.stringify(hints));
+    const props = await call(client, 'design_look', { site: 'tasks-863', id: 'energy', recipe: { name: 'Energy', data: [{ id: 'z', path: 'data/zones.geojson' }], look: [{ id: 'f', block: 'fill', data: 'z', props: { colour: 'red', glow: 2 } }] } });
+    assert.equal(props.isError, true);
+    assert.doesNotMatch(props.text, /Saved the custom layer|No legend yet/);
+    assert.match(props.structured.summary, /Not saved, nothing was written.*colour' \(did you mean 'color'\?\)/);
+    assert.equal(props.structured.saved, false);
     // A plan is checked, then built.
     const plan = { title: 'Sun', goal: 'see the shade', steps: [{ title: 'Morning', use: 'sunlight' }, { title: 'Wind', use: 'wind' }] };
     assert.equal((await call(client, 'plan_experience', { site: 'tasks-863', ...plan })).structured.steps.length, 2);

@@ -503,10 +503,22 @@ export async function customFromPreset(host: BuilderHost, presetId: string): Pro
   const feed: SiteFeed = { ...structuredClone(preset.feed), source: preset.source.id };
   if ((await host.send('feed.set', { name, feed })) === null) return;
   host.store.state.site.feeds = { ...(host.store.state.site.feeds ?? {}), [name]: feed };
+  const refresh = () => fetch(`/api/feeds/${encodeURIComponent(name)}/refresh`, { method: 'POST' });
   try {
-    await fetch(`/api/feeds/${encodeURIComponent(name)}/refresh`, { method: 'POST' });
+    await refresh();
+    // Its fields matched once from the first answer and saved, as Add data does (#921): the
+    // host then keeps only the fields the table reads.
+    const response = await fetch(`/api/feeds/${encodeURIComponent(name)}`, { cache: 'no-store' });
+    if (response.ok) {
+      const read = readRows(await response.text(), { list: feed.list, contentType: response.headers.get('content-type') ?? undefined });
+      if (read.rows.length && (await host.send('feed.set', { name, feed: { ...feed, mapping: guessMapping(read.rows) } })) !== null) {
+        feed.mapping = guessMapping(read.rows);
+        host.store.state.site.feeds = { ...(host.store.state.site.feeds ?? {}), [name]: feed };
+        await refresh();
+      }
+    }
   } catch {
-    /* the host fetches it on its own within a minute */
+    /* the host fetches it on its own within a minute, and the table matches its fields itself */
   }
   await customFromFeed(host, name, feed);
 }

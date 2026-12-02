@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+flate2 = "1"
 schemars.workspace = true
 mrs-engine.workspace = true
 mrs-site.workspace = true
