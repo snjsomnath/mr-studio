@@ -298,8 +298,9 @@ recipe's `dataset`), and gets the host's last good copy. In a custom layer the f
 What the host does with them:
 
 - Fetches each feed when the table opens (unless its kept copy is younger than `every_min`) and then every `every_min`. Pages' lists are joined into the first page's answer, so the kept copy has the feed's own shape with every item.
+- Keeps only what the table reads (#921). With a `mapping`, the kept copy is the list alone and each item only the fields the mapping names (and `keep`); without one, every field stays but pictures, `_links` and all of a WordPress category (`wp:term`) but its name.
 - Keeps the last good answer in `.mrstudio/feeds/<name>.json`. A failed fetch leaves it as it was and tries again after a minute, doubling up to `every_min`. `.mrstable` exports leave this folder out, so a table fetches its feeds afresh on another computer.
-- `GET /api/feeds/<name>` gives the kept answer, with `x-feed-fetched` (seconds since 1970). It is public data, so phones may read it. `GET /api/feeds` says how each feed is doing (fetched when, how many items and pages, what went wrong, `needs_source`), and `POST /api/feeds/<name>/refresh` fetches one now, from this computer.
+- `GET /api/feeds/<name>` gives the kept answer, with `x-feed-fetched` (seconds since 1970). It is public data, so phones may read it, and it comes gzipped to a page that takes it (#921). `GET /api/feeds` says how each feed is doing (fetched when, how many items and pages, what went wrong, `needs_source`), and `POST /api/feeds/<name>/refresh` fetches one now, from this computer.
 - A recorded session keeps each answer it read, and its playback shows the feed as it was then; a playback fetches nothing.
 
 ## Services

@@ -898,9 +898,43 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
     };
     // Outside answers are kept while recording and answered from the recording in playback (#523).
     app = app.layer(axum::middleware::from_fn_with_state(state.clone(), feeds_kept));
+    // A feed's answer goes to phones over the network: gzipped when they take it (#921).
+    app = app.layer(axum::middleware::from_fn(gzip_feeds));
     // What only this computer may read or change is settled here, before any route (#504).
     app = app.layer(axum::middleware::from_fn(guard));
     app.with_state(state)
+}
+
+/// A web feed's answer, gzipped for a page that takes it (#921): Göteborg & Co's events are a
+/// few hundred kB of JSON that phones fetch over the room's Wi-Fi.
+async fn gzip_feeds(request: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    let takes_gzip = request.method() == axum::http::Method::GET
+        && hub::feeds::is_feed(request.uri().path())
+        && request.headers().get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("gzip"));
+    let response = next.run(request).await;
+    if !takes_gzip || response.status() != StatusCode::OK || response.headers().contains_key(header::CONTENT_ENCODING) {
+        return response;
+    }
+    let (mut parts, body) = response.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 64 * 1024 * 1024).await else {
+        return (StatusCode::BAD_GATEWAY, "the feed's answer was too large").into_response();
+    };
+    let packed = tokio::task::spawn_blocking(move || {
+        use std::io::Write;
+        let mut gz = flate2::write::GzEncoder::new(Vec::with_capacity(bytes.len() / 4), flate2::Compression::fast());
+        gz.write_all(&bytes).and_then(|()| gz.finish()).map_err(|_| bytes)
+    })
+    .await;
+    match packed {
+        Ok(Ok(gzipped)) => {
+            parts.headers.insert(header::CONTENT_ENCODING, header::HeaderValue::from_static("gzip"));
+            parts.headers.insert(header::VARY, header::HeaderValue::from_static("accept-encoding"));
+            parts.headers.remove(header::CONTENT_LENGTH);
+            axum::response::Response::from_parts(parts, axum::body::Body::from(gzipped))
+        }
+        Ok(Err(bytes)) => axum::response::Response::from_parts(parts, axum::body::Body::from(bytes)),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "could not pack the feed's answer").into_response(),
+    }
 }
 
 /// What the outside answered, kept with a recording and given back in its playback (#523).
@@ -1962,6 +1996,35 @@ async fn ask_service(method: String, url: String, kind: Option<String>, body: By
 #[cfg(test)]
 mod guard_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_feed_goes_gzipped_to_a_page_that_takes_it() {
+        use std::io::Read;
+        use tower::ServiceExt;
+        let body = serde_json::to_vec(&json!({ "events": vec![json!({ "title": "Julkonsert", "place": "Konserthuset" }); 200] })).unwrap();
+        let answer = body.clone();
+        let app: Router = Router::new()
+            .route("/api/feeds/{id}", get(move || async move { ([(header::CONTENT_TYPE, "application/json")], answer) }))
+            .layer(axum::middleware::from_fn(gzip_feeds));
+        let ask = |gzip: bool, path: &str| {
+            let mut request = axum::http::Request::get(path);
+            if gzip {
+                request = request.header(header::ACCEPT_ENCODING, "gzip, deflate, br");
+            }
+            request.body(axum::body::Body::empty()).unwrap()
+        };
+        let packed = app.clone().oneshot(ask(true, "/api/feeds/events")).await.unwrap();
+        assert_eq!(packed.headers()[header::CONTENT_ENCODING], "gzip");
+        let bytes = axum::body::to_bytes(packed.into_body(), usize::MAX).await.unwrap();
+        assert!(bytes.len() * 10 < body.len(), "{} bytes gzipped from {}", bytes.len(), body.len());
+        let mut unpacked = Vec::new();
+        flate2::read::GzDecoder::new(&bytes[..]).read_to_end(&mut unpacked).unwrap();
+        assert_eq!(unpacked, body);
+        // A page that does not take gzip gets it as it is.
+        let plain = app.oneshot(ask(false, "/api/feeds/events")).await.unwrap();
+        assert!(plain.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(axum::body::to_bytes(plain.into_body(), usize::MAX).await.unwrap(), body);
+    }
 
     fn headers(host: &str, origin: Option<&str>) -> HeaderMap {
         let mut headers = HeaderMap::new();

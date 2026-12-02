@@ -283,6 +283,53 @@ export interface WhatsOn {
   items: WhatsOnItem[];
 }
 
+/** The stretches a visitor's phone can list on its own (#921), without moving the table. */
+export const OWN_PERIODS = ['tonight', 'weekend', 'next7'] as const;
+export type OwnPeriod = (typeof OWN_PERIODS)[number];
+
+/**
+ * Everything on in a stretch (#921), by start: a phone's own list ("Tonight") while the table
+ * shows another time. Each is `on` once started, else `coming`; groups count them all.
+ */
+export function whatsOnIn(
+  items: readonly { id: string; start: number; end: number | null; title: string; place?: string | null; group?: string | null; free?: boolean | null; link?: string | null; away_m?: number | null }[],
+  range: [number, number],
+  now: number,
+  label: string,
+  o: { props?: Partial<EventTimeProps>; zone?: string; colours?: Record<string, string>; order?: string[]; max?: number } = {},
+): WhatsOn {
+  const zone = o.zone ?? tableTimeZone();
+  const colours = o.colours ?? {};
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  const list: WhatsOnItem[] = [];
+  for (const item of [...items].sort((a, b) => a.start - b.start)) {
+    if (!inRange(item.start, item.end, range, o.props)) continue;
+    const key = `${item.title}|${item.place ?? ''}|${item.start}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const group = item.group ?? null;
+    counts.set(group ?? '', (counts.get(group ?? '') ?? 0) + 1);
+    // A list over days says which day each is on ("Fri 4 Dec 19:00–21:00").
+    const span = eventSpan(item.start, item.end, zone);
+    const when = /[A-Za-z]/.test(span) ? span : `${new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(item.start))} ${span}`;
+    list.push({ id: item.id, title: item.title, when, place: item.place ?? null, group, colour: group ? (colours[group] ?? null) : null, free: item.free ?? null, link: item.link ?? null, state: item.start <= now ? 'on' : 'coming', start: item.start, away_m: item.away_m ?? null });
+  }
+  const order = o.order ?? [];
+  const names = [...counts.keys()].sort((a, b) => {
+    const ia = order.indexOf(a);
+    const ib = order.indexOf(b);
+    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || (counts.get(b)! - counts.get(a)!);
+  });
+  return {
+    at: range[0],
+    label,
+    total: list.length,
+    groups: names.map((name) => ({ name: name || 'Other', colour: name ? (colours[name] ?? null) : null, count: counts.get(name)! })),
+    items: list.slice(0, o.max ?? 80),
+  };
+}
+
 /** The time of one item at the table, short: the same day "19:00–22:00", else with the days. */
 export function eventSpan(start: number, end: number | null, zone = tableTimeZone()): string {
   const hm = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));

@@ -35,6 +35,7 @@ Pick one place for the repository. At Chalmers that is usually **Chalmers GitLab
 1. Sign in at [git.chalmers.se](https://git.chalmers.se) with your Chalmers account.
 2. **New project**, **Import project**, **Repository by URL**. Paste `https://github.com/snjsomnath/mr-studio-site-template.git` as the address and give the project a name.
 3. Set **Visibility Level** to **Private** before you press **Create project**. GitLab picks **Internal** by itself, which lets everyone with a Chalmers account see the table.
+   The table's automatic check is off on GitLab, so pushes do not send "Pipeline failed" emails. Chalmers GitLab has no runners to run it. A group that has them can turn it on as the template's README says.
 4. Make an access token: your picture at the top, **Edit profile** (or **Preferences**), **Access tokens**, **Add new token**.
 5. Fill it in:
    - **Token name**: such as `MR Studio on my laptop`, and an **Expiration date** (at most a year).

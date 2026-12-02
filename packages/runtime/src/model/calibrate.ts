@@ -238,6 +238,9 @@ export class CalibrationTool {
       case 'flat':
         void this.clear();
         break;
+      case 'pick':
+        if (Number.isFinite(command.u) && Number.isFinite(command.v)) this.pick(command.u!, command.v!);
+        break;
     }
   }
 
@@ -261,6 +264,94 @@ export class CalibrationTool {
     if (!target) return;
     target.image = [Math.min(this.size[0], Math.max(0, position[0])), Math.min(this.size[1], Math.max(0, position[1]))];
     this.solve();
+  }
+
+  // ---- Your own points (#934) -----------------------------------------------
+
+  /** Metres per pixel of the plan, and its height in pixels. */
+  private planScale(): { scale: number; height: number } {
+    const { width_m, height_m } = this.site.extent;
+    const scale = (PLAN_WIDTH - 2 * PLAN_MARGIN) / width_m;
+    return { scale, height: Math.round(height_m * scale) + 2 * PLAN_MARGIN };
+  }
+
+  /**
+   * A tap on the plan, as fractions of its width and height. Near a point already in the list,
+   * it selects that point; anywhere else it adds one of the person's own there: snapped to a
+   * footprint corner close by, at that roof's height, else on the roof or the ground under it.
+   */
+  private pick(u: number, v: number): void {
+    const { width_m, height_m } = this.site.extent;
+    const { scale, height } = this.planScale();
+    const right = (u * PLAN_WIDTH - PLAN_MARGIN) / scale - width_m / 2;
+    const up = height_m / 2 - (v * height - PLAN_MARGIN) / scale;
+    if (Math.abs(right) > width_m / 2 || Math.abs(up) > height_m / 2) return;
+    const r = (this.site.grid.rotation_deg * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(r), Math.sin(r)];
+    const [east, north] = [right * cos + up * sin, -right * sin + up * cos];
+    const reach = 10 / scale;
+    let near = -1;
+    let nearest = reach;
+    this.targets.forEach((t, index) => {
+      const d = Math.hypot(t.point[0] - east, t.point[1] - north);
+      if (d < nearest) [near, nearest] = [index, d];
+    });
+    if (near >= 0) {
+      this.go(near);
+      return;
+    }
+    this.targets.push({ ...this.ownPoint(east, north, 8 / scale), image: null });
+    this.go(this.targets.length - 1);
+  }
+
+  /** The point a person picked, with its height from the twin and a label in words. */
+  private ownPoint(east: number, north: number, snap: number): Landmark {
+    const base = this.model.twin.minZ;
+    const tall = (z: number) => `${Math.round(z - base)} m tall`;
+    let corner: { at: [number, number]; building: number; top: number } | null = null;
+    let closest = snap;
+    for (const footprint of this.footprints ?? []) {
+      const top = this.topOf(footprint.number);
+      if (top === undefined) continue;
+      for (const ring of footprint.rings) {
+        for (const [x, y] of ring) {
+          const d = Math.hypot(x - east, y - north);
+          if (d < closest) [closest, corner] = [d, { at: [x, y], building: footprint.number, top }];
+        }
+      }
+    }
+    if (corner) {
+      return { point: [corner.at[0], corner.at[1], corner.top], building: corner.building, label: `Your point: a roof corner of the building ${tall(corner.top)}, marked on the plan` };
+    }
+    const under = (this.footprints ?? []).find((f) => this.topOf(f.number) !== undefined && inside(f.rings, east, north));
+    if (under) {
+      const top = this.topOf(under.number)!;
+      return { point: [east, north, top], building: under.number, label: `Your point on the roof of the building ${tall(top)}, marked on the plan` };
+    }
+    // Without footprints, or between buildings: the twin's surface nearest the tap.
+    const { twin } = this.model;
+    let z = twin.minZ;
+    let best = Infinity;
+    let roof = false;
+    for (let i = 0; i < twin.kinds.length; i++) {
+      if (twin.kinds[i] !== 0 && twin.kinds[i] !== 1) continue;
+      const d = Math.hypot(twin.positions[i * 3]! - east, twin.positions[i * 3 + 1]! - north);
+      if (d < best) [best, z, roof] = [d, twin.positions[i * 3 + 2]!, twin.kinds[i] === 1 && !this.footprints];
+    }
+    return { point: [east, north, z], label: roof ? `Your point on a roof ${tall(z)}, marked on the plan` : 'Your point on the ground, marked on the plan' };
+  }
+
+  /** The height of a building's highest roof in the twin. */
+  private topOf(building: number): number | undefined {
+    if (!this.tops) {
+      const { twin } = this.model;
+      this.tops = new Map();
+      for (let i = 0; i < twin.kinds.length; i++) {
+        const b = twin.buildings[i]!;
+        if (twin.kinds[i] === 1 && b) this.tops.set(b, Math.max(this.tops.get(b) ?? -Infinity, twin.positions[i * 3 + 2]!));
+      }
+    }
+    return this.tops.get(building);
   }
 
   private skip(): void {
@@ -381,9 +472,9 @@ export class CalibrationTool {
     else if (this.solution) {
       const camera = this.solution.camera;
       status =
-        `${placed} corners placed. The fit is off by ${this.solution.error_px} px on average. ` +
+        `${placed} points placed. The fit is off by ${this.solution.error_px} px on average. ` +
         `The projector is ${this.projectorHeight(camera.position[2])}, with a ${camera.fov_deg.horizontal}° wide image${camera.mirrored ? ', mirrored' : ''}.`;
-    } else status = `${placed} of at least ${MIN_CALIBRATION_PAIRS} corners placed.`;
+    } else status = `${placed} of at least ${MIN_CALIBRATION_PAIRS} points placed.`;
     const done = this.targets.map((t) => t.image !== null);
     const planKey = `${this.current}|${done.map(Number).join('')}|${this.targets.length}`;
     const state: CalibrationState = {
@@ -435,14 +526,6 @@ export class CalibrationTool {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
     if (!show || !this.footprints) return;
-    const { twin } = this.model;
-    if (!this.tops) {
-      this.tops = new Map();
-      for (let i = 0; i < twin.kinds.length; i++) {
-        const b = twin.buildings[i]!;
-        if (twin.kinds[i] === 1 && b) this.tops.set(b, Math.max(this.tops.get(b) ?? -Infinity, twin.positions[i * 3 + 2]!));
-      }
-    }
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.lineJoin = 'round';
     const target = this.targets[this.current];
@@ -466,7 +549,7 @@ export class CalibrationTool {
     g.strokeStyle = '#7dd3fc';
     g.lineWidth = 1.5;
     for (const footprint of this.footprints) {
-      const top = this.tops.get(footprint.number);
+      const top = this.topOf(footprint.number);
       if (top === undefined || footprint.number === target?.building) continue;
       trace(footprint, top);
       g.stroke();
@@ -475,7 +558,7 @@ export class CalibrationTool {
       g.strokeStyle = '#ffd24a';
       g.lineWidth = 2.5;
       for (const footprint of this.footprints) {
-        const top = this.tops.get(footprint.number);
+        const top = this.topOf(footprint.number);
         if (top === undefined || footprint.number !== target.building) continue;
         trace(footprint, top);
         g.stroke();
@@ -488,9 +571,8 @@ export class CalibrationTool {
     const axes = tableAxes(this.site);
     const { width_m, height_m } = this.site.extent;
     // A margin keeps corners on the model's edge whole.
-    const scale = (PLAN_WIDTH - 2 * PLAN_MARGIN) / width_m;
+    const { scale, height } = this.planScale();
     const ratio = 2;
-    const height = Math.round(height_m * scale) + 2 * PLAN_MARGIN;
     const plan = document.createElement('canvas');
     plan.width = PLAN_WIDTH * ratio;
     plan.height = height * ratio;
@@ -609,4 +691,17 @@ export class CalibrationTool {
 /** What the controllers hear when the tool closes. */
 function closedState(): CalibrationState {
   return { open: false, index: 0, count: 0, label: '', status: '', problem: false, placed: 0, needed: MIN_CALIBRATION_PAIRS, done: [], solved: false, showModel: false, preview: false, planKey: '' };
+}
+
+/** Whether a point is inside a footprint, by the even-odd rule over all its rings. */
+function inside(rings: [number, number][][], x: number, y: number): boolean {
+  let hit = false;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i]!;
+      const [xj, yj] = ring[j]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    }
+  }
+  return hit;
 }

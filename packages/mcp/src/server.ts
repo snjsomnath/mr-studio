@@ -6,7 +6,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 
 import { changelogVersions, loadCatalog, type Catalog, type CoreOptions, type LayerEntry } from './core.ts';
-import { buildCapabilities, closestIds, parsePatterns, rank, withSite, type Capability } from './capabilities.ts';
+import { buildCapabilities, closestIds, didYouMeanLine, parsePatterns, rank, withSite, type Capability } from './capabilities.ts';
 import { assessExperience, buildExperience, type BuildResult, type ExperiencePlan } from './experience.ts';
 import { DEV_KINDS, DUPLICATE_AT, KIND_ALIASES, searchIssues, submitDevDraft, writeDevDraft, type DevKind, type DevRequest, type SubmitOutcome } from './devrequests.ts';
 import { checkLayerPackage, searchSdk } from './devlayer.ts';
@@ -76,12 +76,41 @@ export interface ToolError {
 
 /** Every tool's result carries at least these; the rest of the fields are the tool's own. */
 const RESULT = z.looseObject({
-  ok: z.boolean().describe('false when the tool refused or failed; then error says why'),
+  ok: z.boolean().describe('false: refused or failed, see error'),
   summary: z.string().describe('One line on what happened'),
   error: z
     .object({ code: z.string(), message: z.string(), recoverable: z.boolean(), next: z.array(z.string()) })
     .optional(),
 });
+
+/** Every tool's `site`: the table folder (#858). */
+const SITE = z.string().describe('Table folder (holds site.json)');
+
+const ISSUE = z.object({ level: z.enum(['error', 'warning', 'note']), path: z.string(), message: z.string() });
+
+/**
+ * The main tools' own result fields (#858), on top of RESULT, so a client can rely on them. Each is
+ * optional because a tool answers differently per action or part; the description says when.
+ */
+const OUTPUT: Record<string, z.ZodTypeAny> = {
+  // get_table: by part. summary: name, data, custom, scene, issues; files: files; full: scene, issues, manifest.
+  get_table: RESULT.extend({
+    name: z.string().optional(),
+    custom: z.array(z.string()).optional(),
+    scene: z.union([z.array(z.looseObject({ index: z.number(), id: z.string(), use: z.string(), name: z.string() })), z.record(z.string(), z.unknown())]).optional(),
+    issues: z.array(ISSUE).optional(),
+    files: z.array(z.looseObject({ path: z.string(), kind: z.string(), used_by: z.array(z.string()) })).optional(),
+  }),
+  check_table: RESULT.extend({
+    valid: z.boolean().optional(),
+    issues: z.array(ISSUE).optional(),
+    cli: z.looseObject({ ran: z.boolean(), ok: z.boolean().optional() }).optional(),
+  }),
+  plan_experience: RESULT.extend({
+    verdict: z.enum(['buildable', 'buildable_with_setup', 'partly_buildable', 'needs_development']).optional(),
+    next: z.array(z.string()).optional(),
+  }),
+};
 
 function asFields(data: unknown): Record<string, unknown> {
   if (data === undefined) return {};
@@ -315,13 +344,13 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (key === 'patterns') return reply('Experience patterns: read one with read_doc "patterns/<id>".', patterns().map((p) => ({ id: p.id, name: p.name, uses: p.capabilities })));
       if (key.startsWith('patterns/')) {
         const p = patterns().find((x) => x.id === key.slice(9));
-        return p ? { ...reply(`Pattern '${p.id}'.`, { name: key }), content: [{ type: 'text' as const, text: p.text }] } : fail(`No pattern '${key.slice(9)}'. Patterns: ${patterns().map((x) => x.id).join(', ')}`, undefined, { code: 'unknown_doc' });
+        return p ? { ...reply(`Pattern '${p.id}'.`, { name: key }), content: [{ type: 'text' as const, text: p.text }] } : fail(`No pattern '${key.slice(9)}'.${didYouMeanLine(patterns().map((x) => x.id), key.slice(9))} Patterns: ${patterns().map((x) => x.id).join(', ')}`, undefined, { code: 'unknown_doc', next: ['Call read_doc "patterns" to list them.'] });
       }
       if (key === 'schema/recipe') return reply('The recipe vocabulary for design_look.', RECIPE_VOCABULARY);
       if (key === 'schema/site') return reply('The keys site.json takes at each level.', catalog.siteSchema ?? {});
       if (key === 'data-formats') return { ...reply('Data formats.', { name: key }), content: [{ type: 'text' as const, text: DATA_FORMATS.map((f) => `## ${f.name} (\`${f.dataset}\`, ${f.files})\n\n${f.example}`).join('\n\n') }] };
       const text = catalog.docs[key] ?? catalog.docs[`contracts/${key}`];
-      return text ? { ...reply(`Doc '${name}'.`, { name, text }), content: [{ type: 'text' as const, text }] } : fail(`No doc '${name}'. Docs: ${Object.keys(catalog.docs).join(', ')}`, undefined, { code: 'unknown_doc' });
+      return text ? { ...reply(`Doc '${name}'.`, { name, text }), content: [{ type: 'text' as const, text }] } : fail(`No doc '${name}'.${didYouMeanLine([...reference, ...Object.keys(catalog.docs)], key)}`, { docs: [...reference, ...Object.keys(catalog.docs)] }, { code: 'unknown_doc', next: ['Read one of the names suggested, or call read_doc with no name to list them all.'] });
     },
   );
 
@@ -382,7 +411,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     },
     async ({ layer, site }) => {
       const found = findLayer(catalog, site ? at(site) : null, layer);
-      if (!found) return fail(`No layer '${layer}'. Core layers: ${catalog.layers.map((l) => l.id).join(', ')}`, undefined, { code: 'unknown_layer', next: ['Pick one of the core layers, or explore and plan_experience for something new.'] });
+      if (!found) return fail(`No layer '${layer}'.${didYouMeanLine(catalog.layers.map((l) => l.id), layer)} Core layers: ${catalog.layers.map((l) => l.id).join(', ')}.`, undefined, { code: 'unknown_layer', next: ['Pick one of the core layers, or explore and plan_experience for something new.'] });
       return reply(`${found.manifest.name} (${found.origin} layer). Params are the control ids; set them in the site's layer entry.`, found.manifest);
     },
   );
@@ -478,7 +507,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const c = caps.find((x) => x.id === key || (x.use !== undefined && x.use === id));
       if (!c) {
         const near = closestIds(caps, id);
-        return fail(`No capability '${id}'.`, { similar: near }, { code: 'unknown_capability', next: ['Use one of the similar ids, or explore with a goal.'] });
+        return fail(`No capability '${id}'.${didYouMeanLine(near, id)}`, { similar: near }, { code: 'unknown_capability', next: ['Use one of the similar ids, or explore with a goal.'] });
       }
       const layer = c.kind === 'layer' && c.use ? findLayer(catalog, site ? at(site) : null, c.use) : undefined;
       const controls = layer ? (layer.manifest.controls ?? []).map((control) => {
@@ -528,9 +557,9 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     notes: z.string().optional().describe('The guide\'s words, shown only on the guide\'s phone'),
   });
   const PLAN = {
-    title: z.string(),
+    title: z.string().describe('The experience\'s name; a guided tour is named after it'),
     goal: z.string().describe('What people should leave understanding, having seen or having said'),
-    audience: z.string().optional(),
+    audience: z.string().optional().describe('Who stands at the table, e.g. "residents at a workshop", "school classes"'),
     steps: z.array(STEP).min(1),
     at_rest: z.array(z.string()).optional().describe('Layers playing when nobody touches the controller, e.g. ["cars", "trees"]'),
     needs: z.array(z.string()).optional().describe('Other things the experience needs that are not a step, e.g. "people vote on each other\'s ideas"'),
@@ -561,7 +590,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       title: 'Build an experience plan',
       description:
         'Build the parts of an experience plan that exist, in one validated change to the site: a layer for each buildable step (an existing instance is reused), the layers inside them, the layers at rest, and, for two or more steps, a guided sequence (a slideshow named after the plan) with each step\'s settings, title, controller text and notes. Steps that need development or run into a constraint are skipped and listed with their gaps; nothing that does not exist is written. Call plan_experience first and show the person the result.',
-      inputSchema: { site: z.string(), ...PLAN },
+      inputSchema: { site: SITE, ...PLAN },
     },
     async ({ site, ...plan }) => {
       const a = assessFor(plan as ExperiencePlan, site);
@@ -629,7 +658,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Read a site',
       description: "Read a site's site.json, its scene (layers bottom to top with effective params) and its current problems.",
-      inputSchema: { site: z.string().describe('Site folder') },
+      inputSchema: { site: SITE },
     },
     async ({ site }) => {
       const dir = at(site);
@@ -662,7 +691,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         `Change site settings other than the scene. Settable in this core: ${editable.join(', ')}. Among them: table (size, tile_cm, front, ribbons, glow: the ambient glow around the model, intro: build (the default), fade or zoom, how the table opens, intro_sound: reveal (the default), bloom or sunrise, the opening's music, intro_length: short, normal (the default) or long, how long the opening lasts), scene sources (buildings, terrain, trees, cell_m), basemap (style, black and white, brightness), branding (title, logo, welcome line, languages, translations), palette, display (quality, sounds: the interface sounds' volume 0 to 1) and tv (including about: the table's Credits page, { title, text, credits: [{ role, name, note }] }, the people who made this table; a layer's own credit is its button.credit, set with the layer tools). Objects are merged one level deep; null removes a key. The change is refused if it makes the site invalid. Use the layer tools for the scene.`,
       inputSchema: {
-        site: z.string().describe('Site folder'),
+        site: SITE,
         set: z.record(z.string(), z.unknown()).describe('e.g. { "branding": { "title": "Harbour 2040" }, "basemap": { "background": "#101418" } }'),
       },
     },
@@ -710,7 +739,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'List saved versions of a table',
       description: 'The versions of site.json the MR Studio app keeps on this computer (its Version history, the last 200 changes), newest first: who made each (editor, controller, mcp, import, outside, history) and what it changed. Empty for a table the app has not opened on this computer.',
-      inputSchema: { site: z.string().describe('Site folder'), limit: z.number().int().positive().optional().describe('How many (default 20)') },
+      inputSchema: { site: SITE, limit: z.number().int().positive().optional().describe('How many (default 20)') },
     },
     async ({ site, limit }) => {
       const versions = listVersions(at(site)).slice(0, limit ?? 20);
@@ -724,7 +753,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Go back to a saved version',
       description: 'Puts back a version from history. The app records it as a new version on top ("Went back to: …"), so nothing is lost and Undo in the editor takes it back. Ask the person first: it replaces the current layers and settings.',
-      inputSchema: { site: z.string().describe('Site folder'), revision: z.number().int().positive().describe('The rev from list_versions') },
+      inputSchema: { site: SITE, revision: z.number().int().positive().describe('The rev from list_versions') },
     },
     async ({ site, revision }) => {
       try {
@@ -751,13 +780,13 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         const j = Array.isArray(layer?.items) ? layer.items.findIndex((item) => item?.id === id) : -1;
         if (j >= 0) return { list: layer.items!, i: j, parent: layer };
       }
-      return `No layer or item '${id}'. Ids: ${instanceIds(manifest).join(', ') || 'none'}.`;
+      return `No layer or item '${id}'.${didYouMeanLine(instanceIds(manifest), id)} Ids: ${instanceIds(manifest).join(', ') || 'none'}.`;
     }
     if (index !== undefined) return index >= 0 && index < layers.length ? { list: layers, i: index } : `No layer at index ${index}; the scene has ${layers.length}.`;
     if (!use) return 'Give id, index or use.';
     const hits = layers.map((l, i) => (l.use === use ? i : -1)).filter((i) => i >= 0);
     if (hits.length === 1) return { list: layers, i: hits[0]! };
-    return hits.length ? `'${use}' appears ${hits.length} times; give its id (${hits.map((i) => layers[i]!.id).join(', ')}).` : `'${use}' is not in the scene (${layers.map((l) => l.use).join(', ') || 'empty'}).`;
+    return hits.length ? `'${use}' appears ${hits.length} times; give its id (${hits.map((i) => layers[i]!.id).join(', ')}).` : `'${use}' is not in the scene.${didYouMeanLine([...layers.map((l) => l.use), ...instanceIds(manifest)], use)} The scene: ${layers.map((l) => l.id).join(', ') || 'empty'}.`;
   }
 
   function editScene(site: string, edit: (manifest: SiteManifest) => string | { message: string; issues?: Issue[] }): Content {
@@ -773,13 +802,16 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     }
     manifest.layers = Array.isArray(manifest.layers) ? manifest.layers : [];
     const result = edit(manifest);
-    if (typeof result === 'string') return fail(result, undefined, { code: 'not_found', next: ['Call get_table to see the scene and its ids.'] });
+    if (typeof result === 'string') return fail(result, undefined, { code: 'not_found', next: ['Call get_table for the scene and its ids, or explore (action layers) for layers to add.'] });
     // A refusal never repeats the success line it would have had (#321): say what was refused and why.
     const next = ['Fix the issues listed and call the tool again; nothing was written.'];
-    if (result.issues?.some((i) => i.level === 'error')) return fail('Not saved: the values given are not valid.', { attempted: result.message, issues: result.issues }, { code: 'invalid_params', next });
+    // Name the errors themselves, never the success line or notes the change would have had (#858).
+    const why = (list: Issue[]) => list.filter((i) => i.level === 'error').slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ');
+    const bad = result.issues?.filter((i) => i.level === 'error') ?? [];
+    if (bad.length) return fail(`Not saved, nothing was written. ${why(bad)}.`, { saved: false, issues: bad }, { code: 'invalid_params', next });
     const issues = validateManifest(manifest, dir, catalog);
     const errors = issues.filter((i) => i.level === 'error' && /^(layers|custom)/.test(i.path));
-    if (errors.length) return fail('Not saved: the change would leave the scene invalid.', { attempted: result.message, issues: errors }, { code: 'would_invalidate', next });
+    if (errors.length) return fail(`Not saved, nothing was written: the change would leave the scene invalid. ${why(errors)}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next });
     writeSite(dir, manifest, result.message.replace(/\.$/, ''));
     const scene = manifest.layers.map(
       (l, i) => `${i}: ${l.id} (${l.use})${l.active ? ' active' : ''}${l.items?.length ? `, items ${l.items.map((item) => item.id).join(', ')}` : ''}${l.steps?.sequence?.length ? `, ${l.steps.sequence.length} steps` : ''}`,
@@ -794,7 +826,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         "Add a core layer, a site layer (./layers/<name>) or a custom layer (custom:<id>) to the scene with optional params and start state. Params are checked against the layer's controls. Layers are drawn bottom to top; position defaults to the top. With parent, the layer becomes an item of that layer instead: it shows only while that layer is open (for example public transport inside a sun study) and has no button of its own.",
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         use: z.string().describe('Core layer id, ./layers/<name> or custom:<id>'),
         id: z.string().optional().describe('Instance id; default the layer id, then -2, -3…'),
         parent: z.string().optional().describe('Id of the layer this becomes an item of'),
@@ -807,7 +839,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     async ({ site, use, id, parent, active, params, position, stack }) =>
       editScene(site, (m) => {
         const layer = findLayer(catalog, at(site), use, m);
-        if (!layer) return `No layer '${use}'. Core layers: ${catalog.layers.map((l) => l.id).join(', ')}. For something new, use explore and plan_experience.`;
+        if (!layer) return `No layer '${use}'.${didYouMeanLine([...catalog.layers.map((l) => l.id), ...Object.keys(m.custom ?? {}).map((c) => `custom:${c}`)], use)} Core layers: ${catalog.layers.map((l) => l.id).join(', ')}. For something new, use explore and plan_experience.`;
         const checked = params ? checkParams(layer, params, 'params') : { issues: [], cleaned: undefined };
         const name = id ?? freeId(m, use);
         if (instanceIds(m).includes(name)) return `'${name}' is already the id of a layer or item; give another id.`;
@@ -838,7 +870,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         "Set params, the start state and the controller button of a layer or item already in the scene. Params merge into the existing overrides (null removes one) unless replace_params is true. The button's fields (name, description, icon, side, group, order, credit: a credit line under its name, legend: auto, full, compact or off) merge the same way; items have no button.",
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         ...target,
         active: z.boolean().optional(),
         params: z.record(z.string(), z.unknown()).optional(),
@@ -891,7 +923,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         "Move a layer or item to another position. Index 0 is drawn at the bottom, the last on top; a layer's items move with it. With parent, the entry becomes an item of that layer; with parent null, an item becomes a layer of the scene.",
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         ...target,
         to: z.number().int().describe('New index in the target list'),
         parent: z.string().nullable().optional().describe('Layer to move it into; null for the scene itself; left out keeps it where it is'),
@@ -924,7 +956,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Remove a layer from the scene',
       description: "Remove one layer (with its items) or one item. Sequence steps that showed it are removed too.",
-      inputSchema: { site: z.string(), ...target },
+      inputSchema: { site: SITE, ...target },
     },
     async ({ site, id, index, use }) =>
       editScene(site, (m) => {
@@ -952,7 +984,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         'Set or clear a layer\'s steps: mode (manual or timed), loop, reveal (what Next does after a step\'s sub-steps: stop or then-next), the sequence\'s default transition and transition_s and, for a sequence such as the slideshow, the sequence of steps. Each step shows another layer of the scene or one of the sequence\'s own items, by id, with optional params for that step only, duration_s, transition (cut, fade or dip: through the empty map) and transition_s, next, title, description, source and notes. notes are the presenter\'s words for that step: they show on the guide\'s phone (/guide) and in the editor, never on the table or the controller. Replaces the whole steps object; null clears it.',
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         ...target,
         steps: z.record(z.string(), z.unknown()).nullable().describe('e.g. { "mode": "manual", "loop": true, "sequence": [{ "layer": "sunlight", "params": { "hour": 9 }, "title": "Morning", "notes": "Ask who walks here before work." }] }'),
       },
@@ -976,7 +1008,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         'Save (or with recipe null, remove) a custom layer in the site: a recipe of blocks the runtime draws without code. A recipe has name, description, icon, category, data (each { id, and one of dataset | path | wms { url, layers, styles, format, source } | tiles }), look, motion and interaction (each a list of { id, block, data?, on?, props }), enter (cut or fade), controls (as in layer.json, with bind: "look.<block id>.<prop>", or "filter.<look id>.<column>" to show only matching features), interaction tap-info (props label, name, facts: the features become pickable, their facts on the controller), timeline motion series (columns in time order, coloured in turn, with time_play/time_at controls), legend and attract. Leave legend out and it is worked out from the looks and their data, as the editor does. The table is 2D only. Then add it to the scene with edit_layer (action add) use "custom:<id>". The block names are in docs/blocks.md.',
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         id: z.string().describe('Custom layer id: lowercase letters, digits and dashes'),
         recipe: z.record(z.string(), z.unknown()).nullable(),
       },
@@ -1023,7 +1055,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       title: 'Bring data into a site',
       description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, walkways, data:roads), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, the columns and their values, issues, blockers), so a file can be looked at before anything changes; with write it saves the file into data/ and points site.json at it (scene.* or data.<name>). Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         target: z.string().describe(TARGETS),
         file: z.string().optional().describe('Path of the file on this computer'),
         source: z.enum(['file', 'osm', 'elevation']).optional().describe("Default file; osm or elevation fetch for the table's area"),
@@ -1084,7 +1116,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Add a picture or video to a site',
       description: "Copy a picture (PNG, JPEG, WebP, GIF) or video (MP4, WebM) into the site's data/media/, with the same checks as the editor, and return the path to use in a media layer or slide step. Needs the MR Studio app or the mrstudio command line.",
-      inputSchema: { site: z.string(), file: z.string().describe('Path of the file on this computer') },
+      inputSchema: { site: SITE, file: z.string().describe('Path of the file on this computer') },
     },
     keepFile('media'),
   );
@@ -1094,7 +1126,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Add a sound to a site',
       description: "Copy a sound (WAV, MP3, OGG, M4A) into the site's data/sounds/, with the same checks as the editor, and return the path a points dataset names for a sound motion. Needs the MR Studio app or the mrstudio command line.",
-      inputSchema: { site: z.string(), file: z.string().describe('Path of the file on this computer') },
+      inputSchema: { site: SITE, file: z.string().describe('Path of the file on this computer') },
     },
     keepFile('sound'),
   );
@@ -1106,7 +1138,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         "Make a starter pack (#450): the table's outline, tile grid, building footprints, street network, projection area and at-a-glance boxes as files to draw on in other programs, in one zip with a README of steps per program and how to bring the result back. QGIS gets GeoJSON (WGS84) and a picture placed by a world file; Illustrator a layered SVG at the table's real size (its \"MR Studio guides\" group is dropped when the drawing comes back as a Masterplan); Photoshop one transparent PNG per feature; PowerPoint a one-slide .pptx the table's shape. The table canvas is exactly the table's frame, so a picture (Picture or video layer, fit stretch), a drawing (Masterplan) or data made on it comes back in place; the projection canvas adds the projector's margins. Use it when a team wants to make a layer's art or data outside MR Studio. Same as the editor's File, Export starter pack. Needs the MR Studio app or the mrstudio command line.",
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         out: z.string().describe('The zip to write, for example "Lindholmen starter pack.zip"'),
         features: z.array(z.enum(['table', 'tiles', 'buildings', 'streets', 'projection', 'glance'])).optional().describe('Default table, tiles, buildings, streets'),
         apps: z.array(z.enum(['qgis', 'illustrator', 'photoshop', 'powerpoint'])).optional().describe('Default all four'),
@@ -1137,7 +1169,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         'What is in the site\'s data/ folder: datasets (GeoJSON, CSV) with feature counts, geometry types, columns (numbers with their range, text with its values when there are few) and bounds; pictures, video and sounds; 3D models. Each file says which site.json keys use it, so unused files and the right column for a custom layer\'s "by" are plain. Use the paths as they are in params, scene, data and recipes.',
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         kind: z.enum(['geojson', 'csv', 'picture', 'video', 'sound', 'model', 'raster', 'other']).optional().describe('Only this kind'),
       },
     },
@@ -1161,7 +1193,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Validate a site',
       description: 'Check a site against the site and layer contracts: keys, geometry, data paths, layer ids, params. Also runs `mrstudio validate` (the app\'s own check, which bakes the scene) when the CLI is installed.',
-      inputSchema: { site: z.string(), run_cli: z.boolean().optional().describe('Run the mrstudio CLI too (default true when found)') },
+      inputSchema: { site: SITE, run_cli: z.boolean().optional().describe('Run the mrstudio CLI too (default true when found)') },
     },
     async ({ site, run_cli }) => {
       const dir = at(site);
@@ -1188,7 +1220,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       title: 'How to preview a site',
       description:
         'How to see a site running on this computer (Windows or macOS): with the installed MR Studio app (the usual way), or with the mrstudio CLI on a free port so it does not clash with the running app. Returns the command or steps and the URLs of the editor, table, controller, guide\'s phone, phone and dev views. Starts nothing.',
-      inputSchema: { site: z.string(), lan: z.boolean().optional().describe('Let phones on the local network join') },
+      inputSchema: { site: SITE, lan: z.boolean().optional().describe('Let phones on the local network join') },
     },
     async ({ site, lan }) => {
       const plan = await previewPlan(at(site), catalog, { lan: lan === true });
@@ -1248,7 +1280,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         "Create a layer with its own code inside a site, for what recipes and existing layers cannot do (check explore and design_look first). Runs `mrstudio layer new`: <site>/layers/<id>/ with layer.json, src/index.ts (table(), a primary action, a stat panel bound to ctx.publish and a custom panel), locales/sv.json, build.mjs and a README. With plain: true, index.js in plain JavaScript instead, which needs no build and no Node anywhere. It runs in the installed app without changing the core. Then edit the files, check_layer, build_layer, edit_layer (action add) with use './layers/<id>', and preview_layer. Needs the mrstudio command line.",
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         id: z.string().describe('Lowercase letters, digits and dashes: energy-flows'),
         name: z.string().optional().describe('Its name on buttons and in the palette'),
         plain: z.boolean().optional().describe('Plain JavaScript in index.js, loaded as it is: no build step and no Node on any computer (#680). The SDK is globalThis.MRStudio.sdk. Best for a table whose computers have no Node, such as a managed studio PC.'),
@@ -1284,7 +1316,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       title: 'Check a site code layer against the rules',
       description:
         "Checks a site layer before it goes on a table: layer.json (api, id, controls, TV panels and a stage made of panels within the density budget or a map stage with at most 4 chip or tile panels, control and map panels naming real controls and tools, team widgets declared, text lengths), every word people see in locales/sv.json, the code (no longitudes and latitudes of a place, no talking to surfaces or the host behind ctx's back, only '@mrstudio/sdk' from the core), what it needs of the site (datasets, services, kernels), and whether dist/index.js is newer than its source. A layer whose stage is a map or panels may be layer.json alone, with no code to build. Writes nothing.",
-      inputSchema: { site: z.string(), id: z.string() },
+      inputSchema: { site: SITE, id: z.string() },
     },
     async ({ site, id }) => {
       if (!existsSync(join(layerDir(site, id), 'layer.json'))) return fail(`No layer package layers/${id} in this site.`, undefined, { code: 'not_found', next: ['create_layer makes one.'] });
@@ -1302,7 +1334,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       title: 'Build a site code layer',
       description:
         "Bundles a site layer's src/ into dist/index.js with `mrstudio layer build` (esbuild; npm install on the first build), which is what the app loads; commit dist/ so the table's computer needs no Node. Returns the build's errors when it fails, and the layer's checks when it builds. Needs the mrstudio command line and Node 20+ on this computer.",
-      inputSchema: { site: z.string(), id: z.string() },
+      inputSchema: { site: SITE, id: z.string() },
     },
     async ({ site, id }) => {
       const cli = findCli(catalog);
@@ -1324,7 +1356,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       title: 'How to see a site layer running',
       description:
         "How to see a site layer on this computer: the dev view (/dev) opens the live table with the Developer workbench beside it (every widget at every size with its cost in reads, live shared values and params with bindings to copy, the controller as the 46-inch screen shows it, an action log, and problems such as refused panels or unpublished bindings); the composer (/compose) and editor show it too. Says first whether the layer is built and in the scene. Starts nothing.",
-      inputSchema: { site: z.string(), id: z.string(), lan: z.boolean().optional() },
+      inputSchema: { site: SITE, id: z.string(), lan: z.boolean().optional() },
     },
     async ({ site, id, lan }) => {
       if (!existsSync(join(layerDir(site, id), 'layer.json'))) return fail(`No layer package layers/${id} in this site.`, undefined, { code: 'not_found', next: ['create_layer makes one.'] });
@@ -1345,7 +1377,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         "Declare a model or API a site's code layers reach through the host (site.json \"services\"): a program the host starts with the table and keeps running (run: cwd, command with {port} and {python}, optional venv and requirements, env, health path) or a service elsewhere (url). Layers name it in requires.services and call ctx.service(id).get / post / job; the host caches the last answers, so the table still plays them when the service is down. Replaces a service with the same id. Keys go in the app's Sources and keys, never here. See samples/service-example.",
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         id: z.string().describe('What layers call it by: ecom'),
         name: z.string().optional(),
         url: z.string().optional().describe('A service that runs elsewhere: https://ecom.example.org'),
@@ -1386,7 +1418,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         "A dataset from a web feed (site.json \"feeds\", #820): the host fetches it through a connection in the app's Sources and keys (source: its id; the person adds it there as a Data feed, with any key), page by page, every every_min minutes, and keeps the last good copy so the table works offline. Layers read it by name like any dataset (a custom layer's data { dataset: name }). The mapping says which field fills each role of an item (" + FEED_ROLES.join(', ') + "), as dotted paths in the rows, plus keep (other fields to carry; pictures never are). Give sample (an open https address of the feed, or a file of one of its answers) to see its fields and a guessed mapping; leave mapping out to save the guess, then call again with corrections. Reads JSON, GeoJSON, CSV, iCal and schema.org Event JSON-LD. Items with no coordinates take their spot from the feed's venue list (#825, data/<name>-venues.csv): the sample lists unknown_places, and venues adds positions for them (never guess one: ask the person or use a position they give). Replaces a feed of the same name, keeping its venue list.",
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         name: z.string().describe('The dataset name layers use: events'),
         preset: z.enum(FEED_PRESETS.map((p) => p.id) as [string, ...string[]]).optional().describe('A ready-made feed (#833): goteborg-co fills in the source, address, pages, groups and credit for Göteborg & Co events (open, no key; the person adds "Göteborg & Co events" in Sources and keys). The answer carries layer_recipe, its Events layer, for save_custom_layer'),
         source: z.string().optional().describe("The Sources connection's id, such as goteborg-co. Required without preset"),
@@ -1615,7 +1647,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   const task = <S extends z.ZodRawShape>(name: string, config: { title: string; description: string; inputSchema: S }, cb: (args: z.infer<z.ZodObject<S>>, extra: any) => Promise<Content>) => {
     const annotations = TASK_ANNOTATIONS[name];
     if (!annotations) throw new Error(`Task tool '${name}' has no entry in TASK_ANNOTATIONS`);
-    server.registerTool(name, { ...config, outputSchema: RESULT as any, annotations: { title: config.title, ...annotations } }, cb as any);
+    server.registerTool(name, { ...config, outputSchema: (OUTPUT[name] ?? RESULT) as any, annotations: { title: config.title, ...annotations } }, cb as any);
   };
   const inner = async (name: string, args: Record<string, unknown>, extra: any): Promise<Content> => {
     const t = impl.get(name)!;
@@ -1644,7 +1676,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Explore what MR Studio can do',
       description:
-        'Start here. With a goal in plain words ("residents see how a new block shades the courtyards"), ranked capabilities: layers, blocks, kernels, site features and constraints, each with its status from the code (available, needs_setup, planned, unsupported), what it needs and what each surface does. A planned or unsupported one is a request, never something to configure. action: find (default with a goal), explore (default without: what MR Studio is and this core), describe (one capability or layer by id, e.g. "sunlight" or "site:ribbons", with a layer\'s controls), suggest (features that fit an idea and a table, each with the call that switches it on; offer, never apply unasked), layers (every layer, with the planned ones), explore (action whats_new) (the changelog, newest first).',
+        'Start here. With a goal in plain words ("residents see how a new block shades the courtyards"), ranked capabilities: layers, blocks, kernels, site features and constraints, each with its status from the code (available, needs_setup, planned, unsupported), what it needs and what each surface does. A planned or unsupported one is a request, never something to configure. action: find (default with a goal), overview (default without: what MR Studio is and this core), describe (one capability or layer by id, e.g. "sunlight" or "site:ribbons", with a layer\'s controls), suggest (features that fit an idea and a table, each with the call that switches it on; offer, never apply unasked), layers (every layer, with the planned ones), whats_new (the changelog, newest first).',
       inputSchema: {
         action: z.enum(['find', 'overview', 'describe', 'suggest', 'layers', 'whats_new']).optional(),
         goal: z.string().optional().describe('The idea or question, in the person\'s words'),
@@ -1722,7 +1754,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       title: 'Read a table',
       description:
         'Read a table. part: summary (default: name, place, the scene bottom to top with ids, what each overrides, and problems), settings (everything in site.json but the scene), files (what is in data/: each dataset\'s features, geometry and columns with their values, pictures and sounds, and what uses each), layer:<id> (one layer with its effective params, or a custom layer\'s recipe), full (all of it, long).',
-      inputSchema: { site: z.string().describe('Table folder'), part: z.string().optional().describe('summary, settings, files, layer:<id> or full') },
+      inputSchema: { site: SITE, part: z.string().optional().describe('summary, settings, files, layer:<id> or full') },
     },
     async ({ site, part }, extra) => {
       const p = part ?? 'summary';
@@ -1738,7 +1770,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         const id = p.slice(6);
         const all = scene.flatMap((l: any) => [l, ...(l.items ?? [])]);
         const hit = all.find((l: any) => l.id === id) ?? all.find((l: any) => l.use === id);
-        if (!hit) return fail(`No layer '${id}'. Ids: ${all.map((l: any) => l.id).join(', ')}.`, undefined, { code: 'not_found', next: [] });
+        if (!hit) return fail(`No layer '${id}'.${didYouMeanLine(all.flatMap((l: any) => [l.id, l.use]), id)} Ids: ${all.map((l: any) => l.id).join(', ')}.`, undefined, { code: 'not_found', next: ['Use one of the ids listed.'] });
         const recipe = String(hit.use).startsWith('custom:') ? manifest.custom?.[String(hit.use).slice(7)] : undefined;
         return reply(`${hit.name} (${hit.id}).`, { ...hit, ...(recipe ? { recipe } : {}) });
       }
@@ -1812,7 +1844,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       description:
         'Make a custom layer from the table\'s data with no code, check it and (add, default true) put it in the scene. A recipe: name, description, icon, data [{ id, dataset: "<data name>" | path: "data/x.geojson" }], look [{ id, block: points | lines | fill | raster, data: <data id>, props }], optional motion and interaction. A colour is "@accent", "#rrggbb", { by: <column>, kind: "category" } or { by: <column>, kind: "number", ramp, classes: continuous | equal | quantile, count }; a size { by: <column>, range: [2, 8] } (millimetres on the table; points radius_mm, lines width_mm). Example: { name: "Building use", data: [{ id: "b", dataset: "buildings" }], look: [{ id: "f", block: "fill", data: "b", props: { color: { by: "kind", kind: "category" } } }] }. Take columns from get_table part files. The legend is worked out for you. recipe null removes it. Full vocabulary: read_doc "schema/recipe".',
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         id: z.string().describe('Lowercase letters, digits and dashes'),
         recipe: z.record(z.string(), z.unknown()).nullable(),
         add: z.boolean().optional().describe('Put it in the scene when it is not there yet (default true)'),
@@ -1843,7 +1875,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       title: 'Bring files into a table',
       description: `Bring a file into a table, with the editor's own checks. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, walkways, data:roads) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ and points site.json at it. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
       inputSchema: {
-        site: z.string(),
+        site: SITE,
         kind: z.enum(['data', 'picture', 'video', 'sound']).optional(),
         file: z.string().optional().describe('Path of the file on this computer'),
         target: z.string().optional().describe('For data: buildings, trees, walkways, trips, terrain or data:<name>'),
@@ -1868,7 +1900,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Change table settings',
       description: impl.get('update_site') ? `Change the table's settings other than the scene, in sections: ${editable.join(', ')}. branding: title, logo, welcome (the controller's line), languages (["sv", "en"]: the first is where visitors start), translations ({ "sv": { "<English words>": "<Swedish>" } } for the table's own words, button names included). table: size, front, ribbons (strips in the projector's margin), glow, intro, intro_sound, intro_length. basemap: style, black and white, brightness. palette, display, tv (with about.credits). Objects merge one level deep; null removes a key. Refused, with nothing written, if it would make the table invalid. Full list: read_doc "contracts/site".` : '',
-      inputSchema: { site: z.string(), set: z.record(z.string(), z.unknown()).describe('e.g. { "branding": { "languages": ["sv", "en"] } }') },
+      inputSchema: { site: SITE, set: z.record(z.string(), z.unknown()).describe('e.g. { "branding": { "languages": ["sv", "en"] } }') },
     },
     async (args, extra) => inner('update_site', args, extra),
   );
@@ -1878,7 +1910,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Check a table',
       description: 'Check a table against the site and layer contracts (keys, data paths, layer ids, params, recipes) and run the app\'s own check (`mrstudio validate`, which bakes the scene) when it is installed. Do this after every change and fix each error. preview: true also says how to see it running on this computer, with the URLs of the table, controller and phone views.',
-      inputSchema: { site: z.string(), preview: z.boolean().optional() },
+      inputSchema: { site: SITE, preview: z.boolean().optional() },
     },
     async ({ site, preview }, extra) => {
       const checked = await inner('validate_site', { site }, extra);
@@ -1895,7 +1927,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Saved versions of a table',
       description: 'action list (default): the versions of site.json the MR Studio app keeps on this computer, newest first, with who made each and what it changed. action restore: put back version revision. It is recorded as a new version, so nothing is lost, but it replaces the current layers and settings: ask the person first.',
-      inputSchema: { site: z.string(), action: z.enum(['list', 'restore']).optional(), revision: z.number().int().positive().optional(), limit: z.number().int().positive().optional() },
+      inputSchema: { site: SITE, action: z.enum(['list', 'restore']).optional(), revision: z.number().int().positive().optional(), limit: z.number().int().positive().optional() },
     },
     async ({ site, action, revision, limit }, extra) => {
       if (action !== 'restore') return inner('list_versions', { site, limit }, extra);

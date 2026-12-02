@@ -138,8 +138,9 @@ export class DisplayTab {
   private readonly invoke: Invoke | undefined;
   private readonly connection: Connection;
   private readonly preview: HTMLElement;
-  private readonly openSettings: () => void;
   private calibrating = false;
+  /** Told when calibrating starts or stops, so Present › Calibrate follows (#935). */
+  onCalibrating: () => void = () => {};
   private calibrated = false;
 
   private readonly calibrateButton = tool('Calibrate', 'crosshair', true);
@@ -159,23 +160,17 @@ export class DisplayTab {
   private panel: CalibrationPanel | null = null;
 
   /** `preview` is the editor's map, which shows the chosen display's colour while this tab is open. */
-  constructor(invoke: Invoke | undefined, connection: Connection, preview: HTMLElement, openSettings: () => void) {
+  constructor(invoke: Invoke | undefined, connection: Connection, preview: HTMLElement) {
     this.invoke = invoke;
     this.connection = connection;
     this.preview = preview;
-    this.openSettings = openSettings;
 
     // In the order a table is set up: which screen is which, line the map up, then colour.
     const groups: HTMLElement[] = [];
     if (invoke) {
       // In the app this computer's screens, calibration and colour have one home, File › Settings
       // (#393), which works with no table open too. Here is the way to it, and the table's quality.
-      const open = tool('Screens, calibration and colour', 'settings', true);
-      open.dataset.command = 'settings.computer';
-      open.title = 'File › Settings › This computer: which display shows the table and the controller, lining the map up with the model, and the colour of each display';
-      open.addEventListener('click', () => this.openSettings());
-      const note = el('p', 'dt-note', 'They belong to this computer, so they are in File › Settings, the same for every table.');
-      groups.push(group('This computer', open, note));
+      // Screens and colour (File › Settings) and Calibrate are on the Present ribbon itself (#935).
       groups.push(setting('computer.quality', 'dialog:screens', this.qualityGroup()));
       groups.push(setting('table.sounds', 'dialog:screens', this.soundsGroup()));
     } else {
@@ -190,7 +185,7 @@ export class DisplayTab {
 
     // The tool may also be opened or closed from Displays and settings.
     connection.on('calibration.mode', (p: { active: boolean }) => {
-      this.calibrating = p.active;
+      this.setCalibrating(p.active);
       this.drawCalibration();
     });
     connection.on('calibration', (p: { projector: ProjectorCalibration | null }) => {
@@ -319,11 +314,52 @@ export class DisplayTab {
 
   // ---- The calibration guide (#181) ---------------------------------------------------
 
-  private openGuide(): void {
+  private setCalibrating(active: boolean): void {
+    if (active === this.calibrating) return;
+    this.calibrating = active;
+    this.onCalibrating();
+  }
+
+  get isCalibrating(): boolean {
+    return this.calibrating;
+  }
+
+  /**
+   * Present › Calibrate (#935): one click from the editor to the cross on the table. Presents
+   * first when the map is not on the projector, opens the guide under the button, and starts
+   * the tool; pressed again, it stops.
+   */
+  async quickCalibrate(anchor: HTMLElement | null): Promise<void> {
+    if (this.calibrating) {
+      await this.calibrate(false);
+      this.closeGuide();
+      return;
+    }
+    if (!this.guide) this.openGuide(anchor ?? this.calibrateButton);
+    if (this.invoke) {
+      await this.checkTable();
+      if (!this.tableShown) {
+        try {
+          await this.call('present');
+        } catch (error) {
+          this.say(text(error));
+          return;
+        }
+        // The table's window takes a moment to open.
+        for (let i = 0; i < 20 && !this.tableShown; i++) {
+          await new Promise((done) => window.setTimeout(done, 250));
+          await this.checkTable();
+        }
+      }
+    }
+    await this.calibrate(true);
+  }
+
+  private openGuide(anchor: HTMLElement = this.calibrateButton): void {
     const guide = el('section', 'dt-guide');
     guide.setAttribute('role', 'dialog');
     guide.ariaLabel = 'Calibrate the projector';
-    const box = this.calibrateButton.getBoundingClientRect();
+    const box = anchor.getBoundingClientRect();
     guide.style.top = `${box.bottom + 6}px`;
     guide.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - 412))}px`;
     (this.preview.closest('.ed') ?? document.body).append(guide);
@@ -448,7 +484,7 @@ export class DisplayTab {
         this.savedNow,
         false,
         'Save',
-        'After at least 6 of the 10 corners, press Save. The map then follows the model, buildings and all.',
+        'After at least 6 points, press Save. The map then follows the model, buildings and all. Tap the plan to add a point of your own where the table looks off.',
       ),
     );
 
@@ -480,9 +516,9 @@ export class DisplayTab {
         if (active && !state.table) throw new Error('The map is not on a screen yet. Present first, then start calibrating.');
         await this.call('calibration_mode', { active });
       } else await this.connection.request('calibration.mode', { active });
-      this.calibrating = active;
+      this.setCalibrating(active);
     } catch (error) {
-      this.calibrating = false;
+      this.setCalibrating(false);
       this.say(text(error));
     }
     this.drawCalibration();

@@ -12,7 +12,7 @@ import { readLayerDir, type Catalog, type LayerEntry } from './core.ts';
 import { checkSiteShape } from './schema.ts';
 import type { LayerItem, LayerRef, SiteJson } from './site-types.ts';
 import { checkRecipe, checkIcon } from './recipe.ts';
-import { KIND_LAYERS, readiness } from '../../sdk/src/readiness.ts';
+import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
 import type { Control, CustomLayer as SdkCustomLayer, LayerCategory } from '../../sdk/src/types.ts';
 
 export const SITE_FORMAT = 3;
@@ -555,7 +555,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     });
     for (const check of ready) {
       if (check.id.startsWith('data:') && check.id !== 'data:buildings') continue;
-      (check.level === 'must' ? warn : note)(`ready.${check.id}`, `${check.text} (${check.action} in the editor.)`);
+      (check.level === 'must' ? warn : note)(`ready.${check.id}`, `${check.text} Fix: ${toolFix(check)}.`);
     }
   }
   if (Array.isArray(layers) && layers.length === 0) note('layers', 'the scene is empty; add a layer');
@@ -564,6 +564,35 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
   // A check above that says more about the same key stands in for the bare shape error.
   issues.unshift(...shape.filter((i) => !issues.some((j) => j.level === 'error' && j.path === i.path)));
   return issues;
+}
+
+/** Data the MCP can fetch for the table's area, and how (#858). */
+const FETCHABLE: Record<string, string> = { buildings: 'osm', trees: 'osm', walkways: 'osm', roads: 'osm', terrain: 'elevation' };
+
+/**
+ * The tool call that fixes a readiness check (#858). The editor shows the same checks as buttons;
+ * a model reading them needs the call, not where to click.
+ */
+export function toolFix(check: ReadyCheck): string {
+  const fix = check.fix;
+  const layer = fix.kind === 'layer' ? fix.id : check.id.split(':')[1];
+  if (check.id === 'data:buildings') return 'add_files { target: "buildings", source: "osm", write: true }, or a file of your own as file';
+  if (fix.kind === 'data') {
+    const target = ['buildings', 'trees', 'walkways', 'trips', 'terrain'].includes(fix.dataset) ? fix.dataset : `data:${fix.dataset}`;
+    const source = FETCHABLE[fix.dataset];
+    return source ? `add_files { target: "${target}", source: "${source}", write: true }` : `add_files { target: "${target}", file: "<path>", write: true }`;
+  }
+  if (check.id === 'layers:none') return 'edit_layer { action: "add", layer: "<layer id from explore>" }';
+  if (check.id === 'layers:hidden') return 'edit_layer { action: "set", layer: "<id>", button: { hidden: false } } on the layers visitors should press';
+  if (check.id.startsWith('words:') && check.id.endsWith(':name')) return `edit_layer { action: "set", layer: "${layer}", button: { name: "<its name for visitors>" } }`;
+  if (check.id.startsWith('words:')) return `edit_layer { action: "set", layer: "${layer}", button: { description: "<one sentence for visitors>" } }`;
+  if (check.id === 'rest:empty') return 'edit_layer { action: "add", layer: "<a base or ambient layer, e.g. trees>", active: true } with no button';
+  if (check.id === 'table:size') return 'table_settings { set: { table: { width_cm: <the physical table\'s width> } } }';
+  if (check.id === 'table:timezone') return 'table_settings { set: { timezone: "Europe/Stockholm" } } (the place\'s IANA zone)';
+  if (check.id === 'table:welcome') return 'table_settings { set: { branding: { welcome: "<one line>" } } }';
+  if (check.id.startsWith('controller:')) return 'edit_layer { action: "set", layer: "<id>", button: { side: "left" | "right", group: "<group>" } }';
+  if (fix.kind === 'calibrate') return 'calibrate on the table in the MR Studio app (not from here)';
+  return `${check.action} in the MR Studio editor`;
 }
 
 export function validateSiteDir(dir: string, catalog: Catalog): { manifest: SiteManifest | null; issues: Issue[] } {

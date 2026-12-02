@@ -302,23 +302,59 @@ export interface Match {
   why: string[];
 }
 
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length]!;
+}
+
 /** Ids closest to a mistyped one, by edit distance on the part after the kind. */
 export function closestIds(caps: Capability[], id: string, n = 5): string[] {
   const want = id.replace(/^[a-z]+:/, '').toLowerCase();
-  const dist = (a: string, b: string) => {
-    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-    for (let i = 1; i <= a.length; i++) {
-      const row = [i];
-      for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = row;
-    }
-    return prev[b.length]!;
-  };
   return caps
-    .map((c) => ({ id: c.id, d: dist(want, c.id.replace(/^[a-z]+:/, '')) }))
+    .map((c) => ({ id: c.id, d: editDistance(want, c.id.replace(/^[a-z]+:/, '')) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, n)
     .map((x) => x.id);
+}
+
+/**
+ * Names close enough to a mistyped one to be what was meant (#858): "sunlite" → sunlight. Only near
+ * misses, closest first; a name that contains the typed one (or the other way round) counts too.
+ */
+export function didYouMean(names: readonly string[], typed: string, n = 3): string[] {
+  const want = typed.toLowerCase();
+  const tail = (s: string) => s.toLowerCase().split('/').pop()!;
+  const close = [...new Set(names)]
+    .map((name) => {
+      const d = Math.min(editDistance(want, name.toLowerCase()), editDistance(tail(want), tail(name)));
+      const near = d <= Math.max(2, Math.round(want.length * 0.4)) || (want.length >= 4 && (name.toLowerCase().includes(want) || want.includes(tail(name))));
+      return { name, d, near };
+    })
+    .filter((x) => x.near)
+    .sort((a, b) => a.d - b.d || a.name.localeCompare(b.name))
+    .slice(0, n)
+    .map((x) => x.name);
+  if (close.length) return close;
+  // Not a typo but other words for it ("guide/20-custom-layers"): names that share a word.
+  const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4).map((w) => w.replace(/s$/, '')));
+  const asked = words(typed);
+  return [...new Set(names)]
+    .map((name) => ({ name, shared: [...words(name)].filter((w) => asked.has(w)).length }))
+    .filter((x) => x.shared > 0)
+    .sort((a, b) => b.shared - a.shared || a.name.length - b.name.length)
+    .slice(0, n)
+    .map((x) => x.name);
+}
+
+/** " Did you mean sunlight?" for a refusal, or nothing. */
+export function didYouMeanLine(names: readonly string[], typed: string): string {
+  const near = didYouMean(names, typed);
+  return near.length ? ` Did you mean ${near.map((x) => `'${x}'`).join(' or ')}?` : '';
 }
 
 /** Ranks capabilities against free text: purposes and questions count most, then names and summaries. */

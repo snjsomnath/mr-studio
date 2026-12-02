@@ -29,7 +29,11 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
     return;
   }
   if (ed.dialog && ed.dialog.id !== id) closeDialog(ed);
-  const spec = Editor.DIALOGS[id];
+  // In the app, screens, calibration and colour are elsewhere (#935): the dialog is quality and sounds.
+  const spec =
+    id === 'screens' && desktop()
+      ? { ...Editor.DIALOGS.screens, title: 'Quality and sounds', lead: 'How finely this computer draws the table, and the sounds the table makes when visitors press its buttons.' }
+      : Editor.DIALOGS[id];
   const reuse = ed.dialog?.id === id ? ed.dialog.element : null;
   const dialog = reuse ?? el('dialog', `ed-dialog is-${id}`);
   dialog.ariaLabel = spec.title;

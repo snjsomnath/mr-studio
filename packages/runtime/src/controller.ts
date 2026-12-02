@@ -183,6 +183,9 @@ export class Controller {
         if (!manifest) continue;
         // A button the author hid is off phones too (#58); the developer page keeps everything.
         if (this.role === 'phone' && state.button?.hidden) continue;
+        // So is an item shown inside another layer (a slideshow's web maps, #921): it has no
+        // button on the controller either, and comes on with its layer.
+        if (this.role === 'phone' && state.parent) continue;
         elements.push(make(id, manifest, state).element);
       }
     }
@@ -924,7 +927,7 @@ export class Controller {
     if (tools) body.append(tools.element);
     if (widgets.length > 0) body.append(controls);
     // What's on at the play head (#832), for a layer that publishes it.
-    const whatsOn = whatsOnSection();
+    const whatsOn = whatsOnSection({ own: phone });
     body.append(whatsOn.element);
     if (phone) body.append(off);
     showTab();

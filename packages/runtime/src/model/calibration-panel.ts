@@ -34,7 +34,7 @@ export interface CalibrationState {
   planKey: string;
 }
 
-export type CalibrationAction = 'sync' | 'back' | 'next' | 'skip' | 'select' | 'nudge' | 'model' | 'save' | 'flat';
+export type CalibrationAction = 'sync' | 'back' | 'next' | 'skip' | 'select' | 'nudge' | 'model' | 'save' | 'flat' | 'pick';
 
 export interface CalibrationCommand {
   action: CalibrationAction;
@@ -43,6 +43,9 @@ export interface CalibrationCommand {
   dy?: number;
   /** For `select`: the corner. */
   index?: number;
+  /** For `pick` (#934): where the plan was tapped, as fractions of its width and height. */
+  u?: number;
+  v?: number;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -77,7 +80,13 @@ export class CalibrationPanel {
     const root = el('section', `calibration-remote${options.compact ? ' is-compact' : ''}`);
     root.setAttribute('aria-label', 'Calibrate the projector');
     this.element = root;
-    this.picture.alt = 'The site from above, with the corner to find ringed in yellow';
+    this.picture.alt = 'The site from above, with the corner to find ringed in yellow. Tap it to pick a point, or to add your own';
+    // A tap on the plan picks the point there, or adds one of your own (#934).
+    this.picture.addEventListener('click', (event) => {
+      const box = this.picture.getBoundingClientRect();
+      if (box.width < 1 || box.height < 1) return;
+      send({ action: 'pick', u: (event.clientX - box.left) / box.width, v: (event.clientY - box.top) / box.height });
+    });
     const button = (text: string, action: () => void, className = '') => {
       const node = el('button', `cp-button ${className}`.trim(), text);
       node.type = 'button';
@@ -119,7 +128,7 @@ export class CalibrationPanel {
     const help = el(
       'p',
       'cp-help',
-      'Put the cross on the corner: click or drag on the table’s screen, or use the arrows here. Arrow keys nudge it too (Shift for bigger steps); Enter goes to the next corner.',
+      'Put the cross on the corner: click or drag on the table’s screen, or use the arrows here. Arrow keys nudge it too (Shift for bigger steps); Enter goes to the next corner. Tap the plan to add a point of your own wherever the table looks off.',
     );
     const look = el('div', 'cp-look');
     look.append(this.picture, this.corners);
@@ -164,7 +173,7 @@ export class CalibrationPanel {
     this.element.hidden = !state.open;
     if (!state.open) return;
     this.title.textContent = `Point ${state.index + 1} of ${state.count}`;
-    this.label.textContent = `${state.label}. Move the cross until its light sits on ${state.label.startsWith('Where the tiles meet') ? 'that point' : 'that corner'} of the model.`;
+    this.label.textContent = `${state.label}. Move the cross until its light sits on ${/^(Where the tiles meet|Your point)/.test(state.label) ? 'that point' : 'that corner'} of the model.`;
     if (this.plan && this.picture.src !== this.plan) this.picture.src = this.plan;
     this.corners.replaceChildren(
       ...state.done.map((done, index) => {

@@ -431,7 +431,10 @@ export class Editor {
 
     body.append(left, centre, inspectorResize(this), this.inspector);
     const invoke = desktop();
-    this.displayTab = new DisplayTab(invoke, connection, this.canvas, () => void invoke?.('open_settings', { page: 'setup' }));
+    this.displayTab = new DisplayTab(invoke, connection, this.canvas);
+    this.displayTab.onCalibrating = () => {
+      if (!this.wizard) renderRibbon(this, this.instances());
+    };
     this.displayTab.setQuality(this.store.state.site.display?.quality ?? 'good');
     this.store.onDisplay((quality) => this.displayTab.setQuality(quality));
     // The table's interface sounds (#703), Soft when site.json does not say.

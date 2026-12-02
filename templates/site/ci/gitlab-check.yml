@@ -1,5 +1,10 @@
-# Checks the table on every push, the same check as .github/workflows/check.yml, for teams that
-# keep the table on GitLab (for example Chalmers GitLab). It installs the mrstudio command line at
+# The table check for GitLab, switched off. GitLab only runs a file called .gitlab-ci.yml at the
+# top of the repository, so this one does nothing where it is. Turn it on only when your GitLab
+# group has CI runners: copy this file to .gitlab-ci.yml at the top and push. Without runners
+# (Chalmers GitLab has none) every push waits for a runner that never comes and GitLab emails
+# "Pipeline failed".
+#
+# It is the same check as .github/workflows/check.yml: it installs the mrstudio command line at
 # the version in mrstudio.version and runs `mrstudio validate .`.
 
 variables:

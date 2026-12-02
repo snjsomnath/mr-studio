@@ -3,7 +3,7 @@
 // plane, an arrow is a chevron lying along its line, and time shows as things appearing.
 
 import { readTime, tableTimeZone } from './time-read.ts';
-import { eventBars, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn, type EventBars, type EventPhase, type EventTimeProps, type WhatsOn } from './event-time.ts';
+import { eventBars, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn, whatsOnIn, type EventBars, type EventPhase, type EventTimeProps, type OwnPeriod, type WhatsOn } from './event-time.ts';
 import type { Point } from './blocks/geo.ts';
 import type { Pen } from './blocks/view.ts';
 import { drawIconFile, isIconFile } from './icon-files.ts';
@@ -315,6 +315,8 @@ export interface TimeReveal {
   bars?(options: Parameters<typeof eventBars>[2]): EventBars;
   /** With start and end: what is on at the play head (#832), for phones and the TV. */
   onNow?(time: number, options?: { colours?: Record<string, string>; order?: string[]; max?: number }): WhatsOn;
+  /** With start and end: everything on in a stretch around now (#921), for a phone's own list. */
+  onIn?(period: OwnPeriod, label: string, options?: { colours?: Record<string, string>; order?: string[]; max?: number }): WhatsOn;
 }
 
 /** Prepares a timeline over the features' rows. Features with no time are always shown. */
@@ -432,6 +434,18 @@ function eventReveal(
     Object.assign(run, { share, time });
     return { at: a + Math.min(1, share) * span, pace };
   };
+  /** The rows on in a stretch, as the phones' and the TV's lists read them (#832). */
+  const listed = (range: [number, number]) => {
+    const text = (v: unknown) => (v === undefined || v === null || v === '' ? null : String(v));
+    return rows.flatMap((row, n) => {
+      const start = timeValue(row?.[o.column]);
+      const e = timeValue(row?.[o.end_column]);
+      const end = Number.isFinite(e) ? e : null;
+      if (!Number.isFinite(start) || !inRange(start, end, range, o)) return [];
+      const free = row?.free;
+      return [{ id: text(row?.id) ?? String(n), start, end, title: text(row?.name ?? row?.title) ?? '', place: text(row?.place ?? row?.venue), group: text(row?.group), free: typeof free === 'boolean' ? free : null, link: text(row?.link ?? row?.url), away_m: typeof row?.away_m === 'number' ? row.away_m : null }];
+    });
+  };
   return {
     share: (time) => {
       const [a, b] = rangeAt(clockNow());
@@ -455,18 +469,11 @@ function eventReveal(
         rangeAt(clockNow()),
         { zone, props: o, ...options },
       ),
-    onNow: (time, options = {}) => {
-      const range = rangeAt(clockNow());
-      const text = (v: unknown) => (v === undefined || v === null || v === '' ? null : String(v));
-      const items = rows.flatMap((row, n) => {
-        const start = timeValue(row?.[o.column]);
-        const e = timeValue(row?.[o.end_column]);
-        const end = Number.isFinite(e) ? e : null;
-        if (!Number.isFinite(start) || !inRange(start, end, range, o)) return [];
-        const free = row?.free;
-        return [{ id: text(row?.id) ?? String(n), start, end, title: text(row?.name ?? row?.title) ?? '', place: text(row?.place ?? row?.venue), group: text(row?.group), free: typeof free === 'boolean' ? free : null, link: text(row?.link ?? row?.url), away_m: typeof row?.away_m === 'number' ? row.away_m : null }];
-      });
-      return whatsOn(items, head(time).at, { props: o, zone, ...options });
+    onNow: (time, options = {}) => whatsOn(listed(rangeAt(clockNow())), head(time).at, { props: o, zone, ...options }),
+    onIn: (period, label, options = {}) => {
+      const now = clockNow();
+      const range = periodRange(period, now, o, zone);
+      return whatsOnIn(listed(range), range, now, label, { props: o, zone, ...options });
     },
     at(row, time) {
       const s = timeValue(row?.[o.column]);

@@ -51,7 +51,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 | Home | Layer: Duplicate, Remove · Selection: Hide, Move up/down, Rename, Reset settings · Find a command (⌘K, #65) | Home |
 | Insert | Layers: layer gallery ▾ (#59), Add inside… (#453), Custom layer · Your data: Data file (a file, or From a web address: a data feed from Sources, its fields matched with pickers, #820, #822, #841), Open data (OpenStreetMap, elevation) · Media: Picture, Video, Sound, 3D model · Draw elsewhere: Starter pack… (#450, the table's basics for QGIS, Illustrator, Photoshop, PowerPoint; also File › Export starter pack) | Insert |
 | Design | Controller theme gallery · Controller: Icons / Icons and names, Controller pages… (#155) · Map: Base map style ▾, Palette · Table: Table size and place…, Welcome and languages…, Starter tables… (#469) | Design |
-| Present | Check: Ready to present? (#63) · Start: Rehearse, Present · Session: Record, Mark chapter (#839), Phones…, Pause phones, Guide's phone… (#847) · Set up: Screens and calibration… · Send: Share by email (#372), Export | Slide Show |
+| Present | Check: Ready to present? (#63) · Start: Rehearse, Present · Session: Record, Mark chapter (#839), Phones…, Pause phones, Guide's phone… (#847) · Set up: Calibrate (#935), Screens and colour… (the app's Settings), Quality and sounds… (Screens and calibration… in a browser) · Send: Share by email (#372), Export | Slide Show |
 | View | Map / Controller / Both, Phone (#389), zoom, table outline · Media library… (a dialog) · Open in a window | View |
 | Help | Guides, features, Copy diagnostics (#88, #260) | Help |
 
@@ -80,8 +80,9 @@ In no tab: button names and words (Format pane of the button's layer), button si
 | Record a session | Present › Record; who is responsible in File › Settings › This computer › Recording (#839) | 1 (the Developer window) |
 | Look after the phones in a session | Present › Phones…, Pause phones (#847) | 1 (the Developer window) |
 | The guide's phone code | Present › Guide's phone… (#847); a slideshow links there | 1 (under a slideshow) |
-| Screens, calibration, colour | File › Settings › This computer (#393); Present › Screens and calibration… opens it, and holds them itself in a browser | 3 |
-| Drawing quality | Present › Screens and calibration… | 1 |
+| Calibrate the projector | Present › Calibrate, one click: presents first if needed (#935); also Settings › This computer, and the controller's Calibrate | 1 |
+| Screens, colour | File › Settings › This computer (#393); Present › Screens and colour… opens it directly (#935). In a browser, Present › Screens and calibration… holds calibration itself | 2 |
+| Drawing quality, table sounds | Present › Quality and sounds… (Screens and calibration… in a browser) | 2 |
 | Sources and keys, updates, command line | File › Settings | 1 window (#593) |
 | Back to the list of tables | File › Open… (the logo runs it) | 3 |
 | Share with the studio PC | Share (title bar) | 0 (#372) |
@@ -186,7 +187,7 @@ Every editor pull request answers these in its description:
 | Name and place tab | Design › Table size and place… dialog | #382 (was #313) |
 | At rest tab | At rest rows in the list, each with an eye; Base map style in its Format pane | #382 (was #312) |
 | Design tab | Design (themes, button style); button words only in the Format pane | #382 (was #311), #384 |
-| Display tab | Present › Screens and calibration…, which opens File › Settings › This computer in the app | #382, #73, #393 |
+| Display tab | Present › Calibrate, Screens and colour… (File › Settings › This computer in the app) and Quality and sounds… | #382, #73, #393, #935 |
 | Media tab | View › Media library… dialog; adding through Insert | #382, #52, #306 |
 | Help tab | Help tab, and the ? button | #88 |
 | Table settings (gear) | The two Design dialogs | #382, #62 |

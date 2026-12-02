@@ -4,9 +4,10 @@
  * controller show it under the layer's controls. It follows the shared time, so when the guide
  * scrubs the controller, every phone's list moves with it. Filters by kind and Free stay on
  * this screen. A tap opens the details: time, place, kind, link and the source's credit. Never
- * photos.
+ * photos. On a phone (#921) the visitor can list tonight, this weekend or the next 7 days for
+ * themselves while the table keeps its own time.
  */
-import type { WhatsOn, WhatsOnItem } from '@mrstudio/sdk';
+import { OWN_PERIODS, type OwnPeriod, type WhatsOn, type WhatsOnItem } from '@mrstudio/sdk';
 import { el } from './controls.ts';
 import { t } from './i18n.ts';
 
@@ -22,7 +23,9 @@ function away(item: WhatsOnItem): string | null {
   return t('{d} off the table', { d });
 }
 
-export function whatsOnSection(): WhatsOnSection {
+const PERIOD_WORDS: Record<OwnPeriod, string> = { tonight: 'Tonight', weekend: 'This weekend', next7: 'Next 7 days' };
+
+export function whatsOnSection(options: { own?: boolean } = {}): WhatsOnSection {
   const element = el('section', 'whats-on');
   element.hidden = true;
   const head = el('div', 'whats-on-head');
@@ -34,12 +37,22 @@ export function whatsOnSection(): WhatsOnSection {
   filters.setAttribute('aria-label', t('Show'));
   const list = el('ul', 'whats-on-list');
   const empty = el('p', 'whats-on-empty', t('Nothing on at this time.'));
-  element.append(head, filters, list, empty);
+  // A phone's own stretch (#921): At the table follows the guide; the others are this phone's alone.
+  const when = el('div', 'whats-on-when segmented');
+  when.setAttribute('role', 'group');
+  when.setAttribute('aria-label', t('When'));
+  const ownNote = el('p', 'whats-on-own', t('Your own list. The table keeps showing its own time.'));
+  ownNote.hidden = true;
+  if (options.own) element.append(head, when, ownNote, filters, list, empty);
+  else element.append(head, filters, list, empty);
 
   let group: string | null = null;
   let freeOnly = false;
   let open: string | null = null;
   let last: WhatsOn | null = null;
+  let periods: Partial<Record<OwnPeriod, WhatsOn>> | null = null;
+  let period: OwnPeriod | 'table' = 'table';
+  let whenKey = '';
   let credit = '';
   let filterKey = '';
   let listKey = '';
@@ -82,11 +95,40 @@ export function whatsOnSection(): WhatsOnSection {
     return box;
   };
 
+  const drawWhen = () => {
+    const offered = OWN_PERIODS.filter((p) => periods?.[p]);
+    if (period !== 'table' && !offered.includes(period)) period = 'table';
+    const key = JSON.stringify([offered, period]);
+    if (key === whenKey) return;
+    whenKey = key;
+    when.hidden = offered.length === 0;
+    ownNote.hidden = period === 'table';
+    const button = (value: OwnPeriod | 'table', label: string) => {
+      const b = el('button', undefined, label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(period === value));
+      b.addEventListener('click', () => {
+        period = value;
+        open = null;
+        draw();
+      });
+      return b;
+    };
+    when.replaceChildren(button('table', t('At the table')), ...offered.map((p) => button(p, t(PERIOD_WORDS[p]))));
+  };
+
   const draw = () => {
-    const on = last;
+    if (options.own) drawWhen();
+    const own = period !== 'table' ? (periods?.[period] ?? null) : null;
+    const on = own ?? last;
     element.hidden = !on;
     if (!on) return;
-    const words = on.total === 1 ? t('{time} · 1 on', { time: on.label }) : t('{time} · {n} on', { time: on.label, n: String(on.total) });
+    empty.textContent = own ? t('Nothing on then.') : t('Nothing on at this time.');
+    const words = own
+      ? t('{time} · {n} listed', { time: t(own.label), n: String(own.total) })
+      : on.total === 1
+        ? t('{time} · 1 on', { time: on.label })
+        : t('{time} · {n} on', { time: on.label, n: String(on.total) });
     if (count.textContent !== words) count.textContent = words;
     // The chips change only when the kinds do, so a tap is never lost to a redraw.
     const key = JSON.stringify([on.groups.map((g) => g.name), group, freeOnly, on.items.some((i) => i.free)]);
@@ -133,9 +175,11 @@ export function whatsOnSection(): WhatsOnSection {
     element,
     sync(shared) {
       const on = shared?.whats_on as WhatsOn | null | undefined;
+      const own = (options.own ? shared?.whats_on_periods : null) as Partial<Record<OwnPeriod, WhatsOn>> | null | undefined;
       const source = typeof shared?.source === 'string' ? shared.source : '';
-      if (on === last && source === credit) return;
+      if (on === last && source === credit && (own ?? null) === periods) return;
       last = on && typeof on === 'object' && Array.isArray(on.items) ? on : null;
+      periods = own && typeof own === 'object' ? own : null;
       credit = source;
       draw();
     },

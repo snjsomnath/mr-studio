@@ -369,6 +369,55 @@ test("phones, the controller and the TV follow what is on as the guide scrubs (#
   remote.close();
 });
 
+test("a visitor's phone lists the next 7 days on its own, the table keeps its time, and items inside a layer stay off the list (#921)", async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  // Times from now, so the next 7 days always hold them: the table reads them in its own time zone.
+  const at = (hours) => new Date(Date.now() + hours * 3600000).toISOString().slice(0, 16);
+  fs.writeFileSync(path.join(studio.site, 'data', 'soon.csv'), [
+    'name,start,end,lon,lat,group,place',
+    `A concert with a very long name that would push a phone page sideways if it could,${at(3)},${at(5)},11.9686,57.7008,Music & stage,Nefertiti jazz club at Hvitfeldtsplatsen`,
+    `Market,${at(27)},${at(33)},11.9724,57.6992,Markets,Gustaf Adolfs torg`,
+    `Derby,${at(75)},${at(77)},11.9668,57.6987,Sport,Ullevi`,
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'soon',
+    recipe: {
+      name: 'Coming up',
+      data: [{ id: 'events', path: 'data/soon.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'next7' } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:soon', id: 'soon', button: { name: 'Coming up', side: 'left' } });
+  // An item shown inside the layer, as a slideshow's web maps are: no row of its own on a phone.
+  await remote.request('scene.add', { use: 'grid', id: 'soon-grid', parent: 'soon' });
+  await remote.request('layer.activate', { layer: 'soon', active: true });
+  // The guide holds the table at the start of the week.
+  await remote.request('layer.set', { layer: 'soon', params: { time_play: false, time_at: 0 } });
+  await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const { phone, openApp } = await phoneJoined(studio);
+  assert.equal(await phone.getByRole('button', { name: /^Open Grid/ }).count(), 0, 'an item inside a layer has no row');
+  await openApp('Coming up');
+  const card = phone.locator('.layer-card.is-open');
+  // The time strip is the guide's: no Play or When on the phone.
+  assert.equal(await card.getByRole('checkbox', { name: /Play/ }).count(), 0, 'no Play on the phone');
+  const list = card.locator('.whats-on');
+  await list.getByRole('button', { name: 'Next 7 days' }).click({ timeout: 15000 });
+  await list.locator('.whats-on-count', { hasText: 'Next 7 days · 3 listed' }).waitFor({ timeout: 15000 });
+  await list.locator('.whats-on-item', { hasText: 'Derby' }).waitFor();
+  await list.locator('.whats-on-own').waitFor();
+  // Nothing on the page is wider than the phone.
+  const wide = await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert.ok(wide <= 0, `the page scrolls sideways by ${wide} px`);
+  await studio.shot(phone, 'feeds/921-phone-own-list');
+  // The table did not move: the phone's own list is the phone's alone, and At the table follows the guide again.
+  await list.getByRole('button', { name: 'At the table' }).click();
+  await list.locator('.whats-on-own').waitFor({ state: 'hidden' });
+  remote.close();
+});
+
 test('Göteborg & Co events: the source, the ready-made feed, then its layer from New custom layer (#833)', async ({ studio }) => {
   const server = await feedServer({ 1: { categories: ['Music & concerts', 'Julmys'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets', 'Julmys'] } });
   try {
