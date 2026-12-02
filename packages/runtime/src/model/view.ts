@@ -222,8 +222,12 @@ export class ModelView {
     this.mapTexture = new THREE.CanvasTexture(map.getCanvas());
     this.mapTexture.flipY = false;
     this.mapTexture.premultiplyAlpha = true;
-    this.mapTexture.generateMipmaps = false;
-    this.mapTexture.minFilter = this.mapTexture.magFilter = THREE.LinearFilter;
+    // Through a calibration the projector usually sees the table smaller than the flat map draws
+    // it, and at a slant: blending between mipmaps keeps thin edges smooth there rather than
+    // stepped (#922). Making the levels is one quick pass on the graphics card per map frame.
+    this.mapTexture.generateMipmaps = true;
+    this.mapTexture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.mapTexture.magFilter = THREE.LinearFilter;
     this.mapTexture.colorSpace = THREE.NoColorSpace;
     this.drapeMaterial = new THREE.ShaderMaterial({
       vertexShader: DRAPE_VERTEX,
