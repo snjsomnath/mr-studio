@@ -38,7 +38,6 @@ export function proposeLandmarks(
   site: SiteInfo,
   roofCorners = 6,
   footprints: readonly Footprint[] | null = null,
-  crossings = 6,
 ): Landmark[] {
   const axes = tableAxes(site);
   const at = (i: number): ModelPoint => [twin.positions[i * 3]!, twin.positions[i * 3 + 1]!, twin.positions[i * 3 + 2]!];
@@ -102,25 +101,17 @@ export function proposeLandmarks(
     chosen.push(candidates.splice(best, 1)[0]!);
   }
   // Where the model's tiles meet (#651): exact on the physical table and spread over all of it.
-  // The ones farthest from the corners already chosen come first.
-  const seams = tileCrossings(twin, site, ground, roofs, footprints);
-  const flat = (a: ModelPoint, b: ModelPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  for (let n = 0; n < crossings && seams.length > 0; n++) {
-    let best = 0;
-    let bestScore = -Infinity;
-    seams.forEach((candidate, index) => {
-      const score = Math.min(...chosen.map((c) => flat(c.point, candidate.point)));
-      if (score > bestScore) [best, bestScore] = [index, score];
-    });
-    chosen.push(seams.splice(best, 1)[0]!);
-  }
+  // Every crossing is offered, row by row from the top left (#928), so none of the table is left
+  // without points; a person skips the ones they cannot see.
+  chosen.push(...tileCrossings(twin, site, ground, roofs, footprints));
   return chosen;
 }
 
 /**
  * The points inside the table where four of the physical model's tiles meet (#651), from the
- * table's size and its tile size (`table.tile_cm`), at the ground's height there. A crossing
- * under a building is left out: its seams are hidden.
+ * table's size and its tile size (`table.tile_cm`), at the ground's height there. All of them,
+ * in reading order: top row first, left to right (#928). A crossing near a building is kept,
+ * and its label says it may be hidden, so the person can skip it.
  */
 export function tileCrossings(
   twin: TwinMesh,
@@ -143,13 +134,12 @@ export function tileCrossings(
   const clear = Math.max(3, 1.5 * (site.grid.cell_m || 0));
   const roofVertices = [...roofs.values()].flat();
   const out: Landmark[] = [];
-  for (let i = 1; i < across; i++) {
-    for (let j = 1; j < down; j++) {
+  for (let j = down - 1; j >= 1; j--) {
+    for (let i = 1; i < across; i++) {
       const [east, north] = local(-width_m / 2 + (i * width_m) / across, -height_m / 2 + (j * height_m) / down);
       const covered =
         roofVertices.some((v) => Math.hypot(twin.positions[v * 3]! - east, twin.positions[v * 3 + 1]! - north) < clear) ||
         (footprints ?? []).some((f) => f.rings.some((ring) => near(ring, east, north, clear)));
-      if (covered) continue;
       let z = twin.minZ;
       let nearest = Infinity;
       for (const v of ground) {
@@ -158,7 +148,9 @@ export function tileCrossings(
       }
       out.push({
         point: [east, north, z],
-        label: `Where the tiles meet, ${i} ${i === 1 ? 'tile' : 'tiles'} from the left and ${down - j} from the top, marked on the plan`,
+        label:
+          `Where the tiles meet, ${i} ${i === 1 ? 'tile' : 'tiles'} from the left and ${down - j} from the top, marked on the plan` +
+          (covered ? '. A building may hide it: skip it if you cannot see the seams' : ''),
       });
     }
   }

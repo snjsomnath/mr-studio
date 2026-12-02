@@ -62,7 +62,7 @@ test.describe('table and layers', () => {
     // The table shows only the cross; the corner to find and the buttons are on the controller (#594).
     await remote.request('calibration.mode', { active: true });
     const panel = tv.locator('.open-layers .calibration-remote');
-    await panel.getByText(/^Corner 1 of \d+$/).waitFor();
+    await panel.getByText(/^Point 1 of \d+$/).waitFor();
     assert.equal(await projected.locator('.calibration-remote').count(), 0, 'the table should show no calibration panel');
     await projected.mouse.click(300, 200);
     await panel.getByText('1 of at least 6 corners placed.').waitFor();
@@ -73,7 +73,7 @@ test.describe('table and layers', () => {
     await projected.waitForFunction((was) => document.querySelector('.calibration-marker').style.transform !== was, placedAt);
     assert.match(await cross(), /translate\(310px, 200px\)/);
     await panel.getByRole('button', { name: 'Next', exact: true }).click();
-    await panel.getByText(/^Corner 2 of \d+$/).waitFor();
+    await panel.getByText(/^Point 2 of \d+$/).waitFor();
     await studio.shot(projected, 'table-calibrating');
     await studio.shot(tv, 'controller-calibrating');
     await projected.keyboard.press('Escape');
