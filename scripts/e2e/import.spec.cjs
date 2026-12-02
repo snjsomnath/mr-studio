@@ -140,16 +140,16 @@ test.describe('import and new tables', () => {
     shelled.on('popup', () => popups++);
     await shelled.getByRole('tab', { name: 'View' }).click();
     for (const id of ['table', 'tv', 'dev']) await shelled.locator(`.ed-ribbon [data-command="window.${id}"]`).click();
-    // Screens and calibration (#382, #393): in the app this computer's screens, calibration and colour
-    // have one home, File › Settings. The dialog keeps the table's quality and the way there.
+    // In the app this computer's screens and colour have one home, File › Settings (#382, #393), and
+    // Present › Screens and colour goes straight there (#935). The dialog keeps quality and sounds.
     await shelled.getByRole('tab', { name: 'Present' }).click();
-    await shelled.locator('.ed-ribbon [data-command="dialog.screens"]').click();
+    await shelled.locator('.ed-ribbon [data-command="dialog.screens"]', { hasText: 'Quality and sounds' }).click();
     await shelled.locator('dialog.is-screens [data-setting="computer.quality"]').waitFor();
     assert.equal(await shelled.locator('dialog.is-screens [data-setting="computer.colour"]').count(), 0, 'colour is set in Settings only');
     await studio.shot(shelled, 'screens-dialog-app');
-    await shelled.locator('dialog.is-screens [data-command="settings.computer"]').click();
-    await shelled.waitForFunction(() => window.shellCalls.includes('open_settings'));
     await shelled.locator('dialog.is-screens').getByRole('button', { name: 'Close' }).click();
+    await shelled.locator('.ed-ribbon [data-command="dialog.computer"]').click();
+    await shelled.waitForFunction(() => window.shellCalls.includes('open_settings'));
     // The logo is File › Open (#393): it keeps a picture of the map first, then asks the app for the list of tables.
     assert.equal(await shelled.getByRole('button', { name: 'All tables', exact: true }).count(), 0);
     await shelled.locator('button.ed-brand').click();

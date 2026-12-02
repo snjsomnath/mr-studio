@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 pub type Event = (&'static str, Value);
 
 /// What a controller can ask of the table's calibration tool.
-const COMMANDS: &[&str] = &["sync", "back", "next", "skip", "select", "nudge", "model", "save", "flat"];
+const COMMANDS: &[&str] = &["sync", "back", "next", "skip", "select", "nudge", "model", "save", "flat", "pick"];
 
 pub struct Calibration {
     path: PathBuf,

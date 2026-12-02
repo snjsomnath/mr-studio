@@ -65,7 +65,7 @@ test.describe('table and layers', () => {
     await panel.getByText(/^Point 1 of \d+$/).waitFor();
     assert.equal(await projected.locator('.calibration-remote').count(), 0, 'the table should show no calibration panel');
     await projected.mouse.click(300, 200);
-    await panel.getByText('1 of at least 6 corners placed.').waitFor();
+    await panel.getByText('1 of at least 6 points placed.').waitFor();
     // The controller's arrows nudge the cross on the table.
     const cross = () => projected.locator('.calibration-marker').evaluate((node) => node.style.transform);
     const placedAt = await cross();
@@ -73,6 +73,20 @@ test.describe('table and layers', () => {
     await projected.waitForFunction((was) => document.querySelector('.calibration-marker').style.transform !== was, placedAt);
     assert.match(await cross(), /translate\(310px, 200px\)/);
     await panel.getByRole('button', { name: 'Next', exact: true }).click();
+    await panel.getByText(/^Point 2 of \d+$/).waitFor();
+    // A tap on the plan away from the listed points adds one of your own, and goes to it (#934).
+    const count = Number((await panel.locator('.cp-title').textContent()).match(/of (\d+)$/)[1]);
+    const plan = panel.locator('.cp-plan');
+    const box = await plan.boundingBox();
+    for (const [u, v] of [[0.3, 0.35], [0.62, 0.62], [0.45, 0.2], [0.2, 0.7]]) {
+      await plan.click({ position: { x: box.width * u, y: box.height * v } });
+      await projected.waitForTimeout(300);
+      if ((await panel.locator('.cp-title').textContent()) === `Point ${count + 1} of ${count + 1}`) break;
+    }
+    await panel.getByText(`Point ${count + 1} of ${count + 1}`).waitFor();
+    await panel.getByText(/^Your point/).waitFor();
+    await studio.shot(tv, 'controller-own-point');
+    await panel.getByRole('button', { name: '2', exact: true }).click();
     await panel.getByText(/^Point 2 of \d+$/).waitFor();
     await studio.shot(projected, 'table-calibrating');
     await studio.shot(tv, 'controller-calibrating');
@@ -88,6 +102,25 @@ test.describe('table and layers', () => {
     await remote.request('calibration.set', { projector: null });
     await projected.locator('.table-surface:not(.is-projector)').waitFor();
     remote.close();
+  });
+
+  test('Present › Calibrate starts calibrating on the table in one click, and stops it again (#935)', async ({ studio }) => {
+    const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
+    await projected.locator('canvas.table-model').waitFor();
+    const editor = await studio.open('/edit', { width: 1440, height: 900 });
+    await editor.locator('.ed-tree .ed-row').first().waitFor();
+    await editor.getByRole('tab', { name: 'Present' }).click();
+    const calibrate = editor.locator('.ed-ribbon [data-command="present.calibrate"]');
+    await calibrate.click();
+    await projected.locator('.table-surface.is-calibrating').waitFor();
+    await editor.locator('.dt-guide .calibration-remote').getByText(/^Point 1 of \d+$/).waitFor();
+    await calibrate.filter({ hasText: 'Stop calibrating' }).waitFor();
+    // Stopped from elsewhere (a controller), the button follows.
+    const remote = await studio.join('dev');
+    await remote.request('calibration.mode', { active: false });
+    remote.close();
+    await projected.locator('.table-surface:not(.is-calibrating)').waitFor();
+    await calibrate.filter({ hasText: /^Calibrate$/ }).waitFor();
   });
 
   test('Cool paths draws the walks, compares their heat, and a phone asks for another walk (#196, #76)', async ({ studio }) => {

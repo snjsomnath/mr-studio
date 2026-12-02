@@ -78,7 +78,7 @@ export const RIBBON: LayoutTab[] = [
       { name: 'Start', items: [large('present.rehearse'), large('present.start')], keep: true },
       // Running a session (#839, #847): recording, the phones and the guide's phone, while the table is shown.
       { name: 'Session', items: [large('present.record'), 'present.chapter', large('dialog.phones'), 'present.pause', 'dialog.guide'] },
-      { name: 'Set up', items: [large('dialog.screens'), large('present.operator')] },
+      { name: 'Set up', items: [large('present.calibrate'), 'dialog.computer', 'dialog.screens', large('present.operator')] },
       { name: 'Send', items: ['file.share', 'file.export'] },
     ],
   },

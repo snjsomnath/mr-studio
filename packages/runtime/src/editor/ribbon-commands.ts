@@ -195,7 +195,16 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       disabled: () => (ed.store.state.session.recording ? undefined : 'Starts when a recording runs'),
       run: () => void ed.connection.request('recording.chapter', {}).catch(() => {}),
     },
-    'dialog.screens': { run: () => openDialog(ed, 'screens') },
+    // Calibrate in one click (#935): it presents first when the map is not on the projector yet.
+    'present.calibrate': {
+      label: () => (ed.displayTab.isCalibrating ? 'Stop calibrating' : 'Calibrate'),
+      pressed: () => ed.displayTab.isCalibrating,
+      run: () => ed.displayTab.quickCalibrate(document.querySelector<HTMLElement>('[data-command="present.calibrate"]')),
+    },
+    // This computer's screens and colour have one home, the app's Settings window (#393): straight there, no dialog between (#935).
+    'dialog.computer': { disabled: () => (shell() ? undefined : app), run: () => void desktop()?.('open_settings', { page: 'setup' }).catch(() => {}) },
+    // In the app the dialog keeps what belongs to the table here: its quality and its sounds.
+    'dialog.screens': { label: () => (desktop() ? 'Quality and sounds…' : 'Screens and calibration…'), run: () => openDialog(ed, 'screens') },
     // Operator mode (#394): the app's own window takes over from this editor until the PIN is given.
     'present.operator': { disabled: () => (shell() ? undefined : app), run: () => void shell()?.('open_operator').catch(() => {}) },
     'file.share': { disabled: () => (shell() ? undefined : app), run: () => fileAction(ed, 'share') },

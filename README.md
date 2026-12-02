@@ -98,7 +98,7 @@ After that, Home tells you when a new version is out, shows what it brings, and 
 1. Install the app and open it. Home shows your tables and a sample.
 2. Choose **New table**, name it, find your place on the map and enter the size of your physical model.
 3. The editor walks you through the map, the layers and the controller. Add a few layers from **Insert**.
-4. Plug in the projector and the TV, then **Present**. Use **Screens and calibration…** on the Present tab to pick the screens and line the projection up with the model.
+4. Plug in the projector and the TV, then **Present**. Use **Screens and colour…** on the Present tab to pick the screens, and **Calibrate** to line the projection up with the model.
 5. Phones join by scanning the QR code on the controller.
 
 The [guide](docs/guide/README.md) (also the Help tab in the app) takes each step in detail, from [your first table](docs/guide/01-new-table.md) to [calibrating the projector](docs/guide/06-display-calibrate.md) and [running an exhibition](docs/guide/07-present-run.md). Stuck? See [troubleshooting](docs/guide/troubleshooting.md).

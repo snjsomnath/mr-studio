@@ -116,3 +116,18 @@ test('a table of 20 cm tiles offers every crossing of its seams, row by row from
   assert.equal(proposed.length, 26);
   assert.ok(proposed.slice(10).every((l) => l.label.startsWith('Where the tiles meet')));
 });
+
+test('the tallest building always gets a point on its top (#933)', () => {
+  const mesh = twin();
+  // With footprints: the tallest building wholly on the table, at its roof, before the other roof corners.
+  const withFootprints = proposeLandmarks(mesh, site, 6, [lShape, block, offTable]);
+  assert.equal(withFootprints[4]!.building, 1);
+  assert.equal(withFootprints[4]!.point[2], 20);
+  // Even when only one roof corner is asked for.
+  assert.equal(proposeLandmarks(mesh, site, 1, [lShape, block, offTable])[4]!.building, 1);
+  // Without footprints, the twin's highest roof.
+  const without = proposeLandmarks(mesh, site, 6, null);
+  assert.equal(without[4]!.point[2], 30);
+  assert.match(without[4]!.label, /building 30 m tall/);
+  assert.equal(without.filter((l) => l.point[2] === 30).length, 1, 'one point on it; the rest spread over the others');
+});
