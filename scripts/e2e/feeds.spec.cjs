@@ -259,7 +259,7 @@ test('the controller scrubs a period on a strip of events per hour, and Next sta
   remote.close();
 });
 
-test('events on the controller: one Show choice, the strip as the scrubber, no busy map, and Close (#917, #918)', async ({ studio }) => {
+test('events on the controller: one Show choice, the strip as the scrubber, no busy map, and Close (#917, #918, #941)', async ({ studio }) => {
   const fs = require('node:fs');
   const path = require('node:path');
   fs.writeFileSync(path.join(studio.site, 'data', 'show.csv'), [
@@ -301,9 +301,17 @@ test('events on the controller: one Show choice, the strip as the scrubber, no b
   await tv.mouse.up();
   await when.filter({ hasText: /Sun 10:[0-2]\d/ }).waitFor({ timeout: 15000 });
   await studio.shot(open, 'feeds/917-show');
-  // Close turns the layer off.
+  // What's on belongs to the Events card only, not to the Sketch row kept beside it (#941).
+  const lists = tv.locator('.whats-on:visible');
+  assert.equal(await lists.count(), 1);
+  assert.equal(await open.locator('.whats-on:visible').count(), 1);
+  // Close turns the layer off, and no other layer shows an empty What's on (#941).
   await open.getByRole('button', { name: 'Close' }).click();
   await open.waitFor({ state: 'hidden' });
+  await tv.locator('.layer-button', { hasText: 'Sunlight' }).click();
+  await tv.locator('.layer-open[data-layer="sunlight"]').waitFor();
+  assert.equal(await lists.count(), 0);
+  await studio.shot(tv, 'feeds/941-other-layer');
   remote.close();
 });
 

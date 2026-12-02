@@ -1213,6 +1213,8 @@ body.is-dragging * {
 
 /* What's on (#832): the things on at the play head, on phones and the controller. */
 .whats-on { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+/* Shown only for a layer that publishes what is on (#941): the attribute must win over display: flex. */
+.whats-on[hidden] { display: none; }
 .whats-on-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .whats-on-head h3 { margin: 0; font-size: 1rem; }
 .whats-on-count { font-size: 0.85em; opacity: 0.75; font-variant-numeric: tabular-nums; }
