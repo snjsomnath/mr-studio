@@ -67,7 +67,9 @@ export const COMMANDS = {
   'dialog.guide': { label: 'Guide’s phone…', icon: 'people', tip: 'The QR code and code for the guide’s phone: tours with notes, chapters and pausing the phones', group: 'Present', also: 'guide host facilitator presenter clicker notes qr code' },
   'present.start': { label: 'Present', icon: 'tv', tip: 'Show the map on the projector and the controller on its screen', group: 'Present', also: 'start show projector' },
   'present.operator': { label: 'Operator mode', icon: 'lock', tip: 'For the exhibition computer: the table runs with a small operator window in place of this editor, and leaving it takes a PIN', group: 'Present', also: 'kiosk exhibition lock pin visitors unattended museum' },
-  'dialog.screens': { label: 'Screens and calibration…', icon: 'crosshair', tip: 'Which screen shows what, lining the map up with the table, colour and quality. These belong to this computer.', group: 'Present', also: 'display projector colour calibrate quality' },
+  'present.calibrate': { label: 'Calibrate', icon: 'crosshair', tip: 'Line the projected map up with the physical model: a cross of light on the table, the steps here and on the controller (#935)', group: 'Present', also: 'calibration projector align line up corners' },
+  'dialog.computer': { label: 'Screens and colour…', icon: 'settings', tip: 'File › Settings › This computer: which display shows the table and the controller, and the colour of each. They are the same for every table on this computer.', group: 'Present', also: 'display projector monitor colour color settings computer' },
+  'dialog.screens': { label: 'Screens and calibration…', icon: 'tv', tip: 'Lining the map up with the table, drawing quality and the table’s sounds', group: 'Present', also: 'display projector colour calibrate quality sounds' },
   'file.share': { label: 'Share by email', icon: 'share', tip: 'Email this table as one file, for the studio PC or a colleague. Keys stay on this computer.', group: 'File', also: 'send mail' },
   'file.export': { label: 'Export', icon: 'save', tip: 'Save this table as one .mrstable file', group: 'File', also: 'mrstable file' },
 

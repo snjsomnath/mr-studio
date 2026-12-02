@@ -90,7 +90,30 @@ export function proposeLandmarks(
   // Farthest point first, with height counted three times over so the corners spread vertically too.
   const distance = (a: ModelPoint, b: ModelPoint) => Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] - b[2]) * 3);
   const chosen: Landmark[] = [...landmarks];
-  for (let n = 0; n < roofCorners && candidates.length > 0; n++) {
+  const farthest = (list: Landmark[]): number => {
+    let best = 0;
+    let bestScore = -Infinity;
+    list.forEach((candidate, index) => {
+      const score = chosen.length === 0 ? candidate.point[2] : Math.min(...chosen.map((c) => distance(c.point, candidate.point)));
+      if (score > bestScore) [best, bestScore] = [index, score];
+    });
+    return best;
+  };
+  // The tallest building always gets a point on its top (#933): the highest roof pins the
+  // projector's heights best, and is the first to land off when it has none.
+  // With footprints, only buildings wholly on the table count, as for the other roof corners.
+  const onTable = footprints && footprints.length > 0 && candidates.some((c) => c.building !== undefined) ? new Set(candidates.map((c) => c.building)) : null;
+  const tallest = roofCorners > 0 ? tallestTop(twin, axes, roofs, base, onTable) : null;
+  if (tallest) {
+    // Its footprint's corners when they are at the top (a tower with no podium), else the top's own corners.
+    const own = candidates.filter((c) => c.building === tallest.building && c.point[2] > tallest.top - 1);
+    const pool = own.length > 0 ? own : tallest.corners;
+    const pick = pool[farthest(pool)]!;
+    chosen.push(pick);
+    const taken = candidates.findIndex((c) => c === pick);
+    if (taken >= 0) candidates.splice(taken, 1);
+  }
+  for (let n = tallest ? 1 : 0; n < roofCorners && candidates.length > 0; n++) {
     let best = 0;
     let bestScore = -Infinity;
     candidates.forEach((candidate, index) => {
@@ -105,6 +128,40 @@ export function proposeLandmarks(
   // without points; a person skips the ones they cannot see.
   chosen.push(...tileCrossings(twin, site, ground, roofs, footprints));
   return chosen;
+}
+
+/** The highest roof of the twin, its building and the corners of that top as landmarks. */
+function tallestTop(
+  twin: TwinMesh,
+  axes: (east: number, north: number) => [number, number],
+  roofs: Map<number, number[]>,
+  base: number,
+  only: Set<number | undefined> | null,
+): { building: number; top: number; corners: Landmark[] } | null {
+  let building = 0;
+  let top = -Infinity;
+  for (const [key, vertices] of roofs) {
+    if (only && !only.has(key)) continue;
+    for (const i of vertices) {
+      const z = twin.positions[i * 3 + 2]!;
+      if (z > top) [building, top] = [key, z];
+    }
+  }
+  if (!Number.isFinite(top) || top - base < 1) return null;
+  // The building's whole top: every roof vertex within 0.5 m of its highest, wherever on the table it is.
+  const highest = roofs.get(building)!.filter((i) => twin.positions[i * 3 + 2]! > top - 0.5);
+  const corners: Landmark[] = CORNERS.map((corner) => {
+    let best = highest[0]!;
+    let bestScore = -Infinity;
+    for (const i of highest) {
+      const [r, u] = axes(twin.positions[i * 3]!, twin.positions[i * 3 + 1]!);
+      const score = r * corner.right + u * corner.up;
+      if (score > bestScore) [best, bestScore] = [i, score];
+    }
+    const point: ModelPoint = [twin.positions[best * 3]!, twin.positions[best * 3 + 1]!, twin.positions[best * 3 + 2]!];
+    return { building, point, label: `The ${corner.name} corner of the top of the tallest building, ${Math.round(top - base)} m tall, marked on the plan` };
+  });
+  return { building, top, corners };
 }
 
 /**

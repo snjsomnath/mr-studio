@@ -5,14 +5,14 @@
 ## The projection does not line up with the model
 
 1. Add the **Table grid** layer and look at the model: the lines should sit on the seams between the tiles.
-2. If they do not, open **Present › Screens and calibration…** and press **Calibrate**. Follow the panel on the controller: move the cross of light onto each corner it names on the physical model, then **Save**.
+2. If they do not, press **Present › Calibrate**. Follow the panel on the controller: move the cross of light onto each corner it names on the physical model, then **Save**.
 3. If the map is turned or mirrored, check the table's place and turn (Design tab, **Table size and place…**), and how the projector is mounted.
 
 ## The map or the controller opens on the wrong screen
 
-1. Open **Present › Screens and calibration…** and press **Identify**. Every screen shows its number.
+1. Open **Present › Screens and colour…** (Screens and calibration… in a browser) and press **Identify**. Every screen shows its number.
 2. Under **Screens**, choose which number is the table (the projector) and which is the controller.
-3. If a screen is missing, check that the computer sees it in its own display settings, then open Present, **Screens and calibration…** again.
+3. If a screen is missing, check that the computer sees it in its own display settings, then open Present, **Screens and colour…** again.
 
 ## A layer stays empty
 
@@ -47,7 +47,7 @@ The aerial photo, ready-made map styles, web maps and the pictures in this Help 
 
 ## The table is slow or jerky
 
-1. In **Present › Screens and calibration…**, set **Quality** to **Draft**.
+1. In **Present › Quality and sounds…** (Screens and calibration… in a browser), set **Quality** to **Draft**.
 2. In heavy layers (Wind, Stormwater), set **Detail** to **Coarse** or lower the number of drops or particles.
 3. Close other programs, and keep the laptop on its charger: many computers slow down on battery.
 
