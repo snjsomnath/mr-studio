@@ -4,6 +4,36 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.79.0 (2026-12-02)
+
+### New
+
+#### Events load less, and phones can look ahead on their own (#921)
+
+The Events layer is much lighter. The streets and buildings its effects move along are read once per table, keep only their shapes and are shared with the other layers. On Universeum's data that holds about 71 MB instead of 130 MB. The host keeps only what the table reads of a web feed (no pictures, page links or category details, and with a field match only those fields) and sends it gzipped to phones.
+
+On a visitor's phone, What's on still follows the time the guide shows. It also offers **Tonight**, **This weekend** and **Next 7 days**, which list everything on then for that phone alone, while the table keeps its own time. The phone no longer shows a Play switch it can't use, long titles no longer push the page sideways, and items shown inside another layer (such as a slideshow's web maps) no longer get a row of their own.
+
+![A phone listing the next 7 days on its own](docs/screenshots/921-phone-own-list.png)
+
+#### Calibrate in one click, with your own points and the tallest building (#933, #934, #935)
+
+**Present › Calibrate** starts calibrating straight away, presenting first if the map is not on the projector yet. In the app, **Screens and colour…** opens Settings › This computer directly, and the table's quality and sounds are under **Quality and sounds…**.
+
+While calibrating, tap the plan wherever the table looks off to add a point of your own: near a building corner it snaps to it at the roof's height. The tallest building now always gets a point on its top.
+
+![Your own point on the calibration plan](docs/screenshots/934-own-point.png)
+
+![Present › Calibrate with the guide open](docs/screenshots/935-present-calibrate.png)
+
+### Fixes
+
+#### Claude gets clearer answers from MR Studio (#858)
+
+When Claude builds a table and something is off, MR Studio now tells it exactly how to fix it, so it needs fewer tries. A mistyped layer, layer id, doc or look setting gets "Did you mean sunlight?". The table's checks name the call that fixes each one (for example the time zone or the welcome line), not a place in the editor. A look that could not be saved says "Not saved" and names the setting that was wrong, never "Saved". The main tools also describe what they return.
+
+![What Claude reads back: did you mean, the fix for each check, and an honest refusal](docs/screenshots/858-mcp-hints.png)
+
 ## 0.78.0 (2026-12-02)
 
 ### New
