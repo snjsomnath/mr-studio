@@ -1,6 +1,6 @@
 {
   "name": "@mrstudio/dashboard",
-  "version": "0.76.2",
+  "version": "0.77.0",
   "license": "SEE LICENSE IN ../../LICENSE",
   "private": true,
   "type": "module",
