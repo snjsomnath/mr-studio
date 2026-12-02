@@ -5207,11 +5207,16 @@ declare module "@mrstudio/sdk/places" {
         weight: string | null;
         category: string | null;
     };
-    /** Builds the places and their tables. `cycle_s` is how long activity.csv takes to play through once. */
+    /**
+     * Builds the places and their tables. `cycle_s` is how long activity.csv takes to play through once.
+     * `tableTime` (#836) is the table time, ms since 1970, while a layer sets one: activity is then read
+     * at it instead of played through, when activity.csv's times are hours of the day (0 to 24) or
+     * dates and times around it.
+     */
     export function placeData(spots: readonly Spot[], columns: PlaceColumns, tables: PlaceTables, extras: PlaceExtras, palette: ResolvedPalette, frame: {
         width: number;
         height: number;
-    }, cycle_s?: number): PlaceData;
+    }, cycle_s?: number, tableTime?: () => number | null): PlaceData;
     /** The data shapes a motion can read, with an example an author can copy. */
     export const PLACE_DATA_HELP: {
         readonly places: {
@@ -6230,6 +6235,8 @@ declare module "@mrstudio/sdk/recipe" {
         onNow?(time: number): WhatsOn;
         /** With start and end (#921): everything on in a stretch around now, for a phone's own list. */
         onIn?(period: OwnPeriod, label: string): WhatsOn;
+        /** With start and end (#836): the play head as an instant, ms since 1970, so one table time moves the other layers. */
+        timeInstant?(time: number): number;
     }
     /** A point's sound as the controller shows it. */
     export interface SoundCard {
@@ -6266,6 +6273,7 @@ declare module "@mrstudio/sdk/recipe" {
                 height: number;
             };
             stage?: () => PlaceStage;
+            tableTime?: () => number | null;
         };
         /** Sound on points (#150). `stage` plays the sounds; whoever draws the recipe owns it and stops it. */
         sound?: Partial<SoundProps> & {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ARRIVAL_S, EVENT_EFFECT_IDS, PLACE_MOTIONS, ambientGlow, eventEffectFor, PLACE_DATA_HELP, placeData, placeFit, placeMotion, placeSpacing, placeStepTitles, placeUnit, resolvePalette } from '../src/index.ts';
+import { ARRIVAL_S, EVENT_EFFECT_IDS, PLACE_MOTIONS, ambientGlow, eventEffectFor, PLACE_DATA_HELP, placeData, placeFit, placeMotion, placeSpacing, placeStepTitles, placeUnit, resolvePalette, setTableTimeZone } from '../src/index.ts';
 import type { Pen, Shapes, Spot, View } from '../src/index.ts';
 
 const spots: Spot[] = [
@@ -136,4 +136,27 @@ test('event effects play a prelude, a start, the effect and a wind-down, on any 
   assert.equal(eventEffectFor('Stadsvandring'), 'tours');
   assert.equal(eventEffectFor('Sport'), 'crowd-wave');
   assert.equal(eventEffectFor('Something else'), 'festoon');
+});
+
+test('activity follows the table time while a layer sets one (#836)', () => {
+  setTableTimeZone('Europe/Stockholm');
+  let at: number | null = null;
+  const data = placeData(
+    spots,
+    {},
+    { activity: [{ place: 'Library', time: 8, activity: 0 }, { place: 'Library', time: 10, activity: 10 }] },
+    {},
+    resolvePalette(),
+    { width: 500, height: 500 },
+    10,
+    () => at,
+  );
+  assert.equal(data.activity(0, 0), 0, 'no table time: it plays through as before');
+  at = Date.parse('2026-12-05T09:00:00+01:00');
+  assert.ok(Math.abs(data.activity(0, 1) - 0.5) < 1e-9, '9 in the morning at the table is halfway from 8 to 10');
+  at = Date.parse('2026-12-05T10:30:00+01:00');
+  assert.equal(data.activity(0, 2), 1);
+  at = null;
+  assert.ok(Math.abs(data.activity(0, 5) - 0.5) < 1e-9, 'and plays through again when it stops');
+  setTableTimeZone(null);
 });

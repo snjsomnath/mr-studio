@@ -275,6 +275,8 @@ export interface CompiledLook {
   onNow?(time: number): WhatsOn;
   /** With start and end (#921): everything on in a stretch around now, for a phone's own list. */
   onIn?(period: OwnPeriod, label: string): WhatsOn;
+  /** With start and end (#836): the play head as an instant, ms since 1970, so one table time moves the other layers. */
+  timeInstant?(time: number): number;
 }
 
 /** A colour or size by a series column follows the series (#95): it reads the value on show now. */
@@ -314,7 +316,7 @@ export interface LookMotion {
   /** `position` holds the sweep where the controller put it (a share of the span), or null to play. */
   timeline?: Partial<TimelineProps> & { position?: TimelinePosition; stretch?: TimelineStretch };
   /** A place motion (#161-163): `extras` and `tables` are its other files, loaded by whoever draws the recipe. */
-  place?: Partial<PlaceProps> & { extras?: PlaceExtras; tables?: PlaceTables; frame?: { width: number; height: number }; stage?: () => PlaceStage };
+  place?: Partial<PlaceProps> & { extras?: PlaceExtras; tables?: PlaceTables; frame?: { width: number; height: number }; stage?: () => PlaceStage; tableTime?: () => number | null };
   /** Sound on points (#150). `stage` plays the sounds; whoever draws the recipe owns it and stops it. */
   sound?: Partial<SoundProps> & { stage?: SoundStage };
   /**
@@ -381,6 +383,7 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
       ...(reveal?.bars ? { timeShare: (time: number) => reveal.share(time) } : {}),
       ...(reveal?.bars ? { bars: (o = {}) => reveal.bars!({ colours: Object.fromEntries(paint.legend.map((l) => [l.label, l.color])), ...o }) } : {}),
       ...(reveal?.onNow ? { onNow: (time: number) => reveal.onNow!(time, { colours: Object.fromEntries(paint.legend.map((l) => [l.label, l.color])), order: paint.legend.map((l) => l.label) }) } : {}),
+      ...(reveal?.instant ? { timeInstant: (time: number) => reveal.instant!(time) } : {}),
       ...(reveal?.onIn ? { onIn: (period: OwnPeriod, label: string) => reveal.onIn!(period, label, { colours: Object.fromEntries(paint.legend.map((l) => [l.label, l.color])), order: paint.legend.map((l) => l.label) }) } : {}),
       draw(view, time, alpha) {
         sweep?.apply(rows, time);
@@ -1055,7 +1058,7 @@ function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, pal
   if (!def || shapes.spots.length === 0) return null;
   // The table in metres; without it, the places' own extent.
   const frame = motion.frame ?? { width: Math.max(1, ...shapes.spots.map((s) => s.point[0])), height: Math.max(1, ...shapes.spots.map((s) => s.point[1])) };
-  const data = placeData(shapes.spots, { colours: o.colours }, motion.tables ?? {}, motion.extras ?? {}, palette, frame, Number(o.cycle_s) || 24);
+  const data = placeData(shapes.spots, { colours: o.colours }, motion.tables ?? {}, motion.extras ?? {}, palette, frame, Number(o.cycle_s) || 24, motion.tableTime);
   const knobs: Record<string, number> = {};
   for (const [k, v] of Object.entries(o)) if (typeof v === 'number') knobs[k] = v;
   const stage = o.reveal && motion.stage ? motion.stage : undefined;

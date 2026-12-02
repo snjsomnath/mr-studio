@@ -36,6 +36,7 @@ import {
   tableFrame,
   OWN_PERIODS,
 } from '@mrstudio/sdk';
+import { setTableTime, tableTime } from './table-time.ts';
 import type { CompiledLook, CustomLayer, FieldFrame, FieldOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
 
 const EMPTY: Shapes = { areas: [], paths: [], spots: [] };
@@ -258,6 +259,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       let loading: Promise<void> | null = null;
       /** Where Next is in a place motion that steps (#341), and the time it got there. */
       const placeStage = { revealed: ctx.steps.revealed, since: 0 };
+      // This layer's hold on the table time (#836), so it does not follow itself.
+      const tableClock = {};
       let placeSteps = '';
 
       const loadAll = async () => {
@@ -404,6 +407,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
                 extras: { streets: shapesOf(datasets.streets), buildings: shapesOf(datasets.buildings), targets: shapesOf(datasets.targets) },
                 tables: { activity: tableOf(csvs.activity), flows: tableOf(csvs.flows), links: tableOf(csvs.links) },
                 stage: () => placeStage,
+                // One table time (#836): walkers' activity follows an events layer's play head.
+                tableTime: () => tableTime(tableClock),
               };
             }
             // A look's own worked-out columns and "where" rule (#669), then the controller's "show only".
@@ -520,6 +525,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       let onKey = '';
       let sincePeriods = 2;
       let periodsKey = '';
+      let sinceInstant = 1;
+      ctx.onCleanup(() => setTableTime(tableClock, null));
 
       ctx.onFrame((dt) => {
         time += dt;
@@ -589,6 +596,13 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             periodsKey = key;
             ctx.publish({ whats_on_periods: lists });
           }
+        }
+        // One table time (#836): the play head's instant moves Sunlight, Cool paths and walkers too.
+        sinceInstant += dt;
+        if (sinceInstant >= 0.25) {
+          sinceInstant = 0;
+          const timed = looks.find((look) => look.timeInstant);
+          setTableTime(tableClock, timed ? timed.timeInstant!(time) : null);
         }
         sounds.audible = hearsSound();
         const view = surface.begin(time);
