@@ -20,7 +20,7 @@ import type { Point } from './blocks/geo.ts';
 import { paletteColour, paletteHex } from './palette.ts';
 import type { ResolvedPalette } from './palette.ts';
 import { SERIES_VALUE, TIMELINE_DEFAULTS, arrowMarks, fillArrow, fillIcon, seriesSweep, timeReveal, traceShape } from './marks.ts';
-import type { Arrows, PointShape, SeriesSweep, TimeReveal, TimelinePosition, TimelineProps } from './marks.ts';
+import type { Arrows, PointShape, SeriesSweep, TimeReveal, TimelinePosition, TimelineProps, TimelineStretch } from './marks.ts';
 import { placeData } from './places.ts';
 import { SOUND_DEFAULTS, SoundStage, soundLabel, soundPath } from './audio.ts';
 import type { SoundProps } from './audio.ts';
@@ -310,7 +310,7 @@ export interface LookMotion {
   /** `streets` is the network dataset in table metres, loaded by whoever draws the recipe. */
   gravity?: Partial<GravityProps> & { streets?: Shapes };
   /** `position` holds the sweep where the controller put it (a share of the span), or null to play. */
-  timeline?: Partial<TimelineProps> & { position?: TimelinePosition };
+  timeline?: Partial<TimelineProps> & { position?: TimelinePosition; stretch?: TimelineStretch };
   /** A place motion (#161-163): `extras` and `tables` are its other files, loaded by whoever draws the recipe. */
   place?: Partial<PlaceProps> & { extras?: PlaceExtras; tables?: PlaceTables; frame?: { width: number; height: number }; stage?: () => PlaceStage };
   /** Sound on points (#150). `stage` plays the sounds; whoever draws the recipe owns it and stops it. */

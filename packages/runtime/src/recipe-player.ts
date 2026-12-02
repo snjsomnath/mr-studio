@@ -310,7 +310,10 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           return;
         }
         if (loading) return;
-        const key = JSON.stringify([recipe.look, recipe.motion, recipe.controls, ctx.params, ctx.site.palette]);
+        // The play head's params are read live (#919): a When drag, Play, Show or a pace must not
+        // rebuild the looks, which on Universeum meant 3.5 s of street routing each time.
+        const { time_at: _at, time_play: _play, time_period: _period, time_speed: _speed, ...styled } = ctx.params as Record<string, unknown>;
+        const key = JSON.stringify([recipe.look, recipe.motion, recipe.controls, styled, ctx.site.palette]);
         if (key === styleKey) return;
         styleKey = key;
         const palette = resolvePalette(ctx.site.palette);
@@ -329,15 +332,14 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
               // Things that start and end (#828, #829): the controller picks the period and the pace.
               // Show (#917): Now is live through the next days; a stretch plays at a pace that fits it,
               // unless a Present step set its own.
-              const chosen = typeof ctx.params.time_period === 'string' && ctx.params.time_period ? ctx.params.time_period : null;
-              const period = chosen === 'now' ? { period: 'next7' } : chosen ? { period: chosen } : {};
-              const set = Number(ctx.params.time_speed);
-              const pace = chosen === 'now' ? 1 : set > 1 ? set : chosen ? STRETCH_PACE[chosen] : undefined;
-              const speed = pace ? { speed: pace } : {};
               motion.timeline = {
                 ...motion.timeline,
-                ...period,
-                ...speed,
+                stretch: () => {
+                  const chosen = typeof ctx.params.time_period === 'string' && ctx.params.time_period ? ctx.params.time_period : null;
+                  const set = Number(ctx.params.time_speed);
+                  const pace = chosen === 'now' ? 1 : set > 1 ? set : chosen ? STRETCH_PACE[chosen] : undefined;
+                  return { ...(chosen ? { period: chosen === 'now' ? 'next7' : chosen } : {}), ...(pace ? { speed: pace } : {}) };
+                },
                 position: () => {
                   if (ctx.params.time_play === false) return Number(ctx.params.time_at) / 100;
                   // A jump on the time strip while playing: play carries on from there.
@@ -481,7 +483,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       let shownShare: number | null = null;
       let barsKey = '';
       let sinceOn = 1;
-      // The time and play head go to every screen; 8 a second is smooth there and cheap (#919).
+      // The time and play head go to every screen; 5 a second is smooth there and cheap (#919).
       let sinceTime = 1;
       let onKey = '';
 
@@ -505,7 +507,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         // Where the play head is in the period, for the time strip's marker (#829), to a tenth of a percent.
         const share = timed?.timeShare ? Math.round(timed.timeShare(time) * 1000) / 10 : null;
         sinceTime += dt;
-        if ((label !== shownTime || share !== shownShare) && (sinceTime >= 0.125 || (shownTime === null) !== (label === null))) {
+        if ((label !== shownTime || share !== shownShare) && (sinceTime >= 0.2 || (shownTime === null) !== (label === null))) {
           sinceTime = 0;
           shownTime = label;
           shownShare = share;
