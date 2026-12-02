@@ -315,3 +315,7 @@ body[data-role='edit'] .table-surface {
 .ed-slow[hidden] {
   display: none;
 }
+
+.ed .control-why {
+  font-size: 11px;
+}

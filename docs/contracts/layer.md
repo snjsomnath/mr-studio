@@ -63,6 +63,8 @@ A `range` with `bars` (#829) names a shared value holding a time strip (`EventBa
 A `range` control with `"shows": "network_time"` shows that value, as the layer publishes it, in place of the number while there is one: a network's Time slider is a share of its series but reads "19:00" (#338).
 `visibleWhen: { "mode": "day" }` hides a control unless another control has that value; a list, `{ "style": ["light", "dark"] }`, means any of them.
 
+A control that has nothing to act on right now is greyed out with the reason under it (#926): the layer publishes `unavailable: { "<control id>": "why" }`, and the controller, phones and the editor show it so, instead of a switch that does nothing. Public transport does this for Routes and Stops when the table has no `transit` dataset and the vehicles come from a live feed. Publish `{}` when everything works again. `unavailableReason(id, shared)` in the SDK reads it.
+
 A `text` control that names something is never a box to type in (#306); the editor offers a list to pick from, with type-ahead, and refuses a name that is not in it:
 
 - `"sources": ["wms", "arcgis"]`: the id of a source of the Sources manager of one of these kinds.
