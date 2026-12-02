@@ -3446,6 +3446,12 @@ declare module "@mrstudio/sdk/controls" {
     import type { Control, Params } from "@mrstudio/sdk/types";
     /** Whether a control should be shown for the current params. A list in `visibleWhen` means any of those values. */
     export function isVisible(control: Control, params: Params): boolean;
+    /**
+     * Why a control has nothing to act on right now, or '' (#926). A layer publishes
+     * `unavailable: { <control id>: "why" }`; the controller, phones and the editor grey the control out
+     * and show the reason.
+     */
+    export function unavailableReason(id: string, shared: Record<string, unknown> | undefined): string;
 }
 declare module "@mrstudio/sdk/geo" {
     import type { Position, SiteInfo } from "@mrstudio/sdk/types";
