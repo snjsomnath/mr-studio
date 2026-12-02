@@ -32,6 +32,8 @@ export interface EventTimeProps {
   long_level: number;
   /** Minutes an item without an end lasts. */
   default_min: number;
+  /** Seconds, as the viewer sees them, that an item stays on at least, so its effect plays out at a fast pace (#917). */
+  min_view_s: number;
   /** Playing, how many seconds of the play head pass each second (3600: an hour a second). 0 or 1: live when now is in the period, else through it in `duration_s`. */
   speed: number;
 }
@@ -48,6 +50,7 @@ export const EVENT_TIME_DEFAULTS: EventTimeProps = {
   long_h: 24,
   long_level: 0.5,
   default_min: 120,
+  min_view_s: 10,
   speed: 0,
 };
 
@@ -73,10 +76,14 @@ const DAY = 24 * HOUR;
  */
 export function eventStrength(start: number, end: number | null, at: number, props: Partial<EventTimeProps> = {}, pace = 1000): { alpha: number; fresh: number; phase: EventPhase; age: number } {
   const o = { ...EVENT_TIME_DEFAULTS, ...props };
-  const finish = end !== null && Number.isFinite(end) && end > start ? end : start + o.default_min * MIN;
-  const level = finish - start > o.long_h * HOUR ? Math.min(1, Math.max(0, o.long_level)) : 1;
-  const lead = Math.max(0, o.lead_min) * MIN;
-  const tail = Math.max(0, o.tail_min) * MIN;
+  const real = end !== null && Number.isFinite(end) && end > start ? end : start + o.default_min * MIN;
+  const level = real - start > o.long_h * HOUR ? Math.min(1, Math.max(0, o.long_level)) : 1;
+  // At a fast pace a two-hour concert would flash by in under a second (#917): on the table each
+  // item stays on for `min_view_s` of the viewer's time at least, and comes and goes over a second or two.
+  const view = Math.abs(pace);
+  const finish = Math.max(real, start + Math.max(0, o.min_view_s) * view);
+  const lead = Math.max(Math.max(0, o.lead_min) * MIN, 1.5 * view);
+  const tail = Math.max(Math.max(0, o.tail_min) * MIN, 2 * view);
   // Seconds since the start as the viewer sees them (#830): effects that build up use it.
   const age = pace ? (at - start) / Math.abs(pace) : at >= start ? Infinity : -Infinity;
   if (at < start - lead || at >= finish + tail) return { alpha: 0, fresh: 0, phase: 'off', age };

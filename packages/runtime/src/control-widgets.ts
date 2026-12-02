@@ -297,7 +297,7 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
         const strip = timeStrip(control, input, send);
         row.classList.add('has-strip');
         head.after(strip.element);
-        row.append(strip.next);
+        readout.before(strip.next);
         const plain = sync;
         sync = (value, params, shared) => {
           plain(value, params, shared);
@@ -374,7 +374,10 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
         return [option.value, button] as const;
       });
       columns(group, buttons.length);
+      let checked: unknown = Symbol('none');
       sync = (value) => {
+        if (value === checked) return;
+        checked = value;
         for (const [option, button] of buttons) button.setAttribute('aria-checked', String(option === value));
       };
       row.append(el('div', 'control-label', control.label), group);
@@ -500,14 +503,22 @@ function timeStrip(control: Extract<Control, { type: 'range' }>, input: HTMLInpu
   const next = el('button', 'control-strip-next', t('Next start'));
   next.type = 'button';
   let bars: EventBars | null = null;
+  let drawnBars: EventBars | null | undefined;
   let value = Number(input.value);
   const span = control.max - control.min;
   const share = () => (value - control.min) / span;
+  // Its size comes from the ResizeObserver, and it redraws only when the bars or the marker's
+  // pixel change: the play head moves many times a second and a layout read each time was dear (#919).
+  let size = { width: 0, height: 0 };
+  let drawn = '';
   const draw = () => {
-    const rect = element.getBoundingClientRect();
     const scale = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(rect.width * scale));
-    const h = Math.max(1, Math.round(rect.height * scale));
+    const w = Math.max(1, Math.round(size.width * scale));
+    const h = Math.max(1, Math.round(size.height * scale));
+    const key = `${w}x${h}|${Math.round(share() * w)}`;
+    if (key === drawn && bars === drawnBars) return;
+    drawn = key;
+    drawnBars = bars;
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
     const pen = canvas.getContext('2d');
     if (!pen) return;
@@ -530,17 +541,46 @@ function timeStrip(control: Extract<Control, { type: 'range' }>, input: HTMLInpu
         y -= bh;
       }
     }
-    pen.fillStyle = 'rgba(255, 255, 255, 0.9)';
-    pen.fillRect(share() * w - scale, 0, 2 * scale, h);
+    // The play head: a line through the strip with a round handle on top, big enough to grab.
+    const x = share() * w;
+    pen.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    pen.fillRect(x - 1.5 * scale, 0, 3 * scale, h);
+    pen.beginPath();
+    pen.arc(Math.min(w - 7 * scale, Math.max(7 * scale, x)), 7 * scale, 7 * scale, 0, Math.PI * 2);
+    pen.fill();
   };
-  element.addEventListener('click', (event) => {
+  // The strip is the scrubber (#917): press and drag along it; the play head follows the finger.
+  let dragging = false;
+  let lastSent = 0;
+  const seek = (clientX: number, final: boolean) => {
     const rect = element.getBoundingClientRect();
-    const at = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const at = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     value = control.min + at * span;
     input.value = String(value);
-    send(Number(value.toFixed(2)));
+    const now = performance.now();
+    if (final || now - lastSent > 80) {
+      lastSent = now;
+      send(Number(value.toFixed(2)));
+    }
     draw();
+  };
+  element.addEventListener('pointerdown', (event) => {
+    dragging = true;
+    element.setPointerCapture(event.pointerId);
+    element.classList.add('is-dragging');
+    seek(event.clientX, false);
   });
+  element.addEventListener('pointermove', (event) => {
+    if (dragging) seek(event.clientX, false);
+  });
+  const release = (event: PointerEvent) => {
+    if (!dragging) return;
+    dragging = false;
+    element.classList.remove('is-dragging');
+    seek(event.clientX, true);
+  };
+  element.addEventListener('pointerup', release);
+  element.addEventListener('pointercancel', release);
   next.addEventListener('click', () => {
     const after = bars?.starts.find((s) => s > share() + 0.0025);
     if (after === undefined) return;
@@ -550,13 +590,17 @@ function timeStrip(control: Extract<Control, { type: 'range' }>, input: HTMLInpu
     send(Number(value.toFixed(2)));
     draw();
   });
-  new ResizeObserver(draw).observe(element);
+  new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    size = { width: entry.contentRect.width, height: entry.contentRect.height };
+    draw();
+  }).observe(element);
   return {
     element,
     next,
     sync(next, now) {
       if (next !== undefined) bars = next ?? null;
-      if (Number.isFinite(now)) value = now;
+      if (Number.isFinite(now) && !dragging) value = now;
       draw();
     },
   };

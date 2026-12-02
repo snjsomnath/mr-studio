@@ -4792,6 +4792,8 @@ declare module "@mrstudio/sdk/event-time" {
         long_level: number;
         /** Minutes an item without an end lasts. */
         default_min: number;
+        /** Seconds, as the viewer sees them, that an item stays on at least, so its effect plays out at a fast pace (#917). */
+        min_view_s: number;
         /** Playing, how many seconds of the play head pass each second (3600: an hour a second). 0 or 1: live when now is in the period, else through it in `duration_s`. */
         speed: number;
     }
@@ -5014,6 +5016,11 @@ declare module "@mrstudio/sdk/marks" {
     }
     export const TIMELINE_DEFAULTS: TimelineProps;
     /** A timeline's props with the time settings for things that start and end (#828). */
+    /** The stretch the controller shows now and its pace (#917), read live. */
+    export type TimelineStretch = () => {
+        period?: string;
+        speed?: number;
+    };
     export type EventTimelineProps = TimelineProps & Partial<EventTimeProps>;
     /** The shared play head as an instant (#829): ms since 1970 and its pace (play-head ms per real second), or null. */
     export type TimelineInstant = () => {
@@ -5083,6 +5090,7 @@ declare module "@mrstudio/sdk/marks" {
         position?: TimelinePosition;
         instant?: TimelineInstant;
         now?: () => number;
+        stretch?: TimelineStretch;
     }): TimeReveal | null;
 }
 declare module "@mrstudio/sdk/places" {
@@ -5905,7 +5913,7 @@ declare module "@mrstudio/sdk/recipe" {
     import type { View } from "@mrstudio/sdk/blocks/view";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";
-    import type { Arrows, PointShape, TimelinePosition, TimelineProps } from "@mrstudio/sdk/marks";
+    import type { Arrows, PointShape, TimelinePosition, TimelineProps, TimelineStretch } from "@mrstudio/sdk/marks";
     import { SoundStage } from "@mrstudio/sdk/audio";
     import type { SoundProps } from "@mrstudio/sdk/audio";
     import type { PlaceExtras, PlaceTables } from "@mrstudio/sdk/places";
@@ -6209,6 +6217,7 @@ declare module "@mrstudio/sdk/recipe" {
         /** `position` holds the sweep where the controller put it (a share of the span), or null to play. */
         timeline?: Partial<TimelineProps> & {
             position?: TimelinePosition;
+            stretch?: TimelineStretch;
         };
         /** A place motion (#161-163): `extras` and `tables` are its other files, loaded by whoever draws the recipe. */
         place?: Partial<PlaceProps> & {

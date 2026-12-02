@@ -21,6 +21,15 @@ impl Hub {
         json!({ "code": self.guide_code, "url": base.map(|base| format!("{base}/guide?g={}", self.guide_code)) })
     }
 
+    /// Whether `surface` is the view whose live values count (#919): the first table view, or any
+    /// drawing view while no table is open (the editor's map, a dev view).
+    pub(super) fn publishes(&self, surface: u64) -> bool {
+        match self.table_views.lock().first() {
+            Some(first) => *first == surface,
+            None => true,
+        }
+    }
+
     pub fn session(&self) -> SessionInfo {
         let mut session = self.session.clone();
         session.language = self.language.read().clone();
@@ -70,6 +79,9 @@ impl Hub {
         if role != Role::Phone {
             let surface = inner.next_surface;
             inner.next_surface += 1;
+            if role == Role::Table {
+                self.table_views.lock().push(surface);
+            }
             if matches!(role, Role::Table | Role::Dev) {
                 self.drawing.lock().push(surface);
                 self.emit("session.changed", json!({ "session": self.session() }));
@@ -156,6 +168,7 @@ impl Hub {
             drawing.retain(|s| *s != surface);
             drawing.len() != before
         };
+        self.table_views.lock().retain(|s| *s != surface);
         if drew {
             self.emit("session.changed", json!({ "session": self.session() }));
         }
@@ -343,6 +356,20 @@ mod tests {
         hub.leave(table.surface);
         hub.leave(tv.surface);
         assert_eq!(hub.session().tables, 0);
+    }
+
+    #[test]
+    fn only_the_first_table_view_publishes() {
+        let hub = scratch_hub("one-publisher");
+        let dev = hub.join(Role::Dev, None, None).unwrap();
+        assert!(hub.publishes(dev.surface), "with no table open, the editor's map publishes");
+        let table = hub.join(Role::Table, None, None).unwrap();
+        let second = hub.join(Role::Table, None, None).unwrap();
+        assert!(hub.publishes(table.surface));
+        assert!(!hub.publishes(dev.surface), "a dev view runs its own play head; it must not fight the table's (#919)");
+        assert!(!hub.publishes(second.surface));
+        hub.leave(table.surface);
+        assert!(hub.publishes(second.surface));
     }
 
     #[test]

@@ -443,6 +443,9 @@ impl Hub {
                 if !role.may_publish() {
                     return Err("only the table moves a layer's play head".into());
                 }
+                if !self.publishes(surface) {
+                    return Ok(json!({ "ignored": true }));
+                }
                 let value = p["value"].as_f64().filter(|v| v.is_finite()).ok_or("missing value")?;
                 let rate = p["rate"].as_f64().filter(|v| v.is_finite()).unwrap_or(0.0);
                 if rate.abs() > MAX_CLOCK_RATE {
@@ -454,6 +457,10 @@ impl Hub {
             "layer.publish" => {
                 if !role.may_publish() {
                     return Err("only the table publishes".into());
+                }
+                if !self.publishes(surface) {
+                    // Another view runs the table: its values are the ones every screen follows (#919).
+                    return Ok(json!({ "ignored": true }));
                 }
                 state.shared.extend(p["values"].as_object().ok_or("missing values")?.clone());
                 self.emit_layer(layer, state);

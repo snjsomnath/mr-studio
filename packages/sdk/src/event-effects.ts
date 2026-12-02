@@ -126,6 +126,11 @@ function effect(def: Omit<PlaceMotionDef, 'group' | 'data' | 'columns' | 'create
           if (best.size === 0) return;
           frame(view, time, alpha, (p, t) => {
             const c = ctxOf(p, t);
+            // A glow in the kind's colour under each effect, so which kind it is reads at a glance (Sanjay, 2026-12-02).
+            for (const { i, g } of best.values()) {
+              const pl = scene.places[i]!;
+              p.glow(pl.x, pl.y, c.reach(i) * 0.75, pl.c, 0.42 * g.alpha * (g.phase === 'coming' ? 0.5 : 1));
+            }
             for (const { i, g } of best.values()) drawer(c, i, g);
           });
         },
@@ -420,7 +425,7 @@ const snow = effect(
     for (const { n, v } of roofs) if (v > 0.01) p.footprint(c.scene.footprints[n.b]!, css(WHITE, Math.min(0.92, v) * g.alpha));
     // Snow blows across with the wind, brighter inside the reach.
     const B = DEMO_R * 2.1;
-    const flakes = Math.round(420 * c.k.snow! * (g.phase === 'coming' ? 0.35 : 1));
+    const flakes = Math.round(530 * c.k.snow! * (g.phase === 'coming' ? 0.35 : 1));
     const drift = 1.3 * t - 1.5 * Math.cos(0.4 * t);
     for (let j = 0; j < flakes; j++) {
       const v = 0.6 + hash(j, 1) * 1.2;
@@ -428,7 +433,9 @@ const snow = effect(
       const x = (((hash(j, 3) * 2 * B + v * 60 * drift) % (2 * B)) + 2 * B) % (2 * B) - B;
       const y = (((hash(j, 4) * 2 * B + 0.55 * v * 60 * t) % (2 * B)) + 2 * B) % (2 * B) - B + Math.sin(t * 2 + z * 9) * 6;
       const d = Math.hypot(x, y);
-      const edge = Math.min(1, (B - Math.abs(x)) / (0.25 * B), (B - Math.abs(y)) / (0.25 * B));
+      // A round fall round the venue, fading at its rim (Sanjay, 2026-12-02: nicer round than square).
+      if (d >= B) continue;
+      const edge = Math.min(1, (B - d) / (0.35 * B));
       const a = (0.25 + 0.75 * g.alpha * (d < DEMO_R ? 1 : 0.35)) * (0.4 + z * 0.6) * edge * Math.min(1, g.alpha * 3);
       disc(c, vx + x * s, vy + y * s, (0.8 + z * 1.6) * s, WHITE, a);
     }

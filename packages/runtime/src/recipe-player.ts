@@ -40,6 +40,9 @@ import type { CompiledLook, CustomLayer, FieldFrame, FieldOverlay, GeoJsonCollec
 const EMPTY: Shapes = { areas: [], paths: [], spots: [] };
 
 /** A data entry that is a raster of values (#601): a GeoTIFF, drawn by a raster look. */
+/** Play-head seconds a second for each stretch the controller's Show picks (#917): about a minute through each. */
+const STRETCH_PACE: Record<string, number> = { tonight: 900, weekend: 3600, next7: 10800, rolling: 900 };
+
 export function isRasterData(data: RecipeData, site: Pick<SiteInfo, 'data'>): boolean {
   const path = data.path ?? (data.dataset ? site.data?.[data.dataset] : undefined);
   return typeof path === 'string' && /\.tiff?$/i.test(path);
@@ -307,7 +310,10 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           return;
         }
         if (loading) return;
-        const key = JSON.stringify([recipe.look, recipe.motion, recipe.controls, ctx.params, ctx.site.palette]);
+        // The play head's params are read live (#919): a When drag, Play, Show or a pace must not
+        // rebuild the looks, which on Universeum meant 3.5 s of street routing each time.
+        const { time_at: _at, time_play: _play, time_period: _period, time_speed: _speed, ...styled } = ctx.params as Record<string, unknown>;
+        const key = JSON.stringify([recipe.look, recipe.motion, recipe.controls, styled, ctx.site.palette]);
         if (key === styleKey) return;
         styleKey = key;
         const palette = resolvePalette(ctx.site.palette);
@@ -324,12 +330,16 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             // Through time (#95): the controller's Play and When hold the sweep where it is put.
             if (motion.timeline) {
               // Things that start and end (#828, #829): the controller picks the period and the pace.
-              const period = typeof ctx.params.time_period === 'string' && ctx.params.time_period ? { period: ctx.params.time_period } : {};
-              const speed = Number(ctx.params.time_speed) > 0 ? { speed: Number(ctx.params.time_speed) } : {};
+              // Show (#917): Now is live through the next days; a stretch plays at a pace that fits it,
+              // unless a Present step set its own.
               motion.timeline = {
                 ...motion.timeline,
-                ...period,
-                ...speed,
+                stretch: () => {
+                  const chosen = typeof ctx.params.time_period === 'string' && ctx.params.time_period ? ctx.params.time_period : null;
+                  const set = Number(ctx.params.time_speed);
+                  const pace = chosen === 'now' ? 1 : set > 1 ? set : chosen ? STRETCH_PACE[chosen] : undefined;
+                  return { ...(chosen ? { period: chosen === 'now' ? 'next7' : chosen } : {}), ...(pace ? { speed: pace } : {}) };
+                },
                 position: () => {
                   if (ctx.params.time_play === false) return Number(ctx.params.time_at) / 100;
                   // A jump on the time strip while playing: play carries on from there.
@@ -473,6 +483,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       let shownShare: number | null = null;
       let barsKey = '';
       let sinceOn = 1;
+      // The time and play head go to every screen; 5 a second is smooth there and cheap (#919).
+      let sinceTime = 1;
       let onKey = '';
 
       ctx.onFrame((dt) => {
@@ -494,7 +506,9 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         const label = timed ? timed.timeLabel!(time) : null;
         // Where the play head is in the period, for the time strip's marker (#829), to a tenth of a percent.
         const share = timed?.timeShare ? Math.round(timed.timeShare(time) * 1000) / 10 : null;
-        if (label !== shownTime || share !== shownShare) {
+        sinceTime += dt;
+        if ((label !== shownTime || share !== shownShare) && (sinceTime >= 0.2 || (shownTime === null) !== (label === null))) {
+          sinceTime = 0;
           shownTime = label;
           shownShare = share;
           ctx.publish({ time_label: label, ...(share !== null ? { time_share: share } : {}) });

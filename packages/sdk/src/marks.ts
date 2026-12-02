@@ -172,6 +172,9 @@ export interface TimelineProps {
 export const TIMELINE_DEFAULTS: TimelineProps = { column: null, duration_s: 12, hold_s: 3, keep: true, window: 0.15, series: null };
 
 /** A timeline's props with the time settings for things that start and end (#828). */
+/** The stretch the controller shows now and its pace (#917), read live. */
+export type TimelineStretch = () => { period?: string; speed?: number };
+
 export type EventTimelineProps = TimelineProps & Partial<EventTimeProps>;
 
 /** The shared play head as an instant (#829): ms since 1970 and its pace (play-head ms per real second), or null. */
@@ -317,7 +320,7 @@ export interface TimeReveal {
 /** Prepares a timeline over the features' rows. Features with no time are always shown. */
 export function timeReveal(
   rows: readonly (Record<string, unknown> | undefined)[],
-  props: Partial<EventTimelineProps> & { position?: TimelinePosition; instant?: TimelineInstant; now?: () => number },
+  props: Partial<EventTimelineProps> & { position?: TimelinePosition; instant?: TimelineInstant; now?: () => number; stretch?: TimelineStretch },
 ): TimeReveal | null {
   const o = { ...TIMELINE_DEFAULTS, ...props };
   if (!o.column) return null;
@@ -371,8 +374,13 @@ export function timeReveal(
 function eventReveal(
   rows: readonly (Record<string, unknown> | undefined)[],
   o: EventTimelineProps & { column: string; end_column: string },
-  props: { position?: TimelinePosition; instant?: TimelineInstant; now?: () => number },
+  props: { position?: TimelinePosition; instant?: TimelineInstant; now?: () => number; stretch?: TimelineStretch },
 ): TimeReveal | null {
+  // The controller's Show and a step's pace are read as they are now (#919): changing them must not
+  // rebuild the layer, which on a large table meant seconds of street routing each time.
+  const stretch = () => props.stretch?.() ?? {};
+  const periodNow = () => stretch().period ?? o.period;
+  const speedNow = () => stretch().speed ?? o.speed;
   const zone = tableTimeZone();
   let min = Infinity;
   let max = -Infinity;
@@ -383,20 +391,23 @@ function eventReveal(
   }
   if (!Number.isFinite(min)) return null;
   const clockNow = props.now ?? (() => Date.now());
+  // Playing outside the period runs through it at `speed` (play-head seconds per second), else
+  // in `duration_s`, and from where it was held, so Play after a pause carries on from there.
+  const run = { share: 0, time: -1 };
   // The period is worked out again only when the day changes, so "tonight" moves on at midnight.
   let rangeDay = '';
   let range: [number, number] = [min, max];
   const rangeAt = (now: number) => {
-    const day = new Date(now).toISOString().slice(0, 13);
+    const period = periodNow();
+    const day = `${new Date(now).toISOString().slice(0, 13)}|${period}`;
     if (day !== rangeDay) {
+      // A new stretch starts its run again, from now when now is in it.
+      if (rangeDay && !rangeDay.endsWith(`|${period}`)) run.time = -1;
       rangeDay = day;
-      range = periodRange(o.period, now, o, zone, [min, max]);
+      range = periodRange(period, now, o, zone, [min, max]);
     }
     return range;
   };
-  // Playing outside the period runs through it at `speed` (play-head seconds per second), else
-  // in `duration_s`, and from where it was held, so Play after a pause carries on from there.
-  const run = { share: 0, time: -1 };
   const head = (time: number): { at: number; pace: number } => {
     const shared = props.instant?.();
     if (shared && Number.isFinite(shared.at)) return shared;
@@ -408,11 +419,12 @@ function eventReveal(
       Object.assign(run, { share: Math.min(1, Math.max(0, held)), time });
       return { at: a + run.share * span, pace: 0 };
     }
-    if (now >= a && now < b && !(o.speed && o.speed > 1)) {
+    const speed = speedNow();
+    if (now >= a && now < b && !(speed && speed > 1)) {
       Object.assign(run, { share: (now - a) / span, time });
       return { at: now, pace: 1000 };
     }
-    const pace = o.speed && o.speed > 1 ? o.speed * 1000 : span / Math.max(1, o.duration_s);
+    const pace = speed && speed > 1 ? speed * 1000 : span / Math.max(1, o.duration_s);
     if (run.time < 0 || time < run.time) Object.assign(run, { share: now >= a && now < b ? (now - a) / span : 0, time });
     let share = run.share + ((time - run.time) * pace) / span;
     // At the end it holds for `hold_s`, then starts again.
