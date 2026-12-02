@@ -609,7 +609,9 @@ mod tests {
     fn a_pin_is_saved_salted_and_checked() {
         let saved = hash_pin("2468");
         assert!(saved.starts_with("sha256$"));
-        assert!(!saved.contains("2468"));
+        // Not the PIN itself in any part. (`contains` failed now and then: 80 random hex
+        // digits hold "2468" about once in a thousand saves.)
+        assert!(saved.split('$').all(|part| part != "2468"));
         assert!(verify_pin("2468", &saved));
         assert!(!verify_pin("2469", &saved));
         assert!(!verify_pin("2468", "plain"));
