@@ -371,7 +371,7 @@ export function settings(ed: Editor, id: string, manifest: LayerManifest, title 
     for (const { row, eye, reset, w, fallback } of rows) {
       row.hidden = !isVisible(w.control, state.params);
       const value = state.params[w.control.id];
-      w.sync(value, state.params);
+      w.sync(value, state.params, state.shared);
       reset.hidden = fallback === undefined || JSON.stringify(value ?? fallback) === JSON.stringify(fallback);
       const hidden = Boolean(state.hide?.includes(w.control.id));
       eye.setAttribute('aria-checked', String(!hidden));

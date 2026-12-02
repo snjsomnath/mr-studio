@@ -17,6 +17,7 @@ const STYLE = `
 .mrs-lens-glass p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; text-align: center; padding: 3rem;
   color: rgb(255 241 210 / 0.6); font-size: 1rem; }
 .mrs-lens-nav { flex: 1 1 18rem; max-width: 28rem; }
+.mrs-lens-off { margin: 0; padding: 2rem 1rem; text-align: center; color: rgb(255 241 210 / 0.6); font-size: 1rem; }
 .mrs-lens-nav .mrs-pad canvas { height: calc(clamp(10rem, 26vh, 18rem) * var(--mrs-hero-scale, 1)); }
 `;
 
@@ -53,8 +54,9 @@ export function lensHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
     }
   };
 
+  const modeOf = () => (ctx.params.glass === false ? 'off' : ctx.params.show === 'under' ? 'under' : 'zoom');
   const build = () => {
-    mode = ctx.params.show === 'under' ? 'under' : 'zoom';
+    mode = modeOf();
     stopWatching?.();
     stopWatching = null;
     el.innerHTML = `<style>${STYLE}</style>`;
@@ -62,6 +64,17 @@ export function lensHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
     root.className = 'mrs-lens';
     const nav = document.createElement('div');
     nav.className = 'mrs-lens-nav';
+    if (mode === 'off') {
+      // Switched off (#927): nothing to move or look through until it is on again.
+      glassBox = view = waiting = null;
+      pad = null;
+      const off = document.createElement('p');
+      off.className = 'mrs-lens-off';
+      off.textContent = ctx.say('The glass is off. Switch on Glass to look closer.');
+      root.append(off);
+      el.append(root);
+      return;
+    }
     if (mode === 'zoom') {
       glassBox = document.createElement('div');
       glassBox.className = 'mrs-lens-glass';
@@ -120,7 +133,7 @@ export function lensHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
   });
   return {
     update: () => {
-      if ((ctx.params.show === 'under' ? 'under' : 'zoom') !== mode) build();
+      if (modeOf() !== mode) build();
       pad?.redraw();
       drawGlass();
     },

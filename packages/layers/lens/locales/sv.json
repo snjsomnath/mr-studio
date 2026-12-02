@@ -19,5 +19,8 @@
   "Waiting for the table": "Väntar på bordet",
   "The X-ray looks like": "Röntgen ser ut som",
   "A glass on the table": "Ett glas på bordet",
-  "A hole in the table": "Ett hål i bordet"
+  "A hole in the table": "Ett hål i bordet",
+  "Glass": "Glas",
+  "Off hides the glass and everything it shows, while the layer it belongs to stays on. On again, it comes back where it was.": "Av döljer glaset och allt det visar, medan lagret det hör till är kvar. På igen kommer det tillbaka där det var.",
+  "The glass is off. Switch on Glass to look closer.": "Glaset är av. Slå på Glas för att se närmare."
 }

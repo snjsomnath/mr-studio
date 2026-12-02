@@ -1031,6 +1031,24 @@ body[data-role='tv'] .dash.mrs-dash {
   display: none;
 }
 
+/* A control the layer has nothing to act on right now (#926): greyed, with the reason under it. */
+.control.is-unavailable > :not(.control-why) {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.control-why {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.control-why[hidden] {
+  display: none;
+}
+
 .control-label,
 .control-head {
   font-size: 0.85rem;

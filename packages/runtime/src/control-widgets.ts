@@ -2,7 +2,7 @@
  * The controls a layer's manifest asks for, drawn the same on the controller, phones and the
  * editor (#542, from controls.ts): sliders, switches, choices, pickers for sources and media.
  */
-import { formatClock, formatUnit, parseNumber, profileColumns } from '@mrstudio/sdk';
+import { formatClock, formatUnit, parseNumber, profileColumns, unavailableReason } from '@mrstudio/sdk';
 import type { Control, EventBars, TextControl } from '@mrstudio/sdk';
 import { t } from './i18n.ts';
 import { periodWidget } from './period-control.ts';
@@ -487,7 +487,27 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
       break;
     }
   }
-  return { control, row, sync };
+  return { control, row, sync: withAvailability(control, row, sync) };
+}
+
+/**
+ * Greys a control out while its layer says it has nothing to act on (#926): the layer publishes
+ * `unavailable: { <control id>: "why" }`, and every surface shows the reason under the control
+ * instead of a switch or slider that does nothing.
+ */
+function withAvailability(control: Control, row: HTMLElement, sync: Widget['sync']): Widget['sync'] {
+  const why = el('p', 'control-why');
+  why.hidden = true;
+  row.append(why);
+  return (value, params, shared) => {
+    sync(value, params, shared);
+    const reason = unavailableReason(control.id, shared);
+    row.classList.toggle('is-unavailable', reason !== '');
+    row.setAttribute('aria-disabled', String(reason !== ''));
+    for (const part of row.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement>('input, select, button, textarea')) part.disabled = reason !== '';
+    why.hidden = reason === '';
+    if (why.textContent !== reason) why.textContent = reason;
+  };
 }
 
 /**

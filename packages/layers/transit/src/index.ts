@@ -575,6 +575,8 @@ export default defineLayer<Params>({
       paint(g, shown);
     });
 
+    const noRoutesLive = ctx.say('The live feed sends only the vehicles. Add a transit dataset to the table to draw routes and stops.');
+    const noRoutes = ctx.say('This table has no routes or stops to draw. Add a transit dataset to show them.');
     ctx.onFrame((dt) => {
       clock += dt;
       const isLive = ctx.params.source === 'live';
@@ -592,6 +594,8 @@ export default defineLayer<Params>({
               : ctx.say('This site has no transit data or streets, so there is nothing to show')
             : '',
         lines: (isLive && generated ? [] : routes).map((route) => ({ line: route.line, mode: route.mode, colour: route.colour })),
+        // Routes and Stops draw the table's own network (#926). Without one there is nothing for them to draw.
+        unavailable: isLive && generated ? { routes: noRoutesLive, stops: noRoutesLive } : routes.length === 0 ? { routes: noRoutes, stops: noRoutes } : {},
       });
     });
 

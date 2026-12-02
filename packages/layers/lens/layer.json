@@ -8,6 +8,7 @@
   "category": "analysis",
   "reveals": true,
   "controls": [
+    { "id": "glass", "type": "toggle", "label": "Glass", "help": "Off hides the glass and everything it shows, while the layer it belongs to stays on. On again, it comes back where it was.", "default": true, "tier": "primary" },
     {
       "id": "show", "type": "select", "label": "The glass shows", "default": "zoom", "tier": "more",
       "options": [

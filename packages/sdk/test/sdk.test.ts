@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { lut, colormaps, stretch } from '../src/colormap.ts';
-import { isVisible } from '../src/controls.ts';
+import { isVisible, unavailableReason } from '../src/controls.ts';
 import { clearSegment, FacadeGlow, facadeEdges, FlowField, ribbonLight, Streamlines, traceStreamline, Tracers } from '../src/flow.ts';
 import { parseFrame, sample } from '../src/frame.ts';
 import type { FieldFrame } from '../src/types.ts';
@@ -476,4 +476,11 @@ test('a connection reports its requests and events to a tracer (#358)', async ()
   pending.get(JSON.parse(sent[1]!).id)!.resolve(true);
   await again;
   assert.equal(traces.length, 1);
+});
+
+test('a control a layer says it has nothing to act on carries the reason (#926)', () => {
+  assert.equal(unavailableReason('routes', { unavailable: { routes: 'No routes' } }), 'No routes');
+  assert.equal(unavailableReason('stops', { unavailable: { routes: 'No routes' } }), '');
+  assert.equal(unavailableReason('routes', { unavailable: {} }), '');
+  assert.equal(unavailableReason('routes', undefined), '');
 });
