@@ -4,6 +4,7 @@
 // refuses exactly what the player would ignore or draw wrongly (#321).
 
 import { isIconFile } from '../../sdk/src/icon-files.ts';
+import { didYouMean } from './capabilities.ts';
 import { ARROWS, ICON_NAMES as MARK_ICONS, POINT_SHAPES } from '../../sdk/src/marks.ts';
 import { PALETTE_SETS, PALETTE_SLOTS } from '../../sdk/src/palette.ts';
 import { PLACE_MOTION_IDS } from '../../sdk/src/place-motions.ts';
@@ -13,6 +14,12 @@ import { EXPRESSION_OPERATORS } from '../../sdk/src/expression.ts';
 import { readShapes, type GeoJsonCollection } from '../../sdk/src/blocks/sources.ts';
 import type { TableFrame } from '../../sdk/src/blocks/geo.ts';
 import type { LegendItem, RecipeBlock as SdkRecipeBlock } from '../../sdk/src/types.ts';
+
+/** " (did you mean 'color'?)" for a near miss among known names (#858), or nothing. */
+const meant = (known: readonly string[], key: string): string => {
+  const near = didYouMean(known, key, 1)[0];
+  return near ? ` (did you mean '${near}'?)` : '';
+};
 import type { CustomLayer, Palette } from './site-types.ts';
 import { resolvePalette } from '../../sdk/src/palette.ts';
 import { existsSync, readFileSync } from 'node:fs';
@@ -107,7 +114,7 @@ export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
     for (const [key, value] of Object.entries(props as Record<string, unknown>)) {
       const p = `${here}.props.${key}`;
       if (!known.includes(key)) {
-        err(p, `a ${kind} look has no '${key}'; its props are ${known.join(', ')}`);
+        err(p, `a ${kind} look has no '${key}'${meant(known, key)}; its props are ${known.join(', ')}`);
         continue;
       }
       if (key === 'columns' || key === 'where') {
@@ -139,7 +146,7 @@ export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
       if (props.motion !== undefined && !PLACE_MOTION_IDS.includes(String(props.motion))) err(`${here}.props.motion`, `'${props.motion}' is not a place motion; they are ${PLACE_MOTION_IDS.join(', ')}`);
       return; // A place motion's other props are its own knobs.
     }
-    for (const key of Object.keys(props)) if (!known.includes(key)) err(`${here}.props.${key}`, `a ${block.block} motion has no '${key}'; its props are ${known.join(', ')}`);
+    for (const key of Object.keys(props)) if (!known.includes(key)) err(`${here}.props.${key}`, `a ${block.block} motion has no '${key}'${meant(known, key)}; its props are ${known.join(', ')}`);
   });
 
   if (Array.isArray(recipe.interaction) && recipe.interaction.length) {
