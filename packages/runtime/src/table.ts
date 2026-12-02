@@ -1,6 +1,6 @@
 import { fitTable, revealPath, revealPolygon, sameReveal, tableFrame, tableMmPx } from '@mrstudio/sdk';
 import type { CanvasOverlay, DrawingOverlay, Colormap, FieldOverlay, FieldOverlayStyle, FlowOverlay, FlowOverlayStyle, MapHandle, ModelHandle, PixelRect, RevealShape, Shape, ShapeOverlay, SiteInfo, SpriteImage, SpriteOverlay, SpriteStyle, StrokeOverlay, TablePicture, TablePointer, DisplayQuality } from '@mrstudio/sdk';
-import maplibregl from './maplibre';
+import maplibregl, { SMOOTH_CANVAS } from './maplibre';
 
 type DetailRenderer = (g: CanvasRenderingContext2D, scale: number) => void;
 import type { StyleSpecification } from 'maplibre-gl';
@@ -169,8 +169,9 @@ export class TableView {
         }
         drawn.pictures.set(shown, scale);
         track(() => drawn.pictures.delete(shown));
-        // The canvas is uploaded only on commit, so a static layer costs nothing per frame.
-        map.addSource(id, { type: 'canvas', canvas: shown, coordinates: this.site.corners, animate: false });
+        // The canvas is uploaded only on commit, so a static layer costs nothing per frame. Shown
+        // smaller than drawn, it is blended down rather than read every other pixel (#922).
+        map.addSource(id, { type: SMOOTH_CANVAS, canvas: shown, coordinates: this.site.corners, animate: false } as unknown as maplibregl.CanvasSourceSpecification);
         // The layer's own opacity, which its intensity scales.
         drawn.canvases.set(id, options.opacity ?? 1);
         add(id, { id, type: 'raster', source: id, paint: { 'raster-opacity': canvasOpacity(options.opacity ?? 1, this.shown(instance, drawn)), 'raster-fade-duration': 0 } });
