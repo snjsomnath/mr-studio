@@ -114,13 +114,12 @@ test.describe('table and layers', () => {
     await calibrate.click();
     await projected.locator('.table-surface.is-calibrating').waitFor();
     await editor.locator('.dt-guide .calibration-remote').getByText(/^Point 1 of \d+$/).waitFor();
-    await calibrate.filter({ hasText: 'Stop calibrating' }).waitFor();
-    // Stopped from elsewhere (a controller), the button follows.
-    const remote = await studio.join('dev');
-    await remote.request('calibration.mode', { active: false });
-    remote.close();
+    // The editor draws its map and the guide in software here, so it is given time to follow.
+    await calibrate.filter({ hasText: 'Stop calibrating' }).waitFor({ timeout: 90_000 });
+    // Stopped on the table (Esc), the button follows.
+    await projected.keyboard.press('Escape');
     await projected.locator('.table-surface:not(.is-calibrating)').waitFor();
-    await calibrate.filter({ hasText: /^Calibrate$/ }).waitFor();
+    await calibrate.filter({ hasText: /^Calibrate$/ }).waitFor({ timeout: 90_000 });
   });
 
   test('Cool paths draws the walks, compares their heat, and a phone asks for another walk (#196, #76)', async ({ studio }) => {
