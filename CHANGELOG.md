@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.77.3 (2026-12-02)
+
+### Fixes
+
+#### Lit windows and building outlines sit on the roofs (#922)
+
+The lit windows and the building outlines used to sit right on the edge of each footprint, so on a physical model half of each line fell down the wall. The half left on the roof was thinner than a projector pixel and looked jagged. They now lie just inside the footprint, whole on the roof.
+
+![Roof edges on a calibrated table before and after](docs/screenshots/922-roof-edges.png)
+
 ## 0.77.2 (2026-12-02)
 
 ### Fixes

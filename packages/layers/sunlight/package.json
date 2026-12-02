@@ -1,6 +1,6 @@
 {
   "name": "@mrstudio/layer-sunlight",
-  "version": "0.77.2",
+  "version": "0.77.3",
   "license": "SEE LICENSE IN ../../../LICENSE",
   "private": true,
   "type": "module",
