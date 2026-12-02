@@ -42,6 +42,7 @@ export function whatsOnSection(): WhatsOnSection {
   let last: WhatsOn | null = null;
   let credit = '';
   let filterKey = '';
+  let listKey = '';
 
   const chip = (label: string, on: boolean, act: () => void, colour?: string | null) => {
     const b = el('button', 'whats-on-chip');
@@ -85,7 +86,8 @@ export function whatsOnSection(): WhatsOnSection {
     const on = last;
     element.hidden = !on;
     if (!on) return;
-    count.textContent = on.total === 1 ? t('{time} · 1 on', { time: on.label }) : t('{time} · {n} on', { time: on.label, n: String(on.total) });
+    const words = on.total === 1 ? t('{time} · 1 on', { time: on.label }) : t('{time} · {n} on', { time: on.label, n: String(on.total) });
+    if (count.textContent !== words) count.textContent = words;
     // The chips change only when the kinds do, so a tap is never lost to a redraw.
     const key = JSON.stringify([on.groups.map((g) => g.name), group, freeOnly, on.items.some((i) => i.free)]);
     if (key !== filterKey) {
@@ -98,6 +100,11 @@ export function whatsOnSection(): WhatsOnSection {
       );
     }
     const shown = on.items.filter((i) => (group === null || i.group === group) && (!freeOnly || i.free));
+    // The list is built again only when what it lists changes, not each time the clock moves (#919).
+    const listed = JSON.stringify([open, shown.map((i) => [i.id, i.state, i.colour])]);
+    if (listed === listKey) return;
+    listKey = listed;
+    empty.hidden = shown.length > 0;
     list.replaceChildren(
       ...shown.map((item) => {
         const row = el('li', `whats-on-item is-${item.state}`);
@@ -120,7 +127,6 @@ export function whatsOnSection(): WhatsOnSection {
         return row;
       }),
     );
-    empty.hidden = shown.length > 0;
   };
 
   return {

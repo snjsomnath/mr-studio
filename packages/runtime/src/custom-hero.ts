@@ -26,6 +26,9 @@ function nameOf(properties: Props): string | undefined {
 
 /** True when a custom layer can have this hero: it has data of its own to show. */
 export function hasCustomHero(recipe: CustomLayer | undefined): boolean {
+  // Things that start and end (#917) have What's on instead: a map of every event this week
+  // looked busy while the table showed only what was on at the play head.
+  if (recipe?.motion?.some((m) => m.block === 'timeline' && m.props?.end_column)) return false;
   return Boolean(recipe?.data?.some((d) => d.dataset || d.path));
 }
 

@@ -259,6 +259,54 @@ test('the controller scrubs a period on a strip of events per hour, and Next sta
   remote.close();
 });
 
+test('events on the controller: one Show choice, the strip as the scrubber, no busy map, and Close (#917, #918)', async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  fs.writeFileSync(path.join(studio.site, 'data', 'show.csv'), [
+    'name,start,end,lon,lat,group,group_colour',
+    'Friday jazz,2026-12-04 19:00,2026-12-04 22:00,11.9686,57.7008,Music & stage,@cat2',
+    'Christmas market,2026-12-05 11:00,2026-12-05 18:00,11.9724,57.6992,Christmas,@cat1',
+    'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'show',
+    recipe: {
+      name: 'Show',
+      data: [{ id: 'events', path: 'data/show.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:show', id: 'show', button: { name: 'Show', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'show', active: true });
+  await remote.request('layer.set', { layer: 'show', params: { time_play: false, time_at: 50 } });
+  await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
+  const open = tv.locator('.layer-open[data-layer="show"]');
+  await open.locator('.control-strip').waitFor();
+  // One choice, Now first; Pace is not on the controller and no map of every event sits on top.
+  const show = open.getByRole('radiogroup', { name: 'Show' });
+  assert.deepEqual(await show.getByRole('radio').allTextContents(), ['Now', 'Tonight', 'This weekend', 'Next 7 days', 'Its dates']);
+  assert.equal(await open.getByRole('radiogroup', { name: 'Pace' }).count(), 0);
+  assert.equal(await open.locator('.custom-hero-map').count(), 0);
+  // The plain slider steps aside: the strip is the scrubber, and a drag moves the play head.
+  assert.equal(await open.locator('.control-range.has-strip > input[type="range"]').isVisible(), false);
+  const when = open.locator('.control', { hasText: 'When' }).locator('.control-value');
+  const strip = open.locator('.control-strip');
+  const box = await strip.boundingBox();
+  await tv.mouse.move(box.x + box.width * 0.1, box.y + box.height / 2);
+  await tv.mouse.down();
+  await tv.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, { steps: 8 });
+  await tv.mouse.up();
+  await when.filter({ hasText: /Sun 10:[0-2]\d/ }).waitFor({ timeout: 15000 });
+  await studio.shot(open, 'feeds/917-show');
+  // Close turns the layer off.
+  await open.getByRole('button', { name: 'Close' }).click();
+  await open.waitFor({ state: 'hidden' });
+  remote.close();
+});
+
 test("phones, the controller and the TV follow what is on as the guide scrubs (#832)", async ({ studio }) => {
   const fs = require('node:fs');
   const path = require('node:path');

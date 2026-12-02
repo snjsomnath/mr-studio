@@ -81,6 +81,7 @@ const SV: Record<string, string> = {
   'Turn {name} on or off': 'Slå på eller av {name}',
   'Show the controls of {name}': 'Visa inställningarna för {name}',
   'Close {name}': 'Stäng {name}',
+  Close: 'Stäng',
   '{name} turned on from a phone': '{name} slogs på från en mobil',
   '{name} turned off from a phone': '{name} slogs av från en mobil',
   'Another {thing}': 'En annan {thing}',

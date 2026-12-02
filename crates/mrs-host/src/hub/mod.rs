@@ -595,6 +595,9 @@ pub struct Hub {
     released: Mutex<Vec<u64>>,
     /// The surfaces that draw the table and run its layers (table and dev views, #412).
     drawing: Mutex<Vec<u64>>,
+    /// Of those, the table views (#919). The first one alone publishes live values; a dev view or the
+    /// editor's map runs its own play head, and two publishing made the controller jump between them.
+    table_views: Mutex<Vec<u64>>,
     /// The controller's ribbon choice (#231); None is Auto.
     ribbon: RwLock<Option<String>>,
     page: RwLock<Option<String>>,
@@ -726,6 +729,7 @@ impl Hub {
             phone_log: Mutex::new(std::collections::VecDeque::new()),
             released: Mutex::new(Vec::new()),
             drawing: Mutex::new(Vec::new()),
+            table_views: Mutex::new(Vec::new()),
             ribbon: RwLock::new(None),
             page: RwLock::new(None),
             seed: RwLock::new(seed),

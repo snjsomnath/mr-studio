@@ -708,7 +708,9 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
                 }
             }
             if let Some(period) = events.clone().filter(|_| !taken("time_period")) {
+                // Show (#917): Now is live; each stretch plays at a pace that fits it.
                 let mut options = vec![
+                    serde_json::json!({ "value": "now", "label": "Now" }),
                     serde_json::json!({ "value": "tonight", "label": "Tonight" }),
                     serde_json::json!({ "value": "weekend", "label": "This weekend" }),
                     serde_json::json!({ "value": "next7", "label": "Next 7 days" }),
@@ -727,13 +729,15 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
                 let default =
                     if own.is_some() || matches!(period.as_str(), "tonight" | "weekend" | "next7") { period } else { "next7".to_string() };
                 controls.push(serde_json::json!({
-                    "id": "time_period", "type": "select", "label": "Shows", "default": default, "tier": "primary", "phone": false, "options": options
+                    "id": "time_period", "type": "select", "label": "Show", "default": default, "tier": "primary", "phone": false, "options": options
                 }));
             }
             if events.is_some() && !taken("time_speed") {
+                // The pace follows Show (#917); a Present step can still set one.
                 controls.push(serde_json::json!({
-                    "id": "time_speed", "type": "select", "label": "Pace", "default": 1, "tier": "secondary", "phone": false,
+                    "id": "time_speed", "type": "select", "label": "Pace", "default": 0, "tier": "state", "phone": false,
                     "options": [
+                        { "value": 0, "label": "Fits the stretch" },
                         { "value": 1, "label": "Live" },
                         { "value": 900, "label": "15 min/s" },
                         { "value": 3600, "label": "1 h/s" },
@@ -1282,7 +1286,11 @@ mod tests {
         let panels = def.manifest["panels"].as_array().unwrap();
         assert!(panels.iter().any(|p| p["props"]["value"]["bind"] == json!("shared.on_total")));
         assert!(panels.iter().any(|p| p["widget"] == json!("bars") && p["props"]["items"]["bind"] == json!("shared.on_groups")));
-        assert_eq!(control("time_period")["options"].as_array().unwrap().len(), 4);
+        // Show (#917): Now, three stretches and the layer's own dates; the pace follows it.
+        assert_eq!(control("time_period")["options"].as_array().unwrap().len(), 5);
+        assert_eq!(control("time_period")["options"][0]["value"], json!("now"));
+        assert_eq!(control("time_speed")["tier"], json!("state"));
+        assert_eq!(control("time_speed")["default"], json!(0));
         let checked = def.validate(&patch(json!({ "time_period": "weekend", "time_speed": 3600, "time_at": 12.5 })), false).unwrap();
         assert_eq!(checked["time_at"], json!(12.5));
         assert!(def.validate(&patch(json!({ "time_at": 40 })), true).is_err(), "a visitor's phone only follows");

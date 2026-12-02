@@ -487,6 +487,32 @@ body[data-role='tv'] .controller .join-address .join-code {
   margin-bottom: 1rem;
 }
 
+/* Close (#918): plain words on the right of the open layer's name, large enough to hit at 2 m. */
+.layer-close {
+  margin-left: auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem 0 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.layer-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.layer-open.is-alongside .layer-close {
+  display: none;
+}
+
 .layer-open-head .layer-button-icon {
   width: 3rem;
   height: 3rem;
@@ -769,6 +795,11 @@ body[data-role='tv'] .dash.mrs-dash {
 .controls-primary .controls-more[open] {
   flex-basis: 100%;
   margin-left: 0;
+}
+
+/* Things that start and end (#917): the strip takes the rest of the row, long enough to scrub by hand. */
+.controls-primary .control-range.has-strip {
+  flex: 1 1 30rem;
 }
 
 /* A slider among the primary choices: long enough to scrub, its value easy to read. */
@@ -1151,10 +1182,16 @@ body.is-dragging * {
 }
 
 /* The time strip behind a When slider (#829): items per hour by group, night shaded. */
-.control-strip { position: relative; height: 44px; margin: 6px 0 2px; border-radius: 6px; background: rgba(255, 255, 255, 0.03); cursor: pointer; overflow: hidden; }
+/* The strip is the scrubber (#917): taller, and the plain slider under it steps aside. */
+.control-range.has-strip > input[type='range'] { display: none; }
+.control-strip.is-dragging { cursor: grabbing; }
+.control-strip { touch-action: none; }
+.control-strip { position: relative; height: 64px; margin: 6px 0 2px; border-radius: 6px; background: rgba(255, 255, 255, 0.03); cursor: pointer; overflow: hidden; }
 .control-strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .control-strip-next { margin-top: 6px; align-self: flex-start; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; color: inherit; font: inherit; font-size: 0.85em; cursor: pointer; }
 .control-range.has-strip { display: flex; flex-direction: column; }
+/* Next start sits in the strip's head, beside the time it moves (#917). */
+.control-head .control-strip-next { margin: 0 0.75rem 0 auto; padding: 4px 12px; }
 
 /* What's on (#832): the things on at the play head, on phones and the controller. */
 .whats-on { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }

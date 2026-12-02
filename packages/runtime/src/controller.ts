@@ -296,7 +296,12 @@ export class Controller {
     const mark = el('span', 'layer-button-icon');
     const text = el('div');
     text.append(heading, about, credit);
-    words.append(mark, text);
+    // Close (#918): the open layer said nowhere how to leave it but its rail button.
+    const close = el('button', 'layer-close');
+    close.type = 'button';
+    close.append(icon('close', 20), el('span', undefined, t('Close')));
+    close.addEventListener('click', () => void connection.request('layer.activate', { layer: id, active: false }).catch(() => {}));
+    words.append(mark, text, close);
     // While the layer is in trouble (#259) the centre says so above its controls.
     const troubleLine = el('p', 'layer-trouble', t('Not available right now. It is starting again by itself.'));
     troubleLine.hidden = true;
@@ -427,17 +432,18 @@ export class Controller {
       },
       sync: (state) => {
         const button = layerButton(id, manifest, state, defaultSideOf(store, id));
-        name.textContent = button.name;
-        heading.textContent = button.name;
+        // Written only when they change: a playing layer updates many times a second (#919).
+        setText(name, button.name);
+        setText(heading, button.name);
         if (shown !== button.icon) {
           badge.replaceChildren(icon(button.icon, 20));
           mark.replaceChildren(icon(button.icon, 24));
         }
         shown = button.icon;
-        about.textContent = button.description;
+        setText(about, button.description);
         about.hidden = !button.description;
         // The layer's own credit, and those of the feeds it reads (#831), with no setup.
-        credit.textContent = [state.button?.credit ? t(state.button.credit) : '', ...feedCredits(store.manifest(id)?.custom ?? manifest.custom, store.state.site.feeds)].filter(Boolean).join(' · ');
+        setText(credit, [state.button?.credit ? t(state.button.credit) : '', ...feedCredits(store.manifest(id)?.custom ?? manifest.custom, store.state.site.feeds)].filter(Boolean).join(' · '));
         credit.hidden = !credit.textContent;
         // A layer the slideshow is showing is part of the slideshow: its button is marked, not pressed,
         // and the slideshow's strip speaks for it in the centre.
@@ -947,8 +953,8 @@ export class Controller {
       sync: (state) => {
         // The site's author may have renamed the layer's button.
         const button = layerButton(id, manifest, state);
-        heading.textContent = button.name;
-        about.textContent = button.description;
+        setText(heading, button.name);
+        setText(about, button.description);
         about.hidden = !button.description;
         power.checked = state.active;
         card.classList.toggle('is-active', state.active);
@@ -980,4 +986,9 @@ function closeOthers(store: Store, connection: Connection, id: string): void {
     if (other === id || !state?.active || state.parent || state.shown_by || !manifest || isAtRest(manifest, state) || manifest.alongside) continue;
     void connection.request('layer.activate', { layer: other, active: false, cue: false }).catch(() => {});
   }
+}
+
+/** Sets an element's words only when they differ, so a steady value costs the page nothing. */
+function setText(element: HTMLElement, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
 }
