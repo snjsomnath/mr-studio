@@ -45,6 +45,12 @@ export class TableView {
   private clippable = new Set<string>();
   /** The shape each clipped layer shows through; absent shows everything. */
   private clips = new Map<string, RevealShape>();
+  /**
+   * A shape moved, or a drawing changed while something is revealed, during this frame of the
+   * layers (#915): the map draws now, in the same frame as the glass on its page canvas, so what
+   * it reveals stays under it however fast it moves.
+   */
+  private redrawWanted = false;
   /** Layers that draw a sharp picture for a magnifier (#351), and the scene's order to stack them in. */
   private details = new Map<string, DetailRenderer>();
   /** What layers ask of the ambient glow (#476), in the order they asked, the most recent last. */
@@ -186,6 +192,7 @@ export class TableView {
           clear: () => ctx.clearRect(0, 0, width_m, height_m),
           commit: () => {
             if (removed) return;
+            if (this.clippable.size) this.redrawWanted = true;
             drawn.compose.get(id)?.();
             const source = map.getSource(id) as maplibregl.CanvasSource | undefined;
             // Playing and pausing makes the source read the canvas once.
@@ -514,10 +521,22 @@ export class TableView {
     else this.clips.delete(instance);
     const drawn = this.drawn.get(instance);
     if (!drawn) return;
+    if (drawn.reclip.size || drawn.fields.size || drawn.cut.size) this.redrawWanted = true;
     for (const reclip of drawn.reclip) reclip();
     for (const field of drawn.fields) field.setClip(shape);
     for (const overlay of drawn.cut) overlay.setClip(shape);
     for (const element of drawn.clipped) this.clipElement(instance, element);
+  }
+
+  /**
+   * Called after every layer's frame: if a reveal moved, the map draws at once rather than on
+   * its own next frame, which may come after this one is on screen (#915). It replaces the
+   * map's pending frame, so it adds no drawing when the map would have drawn anyway.
+   */
+  endFrame(): void {
+    if (!this.redrawWanted) return;
+    this.redrawWanted = false;
+    this.map.redraw();
   }
 
   /** Clips a page element over the table (a canvas, a decoration) to its layer's shape, as a CSS polygon in the view's pixels. */

@@ -919,12 +919,14 @@ export class LayerManager {
   }
 
   private frame = (now: number): void => {
+    // Asked first, so next time the layers run before the map draws what they changed (#915).
+    requestAnimationFrame(this.frame);
     const dt = Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     this.stepFades(dt, now);
     for (const [id, running] of this.running) {
       if (running.ready) for (const callback of running.frames) this.guard(id, () => callback(dt));
     }
-    requestAnimationFrame(this.frame);
+    this.view.endFrame();
   };
 }
