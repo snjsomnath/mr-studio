@@ -478,6 +478,7 @@ impl AppState {
         let _one = self.imports.lock().await;
         let history = self.hub.history();
         let method_owned = method.to_string();
+        let dir = self.site.dir.clone();
         let (change, from) = tokio::task::spawn_blocking(move || -> Result<(Change, u64), String> {
             let mut history = history.lock();
             let from = history.head().rev;
@@ -487,6 +488,11 @@ impl AppState {
                 "history.restore" => history.restore(rev.unwrap_or_default(), Some(surface)),
                 other => Err(format!("unknown method '{other}'")),
             }?;
+            // A version from before a Discard (#931) names data it moved aside: put it back.
+            let back = mrs_site::autosave::bring_back(&dir, &change.after);
+            if !back.is_empty() {
+                tracing::info!("brought back from discarded: {}", back.join(", "));
+            }
             Ok((change, from))
         })
         .await
@@ -499,6 +505,55 @@ impl AppState {
         }
         self.hub.history_changed(&change.revision, method != "history.restore");
         Ok(self.hub.history_list())
+    }
+
+    /// AutoSave (#931): `save.state`, `save.autosave { on }`, `save.now` and `save.discard`.
+    /// With AutoSave off the table still changes live; the save point is what Save moves and
+    /// Discard goes back to (`mrs_site::autosave`). Every answer, and `save.changed`, is the
+    /// state: `{ autosave, unsaved, saved_at?, saved? }`.
+    pub async fn save_request(&self, role: Role, surface: u64, method: &str, p: &Value) -> Result<Value, String> {
+        if role.from_a_phone() {
+            return Err("phones cannot save the table".into());
+        }
+        let dir = self.site.dir.clone();
+        if method == "save.state" {
+            return Ok(self.hub.save_state());
+        }
+        if !role.may_compose() {
+            return Err("this surface cannot change the table".into());
+        }
+        let _one = self.imports.lock().await;
+        let mut discarded = None;
+        match method {
+            "save.autosave" => {
+                let on = p["on"].as_bool().ok_or("missing on")?;
+                tokio::task::spawn_blocking(move || mrs_site::autosave::set(&dir, on)).await.map_err(|e| e.to_string())??;
+            }
+            "save.now" => {
+                tokio::task::spawn_blocking(move || mrs_site::autosave::save(&dir)).await.map_err(|e| e.to_string())??;
+            }
+            "save.discard" => {
+                let history = self.hub.history();
+                let (moved, change) = tokio::task::spawn_blocking(move || {
+                    history.lock().write(By::History, "Discarded the unsaved changes", Some(surface), || mrs_site::autosave::discard(&dir))
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                if let Some(change) = &change {
+                    tracing::info!("history: {}", change.revision.summary);
+                    self.hub.history_changed(&change.revision, false);
+                    self.apply_change(change).await.map_err(|e| format!("the saved version could not be opened: {e}"))?;
+                }
+                discarded = Some(moved);
+            }
+            other => return Err(format!("unknown method '{other}'")),
+        }
+        self.hub.save_changed();
+        let mut state = self.hub.save_state();
+        if let Some(moved) = discarded {
+            state["discarded"] = json!(moved);
+        }
+        Ok(state)
     }
 
     /// Looks for a change to site.json made outside the host (the MCP server, a text editor,

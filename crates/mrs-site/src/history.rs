@@ -133,7 +133,7 @@ pub fn changed_keys(before: &str, after: &str) -> Vec<String> {
 }
 
 /// The same JSON, ignoring spacing and key order. Text that does not parse compares as text.
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     match (serde_json::from_str::<Value>(a), serde_json::from_str::<Value>(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
@@ -208,6 +208,12 @@ impl History {
     /// The text of one revision.
     pub fn text(&self, rev: u64) -> Option<&str> {
         self.revisions.iter().find(|(r, _)| r.rev == rev).map(|(_, t)| t.as_str())
+    }
+
+    /// The newest kept revision whose site.json is `text` (spacing aside): the saved version
+    /// when AutoSave is off (#931), so Version history can mark it.
+    pub fn matching(&self, text: &str) -> Option<u64> {
+        self.revisions.iter().rev().find(|(_, t)| same(t, text)).map(|(r, _)| r.rev)
     }
 
     /// Runs `write`, which changes `site.json`, and records what it wrote as a new revision.

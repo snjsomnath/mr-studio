@@ -18,6 +18,7 @@ import type { MediaItem } from '../media.ts';
 import type { BuilderHost } from './builder.ts';
 import { icon } from './icons.ts';
 import { HistoryControls } from './history.ts';
+import { AutoSave, clock } from './autosave.ts';
 import { SaveState } from './save-state.ts';
 import type { SaveWords } from './save-state.ts';
 import { CanvasTools } from './canvas-tools.ts';
@@ -249,6 +250,8 @@ export class Editor {
   readonly saving = new SaveState((words) => this.drawSaved(words), readOnly);
   /** Undo, redo and the History panel, on the host's revision history (#57, #72). */
   history!: HistoryControls;
+  /** AutoSave on or off (#931). */
+  autosave!: AutoSave;
   readonly titleName = el('strong');
   readonly shell = el('div', 'ed');
   readonly body = el('div', 'ed-body');
@@ -318,6 +321,14 @@ export class Editor {
     this.store = store;
     this.connection = connection;
     this.history = new HistoryControls(connection, () => store.surface, (problem) => this.setSaved(problem));
+    // AutoSave on or off (#931): the status says Not saved, and Version history marks the saved version.
+    this.autosave = new AutoSave(connection);
+    this.saving.autosave = () =>
+      this.autosave.off && !readOnly() ? { unsaved: this.autosave.status.unsaved, savedAt: this.autosave.status.saved_at ? clock(this.autosave.status.saved_at) : '' } : null;
+    this.autosave.onChange((status) => {
+      this.saving.redraw();
+      this.history.saving(status.autosave ? undefined : (status.saved ?? null));
+    });
     // The panel names layers and settings as the editor does (#395).
     this.history.names = {
       layer: (use) => store.manifests.find((m) => m.id === use)?.name,

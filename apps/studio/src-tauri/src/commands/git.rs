@@ -89,6 +89,65 @@ pub(crate) async fn table_git_take_theirs(app: AppHandle, shell: State<'_, Shell
     Ok(taken)
 }
 
+/// Set-aside changes… on a git table's card (#932): what "Take the repository's" set aside here, newest first.
+#[tauri::command]
+pub(crate) async fn table_git_set_aside(path: PathBuf) -> Result<Vec<git_tables::SetAside>, String> {
+    let path = sites::canonical(path);
+    tokio::task::spawn_blocking(move || git_tables::set_aside(&path)).await.map_err(text)
+}
+
+/// Restore as a separate table (#932): a copy of the table as it is now, with the set-aside
+/// changes laid over it, named for when they were set aside. The table itself is not touched.
+#[tauri::command]
+pub(crate) async fn table_git_restore_aside(shell: State<'_, Shell>, path: PathBuf, id: String) -> Result<PathBuf, String> {
+    let path = sites::canonical(path);
+    let folder = file_menu::default_folder(&path, &shell.sites_folders);
+    let sites_folders = shell.sites_folders.clone();
+    let from = path.clone();
+    let made = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
+        let staging = std::env::temp_dir().join(format!("mrs-set-aside-{}-{}", std::process::id(), mrs_site::autosave::now()));
+        let _ = std::fs::remove_dir_all(&staging);
+        file_menu::copy_dir(&path, &staging).map_err(|e| format!("could not copy the table: {e}"))?;
+        let laid = git_tables::lay_aside_over(&path, &id, &staging);
+        let name = laid.as_ref().ok().and_then(|_| {
+            let site: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(staging.join("site.json")).ok()?).ok()?;
+            site["name"].as_str().map(str::to_string)
+        });
+        let result = laid.and_then(|_| {
+            // "2026-12-02 18-45-03" reads as "2026-12-02 18.45".
+            let when = id.get(..16).map_or_else(|| id.clone(), |w| format!("{}.{}", &w[..13], &w[14..]));
+            let name = format!("{} (set aside {when})", name.unwrap_or_else(|| "Table".into()));
+            let copy = file_menu::copy_name(&folder, &name);
+            let copy = copy.strip_suffix(" copy").map(str::to_string).filter(|c| !folder.join(c).exists()).unwrap_or(copy);
+            let target = folder.join(&copy);
+            file_menu::copy_table(&staging, &target, &copy).map_err(text)?;
+            Ok(target)
+        });
+        let _ = std::fs::remove_dir_all(&staging);
+        result
+    })
+    .await
+    .map_err(text)??;
+    tracing::info!("restored set-aside changes as {}", made.display());
+    shell.allow(|allowed| allowed.copied(&from, &sites::canonical(made.clone())));
+    if !sites_folders.iter().any(|f| Some(f.as_path()) == made.parent()) {
+        let mut settings = shell.settings();
+        let target = sites::canonical(made.clone());
+        if !settings.sites.contains(&target) {
+            settings.sites.push(target);
+            settings.write(&shell.settings_path()).map_err(text)?;
+        }
+    }
+    Ok(sites::canonical(made))
+}
+
+/// Deletes one set of set-aside changes from this computer (#932).
+#[tauri::command]
+pub(crate) async fn table_git_forget_aside(path: PathBuf, id: String) -> Result<(), String> {
+    let path = sites::canonical(path);
+    tokio::task::spawn_blocking(move || git_tables::forget_aside(&path, &id)).await.map_err(text)?
+}
+
 /// Sign in… on a table's card (#780): keeps an access token for the repository's server in the
 /// keychain, replacing the one there was. Home asks the repository again afterwards.
 #[tauri::command]

@@ -38,6 +38,8 @@ fn file_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         .separator()
         .item(&item("save", "Save", Some("CmdOrCtrl+S"))?)
         .item(&item("save_as", "Save As…", Some("CmdOrCtrl+Shift+S"))?)
+        // With AutoSave off (#931): back to the saved version. The editor asks first.
+        .item(&item("discard-changes", "Discard unsaved changes…", None)?)
         // Every saved version, what it changed, and going back (#395): the editor's panel.
         .item(&item("version-history", "Version history…", None)?)
         // One .mrstable file to take to another computer (#85).
@@ -151,9 +153,10 @@ fn help_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
 }
 
 /// The menu items the editor page carries out: Edit (#57), "Table settings…", "Export
-/// starter pack…" (#450) and "Version history…" (#395) from the File menu, and View and Help (#65, #88).
-pub const EDIT_ACTIONS: [&str; 15] = [
+/// starter pack…" (#450), "Version history…" (#395) and "Discard unsaved changes…" (#931) from the File menu, and View and Help (#65, #88).
+pub const EDIT_ACTIONS: [&str; 16] = [
     "undo",
+    "discard-changes",
     "redo",
     "table-settings",
     "starter-pack",

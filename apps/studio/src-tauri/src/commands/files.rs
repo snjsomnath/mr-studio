@@ -120,6 +120,16 @@ pub(crate) async fn save_as(app: &AppHandle) -> anyhow::Result<()> {
     let target = target.with_file_name(&name);
     file_menu::copy_table(&running.site, &target, &name)?;
     tracing::info!("saved '{}' as '{name}' in {}", running.name, target.display());
+    // AutoSave off (#931): the copy keeps AutoSave off, saved as it is now, and the original
+    // goes back to its saved version, as Save As does in Word: nothing is written over it.
+    if !mrs_site::autosave::state(&running.site).autosave {
+        if let Err(e) = mrs_site::autosave::set(&target, false) {
+            tracing::warn!("the copy keeps AutoSave on: {e}");
+        }
+        if mrs_site::autosave::unsaved(&running.site) {
+            discard_outside(&running.site).context("the copy is made, but the original could not go back to its saved version")?;
+        }
+    }
     shell.allow(|allowed| allowed.copied(&sites::canonical(running.site.clone()), &sites::canonical(target.clone())));
     // A copy outside the sites folder is remembered, so Home lists it.
     let mut settings = shell.settings();
@@ -131,6 +141,19 @@ pub(crate) async fn save_as(app: &AppHandle) -> anyhow::Result<()> {
     }
     // The editor reloads on the copy, whose name is in its title.
     open_in_editor(app, &target, false).await.map_err(|e| anyhow::anyhow!(e))
+}
+
+/// Puts a table back to its saved version (#931) from outside the host: Save As and the
+/// window's Don't save. A running host sees the change, records it in the history under
+/// this name, and shows it.
+pub(crate) fn discard_outside(site: &std::path::Path) -> anyhow::Result<()> {
+    let note = serde_json::json!({ "by": "outside", "summary": "Discarded the unsaved changes", "at": chrono::Utc::now().timestamp() });
+    let _ = std::fs::write(site.join(mrs_site::history::NOTE), note.to_string());
+    let moved = mrs_site::autosave::discard(site).map_err(|e| anyhow::anyhow!(e))?;
+    if !moved.moved.is_empty() {
+        tracing::info!("discarded data moved to {}: {}", moved.folder.unwrap_or_default(), moved.moved.join(", "));
+    }
+    Ok(())
 }
 
 /// Export table… (#85): one `.mrstable` file of the open table, to take to another computer.

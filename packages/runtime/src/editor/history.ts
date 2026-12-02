@@ -97,6 +97,8 @@ export class HistoryControls {
   /** What each version changed, once asked for: it never changes. */
   private readonly details = new Map<number, string[]>();
   private readonly shown = new Set<number>();
+  /** AutoSave off (#931): the revision that is the saved version (null when none kept), or undefined with AutoSave on. */
+  private savedRev: number | null | undefined = undefined;
 
   private readonly connection: Connection;
   /** This editor's surface, so its own changes are not announced back to it. */
@@ -158,6 +160,12 @@ export class HistoryControls {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** Where saving stands (#931): with AutoSave off the saved version is marked in the list. */
+  saving(savedRev: number | null | undefined): void {
+    this.savedRev = savedRev;
+    if (this.panel) this.drawPanel();
   }
 
   /** File › Version history… (#395): opens the panel, or leaves it open. */
@@ -248,7 +256,16 @@ export class HistoryControls {
     const panel = this.panel;
     if (!panel) return;
     const head = el('header', 'ed-history-head');
-    head.append(el('strong', undefined, 'Version history'), el('span', undefined, 'Every change is saved. See what one did, or go back to it.'));
+    head.append(
+      el('strong', undefined, 'Version history'),
+      el(
+        'span',
+        undefined,
+        this.savedRev === undefined
+          ? 'Every change is saved. See what one did, or go back to it.'
+          : 'AutoSave is off: the version marked Saved is the one Save kept. See what a change did, or go back to it.',
+      ),
+    );
     const list = el('ol', 'ed-history-list');
     const revisions = this.list?.revisions ?? [];
     const headIndex = revisions.findIndex((r) => r.rev === this.list?.head);
@@ -276,6 +293,11 @@ export class HistoryControls {
         const list = el('ul', 'ed-history-detail');
         for (const line of lines ?? ['…']) list.append(el('li', undefined, line));
         text.append(list);
+      }
+      if (this.savedRev !== undefined && this.savedRev === revision.rev) {
+        const saved = el('span', 'ed-history-saved', 'Saved');
+        saved.title = 'The version Save kept: Discard unsaved changes goes back to it';
+        row.append(saved);
       }
       if (current) row.append(el('span', 'ed-history-now', 'Now'));
       else {

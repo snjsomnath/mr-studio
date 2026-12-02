@@ -383,6 +383,10 @@ Requests:
 | `history.undo` | `{}` | tv, dev | Puts back the version of site.json before the current one, whoever made the change. Answers like `history.list` |
 | `history.redo` | `{}` | tv, dev | Puts back the version undo last took away. A new change drops what could be redone |
 | `history.restore` | `{ revision }` | tv, dev | Brings back any kept revision as a new revision on top, so nothing is lost |
+| `save.state` | `{}` | table, tv, dev | AutoSave (#931): `{ autosave, unsaved, saved_at?, saved? }`. `saved` is the kept revision that matches the save point, for Version history to mark |
+| `save.autosave` | `{ on }` | tv, dev | Turns AutoSave off (the table as it is now becomes the save point) or on (which saves, as Word does). Answers like `save.state` |
+| `save.now` | `{}` | tv, dev | Save: with AutoSave off, the table as it is now becomes the save point |
+| `save.discard` | `{}` | tv, dev | With AutoSave off: puts site.json back to the save point as one revision ("Discarded the unsaved changes") that `history.undo` takes back. Data files added since go to `.mrstudio/discarded/<time>/`, and an undo or restore that names them puts them back. Answers like `save.state` with `discarded: { moved, folder? }` |
 | `layer.step` | `{ layer, to }` | all | Moves a layer that is on through its steps: `"next"`, `"previous"`, `"first"`, `"skip"` (the next step, whatever sub-steps are left), `"all"` (every sub-step revealed) or a step number. See Steps above |
 | `layer.play` | `{ layer, playing }` | all | Plays or pauses a layer's steps; the host moves them on |
 | `layer.substeps` | `{ layer, count, titles? }` | table, dev | A layer that is on says how many sub-steps it has (at most 64), with a name for each. 0 removes them |
@@ -411,6 +415,7 @@ Events:
 | `calibration.command` | as the request: a press on a controller's calibration panel |
 | `site.changed` | `{ site: SiteInfo }` after data was imported, or an undo or outside edit changed more than the live keys: the scene is re-baked and the engine and twin already use it. Replace `state.site`; layers that read site data at start need a reload |
 | `history.changed` | `{ revision, head, stepped, can_undo, can_redo }` after every change to site.json, from any writer. `stepped` is true for undo and redo. `revision.surface` is the surface that made it, so an editor can say "changed by someone else" |
+| `save.changed` | `{ autosave, unsaved, saved_at?, saved? }` after every change to site.json and every `save.*` request (#931) |
 | `site.problem` | `{ message, revision }`: site.json was changed outside MR Studio and does not load. The table keeps what it shows; undo puts the last good version back |
 | `site.tv`, `site.display` | `{ tv }`, `{ display }` after those settings changed |
 | `site.settings` | `{ name, timezone, branding }` after `site.table`, or an undo or outside edit of those keys. The controller starts again to show the new title and welcome line |
@@ -567,6 +572,7 @@ The host keeps every version of `site.json` (#72), whoever wrote it, in one list
 - **Undo and redo** walk the list and rewrite site.json; the running table follows as for an outside edit. A version that no longer loads (a layer package that is gone) is refused and site.json stays as it was.
 - **A dragged slider** is one revision: the same change from the same surface within 3 seconds joins the revision before it.
 - **Two editors**: each change is written as it arrives, so the later one wins; the other editor learns of it from `history.changed` with another `surface`.
+- **AutoSave off** (#931): the table still changes live and site.json is still written, so a crash loses nothing. `.mrstudio/autosave.json` keeps the save point (site.json and mrstudio.version as they were, and the files under `data/`); no file means AutoSave is on. It belongs to this computer like the history. Publish to the repository refuses while there are unsaved changes; Update and taking the repository's version move the save point to it.
 - **Where**: `.mrstudio/history/` in the site folder, one file per revision and `head.json`, the newest 200 kept. It belongs to this computer: it is left out of Save As, copies, exports and the site's repository. Only `site.json` is versioned, and that is enough for data too (#512): an import never writes over a file that holds something else. New data for `data/buildings.geojson` is saved beside it as `data/buildings.v2.geojson` (then `.v3`, and so on) and site.json names the new file, so an undo, a redo or a restored version names, and shows, the data of that moment. The same data brought in again reuses its file. The newest 3 earlier versions of a file are kept, never fewer than site.json names; `.mrstable` exports carry only the version in use. Media and sounds added under a name that is taken are saved as `name-2.ext`. An import whose result does not load changes nothing.
 
 Rules:

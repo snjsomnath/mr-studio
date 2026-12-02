@@ -264,3 +264,15 @@ dialog .publish-files { margin: 4px 0 10px; padding-left: 18px; max-height: 160p
 .git-progress .hint {
   margin: 0;
 }
+
+/* Set-aside changes (#932): what "Take the repository's" kept on this computer. */
+dialog.confirm.aside { width: 560px; }
+.aside-list { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 6px; max-height: 50vh; overflow: auto; }
+.aside-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #f7f8fb; }
+.aside-what { display: grid; gap: 2px; min-width: 0; }
+.aside-what small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aside-actions { display: flex; gap: 6px; flex: none; }
+.aside-actions button { all: unset; box-sizing: border-box; height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #c9cfda; background: #fff; font-size: 13px; white-space: nowrap; cursor: default; }
+.aside-actions button[disabled] { opacity: 0.5; }
+.aside-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.aside-actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }

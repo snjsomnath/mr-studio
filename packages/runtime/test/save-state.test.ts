@@ -55,3 +55,20 @@ test('settled waits for every change on its way', async () => {
   assert.equal(done, true);
   assert.equal(save.pending, 0);
 });
+
+test('with AutoSave off the button says Not saved, or the time of the last Save (#931)', () => {
+  assert.equal(savedWords('14:05', false, null, { unsaved: true, savedAt: '13:40' }).text, 'Not saved');
+  assert.match(savedWords('14:05', false, null, { unsaved: true, savedAt: '13:40' }).title, /saved at 13:40/);
+  assert.equal(savedWords('14:05', false, null, { unsaved: false, savedAt: '13:40' }).text, 'Saved 13:40');
+  // A problem and a read-only copy say what they always said.
+  assert.equal(savedWords('14:05', false, 'disk full', { unsaved: true, savedAt: '13:40' }).text, 'disk full');
+  assert.equal(savedWords('14:05', true, null, { unsaved: true, savedAt: '13:40' }).text, 'Kept in the copy 14:05');
+  const drawn: { text: string }[] = [];
+  const state = new SaveState((w) => drawn.push(w), () => false, () => '14:05');
+  let off: { unsaved: boolean; savedAt: string } | null = null;
+  state.autosave = () => off;
+  state.saved();
+  off = { unsaved: true, savedAt: '14:00' };
+  state.redraw();
+  assert.deepEqual(drawn.map((w) => w.text), ['Saved 14:05', 'Not saved']);
+});

@@ -51,6 +51,14 @@ Pick one place for the repository. At Chalmers that is usually **Chalmers GitLab
 4. **Already have a table?** Choose **Show in folder** on both tables (the ⋯ menu on their cards). Copy everything from your old table's folder into the new one, replacing what is there, but leave out `calibration.json` and the `.mrstudio` folder. The new table's card then says **Publish to the repository**.
 5. After you change the table in the editor, its card says **Publish to the repository**. Write a few words on what changed and press **Publish**.
 6. On the studio computer do steps 1 to 3 with a read-only token. When there is a new version, the card says **Update from the repository (1 new)**. Nothing updates while the table is on the screens, and its calibration stays as it was.
+7. **Publish** sends only saved work. With **AutoSave** off in the editor, Save or Discard your changes first.
+
+## Going back, and changes set aside
+
+- **Both changed**: when the repository has a newer version and the table also changed on this computer, Update and Publish ask what to keep. **Keep mine as a separate table, and take the repository's here** copies your version to a new table first. **Take the repository's, and set mine aside** keeps your changes on this computer only.
+- **Go back to the repository's version…** in the card's ⋯ menu, when only this computer changed: the same two choices.
+- **Set-aside changes…** in the card's ⋯ menu lists what was set aside, and when. **Restore as a separate table** makes a new table from the table as it is now with those changes laid over it; the table itself is not touched. **Delete** forgets them.
+- Trying something you may not keep? Turn **AutoSave** off in the editor first: **File, Discard unsaved changes…** then goes back to the version you started from.
 
 ![Get a table from a git repository, with the access token, and Sign in on a table's card](docs/screenshots/780-git-signin.png)
 

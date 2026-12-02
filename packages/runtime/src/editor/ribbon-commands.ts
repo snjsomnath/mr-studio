@@ -221,6 +221,8 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     'edit.redo': { keys: mac ? k('Z', true) : 'Ctrl+Y', run: () => void ed.history.step('redo') },
     'edit.history': { run: () => ed.history.toggle(ed.saved) },
     'file.save': { keys: k('S'), run: () => fileAction(ed, 'save') },
+    'file.autosave': { run: () => fileAction(ed, 'autosave') },
+    'file.discard': { run: () => fileAction(ed, 'discard') },
   };
 }
 

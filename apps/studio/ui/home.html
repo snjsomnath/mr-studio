@@ -167,6 +167,15 @@
           <button type="button" id="keep-confirm" class="primary">Continue</button>
         </div>
       </dialog>
+      <dialog id="aside-dialog" class="confirm aside" aria-labelledby="aside-title">
+        <h2 id="aside-title">Set-aside changes</h2>
+        <p id="aside-text"></p>
+        <ul id="aside-list" class="aside-list"></ul>
+        <p id="aside-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="aside-close">Close</button>
+        </div>
+      </dialog>
       <dialog id="recording-export-dialog" class="confirm" aria-labelledby="recording-export-title">
         <h2 id="recording-export-title">Export this recording</h2>
         <p>One .mrsession file with the recording and a copy of its table as it was, so it plays on a computer that never had the table. Keys and passwords never go in it.</p>

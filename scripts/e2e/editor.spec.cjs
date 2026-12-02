@@ -595,4 +595,43 @@ test.describe('editor', () => {
     const text = await tv.locator('body').innerText();
     for (const word of ['Engine:', 'Phones join with', 'site.json', 'localhost', '127.0.0.1']) assert.ok(!text.includes(word), `the controller says "${word}"`);
   });
+  test('AutoSave off keeps the saved version: Not saved, Save, and Discard goes back (#931)', async ({ studio }) => {
+    const { page, row } = await editorAt(studio, '#layer=wind');
+    const pill = page.locator('.ed-autosave');
+    const status = page.locator('.ed-saved');
+    await pill.waitFor();
+    assert.equal(await pill.getAttribute('aria-checked'), 'true');
+    assert.ok(await page.locator('.ed-save-button').isHidden(), 'no Save button while AutoSave is on');
+    await pill.click();
+    await until(async () => (await pill.getAttribute('aria-checked')) === 'false', 'AutoSave off');
+    await page.locator('.ed-save-button').waitFor();
+    // A change: the table follows it, and the status says it is not saved.
+    const speed = studio.savedLayer('wind')?.params?.speed ?? 5;
+    await row('wind').click();
+    await typeControl(page, 'Wind speed', String(speed + 3));
+    await until(async () => studio.savedLayer('wind')?.params?.speed === speed + 3, 'the change on the table');
+    await until(async () => (await status.innerText()).includes('Not saved'), 'Not saved');
+    assert.ok(await page.locator('.ed-save-button').isEnabled());
+    await studio.shot(page.locator('header.ed-title'), 'editor/931-autosave-off');
+    // Discard, after asking: back to the saved speed.
+    await page.locator('.ed-file-button').click();
+    await page.getByRole('menuitem', { name: 'Discard unsaved changes…' }).click();
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await until(async () => (studio.savedLayer('wind')?.params?.speed ?? 5) === speed, 'the saved speed back');
+    await until(async () => /^Saved \d\d:\d\d$/.test((await status.innerText()).trim()), 'Saved again');
+    // Undo brings the change back, and Save keeps it.
+    await page.keyboard.press(`${mod}+z`);
+    await until(async () => studio.savedLayer('wind')?.params?.speed === speed + 3, 'Undo brings the change back');
+    await until(async () => (await status.innerText()).includes('Not saved'), 'Not saved after Undo');
+    await page.keyboard.press(`${mod}+s`);
+    await until(async () => !(await status.innerText()).includes('Not saved'), 'Saved with Ctrl+S');
+    // Version history marks the saved version.
+    await status.click();
+    await page.locator('.ed-history .ed-history-saved').first().waitFor();
+    await studio.shot(page, 'editor/931-history-saved');
+    await page.keyboard.press('Escape');
+    // Turning AutoSave on saves, as in Word.
+    await pill.click();
+    await until(async () => (await pill.getAttribute('aria-checked')) === 'true', 'AutoSave on');
+  });
 });

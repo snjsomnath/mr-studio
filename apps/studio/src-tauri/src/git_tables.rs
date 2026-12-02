@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// What Home shows for a table that follows a repository.
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
@@ -441,6 +441,8 @@ pub fn update(table: &Path) -> Result<u32, String> {
     let behind = before.behind.unwrap_or(0);
     if behind > 0 {
         fast_forward(table)?;
+        // With AutoSave off, the repository's version is the saved one now (#931).
+        mrs_site::autosave::follow(table);
     }
     Ok(behind)
 }
@@ -459,6 +461,8 @@ pub enum NotPublished {
     Newer(u32),
     /// Nothing changed here.
     Nothing,
+    /// AutoSave is off and the editor has changes not yet saved (#931).
+    Unsaved,
     /// Anything else, in words.
     Said(String),
 }
@@ -469,6 +473,7 @@ impl NotPublished {
         match self {
             Self::Newer(n) => format!("newer:{n}"),
             Self::Nothing => "nothing".into(),
+            Self::Unsaved => "unsaved".into(),
             Self::Said(said) => said.clone(),
         }
     }
@@ -489,6 +494,10 @@ pub fn publish(table: &Path, note: &str) -> Result<usize, NotPublished> {
     let before = state(table);
     if let Some(problem) = before.problem {
         return Err(problem.into());
+    }
+    // AutoSave off (#931): only saved work is published. Home says to Save or Discard first.
+    if mrs_site::autosave::unsaved(table) {
+        return Err(NotPublished::Unsaved);
     }
     let newer = before.behind.unwrap_or(0);
     if newer > 0 {
@@ -562,15 +571,17 @@ fn who(table: &Path) -> Vec<String> {
     args
 }
 
-/// Take the repository's version: what changed here is set aside (git keeps it, so it can be
-/// got back by hand) and the table becomes the repository's newest. This computer's own files
-/// stay. Home first makes a Duplicate when the author chose to keep their version too.
+/// Take the repository's version: what changed here is set aside and the table becomes the
+/// repository's newest. Set aside means kept where Home can find it (#932): the changed files
+/// are copied to `.mrstudio/set-aside/<time>/` first, and git keeps them too. This computer's
+/// own files stay. Home first makes a Duplicate when the author chose to keep their version too.
 pub fn take_theirs(table: &Path) -> Result<u32, String> {
     let before = state(table);
     if let Some(problem) = before.problem {
         return Err(problem);
     }
     if !before.changed_here.is_empty() {
+        keep_aside(table, &before.changed_here)?;
         // Nothing staged, so a move shows as the file gone and the file new, both set aside.
         git(Some(table), &["reset", "-q"], Duration::from_secs(30))?;
         let mut stash = who(table);
@@ -588,7 +599,102 @@ pub fn take_theirs(table: &Path) -> Result<u32, String> {
     } else if before.behind.unwrap_or(0) > 0 {
         fast_forward(table)?;
     }
+    // With AutoSave off, the repository's version is the saved one now (#931).
+    mrs_site::autosave::follow(table);
     Ok(before.behind.unwrap_or(0))
+}
+
+/// Where set-aside changes are kept (#932): per computer, never published.
+pub const SET_ASIDE: &str = ".mrstudio/set-aside";
+
+/// One set of changes set aside, as Home lists it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SetAside {
+    /// Its folder's name, which sorts by time: `2026-12-02 18-45-03`.
+    pub id: String,
+    /// When, in seconds since 1970, UTC.
+    pub at: u64,
+    /// The files changed or added here then, relative to the table.
+    pub files: Vec<String>,
+    /// The files removed here then.
+    #[serde(default)]
+    pub removed: Vec<String>,
+}
+
+/// Copies what changed here to `.mrstudio/set-aside/<time>/files/`, with `about.json`.
+fn keep_aside(table: &Path, changed: &[String]) -> Result<SetAside, String> {
+    let at = mrs_site::autosave::now();
+    let mut id = mrs_site::autosave::stamp(at);
+    let base = table.join(SET_ASIDE);
+    if base.join(&id).exists() {
+        id = (2..).map(|n| format!("{id} {n}")).find(|n| !base.join(n).exists()).unwrap_or(id);
+    }
+    let folder = base.join(&id);
+    let mut kept = SetAside { id, at, ..Default::default() };
+    for file in changed {
+        let from = table.join(file);
+        if from.is_file() {
+            let to = folder.join("files").join(file);
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| format!("could not keep the changes aside: {e}"))?;
+            }
+            std::fs::copy(&from, &to).map_err(|e| format!("could not keep {file} aside: {e}"))?;
+            kept.files.push(file.clone());
+        } else if !from.exists() {
+            kept.removed.push(file.clone());
+        }
+    }
+    std::fs::create_dir_all(&folder).map_err(|e| format!("could not keep the changes aside: {e}"))?;
+    let about = serde_json::to_string_pretty(&kept).map_err(|e| e.to_string())?;
+    std::fs::write(folder.join("about.json"), about).map_err(|e| format!("could not keep the changes aside: {e}"))?;
+    Ok(kept)
+}
+
+/// The changes set aside on this computer, newest first.
+pub fn set_aside(table: &Path) -> Vec<SetAside> {
+    let Ok(entries) = std::fs::read_dir(table.join(SET_ASIDE)) else { return Vec::new() };
+    let mut list: Vec<SetAside> = entries
+        .flatten()
+        .filter_map(|e| serde_json::from_str::<SetAside>(&std::fs::read_to_string(e.path().join("about.json")).ok()?).ok())
+        .collect();
+    list.sort_by(|a, b| b.id.cmp(&a.id));
+    list
+}
+
+/// One set-aside folder, refusing names that would leave it.
+fn aside_folder(table: &Path, id: &str) -> Result<PathBuf, String> {
+    if id.is_empty() || id.contains(['/', '\\']) || id.contains("..") {
+        return Err("That is not a set of set-aside changes.".into());
+    }
+    let folder = table.join(SET_ASIDE).join(id);
+    if !folder.join("about.json").is_file() {
+        return Err("Those set-aside changes are no longer on this computer.".into());
+    }
+    Ok(folder)
+}
+
+/// Lays set-aside changes over `into` (a copy of the table): its files back, its removals again.
+pub fn lay_aside_over(table: &Path, id: &str, into: &Path) -> Result<SetAside, String> {
+    let folder = aside_folder(table, id)?;
+    let about: SetAside =
+        serde_json::from_str(&std::fs::read_to_string(folder.join("about.json")).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    for file in &about.files {
+        let to = into.join(file);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::copy(folder.join("files").join(file), &to).map_err(|e| format!("could not bring back {file}: {e}"))?;
+    }
+    for file in &about.removed {
+        let _ = std::fs::remove_file(into.join(file));
+    }
+    Ok(about)
+}
+
+/// Deletes one set of set-aside changes.
+pub fn forget_aside(table: &Path, id: &str) -> Result<(), String> {
+    let folder = aside_folder(table, id)?;
+    std::fs::remove_dir_all(folder).map_err(|e| format!("could not delete them: {e}"))
 }
 
 #[cfg(test)]
@@ -727,6 +833,44 @@ mod tests {
         assert_eq!(std::fs::read_to_string(studio.join("notes.md")).unwrap(), "second");
         assert!(state(&studio).changed_here.is_empty());
         assert!(std::fs::read_to_string(studio.join("calibration.json")).unwrap().contains("studio"));
+        // Set aside where Home finds it (#932), and laid over a copy it comes back.
+        let kept = set_aside(&studio);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].files, ["notes.md"]);
+        let copy = dir.join("studio copy");
+        std::fs::create_dir_all(&copy).unwrap();
+        std::fs::write(copy.join("notes.md"), "second").unwrap();
+        lay_aside_over(&studio, &kept[0].id, &copy).unwrap();
+        assert_eq!(std::fs::read_to_string(copy.join("notes.md")).unwrap(), "changed at the studio");
+        assert!(lay_aside_over(&studio, "../..", &copy).is_err());
+
+        // Go back to the repository's version when only this computer changed (#932): a removed
+        // file is set aside as removed, and comes back.
+        std::fs::remove_file(studio.join("notes.md")).unwrap();
+        std::fs::write(studio.join("extra.md"), "new here").unwrap();
+        take_theirs(&studio).unwrap();
+        assert!(studio.join("notes.md").is_file() && !studio.join("extra.md").exists());
+        let kept = set_aside(&studio);
+        assert_eq!(kept.len(), 2, "newest first");
+        assert_eq!(
+            (kept[0].files.as_slice(), kept[0].removed.as_slice()),
+            (["extra.md".to_string()].as_slice(), ["notes.md".to_string()].as_slice())
+        );
+        forget_aside(&studio, &kept[1].id).unwrap();
+        assert_eq!(set_aside(&studio).len(), 1);
+
+        // AutoSave off (#931): only saved work is published; Update moves the save point.
+        mrs_site::autosave::set(&author, false).unwrap();
+        let site = std::fs::read_to_string(author.join("site.json")).unwrap();
+        std::fs::write(author.join("site.json"), site.replace("Lindholmen", "Lindholmen draft")).unwrap();
+        assert_eq!(publish(&author, "Draft"), Err(NotPublished::Unsaved));
+        mrs_site::autosave::discard(&author).unwrap();
+        assert!(state(&author).changed_here.is_empty(), "Discard leaves git nothing to see");
+        mrs_site::autosave::set(&studio, false).unwrap();
+        edit(&author, "fourth");
+        publish(&author, "Fourth").unwrap();
+        assert_eq!(update(&studio).unwrap(), 1);
+        assert!(!mrs_site::autosave::unsaved(&studio));
 
         // A repository that refuses (no write access): the table is as it was, ready to try again.
         let hook = dir.join("lindholmen.git/hooks/pre-receive");
