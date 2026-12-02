@@ -88,6 +88,8 @@ function joinAt(port, role) {
       const message = JSON.parse(event.data);
       if (message.t === 'welcome') {
         resolve({
+          // The session as it was when this surface joined.
+          state: message.state,
           request: (m, p) =>
             new Promise((done, fail) => {
               const id = next++;

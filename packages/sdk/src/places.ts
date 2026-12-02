@@ -14,6 +14,7 @@ import { colour } from './blocks/scale.ts';
 import { StreetNetwork } from './blocks/network.ts';
 import type { Shapes, Spot } from './blocks/sources.ts';
 import { timeValue } from './marks.ts';
+import { tableTimeZone } from './time-read.ts';
 import { categorySlots, paletteColour } from './palette.ts';
 import type { ResolvedPalette } from './palette.ts';
 
@@ -97,7 +98,12 @@ export function guessPlaceColumns(rows: readonly PlaceRow[]): { name: string | n
 
 const numberOf = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
 
-/** Builds the places and their tables. `cycle_s` is how long activity.csv takes to play through once. */
+/**
+ * Builds the places and their tables. `cycle_s` is how long activity.csv takes to play through once.
+ * `tableTime` (#836) is the table time, ms since 1970, while a layer sets one: activity is then read
+ * at it instead of played through, when activity.csv's times are hours of the day (0 to 24) or
+ * dates and times around it.
+ */
 export function placeData(
   spots: readonly Spot[],
   columns: PlaceColumns,
@@ -106,6 +112,7 @@ export function placeData(
   palette: ResolvedPalette,
   frame: { width: number; height: number },
   cycle_s = 24,
+  tableTime?: () => number | null,
 ): PlaceData {
   const problems: string[] = [];
   const rows = spots.map((s) => (s.properties ?? {}) as PlaceRow);
@@ -177,10 +184,24 @@ export function placeData(
         const span = tmax - tmin || 1;
         const range = vmax - vmin || 1;
         hasActivity = true;
+        const hours = tmin >= 0 && tmax <= 24;
+        const instants = tmin >= 1e11;
+        // Read once a frame: every place asks at the same time.
+        let readAt = NaN;
+        let readFor = NaN;
+        const followed = (t: number): number | null => {
+          if (!tableTime || (!hours && !instants)) return null;
+          if (t !== readFor) {
+            readFor = t;
+            const ms = tableTime();
+            readAt = ms === null ? NaN : hours ? hourOfDay(ms) : ms >= tmin - span && ms <= tmax + span ? ms : NaN;
+          }
+          return Number.isFinite(readAt) ? readAt : null;
+        };
         activity = (i, t) => {
           const s = series[i];
           if (!s || s.length === 0) return 0.5;
-          const at = tmin + ((((t % cycle_s) + cycle_s) % cycle_s) / cycle_s) * span;
+          const at = followed(t) ?? tmin + ((((t % cycle_s) + cycle_s) % cycle_s) / cycle_s) * span;
           if (at <= s[0]![0]) return (s[0]![1] - vmin) / range;
           for (let k = 1; k < s.length; k++) {
             if (s[k]![0] >= at) {
@@ -266,3 +287,14 @@ export const PLACE_COLUMN_HELP: Record<string, string> = {
   end: 'end · date and time. When it ends; without it the Time motion gives it a default length.',
   group: 'group · text. The kind of event (a feed’s groups, #826): Each kind its own picks the effect by it, and the place takes its colour.',
 };
+
+/** The hour of the day (0 to 24) of an instant, at the table. */
+let hourFormat: { zone: string; format: Intl.DateTimeFormat } | null = null;
+function hourOfDay(ms: number): number {
+  const zone = tableTimeZone();
+  if (hourFormat?.zone !== zone) hourFormat = { zone, format: new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) };
+  const parts = hourFormat.format.formatToParts(new Date(ms));
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value);
+  return hour + minute / 60;
+}

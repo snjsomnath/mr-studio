@@ -15,6 +15,7 @@ import type { Language } from './i18n.ts';
 import { joinPanel, pausedBanner, recordingNotice, watchingBanner } from './join.ts';
 import { recordingDot } from './record.ts';
 import { LayerManager, stackOrder } from './layer-manager.ts';
+import { followTableTime } from './table-time.ts';
 import { loadSiteModules } from './registry.ts';
 import { fieldCard } from './field-phone.ts';
 import { phoneBadge, phoneCode, refusedScreen, rememberSeat, rememberedSeat } from './phone.ts';
@@ -315,6 +316,8 @@ async function main() {
     const { installModel } = await import('./model/index.ts');
     await installModel(view, connection, role, { remoteCalibration: !editing });
     new LayerManager(store, connection, view);
+    // One table time (#836): an events layer's play head moves Sunlight and the others that keep an hour.
+    if (role === 'table' && !editing) followTableTime(store, connection);
     // While a session records, the projected table keeps a small picture of itself every 30
     // seconds and at each chapter (#523): what people really saw, for the playback room.
     if (role === 'table' && !editing) {

@@ -410,6 +410,59 @@ test("a visitor's phone lists the next 7 days on its own, the table keeps its ti
   remote.close();
 });
 
+test('scrubbing events moves Sunlight to the same moment: one table time (#836)', async ({ studio }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  fs.writeFileSync(path.join(studio.site, 'data', 'weekend.csv'), [
+    'name,start,end,lon,lat,group,group_colour',
+    'Friday jazz,2026-12-04 19:00,2026-12-04 22:00,11.9686,57.7008,Music & stage,@cat2',
+    'Christmas market,2026-12-05 11:00,2026-12-05 18:00,11.9724,57.6992,Christmas,@cat1',
+    'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
+  ].join('\n'));
+  const remote = await studio.join('dev');
+  await remote.request('custom.save', {
+    id: 'weekend',
+    recipe: {
+      name: 'Weekend',
+      data: [{ id: 'events', path: 'data/weekend.csv' }],
+      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+      motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
+    },
+  });
+  await remote.request('scene.add', { use: 'custom:weekend', id: 'weekend', button: { name: 'Weekend', side: 'left' } });
+  await remote.request('layer.activate', { layer: 'sunlight', active: true });
+  // Sunlight playing its own midsummer day: the events take it over.
+  await remote.request('layer.set', { layer: 'sunlight', params: { mode: 'instant', date: '2026-06-21', hour: 12, play: true } });
+  await remote.request('layer.activate', { layer: 'weekend', active: true });
+  await remote.request('layer.set', { layer: 'weekend', params: { time_play: false, time_at: 0 } });
+  const table = await studio.open('/table?intro=0', { width: 1200, height: 720 });
+  const sun = async () => {
+    const look = await studio.join('dev');
+    look.close();
+    return look.state.layers.sunlight.params;
+  };
+  // Friday 17:00, where the period starts.
+  await until(async () => {
+    const p = await sun();
+    return p.date === '2026-12-04' && Math.abs(p.hour - 17) < 0.1 && p.play === false;
+  }, 'Sunlight at Friday 17:00, its own play stopped', 45000);
+  // The guide scrubs to Saturday about 13:00 (20 of the 55 hours): Sunlight follows, day and hour.
+  // Sunlight works out its shadows in software on the CI runner, which can hold the table for seconds.
+  await remote.request('layer.set', { layer: 'weekend', params: { time_at: 36.4 } });
+  await until(async () => {
+    const p = await sun();
+    return p.date === '2026-12-05' && Math.abs(p.hour - 13) < 0.2;
+  }, 'Sunlight at Saturday 13:00', 45000);
+  // A guide's own change to Sunlight stays while the events stand still.
+  await remote.request('layer.set', { layer: 'sunlight', params: { hour: 9 } });
+  await new Promise((done) => setTimeout(done, 1500));
+  assert.equal((await sun()).hour, 9, 'the hour set by hand stays');
+  await remote.request('layer.set', { layer: 'sunlight', params: { hour: 13 } });
+  await new Promise((done) => setTimeout(done, 1000));
+  await studio.shot(table, 'feeds/836-one-table-time');
+  remote.close();
+});
+
 test('Göteborg & Co events: the source, the ready-made feed, then its layer from New custom layer (#833)', async ({ studio }) => {
   const server = await feedServer({ 1: { categories: ['Music & concerts', 'Julmys'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets', 'Julmys'] } });
   try {
