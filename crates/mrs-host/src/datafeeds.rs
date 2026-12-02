@@ -184,8 +184,23 @@ pub fn join_pages(first: &mut Value, list: &str, more: Vec<Value>) -> usize {
 
 /// Field names that hold pictures, never kept from a feed (their rights are the photographer's);
 /// the same words as the SDK's `PICTURE_FIELD`.
-const PICTURE_WORDS: [&str; 15] =
-    ["image", "images", "img", "thumbnail", "thumb", "photo", "photos", "picture", "pictures", "bild", "bilder", "media", "featured_media", "og_image", "_links"];
+const PICTURE_WORDS: [&str; 15] = [
+    "image",
+    "images",
+    "img",
+    "thumbnail",
+    "thumb",
+    "photo",
+    "photos",
+    "picture",
+    "pictures",
+    "bild",
+    "bilder",
+    "media",
+    "featured_media",
+    "og_image",
+    "_links",
+];
 
 fn is_picture_or_links(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
@@ -632,7 +647,10 @@ mod tests {
         trim(&mut answer, "events", None);
         let event = &answer["events"][0];
         assert!(event.get("featured_image").is_none() && event.get("_links").is_none());
-        assert_eq!(event["_embedded"]["wp:term"], json!([[{ "id": 7, "name": "Music & concerts", "slug": "music", "taxonomy": "category" }]]));
+        assert_eq!(
+            event["_embedded"]["wp:term"],
+            json!([[{ "id": 7, "name": "Music & concerts", "slug": "music", "taxonomy": "category" }]])
+        );
         assert_eq!(event["content"]["rendered"], "<p>A long text the table never shows</p>");
         assert_eq!(event["pricing"]["price"], "300 kr");
         let mut tagged = json!({ "items": [{ "categories": [{ "id": 3, "name": "Jul", "slug": "jul", "description": "long", "count": 40, "meta": {} }] }] });

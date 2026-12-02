@@ -679,7 +679,8 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
             .map(|m| m.props.get("period").and_then(Value::as_str).unwrap_or("next7").to_string());
         if let Some(controls) = manifest["controls"].as_array_mut() {
             if !taken("time_play") {
-                let mut play = serde_json::json!({ "id": "time_play", "type": "toggle", "label": "Play", "default": true, "tier": "primary" });
+                let mut play =
+                    serde_json::json!({ "id": "time_play", "type": "toggle", "label": "Play", "default": true, "tier": "primary" });
                 // Over events the guide plays the time strip; a phone lists its own stretch instead (#921).
                 if events.is_some() {
                     play["phone"] = Value::Bool(false);

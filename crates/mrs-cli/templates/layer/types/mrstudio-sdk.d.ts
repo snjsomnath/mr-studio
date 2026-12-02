@@ -4906,6 +4906,30 @@ declare module "@mrstudio/sdk/event-time" {
         /** On now first (by start), then coming up; at most `max`. */
         items: WhatsOnItem[];
     }
+    /** The stretches a visitor's phone can list on its own (#921), without moving the table. */
+    export const OWN_PERIODS: readonly ["tonight", "weekend", "next7"];
+    export type OwnPeriod = (typeof OWN_PERIODS)[number];
+    /**
+     * Everything on in a stretch (#921), by start: a phone's own list ("Tonight") while the table
+     * shows another time. Each is `on` once started, else `coming`; groups count them all.
+     */
+    export function whatsOnIn(items: readonly {
+        id: string;
+        start: number;
+        end: number | null;
+        title: string;
+        place?: string | null;
+        group?: string | null;
+        free?: boolean | null;
+        link?: string | null;
+        away_m?: number | null;
+    }[], range: [number, number], now: number, label: string, o?: {
+        props?: Partial<EventTimeProps>;
+        zone?: string;
+        colours?: Record<string, string>;
+        order?: string[];
+        max?: number;
+    }): WhatsOn;
     /** The time of one item at the table, short: the same day "19:00–22:00", else with the days. */
     export function eventSpan(start: number, end: number | null, zone?: string): string;
     /**
@@ -4962,7 +4986,7 @@ declare module "@mrstudio/sdk/icon-files" {
     export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
 }
 declare module "@mrstudio/sdk/marks" {
-    import { eventBars, type EventBars, type EventPhase, type EventTimeProps, type WhatsOn } from "@mrstudio/sdk/event-time";
+    import { eventBars, type EventBars, type EventPhase, type EventTimeProps, type OwnPeriod, type WhatsOn } from "@mrstudio/sdk/event-time";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
     /** Point marks a look can draw. `icon` draws the pictogram named by the `icon` prop. */
@@ -5086,6 +5110,12 @@ declare module "@mrstudio/sdk/marks" {
         bars?(options: Parameters<typeof eventBars>[2]): EventBars;
         /** With start and end: what is on at the play head (#832), for phones and the TV. */
         onNow?(time: number, options?: {
+            colours?: Record<string, string>;
+            order?: string[];
+            max?: number;
+        }): WhatsOn;
+        /** With start and end: everything on in a stretch around now (#921), for a phone's own list. */
+        onIn?(period: OwnPeriod, label: string, options?: {
             colours?: Record<string, string>;
             order?: string[];
             max?: number;
@@ -5927,7 +5957,7 @@ declare module "@mrstudio/sdk/recipe" {
     import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
     import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
     import type { ExpressionScope } from "@mrstudio/sdk/expression";
-    import type { EventBars, WhatsOn } from "@mrstudio/sdk/event-time";
+    import type { EventBars, OwnPeriod, WhatsOn } from "@mrstudio/sdk/event-time";
     import type { Paint, Size } from "@mrstudio/sdk/recipe-scales";
     export * from "@mrstudio/sdk/recipe-scales";
     /** `raster`: a GeoTIFF of values on the table's grid (#601), drawn by raster-look.ts. */
@@ -6198,6 +6228,8 @@ declare module "@mrstudio/sdk/recipe" {
         }): EventBars;
         /** With start and end (#832): what is on at the play head, for phones, the controller and the TV. */
         onNow?(time: number): WhatsOn;
+        /** With start and end (#921): everything on in a stretch around now, for a phone's own list. */
+        onIn?(period: OwnPeriod, label: string): WhatsOn;
     }
     /** A point's sound as the controller shows it. */
     export interface SoundCard {
