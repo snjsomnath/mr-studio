@@ -163,14 +163,14 @@ export class CalibrationPanel {
     if (state.plan) this.plan = state.plan;
     this.element.hidden = !state.open;
     if (!state.open) return;
-    this.title.textContent = `Corner ${state.index + 1} of ${state.count}`;
+    this.title.textContent = `Point ${state.index + 1} of ${state.count}`;
     this.label.textContent = `${state.label}. Move the cross until its light sits on ${state.label.startsWith('Where the tiles meet') ? 'that point' : 'that corner'} of the model.`;
     if (this.plan && this.picture.src !== this.plan) this.picture.src = this.plan;
     this.corners.replaceChildren(
       ...state.done.map((done, index) => {
         const chip = el('button', `cp-corner${done ? ' is-done' : ''}${index === state.index ? ' is-current' : ''}`, String(index + 1));
         chip.type = 'button';
-        chip.title = done ? `Corner ${index + 1}, placed` : `Corner ${index + 1}`;
+        chip.title = done ? `Point ${index + 1}, placed` : `Point ${index + 1}`;
         chip.addEventListener('click', () => this.send({ action: 'select', index }));
         return chip;
       }),

@@ -80,7 +80,7 @@ test('with footprints the proposed roof corners are real footprint corners, with
   assert.ok(without.some((l) => !real.has(`${l.point[0]},${l.point[1]}`)), 'the old way picks raster steps');
 });
 
-test('a table of 20 cm tiles offers the crossings of its seams, not those under buildings (#651)', () => {
+test('a table of 20 cm tiles offers every crossing of its seams, row by row from the top left (#651, #928)', () => {
   const mesh = twin();
   const tiled = { ...site, table: { width_cm: 100, height_cm: 100, tile_cm: 20 } } as unknown as SiteInfo;
   const roofs = new Map<number, number[]>([
@@ -90,25 +90,29 @@ test('a table of 20 cm tiles offers the crossings of its seams, not those under 
   ]);
   const crossings = tileCrossings(mesh, tiled, [0, 1, 2, 3], roofs);
   const at = crossings.map((c) => `${Math.round(c.point[0])},${Math.round(c.point[1])}`);
-  // 4 x 4 seams cross inside the table; two of the crossings are under a roof.
-  assert.equal(crossings.length, 14);
-  for (const hidden of ['-20,20', '60,-60']) assert.ok(!at.includes(hidden), `${hidden} is under a building`);
-  assert.ok(at.includes('-60,-60') && at.includes('60,60'));
-  assert.match(crossings[0]!.label, /^Where the tiles meet, 1 tile from the left and 4 from the top/);
+  // 4 x 4 seams cross inside the table, all offered, top row first, left to right.
+  assert.equal(crossings.length, 16);
+  assert.deepEqual(at.slice(0, 5), ['-60,60', '-20,60', '20,60', '60,60', '-60,20']);
+  assert.equal(at[15], '60,-60');
+  assert.match(crossings[0]!.label, /^Where the tiles meet, 1 tile from the left and 1 from the top, marked on the plan$/);
   assert.equal(crossings[0]!.point[2], 0);
+  // The two under a roof stay, and say they may be hidden.
+  for (const hidden of ['-20,20', '60,-60']) assert.match(crossings[at.indexOf(hidden)]!.label, /A building may hide it: skip it/);
+  // As many left of the middle as right of it.
+  assert.equal(at.filter((p) => Number(p.split(',')[0]) < 0).length, 8);
 
   // A table not made of whole tiles has none, and nor does one with no tile size.
   assert.equal(tileCrossings(mesh, { ...tiled, table: { width_cm: 110, height_cm: 100, tile_cm: 20 } } as unknown as SiteInfo, [0, 1, 2, 3], roofs).length, 0);
   assert.equal(tileCrossings(mesh, site, [0, 1, 2, 3], roofs).length, 0);
 
-  // A footprint hides the crossings it covers, even where the twin has no roof vertex near.
+  // A footprint over a crossing marks it, even where the twin has no roof vertex near.
   const square: Footprint = { number: 9, rings: [[[10, -30], [30, -30], [30, -10], [10, -10]]] };
-  const withSquare = tileCrossings(mesh, tiled, [0, 1, 2, 3], roofs, [square]).map((c) => `${Math.round(c.point[0])},${Math.round(c.point[1])}`);
-  assert.equal(withSquare.length, 13);
-  assert.ok(!withSquare.includes('20,-20'));
+  const withSquare = tileCrossings(mesh, tiled, [0, 1, 2, 3], roofs, [square]);
+  assert.equal(withSquare.length, 16);
+  assert.match(withSquare.find((c) => Math.round(c.point[0]) === 20 && Math.round(c.point[1]) === -20)!.label, /may hide it/);
 
-  // Proposed after the base and roof corners, spread out.
-  const proposed = proposeLandmarks(mesh, tiled, 6, [lShape, block, offTable], 4);
-  assert.equal(proposed.length, 14);
+  // Proposed after the base and roof corners: every one of them.
+  const proposed = proposeLandmarks(mesh, tiled, 6, [lShape, block, offTable]);
+  assert.equal(proposed.length, 26);
   assert.ok(proposed.slice(10).every((l) => l.label.startsWith('Where the tiles meet')));
 });
