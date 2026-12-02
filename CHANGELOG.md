@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.77.2 (2026-12-02)
+
+### Fixes
+
+#### Smoother building edges on the table (#922)
+
+Thin lines on the table, such as building outlines and the warm glow along lit facades, no longer break into steps where the projector shows the table smaller than it was drawn. The graphics card now blends them down smoothly.
+
+![Building edges on a calibrated table before and after](docs/screenshots/922-smooth-edges.png)
+
 ## 0.77.1 (2026-12-02)
 
 ### Fixes
