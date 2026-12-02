@@ -57,6 +57,20 @@ const FRAME_S = 1 / 15;
 const LINE_M = 1.4;
 const GLOW_M = 5;
 const WHITE = '#ffffff';
+/**
+ * How far inside the footprint a window's dash lies (#922). On a physical model the footprint's
+ * edge is the roof's edge: a dash centred on it falls half on the roof and half down the wall,
+ * and the half left on the roof is thinner than a projector pixel, so the lit facade looks
+ * beaded and jagged. Moved in by half its width it lies whole on the roof.
+ */
+const INSET_M = LINE_M / 2;
+
+/** Twice the signed area of a ring: positive one way round, negative the other. */
+function signedArea(ring: [number, number][]): number {
+  let sum = 0;
+  for (let i = 0; i + 1 < ring.length; i++) sum += ring[i]![0] * ring[i + 1]![1] - ring[i + 1]![0] * ring[i]![1];
+  return sum;
+}
 /** Pixels per metre of the window dash picture, and the clear margin around it. */
 const DASH_PX = 16;
 const DASH_PAD_M = 0.25;
@@ -113,16 +127,20 @@ export default defineLayer<Params>({
       for (let b = 0; b < buildings.length; b++) {
         if (b > 0 && b % SETUP_PAUSE === 0) await breathe();
         const building = buildings[b]!;
-        for (const ring of building.rings) {
+        for (const [r, ring] of building.rings.entries()) {
           let carry = random() * step;
+          // Which side of each edge is the building: the outline's own inside, a courtyard's outside.
+          const side = Math.sign(signedArea(ring)) * (r === 0 ? 1 : -1);
           for (let i = 0; i + 1 < ring.length; i++) {
             const [ax, ay] = ring[i]!;
             const [bx, by] = ring[i + 1]!;
             const length = Math.hypot(bx - ax, by - ay);
             if (length === 0) continue;
             const [ux, uy] = [(bx - ax) / length, (by - ay) / length];
+            // The dash lies just inside the footprint, whole on the roof (#922).
+            const [ix, iy] = [-uy * side * INSET_M, ux * side * INSET_M];
             for (let d = carry; d + WINDOW_M <= length; d += step) {
-              lights.push({ x0: ax + ux * d, y0: ay + uy * d, x1: ax + ux * (d + WINDOW_M), y1: ay + uy * (d + WINDOW_M), building: b, threshold: random(), level: 0, target: 0, wait: random() * 4 });
+              lights.push({ x0: ax + ux * d + ix, y0: ay + uy * d + iy, x1: ax + ux * (d + WINDOW_M) + ix, y1: ay + uy * (d + WINDOW_M) + iy, building: b, threshold: random(), level: 0, target: 0, wait: random() * 4 });
             }
             // The next edge carries on the rhythm where this one left it.
             carry = Math.max(0, carry + Math.ceil(Math.max(0, length - carry) / step) * step - length);
