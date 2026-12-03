@@ -4,6 +4,26 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.81.0 (2026-12-03)
+
+### New
+
+#### AutoSave on or off, as in Word, and changes set aside on Update can be brought back (#931, #932)
+
+The editor has an **AutoSave** switch at the left of its title bar. On, as before, every change is saved as you make it. Off, the table still changes on the projector and the controller while you work, but the status says **Not saved** until you press **Save** (Ctrl+S or ⌘S, or the button beside the switch). **File › Discard unsaved changes…** puts the table back to the version you saved. **Undo** brings the changes back, and data you added since then is kept in the table's discarded folder. Leaving the table asks **Save**, **Don't save** or **Cancel**. **Save As…** puts your changes in the new table and leaves the original as it was saved. Version history marks the saved version, and turning AutoSave back on saves. Nothing is held only in memory, so after a crash the table opens with its changes still marked Not saved.
+
+For tables kept in a git repository, **Publish** sends only saved work. **Take the repository's, and set mine aside** now keeps your changes where MR Studio can find them: **Set-aside changes…** in the card's ⋯ menu lists them, with **Restore as a separate table**. **Go back to the repository's version…** in the same menu works when only this computer changed.
+
+![AutoSave off in the title bar, and the saved version marked in Version history](docs/screenshots/931-932-autosave.png)
+
+### Fixes
+
+#### The empty "What's on" list no longer shows under other layers (#941)
+
+With Events on a table, a small "What's on: Nothing on at this time" strip showed at the bottom of the controller under every other layer, and beside Sketch. It now shows only on the Events card, as it was meant to.
+
+![Sunlight open on the controller with no What's on strip](docs/screenshots/941-whats-on-leak.png)
+
 ## 0.80.0 (2026-12-02)
 
 ### New
