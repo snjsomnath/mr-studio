@@ -4,7 +4,7 @@
 // lies longest (sunlight), shadows sweep over solar roofs. No words or numbers on the map.
 
 import * as R from './rules.js';
-import { buildingTraits } from './traits.js';
+import { buildingTraits, inside as insideRing } from './traits.js';
 import * as art from './art.js';
 import { Sound } from './sound.js';
 
@@ -19,7 +19,12 @@ const EMBER = { stops: [[0, 0, 0, 0, 0], [0.55, 90, 20, 10, 0], [0.75, 230, 70, 
 const COOL = '#7fd8ff';
 
 // The sprite pictures, by index. Player colours are added after these.
-const I = { glow: 0, ring: 1, crown: 2, garden: 3, solar: 4, glint: 5, coin: 6, bird: 7, splash: 8, shimmer: 9, spark: 10, warm: 11, cool: 12, red: 13, gold: 14 };
+const I = { glow: 0, ring: 1, crown: 2, garden: 3, solar: 4, glint: 5, coin: 6, bird: 7, splash: 8, shimmer: 9, spark: 10, warm: 11, cool: 12, red: 13, gold: 14, module: 15, sheen: 16, window: 17, fly: 18, petal: 20, bed: 26 };
+const FLY_COLOURS = ['#c792ff', '#ffd36e'];
+const PETAL_COLOURS = ['#ff8fc7', '#c792ff', '#ffd36e', '#fff1e6', '#ff9f7a', '#8fd3ff'];
+/** Rain garden pictures: two beds, each as buds, opening and in full bloom. */
+const BED = (variant, stage) => I.bed + variant * 3 + stage;
+const BASE_COUNT = I.bed + 6;
 const BASE_IMAGES = () => [
   art.glow('#ffffff'),
   art.ring('#ffffff'),
@@ -36,9 +41,15 @@ const BASE_IMAGES = () => [
   art.glow(COOL, 0.45),
   art.glow('#ff3b3b', 0.4),
   art.glow('#ffd34d', 0.4),
+  art.solarModule(),
+  art.sheen(),
+  art.windowLight(),
+  ...FLY_COLOURS.map((c) => art.butterfly(c)),
+  ...PETAL_COLOURS.map((c) => art.petal(c)),
+  ...[0, 1].flatMap((v) => [0.15, 0.55, 1].map((b) => art.gardenBed(v + 1, b))),
 ];
-const PLAYER_GLOW = (k) => 15 + k * 2;
-const PLAYER_RING = (k) => 16 + k * 2;
+const PLAYER_GLOW = (k) => BASE_COUNT + k * 2;
+const PLAYER_RING = (k) => BASE_COUNT + 1 + k * 2;
 
 const ease = (x) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
 const pulse = (t, hz = 1) => 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * hz);
@@ -147,6 +158,25 @@ export async function table(ctx) {
       g.fillStyle = art.rgba(colour, owner ? 0.42 : 0.25);
       g.fill();
       const renovated = game?.cards.some((c) => c.kind === 'renovate' && c.building === i);
+      if (renovated) {
+        // The new insulation: a faint warm hatch inside the walls.
+        g.save();
+        g.clip();
+        g.strokeStyle = 'rgba(255,190,120,0.18)';
+        g.lineWidth = mm(0.25);
+        const [cx, cy] = b.centre;
+        const reach = mm(60);
+        for (let d = -reach; d < reach; d += mm(1.6)) {
+          g.beginPath();
+          g.moveTo(cx + d - reach, cy - reach);
+          g.lineTo(cx + d + reach, cy + reach);
+          g.stroke();
+        }
+        g.restore();
+        g.beginPath();
+        b.ring.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+      }
       g.lineWidth = mm(renovated ? 0.9 : 0.4);
       g.strokeStyle = renovated ? 'rgba(255,170,90,0.95)' : art.rgba(colour, owner ? 0.9 : 0.5);
       g.stroke();
@@ -183,6 +213,7 @@ export async function table(ctx) {
     ]);
     sunFrame = sun;
     buildings = buildingTraits(rings, { depth, sun }, W, H);
+    looks.clear();
     if (sun) heatField.set(sun);
     if (!sun || !depth) note = 'Some of the weather could not be worked out on this computer, so it uses the buildings’ sizes instead.';
     ready = true;
@@ -247,6 +278,99 @@ export async function table(ctx) {
     const d = game.districts[p.index];
     return [(d.x0 + d.x1) / 2, d.y1 - mm(6)];
   };
+
+  // ---- What each card looks like on its building, worked out once per building ----
+  const looks = new Map();
+  const lookOf = (i) => {
+    if (looks.has(i)) return looks.get(i);
+    const b = buildings[i];
+    const ring = b.ring;
+    // The building's direction: its longest edge.
+    let best = 0;
+    let angle = 0;
+    for (let k = 0; k < ring.length; k++) {
+      const [ax, ay] = ring[k];
+      const [bx, by] = ring[(k + 1) % ring.length];
+      const l = Math.hypot(bx - ax, by - ay);
+      if (l > best) [best, angle] = [l, Math.atan2(by - ay, bx - ax)];
+    }
+    const [ux, uy, vx, vy] = [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle)];
+    const [cx, cy] = b.centre;
+    const us = ring.map(([x, y]) => (x - cx) * ux + (y - cy) * uy);
+    const vs = ring.map(([x, y]) => (x - cx) * vx + (y - cy) * vy);
+    const toWorld = (u, v) => [cx + u * ux + v * vx, cy + u * uy + v * vy];
+    const within = (u, v) => insideRing(toWorld(u, v), ring);
+    const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+    // Solar modules fitted inside the roof, in rows along it.
+    // Modules sized so a roof holds about forty of them, never smaller than a real one looks.
+    const roofArea = (u1 - u0) * 0.86 * (v1 - v0) * 0.8;
+    const scale = Math.max(1, Math.sqrt(roofArea / (40 * mm(5.3) * mm(3.8))));
+    const mw = mm(4.6) * scale;
+    const mh = mm(3.1) * scale;
+    const gap = mm(0.7) * scale;
+    const modules = [];
+    const cols = Math.floor(((u1 - u0) * 0.86 + gap) / (mw + gap));
+    const rows = Math.floor(((v1 - v0) * 0.8 + gap) / (mh + gap));
+    const ou = (u0 + u1) / 2 - (cols * (mw + gap) - gap) / 2;
+    const ov = (v0 + v1) / 2 - (rows * (mh + gap) - gap) / 2;
+    for (let j = 0; j < rows; j++) {
+      for (let k = 0; k < cols && modules.length < 80; k++) {
+        const u = ou + k * (mw + gap) + mw / 2;
+        const v = ov + j * (mh + gap) + mh / 2;
+        const corners = [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]];
+        if (corners.every(([a, c]) => within(u + (a * mw) / 2, v + (c * mh) / 2))) {
+          modules.push({ at: toWorld(u, v), order: j + k, along: (u - u0) / Math.max(1e-6, u1 - u0) + (v - v0) / Math.max(1e-6, v1 - v0) });
+        }
+      }
+    }
+    if (modules.length === 0) modules.push({ at: [cx, cy], order: 0, along: 1 });
+    // Windows on a grid inside the walls.
+    const windows = [];
+    // About fifty windows, however big the building.
+    const step = Math.max(mm(3.4), Math.sqrt(((u1 - u0) * (v1 - v0)) / 50));
+    for (let v = v0 + step * 0.7; v < v1 - step * 0.4 && windows.length < 60; v += step) {
+      for (let u = u0 + step * 0.7; u < u1 - step * 0.4 && windows.length < 60; u += step) {
+        if (within(u, v) && within(u + step * 0.45, v) && within(u - step * 0.45, v)) windows.push({ at: toWorld(u, v), twinkle: Math.random() * 6.28, far: Math.hypot(u, v) });
+      }
+    }
+    // The walls, each with its outward side, for the renovation seam and for leaking heat.
+    const edges = [];
+    let around = 0;
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k];
+      const c = ring[(k + 1) % ring.length];
+      const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      if (l === 0) continue;
+      let [nx, ny] = [(c[1] - a[1]) / l, -(c[0] - a[0]) / l];
+      const mid = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+      if (insideRing([mid[0] + nx * mm(0.5), mid[1] + ny * mm(0.5)], ring)) [nx, ny] = [-nx, -ny];
+      edges.push({ a, c, l, from: around, nx, ny });
+      around += l;
+    }
+    const look = { angle, mw, mh, modules, windows, edges, around };
+    looks.set(i, look);
+    return look;
+  };
+  const alongWalls = (look, d) => {
+    for (const e of look.edges) {
+      if (d <= e.from + e.l) {
+        const k = (d - e.from) / e.l;
+        return [e.a[0] + (e.c[0] - e.a[0]) * k, e.a[1] + (e.c[1] - e.a[1]) * k];
+      }
+    }
+    return look.edges[0]?.a ?? [0, 0];
+  };
+  const wallsUpTo = (look, d) => {
+    const points = [];
+    for (const e of look.edges) {
+      if (e.from > d) break;
+      points.push(e.a);
+    }
+    points.push(alongWalls(look, d));
+    return points;
+  };
+  /** Butterflies over grown rain gardens, and petals drifting off them. */
+  let petals = [];
 
   // ---- The weather ----
   const openRain = async (severity) => {
@@ -479,21 +603,23 @@ export async function table(ctx) {
   let glowBuffer = new Float32Array(2048 * SPRITE_FLOATS);
   let n = 0;
   let g = 0;
-  const put = (x, y, size, angle, img, alpha) => {
+  const put = (x, y, size, angle, img, alpha) => putWH(x, y, size, size, angle, img, alpha);
+  const shine = (x, y, size, angle, img, alpha) => shineWH(x, y, size, size, angle, img, alpha);
+  const putWH = (x, y, w, h, angle, img, alpha) => {
     if ((n + 1) * SPRITE_FLOATS > buffer.length) {
       const bigger = new Float32Array(buffer.length * 2);
       bigger.set(buffer);
       buffer = bigger;
     }
-    buffer.set([x, y, size, size, angle, img, alpha], n++ * SPRITE_FLOATS);
+    buffer.set([x, y, w, h, angle, img, alpha], n++ * SPRITE_FLOATS);
   };
-  const shine = (x, y, size, angle, img, alpha) => {
+  const shineWH = (x, y, w, h, angle, img, alpha) => {
     if ((g + 1) * SPRITE_FLOATS > glowBuffer.length) {
       const bigger = new Float32Array(glowBuffer.length * 2);
       bigger.set(glowBuffer);
       glowBuffer = bigger;
     }
-    glowBuffer.set([x, y, size, size, angle, img, alpha], g++ * SPRITE_FLOATS);
+    glowBuffer.set([x, y, w, h, angle, img, alpha], g++ * SPRITE_FLOATS);
   };
 
   ctx.onFrame(() => {
@@ -574,15 +700,123 @@ export async function table(ctx) {
           put(c.at[0], c.at[1], size, (c.at[0] * 13) % 6.28, I.crown, 1);
           if (at.phase === 'hit' && year?.events.includes('heat')) shine(c.at[0], c.at[1], size * 2.6, 0, I.cool, 0.7);
         } else if (c.kind === 'garden') {
-          put(c.at[0], c.at[1], mm(20) * popIn, now * 0.2, I.garden, 0.95);
-          if (at.phase === 'hit' && year?.events.includes('rain')) shine(c.at[0], c.at[1], mm(48) * (0.8 + 0.2 * pulse(now, 1.2)), 0, I.cool, 0.75);
+          // The bed opens, then the flowers come from buds to full heads.
+          const variant = game.cards.indexOf(c) % 2;
+          const stage = age < 0.8 ? 0 : age < 1.6 ? 1 : 2;
+          const size = mm(46) * (age < 0.6 ? ease(age / 0.6) : 1);
+          put(c.at[0], c.at[1], size, (c.at[0] * 7) % 6.28, BED(variant, stage), 1);
+          const raining = at.phase === 'hit' && year?.events.includes('rain');
+          if (raining) {
+            shine(c.at[0], c.at[1], mm(44) * (0.8 + 0.2 * pulse(now, 1.2)), 0, I.cool, 0.7);
+            // Runoff streaming in, and drops rippling the basin.
+            for (let k = 0; k < 8; k++) {
+              const a = (k / 8) * 6.28 + c.at[0];
+              const s = (now * 0.7 + k * 0.37) % 1;
+              const d = mm(30) * (1 - s);
+              shine(c.at[0] + Math.cos(a) * d, c.at[1] + Math.sin(a) * d * 0.85, mm(3), 0, I.cool, Math.sin(Math.PI * s));
+            }
+            const ripple = (now * 1.6 + c.at[1]) % 1;
+            shine(c.at[0] + Math.sin(now * 3 + c.at[0]) * mm(2.5), c.at[1] + Math.cos(now * 2.3) * mm(1.5), mm(9) * ripple, 0, I.ring, 0.7 * (1 - ripple));
+          } else if (age > 2.2) {
+            // Pollen twinkling over the open flowers, petals on the breeze, two butterflies.
+            for (let k = 0; k < 3; k++) {
+              const tw = Math.max(0, Math.sin(now * 2.3 + k * 2.1 + c.at[0])) ** 6;
+              const a = k * 2.1 + c.at[1];
+              shine(c.at[0] + Math.cos(a) * mm(10), c.at[1] + Math.sin(a) * mm(10), mm(4), 0, I.gold, tw);
+            }
+            if (Math.random() < 0.03 && petals.length < 60) {
+              const a = Math.random() * 6.28;
+              petals.push({ x: c.at[0] + Math.cos(a) * mm(10), y: c.at[1] + Math.sin(a) * mm(10), born: now, img: I.petal + Math.floor(Math.random() * PETAL_COLOURS.length), spin: Math.random() * 6.28 });
+            }
+            for (let k = 0; k < 2; k++) {
+              const ph = k * 3.1 + c.at[0];
+              const a = now * (0.5 + 0.2 * k) + ph;
+              const R = mm(20);
+              const x = c.at[0] + Math.cos(a) * R + Math.sin(a * 2.7) * R * 0.2;
+              const y = c.at[1] + Math.sin(a * 1.2) * R * 0.8 + Math.cos(a * 3.1) * R * 0.2;
+              const dx = -Math.sin(a) + Math.cos(a * 2.7) * 0.54;
+              const dy = Math.cos(a * 1.2) * 0.96 - Math.sin(a * 3.1) * 0.62;
+              const flap = 0.2 + 0.8 * Math.abs(Math.sin(now * 14 + ph));
+              putWH(x, y, mm(6) * flap, mm(6), Math.atan2(dx, -dy), I.fly + k, 1);
+            }
+          }
         } else if (c.kind === 'solar') {
-          put(c.at[0], c.at[1], mm(16) * popIn, 0, I.solar, 0.95);
-          if (at.phase === 'hit' && year?.events.includes('sun')) shine(c.at[0], c.at[1], mm(26), now * 2, I.glint, pulse(now * 1.7 + c.at[0], 0.8));
+          // Modules click in from a corner; the light slides across the glass.
+          const look = lookOf(c.building);
+          const sunny = at.phase === 'hit' && year?.events.includes('sun') ? 1 : 0;
+          const sweep = ((now * (0.18 + 0.4 * sunny) + c.at[0] * 0.01) % 1.6) - 0.3;
+          for (const m of look.modules) {
+            const k = age - m.order * 0.06;
+            if (k <= 0) continue;
+            const pop = (k < 0.15 ? ease(k / 0.15) : 1) * (k < 0.3 ? 1 + 0.3 * Math.sin((k / 0.3) * Math.PI) : 1);
+            putWH(m.at[0], m.at[1], look.mw * pop, look.mh * pop, look.angle, I.module, 1);
+            const band = Math.max(0, 1 - Math.abs(m.along / 2 - sweep) * 5);
+            const a = band * (0.22 + 0.6 * sunny) + (k < 0.4 ? 1 - k / 0.4 : 0);
+            if (a > 0.02) shineWH(m.at[0], m.at[1], look.mw, look.mh, look.angle, I.sheen, Math.min(1, a));
+          }
+          if (sunny) {
+            const m = look.modules[Math.floor(now * 3 + c.at[0]) % look.modules.length];
+            const tw = Math.sin(((now * 3) % 1) * Math.PI);
+            shine(m.at[0], m.at[1], mm(12) * tw, now * 2, I.glint, tw);
+            if (Math.random() < 0.1 && p) add({ kind: 'mote', from: [...m.at], to: bank(p), life: 1.4 });
+          }
         } else if (c.kind === 'renovate') {
-          shine(c.at[0], c.at[1], mm(34), 0, I.warm, 0.45 + 0.15 * pulse(now, 0.4));
+          // A bright seam wraps the walls, then the windows light up in a wave.
+          const look = lookOf(c.building);
+          const ring = [...buildings[c.building].ring, buildings[c.building].ring[0]];
+          const wrap = Math.min(1, age / 1.4);
+          if (wrap < 1) {
+            const d = wrap * look.around;
+            lines.push({ points: wallsUpTo(look, d), colour: '#ffbe6e', width: mm(1.2), alpha: 0.95 });
+            const [hx, hy] = alongWalls(look, d);
+            shine(hx, hy, mm(14), 0, I.warm, 1);
+            shine(hx, hy, mm(9), now * 6, I.glint, 1);
+          } else {
+            lines.push({ points: ring, colour: '#ff963c', width: mm(2.4), alpha: 0.32 });
+            lines.push({ points: ring, colour: '#ffd7a0', width: mm(0.6), alpha: 0.95 });
+            for (const w of look.windows) {
+              const on = Math.min(1, Math.max(0, (age - 1.4 - w.far / mm(40)) / 0.3));
+              if (on > 0) shine(w.at[0], w.at[1], mm(3.4), look.angle, I.window, on * (0.75 + 0.25 * Math.sin(now * 1.3 + w.twinkle)));
+            }
+            if (age < 2.4) shine(c.at[0], c.at[1], mm(50) * ease(age - 1.4), 0, I.warm, 0.5 * (2.4 - age));
+            if (at.phase === 'hit' && year?.events.includes('price')) {
+              // A cool shield ripples off the jacket.
+              const s = (now * 1.6) % 1;
+              const [cx, cy] = buildings[c.building].centre;
+              lines.push({ points: ring, colour: COOL, width: mm(0.8), alpha: 0.9 });
+              lines.push({ points: ring.map(([x, y]) => [cx + (x - cx) * (1 + s * 0.25), cy + (y - cy) * (1 + s * 0.25)]), colour: COOL, width: mm(1), alpha: 0.6 * (1 - s) });
+            }
+          }
         }
         if (p && age < 2) shine(c.at[0], c.at[1], mm(30) * (1 - age / 2), 0, PLAYER_GLOW(p.index), 1 - age / 2);
+      }
+      // Petals drift off the gardens on the breeze and fade.
+      petals = petals.filter((q) => now - q.born < 3.5);
+      for (const q of petals) {
+        const s = (now - q.born) / 3.5;
+        q.x += mm(4) / 60;
+        q.y += (mm(1) + Math.sin(now * 3 + q.spin) * mm(3)) / 60;
+        put(q.x, q.y, mm(2.2), q.spin + now * 2, q.img, 1 - s);
+      }
+      // Old walls leak warmth when energy is dear: a hint in the forecast, a flood when it lands.
+      const dear = year?.events.includes('price') && (at.phase === 'forecast' || at.phase === 'plan' || at.phase === 'hit');
+      if (dear) {
+        const strength = at.phase === 'hit' ? 1 : 0.45;
+        let shown = 0;
+        for (let i = 0; i < buildings.length && shown < 50; i++) {
+          if (!(game.homes[i] >= 0)) continue;
+          if (game.cards.some((q) => q.kind === 'renovate' && q.building === i)) continue;
+          shown++;
+          const look = lookOf(i);
+          for (let k = 0; k < Math.min(4, look.edges.length); k++) {
+            const e = look.edges[(k * 2 + i) % look.edges.length];
+            const s = (now * 0.5 + k * 0.29 + i * 0.13) % 1;
+            const along = 0.2 + 0.6 * (((k * 0.37 + i * 0.21) % 1));
+            const x = e.a[0] + (e.c[0] - e.a[0]) * along + e.nx * s * mm(9);
+            const y = e.a[1] + (e.c[1] - e.a[1]) * along + e.ny * s * mm(9);
+            shine(x, y, mm(7 + 5 * s), 0, I.warm, 0.8 * (1 - s) * strength);
+          }
+        }
       }
       // The sun sweeps across the summer day while a sunny year lands.
       if (at.phase === 'hit' && year?.events.includes('sun') && sunStream) {
@@ -651,7 +885,13 @@ export async function table(ctx) {
         shine(e.x, e.y, e.size * (0.3 + ease(s)), age * 3, e.img, 1 - s);
         if (e.img === I.gold) shine(e.x, e.y, e.size * 2 * ease(s), 0, I.ring, (1 - s) * 0.6);
       } else if (e.kind === 'flash') shine(W / 2, H / 2, Math.max(W, H) * 2.2, 0, I.glow, 0.35 * (1 - s) * (0.6 + 0.4 * Math.random()));
-      else if (e.kind === 'glint') shine(e.x, e.y, mm(16) * (0.5 + s), s * 3, I.glint, 1 - s);
+      else if (e.kind === 'mote') {
+        const k = ease(s);
+        const x = e.from[0] + (e.to[0] - e.from[0]) * k;
+        const y = e.from[1] + (e.to[1] - e.from[1]) * k - Math.sin(Math.PI * k) * mm(10);
+        shine(x, y, mm(4), 0, I.gold, 1);
+        shine(x, y, mm(1.6), 0, I.glow, 1);
+      } else if (e.kind === 'glint') shine(e.x, e.y, mm(16) * (0.5 + s), s * 3, I.glint, 1 - s);
       else if (e.kind === 'coin' || e.kind === 'coin-out') {
         const k = ease(s);
         const x = e.from[0] + (e.to[0] - e.from[0]) * k;
