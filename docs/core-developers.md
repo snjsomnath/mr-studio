@@ -133,7 +133,7 @@ As of 2026-11-27 (0.53.0). What changed release by release is in [CHANGELOG.md](
 | Phones: QR join on the local network, through the join page on GitHub Pages over WebRTC (eduroam, mobile data; no server of our own), or through the relay, point, line and polygon tools, field walk spots with a photo or a sound, the guide's phone | Working; tested in desktop browsers, not yet on a real phone |
 | Controller: layer rails, stage with heroes and legends, attract loop and idle reset, map controls, credits, Swedish and English | Working |
 | Table: projector calibration (panel on the controller, footprint corners), colour per display, ribbons in the blank margins, table grid; everything that moves drawn on the GPU (`addSprites`, `addStrokes`) | Working; on a Mac the presented Chalmers table is still to be measured after 0.53.0 |
-| Editor (`/edit`): Home, New table wizard, layers, buttons, slideshows and tours, custom layer builder (incl. raster looks with Dig, well logs, two-stack X-rays), media library, styling, history, Screens and calibration, Table settings, Share | Working; the main authoring tool |
+| Editor (`/edit`): Home, New table wizard, layers, buttons, slideshows and tours, custom layer builder (incl. raster looks with Dig, well logs, two-stack X-rays), media library, styling, history and AutoSave, Calibrate and Screens and colour, Table settings, Share | Working; the main authoring tool |
 | Core layers (table above) | Working |
 | Base map tiles: free styles, Sources maps (Mapbox, CARTO, Lantmäteriet, WMS, ArcGIS), offline tile store | Working |
 | Sources and keys (OS keychain, host-signed requests) | Working |

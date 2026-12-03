@@ -23,6 +23,7 @@ Looking closely at one part of a detailed drawing, and revealing what lies under
 
 ## Tips
 
+- **Glass**, on the controller, hides the glass and everything it shows while the layer stays on; turned on again, the glass comes back where it was.
 - **Darken the table around the glass** draws eyes to it; turn it down for a subtler look.
 - **Hide the map inside the glass** gives an X-ray a dark background, so what is inside reads clearly.
 - Each layer inside an X-ray has a **Stack**. Layers in **Stack 1** are the surface, shown everywhere around the glass; layers in **Stack 2** are what lies underneath, shown through it. With a surface stack, lower **Darken the table around the glass** so the surface stays bright. The Reveal line has the same two stacks, one on each side of the line.

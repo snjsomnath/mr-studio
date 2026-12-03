@@ -37,6 +37,8 @@ import {
   validateManifest,
   validateSiteDir,
   writeSite,
+  autosaveNote,
+  autosaveOff,
   type Issue,
   type SceneEntry,
   type SiteManifest,
@@ -730,7 +732,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const added = issues.filter((i) => i.level === 'error' && !before.has(`${i.path}|${i.message}`));
       if (added.length) return fail('Not saved: the change would make the site invalid.', { issues: added }, { code: 'would_invalidate', next: ['Fix the values listed and call table_settings again; nothing was written.'] });
       writeSite(dir, next, `Changed ${Object.keys(set).join(', ')}`);
-      return reply(`Saved (${counts(issues)}).`, { issues, changed: Object.keys(set) });
+      return reply(`Saved (${counts(issues)}).${autosaveNote(dir)}`, { issues, changed: Object.keys(set) });
     },
   );
 
@@ -758,7 +760,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     async ({ site, revision }) => {
       try {
         const back = restoreVersion(at(site), revision);
-        return reply(`Went back to version ${revision}: ${back.summary}.`, { revision, summary: back.summary });
+        return reply(`Went back to version ${revision}: ${back.summary}.${autosaveNote(at(site))}`, { revision, summary: back.summary });
       } catch (error) {
         return fail((error as Error).message, undefined, { code: 'unknown_version', next: ['Call history to see the versions kept.'] });
       }
@@ -816,7 +818,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     const scene = manifest.layers.map(
       (l, i) => `${i}: ${l.id} (${l.use})${l.active ? ' active' : ''}${l.items?.length ? `, items ${l.items.map((item) => item.id).join(', ')}` : ''}${l.steps?.sequence?.length ? `, ${l.steps.sequence.length} steps` : ''}`,
     );
-    return reply(`${result.message} Site is ${counts(issues)}.`, { scene_bottom_to_top: scene, issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note')] });
+    return reply(`${result.message} Site is ${counts(issues)}.${autosaveNote(dir)}`, { scene_bottom_to_top: scene, issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note')] });
   }
 
   tool(
@@ -1753,7 +1755,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Read a table',
       description:
-        'Read a table. part: summary (default: name, place, the scene bottom to top with ids, what each overrides, and problems), settings (everything in site.json but the scene), files (what is in data/: each dataset\'s features, geometry and columns with their values, pictures and sounds, and what uses each), layer:<id> (one layer with its effective params, or a custom layer\'s recipe), full (all of it, long).',
+        'Read a table. part: summary (default: name, place, the scene bottom to top with ids, what each overrides, and problems; autosave: false when AutoSave is off in the editor, so changes wait for its Save), settings (everything in site.json but the scene), files (what is in data/: each dataset\'s features, geometry and columns with their values, pictures and sounds, and what uses each), layer:<id> (one layer with its effective params, or a custom layer\'s recipe), full (all of it, long).',
       inputSchema: { site: SITE, part: z.string().optional().describe('summary, settings, files, layer:<id> or full') },
     },
     async ({ site, part }, extra) => {
@@ -1795,6 +1797,8 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         custom: Object.keys(manifest.custom ?? {}),
         scene: brief,
         issues: issues.filter((i) => i.level !== 'note'),
+        // AutoSave off in the editor (#931): changes stay Not saved until someone presses Save there.
+        ...(autosaveOff(at(site)) ? { autosave: false } : {}),
       });
     },
   );

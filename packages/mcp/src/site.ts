@@ -127,6 +127,20 @@ export function writeSite(dir: string, manifest: SiteManifest, summary?: string)
   lastRead.set(resolve(dir), text);
 }
 
+/**
+ * AutoSave off in the editor (#931): `.mrstudio/autosave.json` holds the table as it was last
+ * saved. A change written here still shows on the table at once, but stays Not saved until
+ * someone presses Save in the editor, and its Discard takes the change back.
+ */
+export function autosaveOff(dir: string): boolean {
+  return existsSync(join(dir, '.mrstudio', 'autosave.json'));
+}
+
+/** Said after a change when AutoSave is off, so the person knows to press Save; else ''. */
+export function autosaveNote(dir: string): string {
+  return autosaveOff(dir) ? ' AutoSave is off for this table in the editor: the change shows on the table now but stays Not saved until someone presses Save there, and Discard would take it back.' : '';
+}
+
 /** One kept version of site.json, as the app's revision history (#72) stores it. */
 export interface SiteVersion {
   rev: number;

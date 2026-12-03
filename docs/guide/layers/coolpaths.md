@@ -21,4 +21,5 @@ Heat on summer days, the value of shade and trees, and planning walks for people
 ## Tips
 
 - The controller compares the two walks: distance, average felt temperature and total heat on the way.
+- With an **Events** layer on, Cool paths follows the events' time, the same way Sunlight does.
 - The weather settings (air temperature, humidity, wind) are under **More settings**.

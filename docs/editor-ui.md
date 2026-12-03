@@ -22,7 +22,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 
 | Region | Holds | Never holds |
 | --- | --- | --- |
-| Title bar | File, Undo/Redo, the table's name and saved state, Help (?), Share, Present | Settings, tool buttons |
+| Title bar | File, AutoSave and Save (#931), Undo/Redo, the table's name and saved state, Help (?), Share, Present | Settings, tool buttons |
 | Ribbon | Commands, grouped by tab. Galleries (themes, layers). Buttons that open dialogs, with a trailing … | Fields you type into, toggles that duplicate a list row, panels |
 | Left list | The map's stack: At rest (the base map and map life) above the layers, in drawing order. Below it, its own group: Controller and Phones | Button order or sides, files, settings |
 | Canvas | What the visitor sees: the map, the controller, or both (View tab), live. In Both, Shrink controller on the controller's header docks it as a small live thumbnail (#388). A click on the map selects the layer that drew there, topmost first; a layer that reads clicks itself (CoolPaths, Sunlight) keeps them while it is open (#425). Rehearse runs here. | Forms, galleries, file lists, hints |
@@ -35,7 +35,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 2. **Mirrors are read-only and link home.** A setting may be shown elsewhere ("Button: Wind, left side"), only as text with a link to its home.
 3. **Tabs hold commands, not places.** Opening a tab changes the ribbon only. It never changes the canvas, the left list, the selection or what the map shows.
 4. **Select, then format.** Select something (in the list or on the canvas) and edit it in the Format pane. The ribbon acts on the selection; it never carries its own copy of the selection's settings.
-5. **Table-wide settings are dialogs.** Settings of the whole table open as a dialog from the ribbon (like Slide Size): Table size and place, Welcome and languages, Controller pages, Screens and calibration. A dialog closes back to where you were.
+5. **Table-wide settings are dialogs.** Settings of the whole table open as a dialog from the ribbon (like Slide Size): Table size and place, Welcome and languages, Controller pages, Quality and sounds (Screens and calibration in a browser). A dialog closes back to where you were.
 6. **This computer is not the table.** Screens, calibration, colour and phones joining on this network belong to the computer (#73): they live in File › Settings › This computer (#393), never in the table's settings.
 7. **Sides in the Format pane, order by Move up and Move down.** A button's side of the controller is set in one place: the Side switch in its layer's Format pane. Nothing in the editor is dragged (Sanjay, 2026-11-25: almost nothing else in the UI is draggable, so dragging is not found). The left list shows the Left and Right groups as they are, and Move up and Move down (Home › Selection, the right-click menu) change the order.
 8. **Rehearse in place.** Trying the table as a visitor happens on the canvas, one key away, and stops back where you were. Windows are for real displays (Present).
@@ -120,7 +120,7 @@ Three depths, each in one place, like Office's ScreenTips, the info button and t
 
 ## File and Settings
 
-Like Office's File screen and Options (#393). **File** holds the table's file actions: New, Open…, Save As, Export, Share, Show in folder, Close, then **Settings…**. Open… is the list of tables; the MR Studio logo runs it. **Settings** is one window for the app, in two groups: *This computer* (Screens, Calibration, Colour, Phones and startup, Recording) and *MR Studio* (Updates, Command line, Sources and keys). Present › Screens and calibration… opens its This computer pages in the app; in a browser, where there is no Settings window, it lines up the projector itself.
+Like Office's File screen and Options (#393). **File** holds the table's file actions: New, Open…, Save (with AutoSave off), Save As, Discard unsaved changes…, Export, Share, Show in folder, Close, then **Settings…**. The **AutoSave** switch sits at the left of the title bar, as in Word (#931): off, the status says Not saved until Save (Ctrl+S or ⌘S), and leaving asks Save, Don't save or Cancel. Open… is the list of tables; the MR Studio logo runs it. **Settings** is one window for the app, in two groups: *This computer* (Screens, Calibration, Colour, Phones and startup, Recording) and *MR Studio* (Updates, Command line, Sources and keys). Present › Screens and colour… opens its This computer pages in the app (#935); in a browser, where there is no Settings window, Present › Screens and calibration… lines up the projector itself.
 
 ## The wizard
 

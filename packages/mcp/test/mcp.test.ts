@@ -1000,6 +1000,24 @@ describe('saved versions (#395)', () => {
   });
 });
 
+describe('AutoSave off in the editor (#931)', () => {
+  test('a change says it waits for Save, and nothing is said with AutoSave on', async () => {
+    const { autosaveNote, autosaveOff } = await import('../src/site.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'mrs-autosave-'));
+    try {
+      writeFileSync(join(dir, 'site.json'), '{"name":"Now","layers":[]}\n');
+      assert.equal(autosaveOff(dir), false);
+      assert.equal(autosaveNote(dir), '');
+      mkdirSync(join(dir, '.mrstudio'), { recursive: true });
+      writeFileSync(join(dir, '.mrstudio', 'autosave.json'), '{"at":1700000000,"texts":{},"data":[]}\n');
+      assert.equal(autosaveOff(dir), true);
+      assert.match(autosaveNote(dir), /Not saved until someone presses Save/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('suggesting features that fit an idea (#477)', () => {
   let work: string;
   let client: Client;
