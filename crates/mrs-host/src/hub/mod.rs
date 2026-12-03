@@ -23,6 +23,7 @@ mod custom;
 pub mod feeds;
 mod load;
 mod playback;
+mod plugins;
 mod privacy;
 mod recording;
 mod requests;
@@ -902,7 +903,7 @@ impl Hub {
     }
 
     /// The layer catalogue as it is now.
-    fn catalog(&self) -> Arc<Vec<LayerDef>> {
+    pub fn catalog(&self) -> Arc<Vec<LayerDef>> {
         self.catalog.read().clone()
     }
 

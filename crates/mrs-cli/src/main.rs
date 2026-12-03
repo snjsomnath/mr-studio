@@ -146,6 +146,11 @@ enum Command {
         #[command(subcommand)]
         action: LayerCommand,
     },
+    /// Plugins (#946): pack a site layer package into one `.mrsplugin` file, or install one into a table.
+    Plugin {
+        #[command(subcommand)]
+        action: PluginCommand,
+    },
     /// Bring data into a site, as the editor's Add data does (#320): a file, OpenStreetMap,
     /// free elevation, a picture or video, a sound. Prints JSON with `--json`.
     Data {
@@ -233,6 +238,32 @@ enum DataCommand {
         file: PathBuf,
         #[arg(long)]
         json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum PluginCommand {
+    /// Pack the layer package in a folder into `<id>-<version>.mrsplugin`.
+    Pack {
+        /// The package folder, with layer.json in it.
+        folder: PathBuf,
+        /// Where to write it. Default: beside the folder.
+        #[arg(long, short)]
+        out: Option<PathBuf>,
+    },
+    /// Install a `.mrsplugin` into a table's layers/ folder. The table offers it the next time it opens.
+    Install {
+        file: PathBuf,
+        #[arg(long, default_value = ".")]
+        site: PathBuf,
+        /// Replace an installed plugin of the same id.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// List the table's plugins and other layer packages.
+    List {
+        #[arg(long, default_value = ".")]
+        site: PathBuf,
     },
 }
 
@@ -353,7 +384,38 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Layer { action: LayerCommand::Build { id, site, watch } } => layer::build(&site, id.as_deref(), watch),
         Command::Data { action } => data(action).await,
+        Command::Plugin { action } => plugin(action),
     }
+}
+
+fn plugin(action: PluginCommand) -> anyhow::Result<()> {
+    use mrs_site::plugin;
+    match action {
+        PluginCommand::Pack { folder, out } => {
+            let (about, bytes) = plugin::pack(&folder)?;
+            let name = match &about.version {
+                Some(version) => format!("{}-{version}.{}", about.id, plugin::EXTENSION),
+                None => format!("{}.{}", about.id, plugin::EXTENSION),
+            };
+            let out = out.unwrap_or_else(|| folder.parent().unwrap_or(std::path::Path::new(".")).join(name));
+            std::fs::write(&out, &bytes).with_context(|| format!("writing {}", out.display()))?;
+            println!("Packed {} into {} ({} kB).", about.name, out.display(), bytes.len().div_ceil(1024));
+        }
+        PluginCommand::Install { file, site, replace } => {
+            let bytes = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+            if !site.join("site.json").is_file() {
+                anyhow::bail!("{} is not a table folder (it has no site.json)", site.display());
+            }
+            let about = plugin::install(&bytes, &site, replace)?;
+            println!("Installed {} into {}. Add it to the table from the editor's Insert tab.", about.name, site.join(plugin::FOLDER).join(&about.id).display());
+        }
+        PluginCommand::List { site } => {
+            for about in plugin::list(&site) {
+                println!("{}\t{}\t{}{}", about.id, about.version.as_deref().unwrap_or("-"), about.name, if about.code { "" } else { " (no code)" });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The desktop app's sources, so keys added in its Sources page work here too. Keys stay

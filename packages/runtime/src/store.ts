@@ -205,8 +205,9 @@ export class Store {
     return () => this.tvListeners.delete(listener);
   }
 
-  onParticipants(listener: (participants: Participant[]) => void): void {
+  onParticipants(listener: (participants: Participant[]) => void): () => void {
     this.participantListeners.add(listener);
+    return () => this.participantListeners.delete(listener);
   }
 
   private setScene(scene: string[], layers: Record<string, LayerState>): void {

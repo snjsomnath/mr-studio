@@ -109,6 +109,8 @@ pub struct AppState {
     links: std::sync::OnceLock<Router>,
     /// The site's outside compute (#278), started with the host and stopped with it.
     pub services: services::Services,
+    /// Whether the table's own code runs (#506), for plugins installed while it is open (#946).
+    programs: bool,
     /// The latest picture each layer's table sent for its controller (`ctx.view`, #351), by layer instance.
     views: parking_lot::Mutex<std::collections::HashMap<String, LayerView>>,
     /// The field walk's spots, photos and sounds from visitors' phones (#445).
@@ -751,6 +753,7 @@ pub async fn start(config: HostConfig) -> anyhow::Result<RunningHost> {
         links: Default::default(),
         feeds: Default::default(),
         field,
+        programs: config.programs,
     });
     // An engine that recovered from a failure (#79): noted for the operator log, and the
     // surfaces open their streams again on the new engine.
@@ -908,6 +911,8 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/site/place", post(place_site))
         .route("/api/site/thumbnail", post(save_thumbnail))
         .route("/api/layers/{id}/view", get(layer_view).put(save_layer_view))
+        .route("/api/plugins", get(plugins_list).post(plugin_install))
+        .route("/api/plugins/{id}", axum::routing::delete(plugin_remove))
         .route("/api/recording/picture", axum::routing::put(recording_pictures::save))
         .route("/api/playback/picture/{file}", get(recording_pictures::played))
         .route("/api/wms", get(wms_map))
@@ -1089,6 +1094,77 @@ async fn guard(request: axum::extract::Request, next: axum::middleware::Next) ->
         }
     }
     next.run(request).await
+}
+
+/// `GET /api/plugins` (#946): the table's layer packages, installed as plugins or written there.
+async fn plugins_list(State(state): State<Arc<AppState>>) -> axum::response::Response {
+    let dir = state.site.dir.clone();
+    let found = tokio::task::spawn_blocking(move || mrs_site::plugin::list(&dir)).await.unwrap_or_default();
+    ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "plugins": found }))).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct InstallQuery {
+    #[serde(default)]
+    replace: bool,
+}
+
+/// `POST /api/plugins?replace=` (#946): installs the `.mrsplugin` in the body into the table's
+/// `layers/` folder and offers it in the composer at once. Answers `{ id, use, plugin }`.
+async fn plugin_install(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(query): axum::extract::Query<InstallQuery>,
+    body: Bytes,
+) -> axum::response::Response {
+    let refuse = |status: StatusCode, error: String| (status, Json(json!({ "error": error }))).into_response();
+    let about = match mrs_site::plugin::inspect(&body) {
+        Ok(about) => about,
+        Err(e) => return refuse(StatusCode::BAD_REQUEST, format!("that plugin cannot be installed: {e}")),
+    };
+    let used = format!("./{}/{}", mrs_site::plugin::FOLDER, about.id);
+    if let Some(other) = state.hub.catalog().iter().find(|d| d.id == about.id && d.source != used) {
+        return refuse(StatusCode::CONFLICT, format!("the layer '{}' is already in MR Studio ({}); the plugin needs another id", about.id, other.source));
+    }
+    let dir = state.site.dir.clone();
+    let installed = tokio::task::spawn_blocking(move || mrs_site::plugin::install(&body, &dir, query.replace)).await;
+    let about = match installed {
+        Ok(Ok(about)) => about,
+        Ok(Err(mrs_site::plugin::PluginError::Refused(why))) => return refuse(StatusCode::CONFLICT, why),
+        Ok(Err(e)) => return refuse(StatusCode::BAD_REQUEST, format!("that plugin cannot be installed: {e}")),
+        Err(e) => return refuse(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let def = match layers::site_layer_def(&state.site, &used, state.programs, &state.hub.catalog()) {
+        Ok(def) => def,
+        Err(e) => {
+            let _ = mrs_site::plugin::remove(&state.site.dir, &about.id);
+            return refuse(StatusCode::BAD_REQUEST, format!("the plugin's layer.json is not a layer: {e:#}"));
+        }
+    };
+    if let Err(e) = state.hub.plugin_installed(def) {
+        let _ = mrs_site::plugin::remove(&state.site.dir, &about.id);
+        return refuse(StatusCode::CONFLICT, e);
+    }
+    tracing::info!("installed the plugin '{}' {}", about.id, about.version.as_deref().unwrap_or(""));
+    Json(json!({ "id": about.id, "use": used, "plugin": about })).into_response()
+}
+
+/// `DELETE /api/plugins/<id>` (#946): removes a layer package the table no longer uses.
+async fn plugin_remove(State(state): State<Arc<AppState>>, axum::extract::Path(id): axum::extract::Path<String>) -> axum::response::Response {
+    let used = format!("./{}/{}", mrs_site::plugin::FOLDER, id);
+    if let Some(instance) = state.hub.plugin_used_by(&used) {
+        let error = format!("'{instance}' on the table uses it; remove that layer first");
+        return (StatusCode::CONFLICT, Json(json!({ "error": error }))).into_response();
+    }
+    let dir = state.site.dir.clone();
+    let id2 = id.clone();
+    match tokio::task::spawn_blocking(move || mrs_site::plugin::remove(&dir, &id2)).await {
+        Ok(Ok(())) => {
+            state.hub.plugin_removed(&used);
+            Json(json!({ "id": id })).into_response()
+        }
+        Ok(Err(e)) => (StatusCode::NOT_FOUND, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
 }
 
 /// `GET /api/field`: the field walk's spots (#445), for the table and the controller on this computer.

@@ -21,6 +21,7 @@ import { openDialog, setPhone } from './dialogs.ts';
 import { fileAction, menuAction } from './file-keys.ts';
 import { showChecks } from './ready-checks.ts';
 import { addMedia, addData, gallery } from './adding.ts';
+import { pickPlugin } from './plugins.ts';
 import { openWizard, closeWizard } from './setup-guide.ts';
 
 /**
@@ -140,6 +141,7 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       disabled: () => (ed.store.manifests.some((m) => m.custom) ? undefined : 'This table has no custom layers'),
       run: () => deleteCustomDialog(ed.builderHost(), ed.shell),
     },
+    'layer.plugin': { run: () => pickPlugin(ed) },
     'data.file': { run: () => addData(ed) },
     'data.open': { run: () => openDialog(ed, 'open-data') },
     // Data feeds live in Add data, From a web address (#841); the command stays for search and links.

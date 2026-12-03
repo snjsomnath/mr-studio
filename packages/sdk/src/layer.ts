@@ -394,6 +394,18 @@ export interface PanelContext<P = Params> extends ContextBase<P> {
   onCleanup(callback: () => void): void;
 }
 
+/**
+ * What a layer's phone panel gets (#947): what a panel has, plus the phone it is on. It reaches the
+ * table through the host like any phone: `sendTool` for the layer's tools, `action` for its
+ * actions marked `phone: true`, `setParams` for its controls marked `phone: true`.
+ */
+export interface PhoneContext<P = Params> extends PanelContext<P> {
+  /** This phone: its slot, colour, animal and name, or null before it has a seat. */
+  readonly me: import('./types.ts').Participant | null;
+  /** Presses one of the layer's actions marked `phone: true`, with words when it asks for them. */
+  action(id: string, words?: string): Promise<void>;
+}
+
 export interface TableHandlers {
   /** Params changed. `changed` lists the keys; `ctx.params` holds the new values. Must be cheap. */
   update?(changed: string[]): void;
@@ -494,6 +506,13 @@ export interface LayerModule<P = Params> {
    * `ctx.panel` is `"stage"`.
    */
   stage?(ctx: PanelContext<P>, el: HTMLElement): PanelHandlers | void;
+  /**
+   * Draws the layer's own part of a visitor's phone page (#947), for a layer.json with
+   * `"phone_panel": true`: the player's score in a game, a vote, a hint. It sits above the
+   * layer's generated controls and map while the layer is on; `update` runs when params,
+   * shared values or the phone's own seat change. `ctx.me` is the phone. `ctx.panel` is `"phone"`.
+   */
+  phone?(ctx: PhoneContext<P>, el: HTMLElement): PanelHandlers | void;
   /**
    * The layer's own widgets (#353), made with `defineWidget`. They are known on the site as
    * `<layer id>/<type>`, and the layer's own panels may name them by `type` alone. They follow the

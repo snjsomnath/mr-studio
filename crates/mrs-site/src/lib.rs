@@ -23,6 +23,7 @@ pub mod model;
 pub mod osm;
 pub mod package;
 pub mod plan;
+pub mod plugin;
 pub mod programs;
 mod projection;
 pub mod session_file;
