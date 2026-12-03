@@ -47,21 +47,84 @@ export function ring(colour, width = 4) {
   return c;
 }
 
-/** A tree crown from above: clustered leaf blobs with a lit edge. */
-export function crown() {
-  const c = canvas();
+/** A tree crown from above: a soft shadow, clustered leaf blobs lit from one side, and blossom. */
+export function crown(blossom = false) {
+  const size = 96;
+  const c = canvas(size);
   const g = c.getContext('2d');
-  const blobs = [[32, 32, 20], [20, 26, 12], [44, 24, 12], [24, 44, 12], [44, 42, 13], [32, 18, 10]];
-  for (const [x, y, r] of blobs) {
-    const grad = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);
-    grad.addColorStop(0, 'rgba(190,255,150,1)');
-    grad.addColorStop(0.6, 'rgba(70,190,90,0.95)');
-    grad.addColorStop(1, 'rgba(20,90,50,0)');
+  g.translate(size / 2, size / 2);
+  const R = size * 0.36;
+  g.fillStyle = 'rgba(0,0,0,0.4)';
+  g.beginPath();
+  g.ellipse(R * 0.2, R * 0.25, R * 1.05, R * 0.98, 0, 0, Math.PI * 2);
+  g.fill();
+  const blobs = [[0, 0, 1]];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + (i * 0.37) % 1;
+    blobs.push([Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.5 + ((i * 0.53) % 0.2)]);
+  }
+  for (const [bx, by, br] of blobs) {
+    const grad = g.createRadialGradient((bx - 0.25) * R, (by - 0.3) * R, 0, bx * R, by * R, br * R);
+    grad.addColorStop(0, '#c4f890');
+    grad.addColorStop(0.55, '#45a852');
+    grad.addColorStop(1, 'rgba(20,70,35,0.95)');
     g.fillStyle = grad;
     g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
+    g.arc(bx * R, by * R, br * R, 0, Math.PI * 2);
     g.fill();
   }
+  if (blossom) {
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4;
+      const d = R * 0.85 * Math.sqrt((i + 0.5) / 16);
+      g.fillStyle = i % 2 ? '#ffc4dc' : '#fff0f6';
+      g.beginPath();
+      g.arc(Math.cos(a) * d, Math.sin(a) * d, R * 0.075, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  return c;
+}
+
+/** A streak of falling rain, slanted by the wind. */
+export function streak() {
+  const c = canvas(32);
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(20, 2, 12, 30);
+  grad.addColorStop(0, 'rgba(190,225,255,0)');
+  grad.addColorStop(0.6, 'rgba(190,225,255,0.9)');
+  grad.addColorStop(1, 'rgba(230,245,255,1)');
+  g.strokeStyle = grad;
+  g.lineWidth = 1.6;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(20, 2);
+  g.lineTo(12, 30);
+  g.stroke();
+  return c;
+}
+
+/** A puddle: a flat blue blot with a lit rim. */
+export function puddle() {
+  const c = canvas();
+  const g = c.getContext('2d');
+  g.translate(32, 32);
+  g.beginPath();
+  for (let k = 0; k <= 40; k++) {
+    const a = (k / 40) * Math.PI * 2;
+    const r = 24 * (1 + 0.14 * Math.sin(2 * a + 1) + 0.09 * Math.sin(3 * a + 2));
+    if (k) g.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.7);
+    else g.moveTo(Math.cos(a) * r, Math.sin(a) * r * 0.7);
+  }
+  g.closePath();
+  const grad = g.createRadialGradient(-6, -6, 2, 0, 0, 28);
+  grad.addColorStop(0, 'rgba(110,190,250,0.85)');
+  grad.addColorStop(1, 'rgba(30,90,170,0.7)');
+  g.fillStyle = grad;
+  g.fill();
+  g.strokeStyle = 'rgba(190,230,255,0.6)';
+  g.lineWidth = 1.5;
+  g.stroke();
   return c;
 }
 
@@ -505,5 +568,60 @@ export function windowLight() {
   g.fillRect(0, 0, 32, 32);
   g.fillStyle = 'rgba(255,214,140,1)';
   g.fillRect(11, 12.5, 10, 7);
+  return c;
+}
+
+/** A storm cloud from above: heaped dark blobs with a pale lit edge. */
+export function cloud() {
+  const size = 192;
+  const c = canvas(size);
+  const g = c.getContext('2d');
+  const r = seededRandom(41);
+  for (let i = 0; i < 16; i++) {
+    const a = r() * TAU;
+    const d = r() * size * 0.24;
+    const [x, y] = [size / 2 + Math.cos(a) * d * 1.3, size / 2 + Math.sin(a) * d * 0.8];
+    const rad = size * (0.14 + r() * 0.12);
+    const grad = g.createRadialGradient(x - rad * 0.3, y - rad * 0.3, 0, x, y, rad);
+    grad.addColorStop(0, 'rgba(120,135,165,0.55)');
+    grad.addColorStop(0.5, 'rgba(48,58,84,0.5)');
+    grad.addColorStop(1, 'rgba(20,26,44,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(x, y, rad, 0, TAU);
+    g.fill();
+  }
+  return c;
+}
+
+/** The sun's rays: a bright disc with long and short tapered rays. Turned slowly by the game. */
+export function rays() {
+  const size = 256;
+  const c = canvas(size);
+  const g = c.getContext('2d');
+  g.translate(size / 2, size / 2);
+  for (let i = 0; i < 16; i++) {
+    const long = i % 2 === 0;
+    const len = size * (long ? 0.5 : 0.36);
+    const grad = g.createLinearGradient(0, 0, 0, -len);
+    grad.addColorStop(0, 'rgba(255,225,140,0.55)');
+    grad.addColorStop(1, 'rgba(255,200,90,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.moveTo(-size * 0.028, 0);
+    g.lineTo(0, -len);
+    g.lineTo(size * 0.028, 0);
+    g.closePath();
+    g.fill();
+    g.rotate(TAU / 16);
+  }
+  const disc = g.createRadialGradient(0, 0, 0, 0, 0, size * 0.16);
+  disc.addColorStop(0, 'rgba(255,255,235,1)');
+  disc.addColorStop(0.55, 'rgba(255,220,120,0.9)');
+  disc.addColorStop(1, 'rgba(255,190,80,0)');
+  g.fillStyle = disc;
+  g.beginPath();
+  g.arc(0, 0, size * 0.16, 0, TAU);
+  g.fill();
   return c;
 }

@@ -19,12 +19,12 @@ const EMBER = { stops: [[0, 0, 0, 0, 0], [0.55, 90, 20, 10, 0], [0.75, 230, 70, 
 const COOL = '#7fd8ff';
 
 // The sprite pictures, by index. Player colours are added after these.
-const I = { glow: 0, ring: 1, crown: 2, garden: 3, solar: 4, glint: 5, coin: 6, bird: 7, splash: 8, shimmer: 9, spark: 10, warm: 11, cool: 12, red: 13, gold: 14, module: 15, sheen: 16, window: 17, fly: 18, petal: 20, bed: 26 };
+const I = { glow: 0, ring: 1, crown: 2, garden: 3, solar: 4, glint: 5, coin: 6, bird: 7, splash: 8, shimmer: 9, spark: 10, warm: 11, cool: 12, red: 13, gold: 14, module: 15, sheen: 16, window: 17, fly: 18, petal: 20, bed: 26, blossom: 32, streak: 33, puddle: 34, cloud: 35, rays: 36 };
 const FLY_COLOURS = ['#c792ff', '#ffd36e'];
 const PETAL_COLOURS = ['#ff8fc7', '#c792ff', '#ffd36e', '#fff1e6', '#ff9f7a', '#8fd3ff'];
 /** Rain garden pictures: two beds, each as buds, opening and in full bloom. */
 const BED = (variant, stage) => I.bed + variant * 3 + stage;
-const BASE_COUNT = I.bed + 6;
+const BASE_COUNT = I.rays + 1;
 const BASE_IMAGES = () => [
   art.glow('#ffffff'),
   art.ring('#ffffff'),
@@ -47,6 +47,11 @@ const BASE_IMAGES = () => [
   ...FLY_COLOURS.map((c) => art.butterfly(c)),
   ...PETAL_COLOURS.map((c) => art.petal(c)),
   ...[0, 1].flatMap((v) => [0.15, 0.55, 1].map((b) => art.gardenBed(v + 1, b))),
+  art.crown(true),
+  art.streak(),
+  art.puddle(),
+  art.cloud(),
+  art.rays(),
 ];
 const PLAYER_GLOW = (k) => BASE_COUNT + k * 2;
 const PLAYER_RING = (k) => BASE_COUNT + 1 + k * 2;
@@ -141,8 +146,21 @@ export async function table(ctx) {
   const drawBoard = () => {
     const g = board.ctx;
     board.clear();
-    g.fillStyle = 'rgba(3,6,16,0.72)';
+    g.fillStyle = 'rgba(4,7,14,0.86)';
     g.fillRect(0, 0, W, H);
+    // A faint drafting grid, so the dark table reads as a board.
+    g.strokeStyle = 'rgba(255,255,255,0.03)';
+    g.lineWidth = mm(0.2);
+    g.beginPath();
+    for (let x = 0; x < W; x += mm(12)) {
+      g.moveTo(x, 0);
+      g.lineTo(x, H);
+    }
+    for (let y = 0; y < H; y += mm(12)) {
+      g.moveTo(0, y);
+      g.lineTo(W, y);
+    }
+    g.stroke();
     const players = game?.players ?? [];
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
@@ -155,7 +173,7 @@ export async function table(ctx) {
       g.beginPath();
       b.ring.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.closePath();
-      g.fillStyle = art.rgba(colour, owner ? 0.42 : 0.25);
+      g.fillStyle = art.rgba(colour, owner ? 0.34 : 0.2);
       g.fill();
       const renovated = game?.cards.some((c) => c.kind === 'renovate' && c.building === i);
       if (renovated) {
@@ -375,7 +393,7 @@ export async function table(ctx) {
   // ---- The weather ----
   const openRain = async (severity) => {
     closeRain();
-    pools.setStyle({ opacity: 0.85 });
+    pools.setStyle({ opacity: 0.7 });
     try {
       rainStream = await ctx.engine.open('stormwater', { rain_mm_h: 35 + 55 * severity, speed: 420, storm: Date.now(), resolution: 256 }, ['depth', 'u', 'v'], { maxHz: 10 });
     } catch {
@@ -474,12 +492,12 @@ export async function table(ctx) {
     }
     if (events.includes('heat')) {
       sound.heat(6);
-      heatField.setStyle({ opacity: 0.9 });
+      heatField.setStyle({ opacity: 0.6 });
     }
     if (events.includes('price')) sound.crackle(4);
     if (events.includes('sun')) {
       sound.sunrise();
-      shadowField.setStyle({ opacity: 0.8 });
+      shadowField.setStyle({ opacity: 0.4 });
     }
     // Each building that suffered flashes, and a thud for the worst; saved ones glow cool.
     let thuds = 0;
@@ -671,6 +689,43 @@ export async function table(ctx) {
 
     if (game) {
       const round = Math.max(0, Math.min(at.round, game.rounds - 1));
+      // The city is alive: a few windows glow in every home, dimmer as the district's health goes.
+      const priceHit = at.phase === 'hit' && year?.events.includes('price') && t > at.from + R.SILENCE;
+      for (let i = 0; i < buildings.length; i++) {
+        const owner = game.players[game.homes[i]];
+        if (!owner) continue;
+        if (game.cards.some((q) => q.kind === 'renovate' && q.building === i)) continue;
+        const look = lookOf(i);
+        const life = 0.25 + 0.6 * (owner.health / R.START_HEALTH);
+        const every = Math.max(1, Math.floor(look.windows.length / 7));
+        for (let k = i % every; k < look.windows.length; k += every) {
+          const w = look.windows[k];
+          let a = life * (0.55 + 0.45 * Math.sin(now * 0.7 + w.twinkle * 3));
+          // A price spike browns the old buildings out.
+          if (priceHit) a *= Math.random() < 0.35 ? 1 : 0.1;
+          if (a > 0.05) shine(w.at[0], w.at[1], mm(3), look.angle, I.window, a);
+        }
+      }
+      // The time left to plan runs round the table's edge, and turns red at the end.
+      if (at.phase === 'plan') {
+        const left = (at.until - t) / (at.until - at.from);
+        const m = mm(2.5);
+        const corners = [[m, m], [W - m, m], [W - m, H - m], [m, H - m], [m, m]];
+        const total = 2 * (W + H - 4 * m);
+        let want = total * left;
+        const points = [corners[0]];
+        for (let k = 0; k < 4 && want > 0; k++) {
+          const [a, c] = [corners[k], corners[k + 1]];
+          const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+          const f = Math.min(1, want / l);
+          points.push([a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f]);
+          want -= l;
+        }
+        const urgent = at.until - t < 5;
+        lines.push({ points, colour: urgent ? '#ff5a36' : COOL, width: mm(urgent ? 1.6 : 1), alpha: urgent ? 0.6 + 0.4 * pulse(now, 2) : 0.7 });
+        const head = points[points.length - 1];
+        shine(head[0], head[1], mm(urgent ? 16 : 10), 0, urgent ? I.red : I.cool, 0.9);
+      }
       // The forecast previews itself: a few drops, a shimmer, a flicker, a glint.
       const preview = at.phase === 'forecast' || at.phase === 'plan';
       if (preview && year) {
@@ -696,14 +751,22 @@ export async function table(ctx) {
         const age = c.placedAt === undefined ? 10 : now - c.placedAt;
         const popIn = age < 0.5 ? ease(age / 0.5) * (1 + 0.25 * Math.sin(age * 12)) : 1;
         if (c.kind === 'tree') {
-          const size = mm(10 + 14 * R.growth(c, round)) * popIn;
-          put(c.at[0], c.at[1], size, (c.at[0] * 13) % 6.28, I.crown, 1);
+          const grown = R.growth(c, round);
+          const size = mm(16 + 20 * grown) * popIn;
+          const turn = (c.at[0] * 13) % 6.28;
+          const sway = Math.sin(now * 0.9 + c.at[0]) * 0.05;
+          // A small grove: one big crown and two beside it, in blossom once grown.
+          put(c.at[0] + Math.cos(turn) * size * 0.55, c.at[1] + Math.sin(turn) * size * 0.55, size * 0.7, turn + 2 + sway, I.crown, 1);
+          put(c.at[0] + Math.cos(turn + 2.4) * size * 0.5, c.at[1] + Math.sin(turn + 2.4) * size * 0.5, size * 0.6, turn + 4 - sway, grown >= 1 ? I.blossom : I.crown, 1);
+          put(c.at[0], c.at[1], size, turn + sway, I.crown, 1);
+          if (p) shine(c.at[0], c.at[1], size * 2, 0, PLAYER_GLOW(p.index), 0.12);
           if (at.phase === 'hit' && year?.events.includes('heat')) shine(c.at[0], c.at[1], size * 2.6, 0, I.cool, 0.7);
         } else if (c.kind === 'garden') {
           // The bed opens, then the flowers come from buds to full heads.
           const variant = game.cards.indexOf(c) % 2;
           const stage = age < 0.8 ? 0 : age < 1.6 ? 1 : 2;
-          const size = mm(46) * (age < 0.6 ? ease(age / 0.6) : 1);
+          const size = mm(66) * (age < 0.6 ? ease(age / 0.6) : 1);
+          if (p) shine(c.at[0], c.at[1], size * 1.1, 0, PLAYER_GLOW(p.index), 0.14);
           put(c.at[0], c.at[1], size, (c.at[0] * 7) % 6.28, BED(variant, stage), 1);
           const raining = at.phase === 'hit' && year?.events.includes('rain');
           if (raining) {
@@ -726,18 +789,18 @@ export async function table(ctx) {
             }
             if (Math.random() < 0.03 && petals.length < 60) {
               const a = Math.random() * 6.28;
-              petals.push({ x: c.at[0] + Math.cos(a) * mm(10), y: c.at[1] + Math.sin(a) * mm(10), born: now, img: I.petal + Math.floor(Math.random() * PETAL_COLOURS.length), spin: Math.random() * 6.28 });
+              petals.push({ x: c.at[0] + Math.cos(a) * mm(18), y: c.at[1] + Math.sin(a) * mm(18), born: now, img: I.petal + Math.floor(Math.random() * PETAL_COLOURS.length), spin: Math.random() * 6.28 });
             }
             for (let k = 0; k < 2; k++) {
               const ph = k * 3.1 + c.at[0];
               const a = now * (0.5 + 0.2 * k) + ph;
-              const R = mm(20);
+              const R = mm(28);
               const x = c.at[0] + Math.cos(a) * R + Math.sin(a * 2.7) * R * 0.2;
               const y = c.at[1] + Math.sin(a * 1.2) * R * 0.8 + Math.cos(a * 3.1) * R * 0.2;
               const dx = -Math.sin(a) + Math.cos(a * 2.7) * 0.54;
               const dy = Math.cos(a * 1.2) * 0.96 - Math.sin(a * 3.1) * 0.62;
               const flap = 0.2 + 0.8 * Math.abs(Math.sin(now * 14 + ph));
-              putWH(x, y, mm(6) * flap, mm(6), Math.atan2(dx, -dy), I.fly + k, 1);
+              putWH(x, y, mm(9) * flap, mm(9), Math.atan2(dx, -dy), I.fly + k, 1);
             }
           }
         } else if (c.kind === 'solar') {
@@ -790,13 +853,69 @@ export async function table(ctx) {
         }
         if (p && age < 2) shine(c.at[0], c.at[1], mm(30) * (1 - age / 2), 0, PLAYER_GLOW(p.index), 1 - age / 2);
       }
+      // Storm clouds roll in with the forecast, hang over the cloudburst and flicker with lightning.
+      if (year?.events.includes('rain') && (at.phase === 'forecast' || at.phase === 'plan' || at.phase === 'hit')) {
+        const share = (t - at.from) / (at.until - at.from);
+        const cover = at.phase === 'forecast' ? 0.5 * share : at.phase === 'plan' ? 0.5 - 0.15 * Math.sin(share * 3.14) : Math.min(1, (at.until - t) / 1.5);
+        const r = R.seeded(at.round * 53 + 9);
+        for (let i = 0; i < 14; i++) {
+          const size = mm(150 + r() * 160);
+          const span = W + size;
+          const x = ((r() * span + now * mm(6 + r() * 8)) % span) - size / 2;
+          const y = r() * H;
+          putWH(x, y, size, size * 0.7, r() * 0.6 - 0.3, I.cloud, 0.75 * cover);
+          if (at.phase === 'hit' && t > at.from + R.SILENCE && Math.random() < 0.004) {
+            add({ kind: 'strike', x, y, size, life: 0.35 });
+            add({ kind: 'strike', x, y, size, life: 0.25, delay: 0.45 });
+          }
+        }
+      }
+      // The sun climbs over the table in sunny and hot years, its rays turning.
+      const bright = year?.events.includes('sun') || year?.events.includes('heat');
+      if (bright && (at.phase === 'forecast' || at.phase === 'plan' || at.phase === 'hit')) {
+        const share = (t - at.from) / (at.until - at.from);
+        const power = at.phase === 'forecast' ? 0.6 * share : at.phase === 'plan' ? 0.3 : Math.min(1, (at.until - t) / 1.2);
+        const hot = year.events.includes('heat');
+        const sx = at.phase === 'hit' ? W * (0.12 + 0.76 * share) : W * 0.12;
+        const sy = H * (0.2 - 0.08 * Math.sin(share * 3.14));
+        const size = mm(hot ? 300 : 240) * (0.9 + 0.1 * pulse(now, 0.4));
+        shine(sx, sy, size, now * 0.15, I.rays, power);
+        shine(sx, sy, size * 0.8, -now * 0.1, I.rays, power * 0.6);
+        shine(sx, sy, size * 1.6, 0, hot ? I.warm : I.gold, 0.35 * power);
+      }
+      // Illustrated weather over the real simulations.
+      if (at.phase === 'hit' && year && t > at.from + R.SILENCE) {
+        const k = Math.min(1, (t - at.from - R.SILENCE) / 0.8, (at.until - t) / 0.8);
+        if (year.events.includes('rain')) {
+          // Streaks of rain across the whole table, new ones twelve times a second.
+          const r = R.seeded(Math.floor(now * 12) * 7 + 1);
+          for (let i = 0; i < 220; i++) shine(r() * W, r() * H, mm(14 + r() * 10), 0, I.streak, 0.5 * k);
+          // Puddles swell where nothing drinks the water, then shrink away.
+          const pr = R.seeded(at.round * 131 + 5);
+          for (let i = 0; i < 26; i++) {
+            const [x, y, sz, turn] = [pr() * W, pr() * H, mm(18 + pr() * 26), pr() * 6.28];
+            put(x, y, sz * k, turn, I.puddle, 0.55 * k);
+            const ring = (now * 0.9 + i * 0.37) % 1;
+            shine(x + Math.sin(i) * sz * 0.2, y, sz * 0.5 * ring, 0, I.ring, 0.35 * (1 - ring) * k);
+          }
+        }
+        if (year.events.includes('sun')) {
+          // A warm glare travelling with the sun.
+          const share = (t - at.from) / (at.until - at.from);
+          shine(W * (0.1 + 0.8 * share), H * (0.15 + 0.1 * Math.sin(share * 3.14)), Math.max(W, H) * 1.3, 0, I.gold, 0.2 * k);
+        }
+        if (year.events.includes('price') && Math.random() < 0.25) {
+          const r = Math.random;
+          shine(r() * W, r() * H, mm(30 + r() * 30), r() * 6.28, I.spark, 0.9 * k);
+        }
+      }
       // Petals drift off the gardens on the breeze and fade.
       petals = petals.filter((q) => now - q.born < 3.5);
       for (const q of petals) {
         const s = (now - q.born) / 3.5;
         q.x += mm(4) / 60;
         q.y += (mm(1) + Math.sin(now * 3 + q.spin) * mm(3)) / 60;
-        put(q.x, q.y, mm(2.2), q.spin + now * 2, q.img, 1 - s);
+        put(q.x, q.y, mm(q.big ? 6 : 3.4), q.spin + now * (q.big ? 5 : 2), q.img, 1 - s);
       }
       // Old walls leak warmth when energy is dear: a hint in the forecast, a flood when it lands.
       const dear = year?.events.includes('price') && (at.phase === 'forecast' || at.phase === 'plan' || at.phase === 'hit');
@@ -825,7 +944,7 @@ export async function table(ctx) {
       }
       // Heat breathes while it lasts.
       if (at.phase === 'hit' && year?.events.includes('heat') && t > at.from + R.SILENCE) {
-        heatField.setStyle({ opacity: 0.55 + 0.35 * pulse(now, 0.6) });
+        heatField.setStyle({ opacity: 0.4 + 0.25 * pulse(now, 0.6) });
         for (const change of result?.players ?? []) {
           for (const i of change.hit.slice(0, 40)) {
             const b = buildings[i];
@@ -885,7 +1004,12 @@ export async function table(ctx) {
         shine(e.x, e.y, e.size * (0.3 + ease(s)), age * 3, e.img, 1 - s);
         if (e.img === I.gold) shine(e.x, e.y, e.size * 2 * ease(s), 0, I.ring, (1 - s) * 0.6);
       } else if (e.kind === 'flash') shine(W / 2, H / 2, Math.max(W, H) * 2.2, 0, I.glow, 0.35 * (1 - s) * (0.6 + 0.4 * Math.random()));
-      else if (e.kind === 'mote') {
+      else if (e.kind === 'strike') {
+        // Lightning inside a cloud: the cloud lights up and a bolt forks out of it.
+        shine(e.x, e.y, e.size * 1.2, 0, I.glow, 0.8 * (1 - s));
+        shine(e.x, e.y + e.size * 0.2, e.size * 0.45, 0.3, I.spark, 1 - s);
+        shine(W / 2, H / 2, Math.max(W, H) * 2, 0, I.glow, 0.12 * (1 - s));
+      } else if (e.kind === 'mote') {
         const k = ease(s);
         const x = e.from[0] + (e.to[0] - e.from[0]) * k;
         const y = e.from[1] + (e.to[1] - e.from[1]) * k - Math.sin(Math.PI * k) * mm(10);
@@ -916,6 +1040,11 @@ export async function table(ctx) {
     // The finale: the winner's district shines gold.
     if (game && (at.phase === 'finale' || at.phase === 'over')) {
       const winner = game.players.find((p) => p.slot === R.ranking(game)[0].slot);
+      // Confetti over the winner while the fireworks last.
+      if (at.phase === 'finale' && petals.length < 500) {
+        const d = game.districts[winner.index];
+        for (let k = 0; k < 4; k++) petals.push({ x: d.x0 + Math.random() * (d.x1 - d.x0), y: d.y0 + Math.random() * (d.y1 - d.y0), born: now, img: I.petal + Math.floor(Math.random() * PETAL_COLOURS.length), spin: Math.random() * 6.28, big: true });
+      }
       for (let i = 0; i < buildings.length; i++) {
         if (game.homes[i] !== winner.index) continue;
         const b = buildings[i];
