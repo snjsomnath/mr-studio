@@ -748,7 +748,7 @@ The core stays as it is: a plugin is only a package in the table's `layers/` fol
 
 - `mrstudio plugin pack <folder> [-o <dir or file>]` writes `<id>-<version>.mrsplugin` (the package without
   `node_modules`, tests and earlier `.mrsplugin` files).
-- The editor installs one from Insert › Layers › **Plugin…**: the file goes into `<table>/layers/<id>/`, the
+- The editor installs one from Insert › Layers › **Plugin**: the file goes into `<table>/layers/<id>/`, the
   layer joins the palette at once (`catalog.changed`), and it is added to the table. Installing a plugin whose
   id is already there asks whether to replace it. `mrstudio plugin install <file> --site <dir> [--replace]` and
   `mrstudio plugin list --site <dir>` do the same from a terminal.

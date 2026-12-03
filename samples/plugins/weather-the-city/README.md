@@ -7,7 +7,7 @@ editor installs from one `.mrsplugin` file.
 ## Play
 
 1. Install: `mrstudio plugin pack samples/plugins/weather-the-city` and open the file with the editor's
-   **Insert, Plugin…** (or `mrstudio plugin install <file> --site <table>`).
+   **Insert, Plugin** (or `mrstudio plugin install <file> --site <table>`).
 2. Turn it on from the controller. It works out where water gathers and where the sun is hottest on this
    table (a minute or so on a slow computer).
 3. Each phone opens the layer and taps the map to join. Districts split the table between the players.
