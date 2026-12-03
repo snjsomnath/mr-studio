@@ -19,5 +19,6 @@ A living city at rest, and showing how a place is connected.
 
 ## Tips
 
+- With a live feed and no `transit` dataset, **Routes** and **Stops** are greyed out with the reason under them, since there is no network to draw. Bring the routes and stops in as in step 2 to use them.
 - Live vehicles need the internet. If the feed stops, the vehicles that were last seen fade out.
 - Other cities' feeds can be added by address under **Feed address**.

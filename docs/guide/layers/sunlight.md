@@ -21,6 +21,7 @@ Showing where a courtyard gets sun, how a new building shades its neighbours, an
 
 ## Tips
 
+- With an **Events** layer on, Sunlight follows the events' time: scrubbing the events strip on the controller moves the sun to that day and hour, and **Animate the day** stops. The hour can still be set by hand while the events stand still.
 - **Shadow trails over the day** draws every shadow of the day at once, which shows the sun's sweep in one picture.
 - **Golden hour** starts playing as soon as it is picked: in the evening the sun sinks from 6° up to 4° under the horizon (in the morning it rises the same way), the blue hour holds a moment, and it starts again. Pick **Evening** or **Morning** under **Golden hour**; the controller's timeline marks both in gold.
 - **Daylight rule** judges the ground outside buildings. **Sweden (Boverket)** is the default: at least half of it needs 5 hours of sun between 9 and 17 at the spring equinox, the measure Boverket's guidance on play and school yards uses. **UK (BRE)** asks for 2 hours on 21 March over at least half the area. Each rule sets its own day; **Sun a place needs** and **Share of open ground that must pass** can then be changed for a municipality's own numbers. The controller and TV show the share that passes and whether the area passes.

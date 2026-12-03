@@ -326,6 +326,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'interface RangeControl',
   },
   {
+    id: 'unavailable-controls', group: 'interaction', name: 'Greyed-out controls with a reason',
+    description: "A control that has nothing to act on right now is greyed out on the controller, phones and in the editor, with the reason under it, instead of a switch that does nothing (#926). Public transport does this for Routes and Stops when the vehicles come from a live feed and the table has no transit dataset.",
+    usage: "ctx.publish({ unavailable: { <control id>: 'why' } }); publish {} when it works again; unavailableReason(id, shared) reads it",
+    detect: 'export function unavailableReason',
+  },
+  {
     id: 'entities', group: 'interaction', name: 'Entity inspector',
     description: "Things on the table a visitor picks and changes one by one (#279), such as the buildings of an energy community: a tap on the table picks one, the controller shows its own controls under its name, with Back to default and Apply to all of a group. The host checks and keeps the values; no layer code for the picking or the controls.",
     usage: "layer.json 'entities' (id, dataset, key, label, group, name, controls, debounce_ms); read with ctx.entity(set, id), react in the table's entities(changed) handler; ctx.selection / ctx.select for the pick",
@@ -386,6 +392,12 @@ export const BLOCKS: BlockDef[] = [
     description: "A timeline motion with end_column (#828) shows items by start and end: faint while coming up (lead_min), a start moment (start_s), on, then winding down (tail_min); items longer than long_h hours sit at long_level. period picks the stretch: tonight, weekend, next7, rolling (rolling_h), custom (from, to) or all. Strength is a pure function of the play head's time, so scrubbing gives the same picture; works on a feed or any CSV/GeoJSON with start and end. The controller gets a time strip on When that is the scrubber (items per hour by group, night, drag to move, Next start, #829) and Show (time_period: now, tonight, weekend, next7 or the layer's own; each stretch plays at a pace that fits it, #917). time_speed is a hidden param a Present step can set (0 follows Show). min_view_s (default 10) keeps each item on that many viewer seconds at a fast pace.",
     usage: "motion { block: 'timeline', props: { column: 'start', end_column: 'end', period: 'weekend', lead_min: 60, tail_min: 20, long_level: 0.5 } }; eventStrength(start, end, at, props, pace); periodRange(period, now, props, zone)",
     detect: 'export function eventStrength',
+  },
+  {
+    id: 'table-time', group: 'interaction', name: 'One table time',
+    description: "While a layer with an end_column timeline (an Events layer) is on, the instant at its play head is the table's time (#836): Sunlight and Cool paths that are on move to that day and hour, with their own play switched off, and a place motion's activity.csv (Cultural gravity's walkers) is read at that hour. The guide scrubs one strip and everything on the table moves together; Sunlight's hour can still be set by hand while the events stand still. Any layer with clock: hour (and clock: date) controls follows it.",
+    usage: "No code: put an Events layer (timeline with end_column) on with Sunlight or Cool paths. A site layer follows by giving its hour control clock: 'hour' and its date control clock: 'date'.",
+    detect: 'export function followTableTime',
   },
   {
     id: 'feed-mapping', group: 'data', name: 'Field mapping for feeds',
