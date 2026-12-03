@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.81.1 (2026-12-03)
+
+### Fixes
+
+#### Claude says when AutoSave is off, and the guides catch up with the last week (#944)
+
+A change Claude makes to a table through the MCP server now says when AutoSave is off in the editor: the table changes at once, but stays Not saved until someone presses Save, and Discard would take it back. Reading a table says so too. Claude also knows that an Events layer sets the whole table's time and that a layer can grey out a control with the reason.
+
+The guides now say how to calibrate from **Present › Calibrate**, what the Magnifier's **Glass** switch does, why Routes and Stops can be greyed out, and that Sunlight and Cool paths follow an Events layer's time.
+
 ## 0.81.0 (2026-12-03)
 
 ### New
