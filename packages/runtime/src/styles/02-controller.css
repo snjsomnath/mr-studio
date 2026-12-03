@@ -1213,6 +1213,8 @@ body.is-dragging * {
 
 /* What's on (#832): the things on at the play head, on phones and the controller. */
 .whats-on { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
+/* Shown only for a layer that publishes what is on (#941): the attribute must win over display: flex. */
+.whats-on[hidden] { display: none; }
 /* A long title or time never widens the page: each level may shrink below its words (#921). */
 .whats-on > *, .whats-on-list, .whats-on-item, .whats-on-row { min-width: 0; max-width: 100%; }
 .whats-on-item { overflow: hidden; }
