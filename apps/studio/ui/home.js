@@ -594,6 +594,19 @@ function showGit(site, open, actions) {
         const label = `Sign in to ${git.host}…`;
         if (actions && !git.signed_in && !actions.some(([l]) => l === label)) actions.splice(actions.length - 1, 0, [label, () => signIn(git)]);
       }
+      // Go back to the repository's version (#932): when only this computer changed. When the
+      // repository is newer too, Update and Publish already lead to the same choice.
+      const back = "Go back to the repository's version…";
+      if (actions && changed && !git.behind && !actions.some(([l]) => l === back)) actions.splice(actions.length - 1, 0, [back, () => chooseKeep(site, git, true)]);
+      // Set-aside changes (#932): what "Take the repository's" kept on this computer.
+      invoke('table_git_set_aside', { path: site.path })
+        .then((/** @type {any[]} */ kept) => {
+          const label = `Set-aside changes (${kept.length})…`;
+          const at = actions ? actions.findIndex(([l]) => l.startsWith('Set-aside changes')) : -1;
+          if (actions && at >= 0) actions.splice(at, 1);
+          if (actions && kept.length) actions.splice(actions.length - 1, 0, [label, () => showSetAside(site)]);
+        })
+        .catch(() => {});
       const buttons = [];
       // Publish (#776): what changed here goes back to the repository.
       if (changed) {
@@ -680,6 +693,11 @@ function publishTable(site, git) {
         dialog.close();
         return chooseKeep(site, { ...git, behind: Number(said.slice(6)) || 1 });
       }
+      if (said === 'unsaved') {
+        // AutoSave off (#931): only saved work goes to the repository.
+        showError(`“${site.name}” has changes that are not saved. Open it and press Save, or File › Discard unsaved changes, then publish.`, 'publish-error');
+        return;
+      }
       showError(said === 'nothing' ? 'Nothing changed here since the last version, so there is nothing to publish.' : e, 'publish-error');
       if (said !== 'nothing') $('publish-confirm').textContent = 'Try again';
     } finally {
@@ -691,11 +709,17 @@ function publishTable(site, git) {
   if (files.length) note.focus();
 }
 
-/** The repository is newer and this table changed here too: keep both, or take theirs. Never merged. */
-function chooseKeep(site, git) {
+/**
+ * The repository is newer and this table changed here too: keep both, or take theirs. Never merged.
+ * `back` (#932): only this computer changed, and the author wants the repository's version again.
+ */
+function chooseKeep(site, git, back = false) {
   const dialog = $('keep-dialog');
   const newer = git.behind === 1 ? 'a newer version' : `${git.behind} newer versions`;
-  $('keep-text').textContent = `“${git.remote}” has ${newer} than this computer, and “${site.name}” was also changed here. MR Studio does not mix the two. Choose what to keep.`;
+  $('keep-title').textContent = back ? "Go back to the repository's version" : 'Both changed';
+  $('keep-text').textContent = back
+    ? `“${site.name}” was changed on this computer. Going back makes it the version in “${git.remote}” again. Choose what happens to the changes made here.`
+    : `“${git.remote}” has ${newer} than this computer, and “${site.name}” was also changed here. MR Studio does not mix the two. Choose what to keep.`;
   showError(undefined, 'keep-error');
   $('keep-cancel').onclick = () => dialog.close();
   $('keep-confirm').onclick = async () => {
@@ -709,7 +733,7 @@ function chooseKeep(site, git) {
       showNotice(
         both
           ? `“${site.name}” is now the repository's version. Yours is kept as a separate table beside it.`
-          : `“${site.name}” is now the repository's version. Your changes here were set aside.`,
+          : `“${site.name}” is now the repository's version. Your changes here were set aside: the card's ⋯ › Set-aside changes brings them back as a separate table.`,
       );
       await load(copy);
     } catch (e) {
@@ -718,6 +742,64 @@ function chooseKeep(site, git) {
       $('keep-confirm').toggleAttribute('disabled', false);
     }
   };
+  dialog.showModal();
+}
+
+/** Set-aside changes… (#932): what "Take the repository's" kept here, to restore as a separate table or delete. */
+async function showSetAside(site) {
+  const dialog = $('aside-dialog');
+  showError(undefined, 'aside-error');
+  const draw = async () => {
+    /** @type {{ id: string, at: number, files: string[], removed: string[] }[]} */
+    let kept = [];
+    try {
+      kept = await invoke('table_git_set_aside', { path: site.path });
+    } catch (e) {
+      showError(e, 'aside-error');
+    }
+    $('aside-text').textContent = kept.length
+      ? `Changes to “${site.name}” set aside on this computer when it took the repository's version. Restore one as a separate table beside it; the table itself stays as it is.`
+      : `Nothing of “${site.name}” is set aside any more.`;
+    $('aside-list').replaceChildren(
+      ...kept.map((k) => {
+        const when = new Date(k.at * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+        const files = [...k.files, ...k.removed.map((f) => `${f} (removed)`)];
+        const what = files.length === 1 ? files[0] : `${files.length} files: ${files.slice(0, 4).join(', ')}${files.length > 4 ? '…' : ''}`;
+        const restore = el('button', { type: 'button', className: 'primary' }, 'Restore as a separate table');
+        const forget = el('button', { type: 'button' }, 'Delete');
+        restore.addEventListener('click', async () => {
+          restore.toggleAttribute('disabled', true);
+          showError(undefined, 'aside-error');
+          try {
+            const copy = await invoke('table_git_restore_aside', { path: site.path, id: k.id });
+            dialog.close();
+            showNotice(`The changes set aside ${when} are now a separate table beside “${site.name}”.`);
+            await load(copy);
+          } catch (e) {
+            showError(e, 'aside-error');
+            restore.toggleAttribute('disabled', false);
+          }
+        });
+        forget.addEventListener('click', async () => {
+          if (forget.dataset.sure !== 'yes') {
+            forget.dataset.sure = 'yes';
+            forget.textContent = 'Delete for good';
+            return;
+          }
+          try {
+            await invoke('table_git_forget_aside', { path: site.path, id: k.id });
+            await draw();
+            await load();
+          } catch (e) {
+            showError(e, 'aside-error');
+          }
+        });
+        return el('li', {}, el('div', { className: 'aside-what' }, el('strong', {}, when), el('small', {}, what)), el('div', { className: 'aside-actions' }, forget, restore));
+      }),
+    );
+  };
+  $('aside-close').onclick = () => dialog.close();
+  await draw();
   dialog.showModal();
 }
 

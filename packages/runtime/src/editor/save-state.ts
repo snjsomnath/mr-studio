@@ -9,7 +9,7 @@ export interface SaveWords {
   /** Its tooltip. */
   title: string;
   /** The icon beside the words: none while saving, which shows a spinner. */
-  icon: 'check' | 'alert' | null;
+  icon: 'check' | 'alert' | 'pencil' | null;
   /** Drawn as a problem. */
   error: boolean;
 }
@@ -24,9 +24,29 @@ export function savingWords(): SaveWords {
   return { text: 'Saving…', title: 'Waiting for the table to confirm the change', icon: null, error: false };
 }
 
-/** The words once the host has answered: saved at `time`, or the problem. A read-only copy never says Saved (#575). */
-export function savedWords(time: string, readOnly: boolean, problem?: string | null): SaveWords {
+/** AutoSave off (#931): whether there are changes since the save point, and when it was made. */
+export interface AutoSaveOff {
+  unsaved: boolean;
+  /** The save point's time, as the button shows it. */
+  savedAt: string;
+}
+
+/**
+ * The words once the host has answered: saved at `time`, or the problem. A read-only copy never
+ * says Saved (#575). With AutoSave off (#931) the time is the last Save, and a change since says Not saved.
+ */
+export function savedWords(time: string, readOnly: boolean, problem?: string | null, off?: AutoSaveOff | null): SaveWords {
   if (problem) return { text: problem, title: 'This change could not be saved. Click for the history.', icon: 'alert', error: true };
+  if (off && !readOnly) {
+    return off.unsaved
+      ? {
+          text: 'Not saved',
+          title: `AutoSave is off. Save keeps these changes; File › Discard unsaved changes goes back to the version saved at ${off.savedAt}. Click for the history.`,
+          icon: 'pencil',
+          error: false,
+        }
+      : { text: `Saved ${off.savedAt}`, title: `AutoSave is off: changes wait for Save. Saved at ${off.savedAt}. Click for the history.`, icon: 'check', error: false };
+  }
   return {
     text: readOnly ? `Kept in the copy ${time}` : `Saved ${time}`,
     title: readOnly
@@ -50,11 +70,21 @@ export class SaveState {
   private readonly draw: (words: SaveWords) => void;
   private readonly readOnly: () => boolean;
   private readonly now: () => string;
+  /** AutoSave off and where it stands (#931), or null while AutoSave is on. */
+  autosave: () => AutoSaveOff | null = () => null;
+  /** When the host last confirmed a change. */
+  private last: string | null = null;
 
   constructor(draw: (words: SaveWords) => void, readOnly: () => boolean, now: () => string = clockTime) {
     this.draw = draw;
     this.readOnly = readOnly;
     this.now = now;
+  }
+
+  /** Draws the words again, after AutoSave or the save point changed (#931). Not while a change is on its way. */
+  redraw(): void {
+    if (this.pending > 0) return;
+    this.draw(savedWords(this.last ?? this.now(), this.readOnly(), this.problem, this.autosave()));
   }
 
   /** Sends one change: says Saving… if the host takes a moment, then Saved or the problem. A refused change answers null. */
@@ -83,7 +113,8 @@ export class SaveState {
   /** Says the change is saved, or why it is not. */
   saved(problem?: string): void {
     this.problem = problem ?? null;
-    this.draw(savedWords(this.now(), this.readOnly(), problem));
+    this.last = this.now();
+    this.draw(savedWords(this.last, this.readOnly(), problem, this.autosave()));
   }
 
   /** Waits until every change sent to the host has been answered, for up to `SETTLE_MS`. */

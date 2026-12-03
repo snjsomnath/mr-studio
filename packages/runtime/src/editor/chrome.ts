@@ -109,7 +109,10 @@ export function titleBar(ed: Editor): HTMLElement {
     actions.append(share);
   }
   actions.append(present);
-  bar.append(brand, ...(file ? [file] : []), steps, name, search, actions);
+  // AutoSave (#931), where Word has it: at the left, with Save beside it while it is off. A read-only copy never saves.
+  const autosave = el('div', 'ed-autosave-group');
+  if (!readOnly()) autosave.append(ed.autosave.pill, ed.autosave.saveButton);
+  bar.append(brand, ...(file ? [file] : []), autosave, steps, name, search, actions);
   return bar;
 }
 
@@ -212,15 +215,20 @@ export function statusBar(ed: Editor): HTMLElement {
     .catch(() => {});
   ed.checksButton.type = 'button';
   ed.checksButton.addEventListener('click', () => showChecks(ed));
-  bar.append(slowTable(ed), el(
-      'span',
-      readOnly() ? 'ed-readonly-note' : undefined,
-      readOnly()
-        ? 'Read-only copy: changes are not kept. File › Save As… keeps them as a new table.'
+  // How saving works here, in a few words: it follows AutoSave (#931).
+  const note = el('span', readOnly() ? 'ed-readonly-note' : undefined);
+  const drawNote = (): void => {
+    note.textContent = readOnly()
+      ? 'Read-only copy: changes are not kept. File › Save As… keeps them as a new table.'
+      : ed.autosave.off
+        ? `AutoSave is off: Save (${shortcut('S')}) keeps your changes`
         : shell()
           ? 'Changes are saved as you make them. File > Save As makes a copy.'
-          : 'Changes are saved as you make them',
-    ), el('span', 'ed-grow'), work, railFit(ed), ed.checksButton, phones, engine, connected, el('span', undefined, `${Math.round(width_m)} × ${Math.round(height_m)} m`));
+          : 'Changes are saved as you make them';
+  };
+  drawNote();
+  ed.autosave.onChange(drawNote);
+  bar.append(slowTable(ed), note, el('span', 'ed-grow'), work, railFit(ed), ed.checksButton, phones, engine, connected, el('span', undefined, `${Math.round(width_m)} × ${Math.round(height_m)} m`));
   return bar;
 }
 

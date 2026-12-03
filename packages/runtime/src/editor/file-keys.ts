@@ -18,6 +18,7 @@ import { ask, closeDialog, openDialog } from './dialogs.ts';
 import { Editor } from './editor.ts';
 import { type Context, shell, openHelp, NARROW } from './editor.ts';
 import { closeWizard } from './setup-guide.ts';
+import { askLeave } from './autosave.ts';
 
 /** Stores a picture of the table for its card on Home. Never in the way of leaving. */
 export async function keepPicture(ed: Editor): Promise<void> {
@@ -49,7 +50,40 @@ export async function fileAction(ed: Editor, action: FileAction): Promise<void> 
     ed.history.open(ed.saved);
     return;
   }
+  if (action === 'discard') {
+    // File › Discard unsaved changes (#931): back to the saved version, after asking.
+    try {
+      const done = await ed.autosave.discard();
+      const moved = done?.discarded?.moved ?? [];
+      if (done) {
+        ed.history.undoable(
+          'Went back to the saved version.',
+          moved.length ? `${moved.length === 1 ? 'One data file' : `${moved.length} data files`} added since then went to ${done.discarded?.folder ?? 'the discarded folder'}.` : undefined,
+        );
+      }
+    } catch (error) {
+      ed.setSaved((error as Error).message);
+    }
+    return;
+  }
+  if (action === 'autosave') {
+    try {
+      await ed.autosave.set(!ed.autosave.status.autosave);
+    } catch (error) {
+      ed.setSaved((error as Error).message);
+    }
+    return;
+  }
   if (action === 'save') {
+    // AutoSave off (#931): Save keeps the table as it is now as the saved version.
+    if (ed.autosave.off && ed.saving.pending === 0 && !ed.saving.problem) {
+      try {
+        await ed.autosave.save();
+      } catch (error) {
+        ed.setSaved((error as Error).message);
+        return;
+      }
+    }
     if (ed.saving.pending > 0) ed.setSaved('Still saving. Is the table connected?');
     else if (ed.saving.problem) ed.setSaved(ed.saving.problem);
     else ed.setSaved();
@@ -65,6 +99,19 @@ export async function fileAction(ed: Editor, action: FileAction): Promise<void> 
   if (leaving) {
     const problem = ed.saving.pending > 0 ? 'it is still on its way to the table' : ed.saving.problem;
     if (problem && !(await confirmLeave(problem))) return;
+    // AutoSave off with unsaved changes (#931): Save, Don't save or Cancel, as Word asks.
+    // Save As keeps the changes in the new table and puts this one back itself.
+    if (action !== 'save_as' && ed.autosave.unsaved) {
+      const choice = await askLeave(ed.store.state.site.name);
+      if (choice === 'cancel') return;
+      try {
+        if (choice === 'save') await ed.autosave.save();
+        else await ed.autosave.discard(false);
+      } catch (error) {
+        ed.setSaved((error as Error).message);
+        return;
+      }
+    }
     await keepPicture(ed);
   }
   try {
@@ -186,6 +233,9 @@ export function menuAction(ed: Editor, action: string, from: 'menu' | 'key' | 'p
       break;
     case 'version-history':
       void fileAction(ed, 'history');
+      break;
+    case 'discard-changes':
+      void fileAction(ed, 'discard');
       break;
     case 'commands':
       commandSearch(() => commands(ed), ed.shell);

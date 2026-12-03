@@ -1625,3 +1625,48 @@ async fn undo_after_an_import_brings_the_earlier_data_back() {
     host.shutdown().await;
     let _ = std::fs::remove_dir_all(&site);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn autosave_off_keeps_a_save_point_to_save_or_discard() {
+    let site = scratch_site("autosave");
+    let host = host_for(site.clone()).await;
+    let mut editor = Surface::join(&host, "dev", None).await.unwrap();
+    let state = editor.request("save.state", json!({})).await.unwrap();
+    assert_eq!(state["autosave"], true);
+    // Phones never save.
+    let code = host.state.hub.session().code.clone();
+    let mut phone = Surface::join(&host, "phone", Some(&code)).await.unwrap();
+    assert!(phone.request("save.autosave", json!({ "on": false })).await.is_err());
+
+    let off = editor.request("save.autosave", json!({ "on": false })).await.unwrap();
+    assert_eq!((off["autosave"].clone(), off["unsaved"].clone()), (json!(false), json!(false)));
+    assert!(off["saved"].as_u64().is_some(), "the saved version is in the history: {off}");
+    let saved = std::fs::read_to_string(site.join("site.json")).unwrap();
+
+    // A change: the table shows it, and it is not saved.
+    let mut draft: Value = serde_json::from_str(&saved).unwrap();
+    draft["name"] = json!("Draft name");
+    std::fs::write(site.join("site.json"), serde_json::to_string_pretty(&draft).unwrap()).unwrap();
+    loop {
+        let changed = editor.event("save.changed").await;
+        if changed["unsaved"] == true {
+            break;
+        }
+    }
+    // Discard: back to the saved version byte for byte, as one step Undo takes back.
+    let back = editor.request("save.discard", json!({})).await.unwrap();
+    assert_eq!(back["unsaved"], false);
+    assert_eq!(std::fs::read_to_string(site.join("site.json")).unwrap(), saved);
+    let list = editor.request("history.list", json!({})).await.unwrap();
+    assert_eq!(list["revisions"][0]["summary"], "Discarded the unsaved changes");
+    editor.request("history.undo", json!({})).await.unwrap();
+    let undone: Value = serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap();
+    assert_eq!(undone["name"], "Draft name");
+    assert_eq!(editor.request("save.state", json!({})).await.unwrap()["unsaved"], true);
+
+    // Save keeps it; turning AutoSave on saves too and forgets the save point.
+    assert_eq!(editor.request("save.now", json!({})).await.unwrap()["unsaved"], false);
+    assert!(editor.request("save.autosave", json!({ "on": true })).await.unwrap()["autosave"] == true);
+    assert!(editor.request("save.discard", json!({})).await.is_err(), "nothing to go back to with AutoSave on");
+    host.shutdown().await;
+}

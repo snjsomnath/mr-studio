@@ -1,6 +1,7 @@
 //! MR Studio site packages: `site.json`, validation and scene baking.
 //! Contract in `docs/contracts/site.md`.
 
+pub mod autosave;
 mod bake;
 pub mod create;
 mod crs;

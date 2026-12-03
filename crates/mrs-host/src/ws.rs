@@ -272,6 +272,9 @@ async fn request(state: &AppState, role: Role, surface: u64, message: &Value, ou
     if method.starts_with("history.") {
         return state.history_request(role, surface, method, p).await;
     }
+    if method.starts_with("save.") {
+        return state.save_request(role, surface, method, p).await;
+    }
     if !method.starts_with("engine.") {
         let result = state.hub.request(role, surface, method, p);
         // A request that failed inside the host (#507) goes to the operator log.

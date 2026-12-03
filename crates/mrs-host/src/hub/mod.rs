@@ -843,6 +843,25 @@ impl Hub {
             "history.changed",
             json!({ "revision": revision, "head": head.rev, "stepped": stepped, "can_undo": can_undo, "can_redo": can_redo }),
         );
+        // Any change may make the table differ from its save point, or match it again (#931).
+        self.save_changed();
+    }
+
+    /// AutoSave and the save point (#931): `{ autosave, unsaved, saved_at?, saved? }`, where
+    /// `saved` is the kept revision that matches the save point, for Version history to mark.
+    pub fn save_state(&self) -> Value {
+        let state = mrs_site::autosave::state(&self.site.dir);
+        let saved = mrs_site::autosave::saved_site_json(&self.site.dir).and_then(|text| self.history.lock().matching(&text));
+        let mut value = serde_json::to_value(state).unwrap_or_default();
+        if let Some(rev) = saved {
+            value["saved"] = json!(rev);
+        }
+        value
+    }
+
+    /// Tells every editor where saving stands (#931).
+    pub fn save_changed(&self) {
+        self.emit("save.changed", self.save_state());
     }
 
     /// `history.list`: the kept revisions, newest first, and where undo and redo go.

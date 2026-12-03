@@ -417,6 +417,25 @@ pub(crate) fn open_editor(app: &AppHandle, page: &str) -> anyhow::Result<()> {
                 let handle = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(700)).await;
+                    // AutoSave off with unsaved changes (#931): Save, Don't save or Cancel, as Word asks.
+                    let site = handle.state::<Shell>().running.lock().as_ref().map(|r| r.site.clone());
+                    if let Some(site) = site.filter(|s| !is_read_only_copy(&handle, s) && mrs_site::autosave::unsaved(s)) {
+                        match ask_save_changes(&handle).await {
+                            SaveChoice::Cancel => return,
+                            SaveChoice::Save => {
+                                if let Err(e) = mrs_site::autosave::save(&site) {
+                                    tracing::warn!("could not save: {e}");
+                                    return;
+                                }
+                            }
+                            SaveChoice::Discard => {
+                                if let Err(e) = crate::commands::discard_outside(&site) {
+                                    tracing::warn!("could not discard the unsaved changes: {e:#}");
+                                    return;
+                                }
+                            }
+                        }
+                    }
                     if is_presenting(&handle) && !handle.state::<Shell>().operator_mode.is_on() {
                         match ask_stop_presenting(&handle).await {
                             CloseChoice::Cancel => return,
@@ -458,6 +477,40 @@ pub(crate) const CLOSE_KEEP: &str = "Keep presenting";
 pub(crate) const CLOSE_CANCEL: &str = "Cancel";
 
 /// Asks, when the editor closes while the table is on the screens, whether the show stops too.
+/// What to do with unsaved changes when the editor's window closes (#931).
+pub(crate) enum SaveChoice {
+    Save,
+    Discard,
+    Cancel,
+}
+
+/// Asks, as Word does, before closing a table with AutoSave off and changes not saved.
+pub(crate) async fn ask_save_changes(app: &AppHandle) -> SaveChoice {
+    const SAVE: &str = "Save";
+    const DISCARD: &str = "Don't save";
+    const CANCEL: &str = "Cancel";
+    let name = app.state::<Shell>().running.lock().as_ref().map(|r| r.name.clone()).unwrap_or_else(|| "the table".into());
+    let mut asking = app
+        .dialog()
+        .message(format!(
+            "Save changes to {name}?\n\nAutoSave is off and the table has changes that are not saved. Don't save puts it back to the saved version."
+        ))
+        .title("Save changes?")
+        .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::YesNoCancelCustom(SAVE.into(), DISCARD.into(), CANCEL.into()));
+    if let Some(editor) = app.get_webview_window(EDITOR) {
+        asking = asking.parent(&editor);
+    }
+    use tauri_plugin_dialog::MessageDialogResult as Pressed;
+    match tokio::task::spawn_blocking(move || asking.blocking_show_with_result()).await {
+        Ok(Pressed::Yes) => SaveChoice::Save,
+        Ok(Pressed::No) => SaveChoice::Discard,
+        Ok(Pressed::Custom(label)) if label == SAVE => SaveChoice::Save,
+        Ok(Pressed::Custom(label)) if label == DISCARD => SaveChoice::Discard,
+        _ => SaveChoice::Cancel,
+    }
+}
+
 pub(crate) async fn ask_stop_presenting(app: &AppHandle) -> CloseChoice {
     let name = app.state::<Shell>().running.lock().as_ref().map(|r| r.name.clone()).unwrap_or_else(|| "The table".into());
     let mut asking = app

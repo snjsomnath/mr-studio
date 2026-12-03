@@ -44,6 +44,86 @@ button.ed-brand:focus-visible {
   outline: 2px solid var(--ed-accent);
 }
 
+/* ---- AutoSave (#931): Word's switch at the left of the title bar ---- */
+
+.ed-autosave {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ed-text-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ed-autosave[hidden] {
+  display: none;
+}
+
+.ed-autosave:hover {
+  background: #e3e6ec;
+}
+
+.ed-autosave:focus-visible {
+  outline: 2px solid var(--ed-accent);
+}
+
+.ed-autosave-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 46px;
+  height: 20px;
+  padding: 0 7px 0 0;
+  box-sizing: border-box;
+  border: 1px solid #9aa1ad;
+  border-radius: 999px;
+  background: var(--ed-panel);
+  color: var(--ed-text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ed-autosave-track::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #6b7280;
+  transition: left 0.15s ease;
+}
+
+.ed-autosave.is-on .ed-autosave-track {
+  justify-content: flex-start;
+  padding: 0 0 0 7px;
+  border-color: var(--ed-accent);
+  background: var(--ed-accent);
+  color: #fff;
+}
+
+.ed-autosave.is-on .ed-autosave-track::before {
+  left: 29px;
+  background: #fff;
+}
+
+.ed-save-button[hidden] {
+  display: none;
+}
+
+.ed-autosave-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+}
+
 /* ---- File menu (#130) ---- */
 
 .ed-file {
@@ -314,6 +394,16 @@ button.ed-saved:hover {
 .ed-history-meta {
   color: var(--ed-text-2);
   font-size: 11px;
+}
+
+.ed-history-saved {
+  padding: 1px 6px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .ed-history-now {

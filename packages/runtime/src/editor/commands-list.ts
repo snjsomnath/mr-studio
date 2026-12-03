@@ -97,7 +97,9 @@ export const COMMANDS = {
   'edit.undo': { label: 'Undo', icon: 'undo', tip: 'Undo the last change', group: 'Edit' },
   'edit.redo': { label: 'Redo', icon: 'redo', tip: 'Redo the change just undone', group: 'Edit' },
   'edit.history': { label: 'History of changes', icon: 'undo', tip: 'Every change made to this table, to go back to', group: 'Edit', also: 'revisions earlier versions' },
-  'file.save': { label: 'Save', icon: 'save', tip: 'Make sure every change has reached the table folder', group: 'File' },
+  'file.save': { label: 'Save', icon: 'save', tip: 'Make sure every change has reached the table folder. With AutoSave off, keep the table as it is now.', group: 'File' },
+  'file.autosave': { label: 'AutoSave on or off', icon: 'save', tip: 'On: every change is saved as you make it. Off: changes wait for Save, and Discard goes back to the saved version.', group: 'File', also: 'auto save autosave word keep revert' },
+  'file.discard': { label: 'Discard unsaved changes', icon: 'reset', tip: 'With AutoSave off: put the table back to the version you last saved', group: 'File', also: 'revert undo all go back saved version throw away' },
 } as const satisfies Record<string, CommandInfo>;
 
 export type CommandId = keyof typeof COMMANDS;
