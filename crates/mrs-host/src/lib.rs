@@ -1123,7 +1123,10 @@ async fn plugin_install(
     };
     let used = format!("./{}/{}", mrs_site::plugin::FOLDER, about.id);
     if let Some(other) = state.hub.catalog().iter().find(|d| d.id == about.id && d.source != used) {
-        return refuse(StatusCode::CONFLICT, format!("the layer '{}' is already in MR Studio ({}); the plugin needs another id", about.id, other.source));
+        return refuse(
+            StatusCode::CONFLICT,
+            format!("the layer '{}' is already in MR Studio ({}); the plugin needs another id", about.id, other.source),
+        );
     }
     let dir = state.site.dir.clone();
     let installed = tokio::task::spawn_blocking(move || mrs_site::plugin::install(&body, &dir, query.replace)).await;
@@ -1149,7 +1152,10 @@ async fn plugin_install(
 }
 
 /// `DELETE /api/plugins/<id>` (#946): removes a layer package the table no longer uses.
-async fn plugin_remove(State(state): State<Arc<AppState>>, axum::extract::Path(id): axum::extract::Path<String>) -> axum::response::Response {
+async fn plugin_remove(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> axum::response::Response {
     let used = format!("./{}/{}", mrs_site::plugin::FOLDER, id);
     if let Some(instance) = state.hub.plugin_used_by(&used) {
         let error = format!("'{instance}' on the table uses it; remove that layer first");

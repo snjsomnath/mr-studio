@@ -65,6 +65,13 @@ export function siteModuleProblem(id: string): string | undefined {
 
 /** Where each site layer's module was loaded from, so a rebuilt one (a new address) loads again. */
 const loaded = new Map<string, string>();
+/** Site layer code still on its way in, so a layer turned on meanwhile waits for it (#946). */
+const loading = new Map<string, Promise<void>>();
+
+/** The import of a site layer's code still under way, if one is. */
+export function siteModuleLoading(id: string): Promise<void> | undefined {
+  return loading.get(id);
+}
 
 /**
  * Imports the code of the site's own layers (#277): every manifest with a `module` address.
@@ -74,7 +81,17 @@ const loaded = new Map<string, string>();
 export async function loadSiteModules(manifests: readonly LayerManifest[]): Promise<void> {
   const wanted = manifests.filter((m) => m.module && !core.has(m.id) && loaded.get(m.id) !== m.module);
   await Promise.all(
-    wanted.map(async (manifest) => {
+    wanted.map((manifest) => {
+      const pending = loading.get(manifest.id);
+      if (pending) return pending;
+      const done = importOne(manifest).finally(() => loading.delete(manifest.id));
+      loading.set(manifest.id, done);
+      return done;
+    }),
+  );
+}
+
+async function importOne(manifest: LayerManifest): Promise<void> {
       try {
         const imported = (await import(/* @vite-ignore */ manifest.module!)) as { default?: LayerModule };
         const exported = imported.default as (LayerModule & { manifest?: LayerManifest }) | undefined;
@@ -93,6 +110,4 @@ export async function loadSiteModules(manifests: readonly LayerManifest[]): Prom
         problems.set(manifest.id, describe(error));
         reportError(`the code of the layer '${manifest.id}' could not be loaded: ${describe(error)}`);
       }
-    }),
-  );
 }

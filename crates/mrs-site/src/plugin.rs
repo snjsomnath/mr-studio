@@ -117,9 +117,10 @@ pub fn inspect(bytes: &[u8]) -> Result<About, PluginError> {
     let prefix = root_of(&mut zip)?;
     let json = read_entry(&mut zip, &format!("{prefix}layer.json"))?;
     let code = (0..zip.len()).any(|i| {
-        zip.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.to_string())).is_some_and(|n| {
-            n == format!("{prefix}dist/index.js") || n == format!("{prefix}index.js")
-        })
+        zip.by_index(i)
+            .ok()
+            .and_then(|e| e.name().ok().map(|n| n.to_string()))
+            .is_some_and(|n| n == format!("{prefix}dist/index.js") || n == format!("{prefix}index.js"))
     });
     About::read(&json, code)
 }
@@ -184,13 +185,17 @@ pub fn list(site_dir: &Path) -> Vec<About> {
 
 /// Where layer.json sits: at the root, or in the one folder everything is in.
 fn root_of<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<String, PluginError> {
-    let names: Vec<String> = (0..zip.len()).filter_map(|i| zip.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.to_string()))).collect();
+    let names: Vec<String> =
+        (0..zip.len()).filter_map(|i| zip.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.to_string()))).collect();
     if names.iter().any(|n| n == "layer.json") {
         return Ok(String::new());
     }
     let top: Vec<&str> = names.iter().filter_map(|n| n.split_once('/').map(|(top, _)| top)).collect();
     if let Some(first) = top.first() {
-        if top.iter().all(|t| t == first) && names.iter().all(|n| n.starts_with(&format!("{first}/"))) && names.iter().any(|n| *n == format!("{first}/layer.json")) {
+        if top.iter().all(|t| t == first)
+            && names.iter().all(|n| n.starts_with(&format!("{first}/")))
+            && names.iter().any(|n| *n == format!("{first}/layer.json"))
+        {
             return Ok(format!("{first}/"));
         }
     }

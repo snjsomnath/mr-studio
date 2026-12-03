@@ -407,11 +407,21 @@ fn plugin(action: PluginCommand) -> anyhow::Result<()> {
                 anyhow::bail!("{} is not a table folder (it has no site.json)", site.display());
             }
             let about = plugin::install(&bytes, &site, replace)?;
-            println!("Installed {} into {}. Add it to the table from the editor's Insert tab.", about.name, site.join(plugin::FOLDER).join(&about.id).display());
+            println!(
+                "Installed {} into {}. Add it to the table from the editor's Insert tab.",
+                about.name,
+                site.join(plugin::FOLDER).join(&about.id).display()
+            );
         }
         PluginCommand::List { site } => {
             for about in plugin::list(&site) {
-                println!("{}\t{}\t{}{}", about.id, about.version.as_deref().unwrap_or("-"), about.name, if about.code { "" } else { " (no code)" });
+                println!(
+                    "{}\t{}\t{}{}",
+                    about.id,
+                    about.version.as_deref().unwrap_or("-"),
+                    about.name,
+                    if about.code { "" } else { " (no code)" }
+                );
             }
         }
     }

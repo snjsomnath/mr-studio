@@ -1,0 +1,33 @@
+{
+  "api": 1,
+  "id": "weather-the-city",
+  "name": "Weather the city",
+  "version": "0.1.0",
+  "description": "A planning game for one to four phones: keep your district healthy through six years of weather.",
+  "icon": "sun",
+  "category": "analysis",
+  "hidesAtRest": true,
+  "combine": false,
+  "phone_panel": true,
+  "requires": { "kernels": ["sunlight", "stormwater"], "data": [], "app": ">=0.81" },
+  "about": {
+    "purpose": "A short multiplayer game: each player keeps a district of the real table healthy through rain, heat, energy prices and sun, spending coins on trees, rain gardens, solar and renovation.",
+    "questions": ["Where does water gather and where does it get hottest here?", "What pays off: preparing for the forecast or saving coins?", "How do trees and rain gardens help a whole street?"],
+    "pairs_with": ["sunlight", "stormwater"],
+    "limits": ["Needs buildings on the table", "Phones join on the local network or through the join page", "Up to four players; more phones watch"]
+  },
+  "controls": [
+    { "id": "start", "type": "action", "label": "Start a game", "phone": true, "help": "Starts with the phones that have joined. A game also starts by itself 30 seconds after the first player joins." },
+    { "id": "stop", "type": "action", "label": "End the game", "help": "Ends the game and goes back to waiting for players." },
+    { "id": "rounds", "type": "range", "label": "Years", "min": 3, "max": 10, "step": 1, "default": 6, "help": "How many years of weather a game lasts. Six take about four minutes." },
+    { "id": "pace", "type": "select", "label": "Pace", "default": "normal", "options": [{ "value": "relaxed", "label": "Relaxed" }, { "value": "normal", "label": "Normal" }, { "value": "quick", "label": "Quick" }], "help": "How long players have to plan each year." },
+    { "id": "sound", "type": "toggle", "label": "Music and sound", "default": true },
+    { "id": "started_at", "type": "range", "label": "Started", "min": 0, "max": 9999999999999, "step": 1, "default": 0, "visibleWhen": { "rounds": [0] }, "help": "When the game started, set by the table. Not for people." }
+  ],
+  "tools": [
+    { "id": "tree", "type": "point", "label": "🌳 Tree · 10" },
+    { "id": "garden", "type": "point", "label": "💧 Rain garden · 15" },
+    { "id": "solar", "type": "point", "label": "☀️ Solar · 40" },
+    { "id": "renovate", "type": "point", "label": "🏠 Renovate · 50" }
+  ]
+}
