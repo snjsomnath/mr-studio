@@ -340,10 +340,19 @@ Layers reach a service only through the host, from this computer, and name it in
 What the host does with them:
 
 - Starts each `run` service when the table opens, waits for `health`, and starts it again after a crash with a growing pause (1 s up to a minute). Each stop is in the operator log. It stops them when the table closes. A change to `services` takes effect when the table opens again.
+- The host talks to a service on this computer (`run`, or a `url` on 127.0.0.1, ::1 or localhost) directly, never through a proxy the computer has set in `HTTP_PROXY`, `ALL_PROXY` or its system settings (#993). A `url` elsewhere goes the way the computer's other web requests go.
 - `GET /api/services` gives each service's state (`installing`, `starting`, `up`, `down`, `remote`, or `held` when the table was opened without its programs, see below), why, and how often it restarted; `/api/services/<id>/log` the last lines it wrote.
 - `/api/services/<id>/call/<path>` forwards any method, with its body and query, to the service. The same request from several views of the table at once (the projector and the editor both run the layer) reaches the service once, and they share the answer, so a job starts once.
 - Every good answer is kept in `.mrstudio/services/<id>/`. When the service is down or fails, the kept answer to the same request is given instead, marked with `x-mrs-cached`, so a table without its model, or offline, still shows the last result. `.mrstable` exports leave this folder out.
 - What is kept has a limit (#516): each service's answers stay within 200 MB and 2000 answers, the ones fetched longest ago going first. A value a layer keeps by name (`ctx.service(id).remember`) is never removed that way. See "Kept for offline use" below.
+
+**A self-contained service (#988).** A `run` service is often a copy of a backend made in its own repository, and such copies tend to fail only on the table, one thing at a time. A service that travels with a table:
+
+- reads and writes only inside its own folder. No paths that climb out of it (`Path(__file__).parents[3]`, `..`), and no absolute paths from one computer in its data files.
+- keeps its data in `.data/` and its caches in a dot folder. Dot folders are left out of the "Run them" fingerprint and out of a `.mrstable` Share, so building data that mustn't travel stays on the computer, and a cache written at run time doesn't make the app ask again.
+- lists every import in its requirements file, because the venv is made fresh on each computer.
+- answers `health` only when it is ready.
+- names, in the commit that brings it in, the tag or commit of the repository it was copied from.
 
 **Asking first (#506).** A table's `run` services and the built code of its own layers (`layers/<id>/dist/`) are programs that run on the computer that opens it. The desktop app asks before they run, naming each one: **Run them**, **Open without them** or **Cancel**.
 

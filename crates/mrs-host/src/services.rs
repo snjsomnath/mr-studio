@@ -338,7 +338,8 @@ async fn supervise(
     let run = entry.spec.run.clone().expect("a local service");
     let health = entry.spec.health.clone().unwrap_or_else(|| "/".into());
     let start_within = Duration::from_secs_f64(run.start_s.unwrap_or(60.0).clamp(1.0, 3600.0));
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build().expect("an HTTP client");
+    // The service is on this computer: never through a proxy the computer has set.
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().expect("an HTTP client");
     let mut backoff = Duration::from_secs(1);
     let mut told: Option<String> = None;
     loop {
