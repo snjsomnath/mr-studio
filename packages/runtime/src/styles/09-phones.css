@@ -335,8 +335,19 @@ body[data-role='phone'] .tool-map {
   background: #e9ecef;
 }
 
+/* Faint and grey, so a visitor's drawing and the table's buildings stand out on it (#1006). */
 .tool-tiles image {
-  opacity: 0.85;
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.tool-map.no-tiles .tool-tiles {
+  display: none;
+}
+
+.tool-map-streets[aria-pressed='false'] {
+  opacity: 0.6;
+  text-decoration: line-through;
 }
 
 .tool-outside {

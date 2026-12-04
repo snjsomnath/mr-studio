@@ -177,6 +177,8 @@ const SV: Record<string, string> = {
   'Open {name}': 'Öppna {name}',
   'Open {name}, on the table': 'Öppna {name}, visas på bordet',
   'Background': 'Bakgrund',
+  'Hide the street map': 'Dölj gatukartan',
+  'Show the street map': 'Visa gatukartan',
   'Back to all layers': 'Tillbaka till alla lager',
   'Controls': 'Inställningar',
   'Map': 'Karta',
