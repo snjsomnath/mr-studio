@@ -314,22 +314,39 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
       queueFit(next !== drawn);
       if (next === drawn) return follows;
       drawn = next;
-      // Rows of one scale sit under its heading (#622): two ramps read as two legends.
-      let group: string | undefined;
-      zone.replaceChildren(
-        ...look.flatMap(({ row, waiting, current: now }) => {
-          const heading = row.group && row.group !== group ? el('li', 'legend-group', say(row.group, from ? store.manifest(from.layer) : undefined)) : null;
-          group = row.group;
-          const item = el('li', 'legend-row');
-          item.classList.toggle('is-waiting', waiting);
-          item.classList.toggle('is-current', now);
-          const swatch = el('i', 'legend-swatch');
-          swatch.dataset.shape = row.shape ?? 'fill';
-          if (row.color) swatch.style.setProperty('--swatch', row.color);
-          item.append(swatch, el('span', 'legend-label', say(row.label, from ? store.manifest(from.layer) : undefined)));
-          return heading ? [heading, item] : [item];
-        }),
-      );
+      // Rows of one scale sit under its heading (#622), each scale in a box of its own (#1019), so
+      // soil depth and rock height read as two legends, not one list.
+      const manifest = from ? store.manifest(from.layer) : undefined;
+      const rowItem = ({ row, waiting, current: now }: (typeof look)[number]) => {
+        const item = el('li', 'legend-row');
+        item.classList.toggle('is-waiting', waiting);
+        item.classList.toggle('is-current', now);
+        const swatch = el('i', 'legend-swatch');
+        swatch.dataset.shape = row.shape ?? 'fill';
+        if (row.color) swatch.style.setProperty('--swatch', row.color);
+        item.append(swatch, el('span', 'legend-label', say(row.label, manifest)));
+        return item;
+      };
+      const children: HTMLElement[] = [];
+      type Box = { group: string; rows: HTMLElement };
+      let box = null as Box | null;
+      for (const entry of look) {
+        const group = entry.row.group;
+        if (!group) {
+          box = null;
+          children.push(rowItem(entry));
+          continue;
+        }
+        if (box?.group !== group) {
+          const outer = el('li', 'legend-box');
+          const rows = el('ul', 'legend-box-rows');
+          outer.append(el('div', 'legend-group', say(group, manifest)), rows);
+          children.push(outer);
+          box = { group, rows };
+        }
+        box.rows.append(rowItem(entry));
+      }
+      zone.replaceChildren(...children);
       return follows;
     },
   };

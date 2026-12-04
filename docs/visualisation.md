@@ -198,6 +198,10 @@ How common profiles turn into a design, with the 2.0 layer that shows it.
 - **C5** **At most six categories at once.** More are grouped as "others" or revealed in steps.
 - **C6** **Diverging ramps need a real midpoint** (zero, a target, today), and its colour must still be lit, or
   the middle of the data vanishes into the model.
+- **C6b** **Two scales in one view share no hue** (#1019). Soil depth on `sun` (violet to cream) over rock height on
+  `ice` (navy to white) read as one scale, because both start dark violet-blue. Give the second scale the
+  neutral `stone` ramp (grey, no hue), and its own legend box. Visitors on the Chalmers table could not tell
+  what they were digging through until the two were apart.
 - **C7** **Casing, not saturation.** A bright line over a busy field gets a dark casing (`#0b0e14`, as CoolPaths
   and Mobility do).
 - **C8** **One palette** (#93). Layers and the styler refer to palette slots (accent, warm, cool, neutral,

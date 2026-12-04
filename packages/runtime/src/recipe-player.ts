@@ -28,6 +28,7 @@ import {
   placeFiles,
   placeStepTitles,
   rasterPicture,
+  cutStrokes,
   rasterProps,
   framesAt,
   framesScale,
@@ -42,7 +43,7 @@ import {
   AmbienceStage,
 } from '@mrstudio/sdk';
 import { setTableTime, tableTime } from './table-time.ts';
-import type { ViewScene, RasterPicture, CompiledLook, CustomLayer, FieldFrame, FieldOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
+import type { ViewScene, RasterPicture, CompiledLook, CustomLayer, FieldFrame, FieldOverlay, StrokeOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
 
 const EMPTY: Shapes = { areas: [], paths: [], spots: [] };
 
@@ -184,7 +185,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
        * Each raster look's coloured field and the glow along its cut, by look id. A stack of frames
        * (#979) also has `next`, the frame it is fading into, and keeps each frame's picture once made.
        */
-      const rasters = new Map<string, { main: FieldOverlay; next: FieldOverlay; edge: FieldOverlay; key: string; legend: LegendItem[]; pictures: Map<number, RasterPicture>; shown: [number, number]; props: ReturnType<typeof rasterProps>; data: string }>();
+      const rasters = new Map<string, { main: FieldOverlay; next: FieldOverlay; edge: StrokeOverlay; key: string; legend: LegendItem[]; pictures: Map<number, RasterPicture>; shown: [number, number]; props: ReturnType<typeof rasterProps>; data: string }>();
       const fadeOf = () => (recipe.enter === 'fade' ? ease(time / FADE_S) : 1);
       /** Draws the raster looks again: only when their props, the palette or the data changed. */
       const drawRasters = (overrides: Record<string, Record<string, unknown>>) => {
@@ -201,7 +202,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             overlay = {
               main: ctx.map.addField(`raster-${block.id}`, { ...empty, smooth: false }),
               next: ctx.map.addField(`raster-${block.id}-next`, { ...empty, smooth: false }),
-              edge: ctx.map.addField(`raster-${block.id}-edge`, { ...empty, smooth: true, soften: 1.5 }),
+              // The glowing cut (#1019): a traced line, crisp at any zoom, above the colours.
+              edge: ctx.map.addStrokes(`raster-${block.id}-cut`, { opacity: 0 }),
               key: '',
               legend: [],
               pictures: new Map(),
@@ -260,8 +262,9 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           const picture = framePicture(overlay, at.index);
           overlay.main.setStyle({ colormap: picture.colormap, opacity: overlay.props.opacity * alpha, smooth: false });
           overlay.main.set(picture.frame);
-          overlay.edge.setStyle({ colormap: picture.edgeColormap, opacity: picture.edge ? alpha : 0 });
-          if (picture.edge) overlay.edge.set(picture.edge);
+          const frame = picture.frame;
+          overlay.edge.set(cutStrokes(picture, [frame.width, frame.height], [ctx.site.extent.width_m, ctx.site.extent.height_m], metresPerTableMm(ctx.site)));
+          overlay.edge.setOpacity(picture.cut.length ? alpha : 0);
         }
         if (next >= 0 && (restyle || overlay.shown[1] !== next)) {
           const picture = framePicture(overlay, next);
@@ -755,7 +758,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             const props = rasterProps(block.props, overrides[block.id]);
             overlay.main.setStyle({ opacity: props.opacity * alpha });
             if (overlay.shown[1] < 0) overlay.next.setStyle({ opacity: 0 });
-            overlay.edge.setStyle({ opacity: props.edge_glow > 0 ? alpha : 0 });
+            overlay.edge.setOpacity(props.edge_glow > 0 ? alpha : 0);
           }
         }
         playWanted();

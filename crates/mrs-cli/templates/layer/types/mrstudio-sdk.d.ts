@@ -6720,6 +6720,7 @@ declare module "@mrstudio/sdk/raster-look" {
     import type { Colormap } from "@mrstudio/sdk/colormap";
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";
     import type { FieldFrame, LegendItem } from "@mrstudio/sdk/types";
+    import type { Stroke } from "@mrstudio/sdk/layer";
     export interface RasterProps {
         /** By value (always `by: "value"`, `kind: "number"`): ramp, classes, middle. A fixed colour paints every cell alike. */
         color: Paint;
@@ -6728,7 +6729,7 @@ declare module "@mrstudio/sdk/raster-look" {
         hide_below: number | null;
         /** Hide cells above this value (null: none hidden). */
         hide_above: number | null;
-        /** A glow along the cut, 0 to 1, in `edge_color`. */
+        /** A glowing line along the cut, 0 to 1, in `edge_color` (#1019): a contour at the cut value. */
         edge_glow: number;
         edge_color: string;
         /** Words after numbers in the legend: `m`, `dB`. */
@@ -6741,9 +6742,15 @@ declare module "@mrstudio/sdk/raster-look" {
     export interface RasterPicture {
         frame: FieldFrame;
         colormap: Colormap;
-        /** Cells along the cut, 0 or 1; null when nothing is cut or the glow is off. */
-        edge: FieldFrame | null;
-        edgeColormap: Colormap;
+        /**
+         * The glowing cut (#1019): lines along the cut value, in cells (x across, y down, 0 to the
+         * field's width and height, a cell's centre at +0.5); empty when nothing is cut or the glow is off.
+         * `cutLines` turns them into table metres.
+         */
+        cut: [number, number][][];
+        /** The cut's colour, `#rrggbb`, and how strongly it glows (0 to 1). */
+        cutColour: string;
+        cutGlow: number;
         legend: LegendItem[];
         /** The values on the table, low and high, for sliders. */
         range: [number, number];
@@ -6759,6 +6766,19 @@ declare module "@mrstudio/sdk/raster-look" {
         range: [number, number];
         sample: number[];
     }): RasterPicture;
+    /**
+     * Lines where a field of values crosses `level` (marching squares between cell centres), joined
+     * end to end and smoothed, in cells: x across, y down, a cell's centre at +0.5. Squares with a
+     * cell of no data are left out, so a line stops where the data does.
+     */
+    export function contourLines(field: Pick<FieldFrame, 'width' | 'height' | 'data'>, level: number, smooth?: number): [number, number][][];
+    /**
+     * A raster look's glowing cut as strokes for `ctx.map.addStrokes`, in table metres (#1019): a wide
+     * soft halo (10 mm), a narrower brighter one (4.5 mm) and a crisp core (1.6 mm), each `mm` wide on the physical table, so the
+     * line glows the same on any table. `cells` are the field's width and height, `size` the table's
+     * in metres, `metresPerMm` from `tableMm(site, 1)`.
+     */
+    export function cutStrokes(picture: Pick<RasterPicture, 'cut' | 'cutColour' | 'cutGlow'>, cells: [number, number], size: [number, number], metresPerMm: number): Stroke[];
     /** The range and a sample of values over every frame, for one scale (#979). */
     export function framesScale(frames: readonly Pick<FieldFrame, 'data'>[], most?: number): {
         range: [number, number];
