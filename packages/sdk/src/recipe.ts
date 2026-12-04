@@ -420,7 +420,7 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
     // Points at one spot move apart around it (#827); the first side faces the middle of the data.
     const spread = props.spread ? { spreader: new Spreader(), room: middleOf(shapes.spots) } : null;
     const rays = motion.rays && motion.obstacles ? rayLook(shapes.spots, motion.rays, motion.obstacles, mm, paint) : null;
-    const blocked = pulse?.blocked && motion.obstacles ? { scene: motion.obstacles, reach: new Map<Spot, Float32Array>() } : null;
+    const blocked = pulse?.blocked && motion.obstacles ? { scene: motion.obstacles, reach: new Map<Spot, Float32Array>(), wedges: new Map<Spot, Float32Array>() } : null;
     const directions = props.direction ? { north: motion.table?.north ?? ([0, -1] as Point) } : null;
     return {
       id: block.id,
@@ -514,7 +514,7 @@ interface PointsDraw {
   timeline: TimeReveal | null;
   spread?: { spreader: Spreader; room: Point } | null;
   /** Rings that stop at walls (#981): the buildings, and each point's open reach once worked out. */
-  blocked?: { scene: ViewScene; reach: Map<Spot, Float32Array> } | null;
+  blocked?: { scene: ViewScene; reach: Map<Spot, Float32Array>; wedges: Map<Spot, Float32Array> } | null;
   /** Wedges along a bearing (#982), with north on the table. */
   directions?: { north: Point } | null;
   /** Metres per table millimetre. */
@@ -653,7 +653,14 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
       };
       const half = (Math.min(359, value(o.props.direction_width, 30)) * Math.PI) / 360;
       const length = value(o.props.direction_reach_m, 80) * view.scale;
-      for (const b of bearings((spot.properties as Props | undefined)?.[o.props.direction!])) drawWedge(view, at, bearingAngle(b, o.directions.north), half, length, colour, alpha);
+      // With rings that stop at walls, the wedges stop there too (#1002).
+      let open: Float32Array | undefined;
+      if (o.blocked) {
+        open = o.blocked.wedges.get(spot);
+        if (!open) o.blocked.wedges.set(spot, (open = openReach(o.blocked.scene, spot.point, (length / view.scale) * 1.05, 360)));
+      }
+      const clip = open ? { reach: open, scale: view.scale } : undefined;
+      for (const b of bearings((spot.properties as Props | undefined)?.[o.props.direction!])) drawWedge(view, at, bearingAngle(b, o.directions.north), half, length, colour, alpha, clip);
     }
     if (o.pulse && o.blocked) {
       // Rings that stop at walls (#981): bright where the wave has a clear line, faint in the shadow.

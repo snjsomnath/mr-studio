@@ -20,6 +20,8 @@ export class MapCanvasOverlay implements CanvasOverlay {
   private onMove = () => this.measure(false);
   private opacity = 1;
   private gain = 1;
+  /** While a projector calibration drapes the map on the model (#1002): the map layer that shows this canvas. */
+  private draped: { id: string; copy: HTMLCanvasElement; place: () => void; compose: () => void } | null = null;
 
   constructor(map: MapLibreMap, container: HTMLElement, id: string, site: SiteInfo, style?: { opacity?: number; top?: boolean }) {
     this.map = map;
@@ -56,6 +58,78 @@ export class MapCanvasOverlay implements CanvasOverlay {
   setOpacity(opacity: number): void {
     this.opacity = opacity;
     this.canvas.style.opacity = String(opacity * this.gain);
+    if (this.draped && this.map.getLayer(this.draped.id)) this.map.setPaintProperty(this.draped.id, 'raster-opacity', Math.min(1, Math.max(0, opacity * this.gain)));
+  }
+
+  /**
+   * Shows the canvas inside the map rather than over the page, or back over the page (#1002).
+   * Through a projector calibration the map is draped on the twin and seen through the solved
+   * projector camera, so it lands on the roofs and slopes. A page canvas only follows the
+   * calibration on a flat ground plane, so on a hilly site (Chalmers) rings, rays and paths
+   * landed beside the buildings they meet. `add` puts the map layer in the layer's place.
+   * Not part of the layer API.
+   */
+  drape(on: boolean, add?: (layer: { id: string; type: 'raster'; source: string; paint: Record<string, number> }) => void): void {
+    if (on === !!this.draped) return;
+    if (!on) {
+      const { id, place, compose } = this.draped!;
+      this.map.off('move', place);
+      this.map.off('resize', place);
+      this.map.off('render', compose);
+      if (this.map.getLayer(id)) this.map.removeLayer(id);
+      if (this.map.getSource(id)) this.map.removeSource(id);
+      this.draped = null;
+      this.canvas.style.visibility = '';
+      this.map.triggerRepaint();
+      return;
+    }
+    const id = `drape:${this.canvas.dataset.overlay ?? 'canvas'}`;
+    // The map reads a copy, clipped as the page canvas would be (a reveal, an X-ray); the page
+    // canvas itself stays hidden but keeps its pixels, which picking reads.
+    const copy = document.createElement('canvas');
+    const g = copy.getContext('2d')!;
+    const compose = () => {
+      if (copy.width !== this.canvas.width || copy.height !== this.canvas.height) [copy.width, copy.height] = [this.canvas.width, this.canvas.height];
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, copy.width, copy.height);
+      const clip = clipPolygon(this.canvas.style.clipPath);
+      if (clip === 'none') return;
+      if (clip) {
+        const ratio = this.canvas.width / Math.max(1, this.width);
+        g.beginPath();
+        clip.forEach(([x, y], i) => (i ? g.lineTo(x * ratio, y * ratio) : g.moveTo(x * ratio, y * ratio)));
+        g.closePath();
+        g.save();
+        g.clip();
+        g.drawImage(this.canvas, 0, 0);
+        g.restore();
+      } else g.drawImage(this.canvas, 0, 0);
+    };
+    // The canvas covers the map's box: its corners are wherever the map shows those pixels.
+    const corners = (): [[number, number], [number, number], [number, number], [number, number]] => {
+      const w = this.width;
+      const h = this.height;
+      return ([[0, 0], [w, 0], [w, h], [0, h]] as const).map(([x, y]) => {
+        const at = this.map.unproject([x, y]);
+        return [at.lng, at.lat] as [number, number];
+      }) as [[number, number], [number, number], [number, number], [number, number]];
+    };
+    const place = () => (this.map.getSource(id) as { setCoordinates?: (c: number[][]) => void } | undefined)?.setCoordinates?.(corners());
+    compose();
+    this.map.addSource(id, { type: 'canvas', canvas: copy, coordinates: corners(), animate: true } as never);
+    const layer = { id, type: 'raster' as const, source: id, paint: { 'raster-opacity': Math.min(1, Math.max(0, this.opacity * this.gain)), 'raster-fade-duration': 0 } };
+    if (add) add(layer);
+    else this.map.addLayer(layer as never);
+    this.map.on('move', place);
+    this.map.on('resize', place);
+    this.map.on('render', compose);
+    this.draped = { id, copy, place, compose };
+    this.canvas.style.visibility = 'hidden';
+  }
+
+  /** Whether the canvas is shown inside the map (#1002). */
+  get isDraped(): boolean {
+    return this.draped !== null;
   }
 
   /** The layer's intensity, set by the runtime from host state: below 1 fades. Not part of the layer API. */
@@ -65,6 +139,7 @@ export class MapCanvasOverlay implements CanvasOverlay {
   }
 
   remove(): void {
+    this.drape(false);
     this.observer.disconnect();
     this.map.off('move', this.onMove);
     this.canvas.remove();
@@ -86,4 +161,16 @@ export class MapCanvasOverlay implements CanvasOverlay {
     this.pixelsPerMetre = Math.hypot(right[0] - left[0], right[1] - left[1]) / this.site.extent.width_m || 1;
     this.revision++;
   }
+}
+
+/** The points of a `polygon(Xpx Ypx, …)` clip path in CSS pixels; 'none' for the hide-all clip, null for no clip. */
+export function clipPolygon(clipPath: string): [number, number][] | 'none' | null {
+  if (!clipPath || !clipPath.startsWith('polygon(')) return null;
+  const points = clipPath
+    .slice(8, -1)
+    .split(',')
+    .map((pair) => pair.trim().split(/\s+/).map((v) => Number.parseFloat(v)) as [number, number]);
+  if (!points.every((p) => p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))) return null;
+  // The runtime hides a layer with a polygon of three points at the corner.
+  return points.every(([x, y]) => x === 0 && y === 0) ? 'none' : points;
 }
