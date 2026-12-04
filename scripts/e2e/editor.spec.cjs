@@ -173,6 +173,51 @@ test.describe('editor', () => {
     assert.equal(await page.locator('.ed.is-rehearse').count(), 0);
   });
 
+  test('Finish rehearsal takes back the field walk spots marked during it (#961)', async ({ studio }) => {
+    const { page } = await editorAt(studio);
+    const remote = await studio.join('dev');
+    const spot = (id) => ({ id, kind: 'mark', label: 'Bench', lon: 11.97, lat: 57.7, at: Date.now(), walker: { id: 'walker-0001', name: 'Ada', colour: '#ff0000' } });
+    const spots = async () => (await page.evaluate(() => fetch('/api/field').then((r) => r.json()))).spots.map((s) => s.id);
+    await remote.request('field.add', spot('spot-before'));
+    await page.locator('.ed-tab[data-tab="present"]').click();
+    await page.locator('.ed-ribbon [data-command="present.rehearse"]').click();
+    await page.locator('.ed-rehearse-phone iframe').waitFor();
+    await remote.request('field.add', spot('spot-rehearsed'));
+    assert.deepEqual(await spots(), ['spot-before', 'spot-rehearsed']);
+    await page.locator('.ed-rehearse-bar').getByRole('button', { name: 'Finish rehearsal' }).click();
+    await page.locator('.ed-rehearse-summary').waitFor();
+    await until(async () => (await spots()).join() === 'spot-before', 'the rehearsed spot is gone, the one before stays');
+    remote.close();
+  });
+
+  test('Guide’s phone opens over the map with nothing of the map showing through (#959)', async ({ studio }) => {
+    const { page } = await editorAt(studio);
+    await page.locator('.ed-tab[data-tab="present"]').click();
+    await page.locator('.ed-ribbon [data-command="dialog.guide"]').click();
+    const dialog = page.locator('dialog.ed-dialog.is-guide[open]');
+    await dialog.waitFor();
+    // Whatever is at the dialog's middle is the dialog's own, not the map's glow or its canvases,
+    // which are found here as they are drawn, though they take no clicks.
+    await page.addStyleTag({ content: '.ed-surfaces * { pointer-events: auto !important; }' });
+    const own = await dialog.evaluate((box) => {
+      const r = box.getBoundingClientRect();
+      return [0.3, 0.5, 0.7].every((x) => box.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * 0.6)));
+    });
+    assert.ok(own, 'the dialog is on top of the map');
+    await studio.shot(page, 'editor/959-guide-dialog');
+  });
+
+  test('View › Phone fits its column beside the map (#960)', async ({ studio }) => {
+    const { page } = await editorAt(studio);
+    await page.locator('.ed-tab[data-tab="view"]').click();
+    await page.locator('.ed-ribbon [data-command="view.phone"]').click();
+    const column = page.locator('.ed-surface.is-phone');
+    await column.locator('.ed-phone-screen iframe').waitFor();
+    const [outer, inner] = await Promise.all([column.boundingBox(), column.locator('.ed-phone-screen').boundingBox()]);
+    assert.ok(inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width + 1, 'the phone stays in its column');
+    await studio.shot(page, 'editor/960-phone-column');
+  });
+
   for (const [width, height] of [[1280, 800], [1440, 900]]) {
     test(`every tab of the ribbon fits ${width} px without running off the edge (#66, #382)`, async ({ studio }) => {
       const { page } = await editorAt(studio, '#layer=sunlight');

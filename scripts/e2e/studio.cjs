@@ -54,6 +54,8 @@ const SETUPS = {
     for (const [i, f] of zones.features.entries()) for (const [k, year] of [2000, 2005, 2010, 2015, 2020].entries()) f.properties[`pop_${year}`] = 1000 + ((i * 7 + k * 13) % 9) * 300;
     fs.writeFileSync(path.join(site, 'data', 'growth.geojson'), JSON.stringify(zones));
     json.data.growth = 'data/growth.geojson';
+    // A field walk (#961): Rehearse takes back the spots marked during it.
+    json.layers.push({ use: 'fieldwalk', id: 'fieldwalk', active: false });
   },
   // A layer with a set of buildings (samples/map-stage-example), for panels linked with the table (#788).
   pages(json, site) {

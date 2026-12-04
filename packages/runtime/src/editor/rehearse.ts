@@ -32,6 +32,8 @@ export class Rehearsal {
   private kept: Kept = {};
   private opened = new Set<string>();
   private started = 0;
+  /** The field walk's spots when the rehearsal began (#961): the ones marked since are taken back. */
+  private spots: Promise<Set<string> | null> = Promise.resolve(null);
   private stop: (() => void) | null = null;
   private keys = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
@@ -59,6 +61,7 @@ export class Rehearsal {
     for (const [id, state] of Object.entries(store.state.layers)) this.kept[id] = { active: state.active, params: structuredClone(state.params ?? {}) };
     this.opened.clear();
     this.started = performance.now();
+    this.spots = fieldSpots().then((ids) => (ids ? new Set(ids) : null));
     this.stop = store.onLayer((id: string, state: LayerState) => {
       if (state.active && !state.parent) this.opened.add(id);
     });
@@ -146,6 +149,13 @@ export class Rehearsal {
       if (Object.keys(changed).length) await connection.request('layer.set', { layer: id, params: changed }).catch(() => {});
       if (now.active !== was.active) await connection.request('layer.activate', { layer: id, active: was.active }).catch(() => {});
     }
+    // Spots marked on the rehearsal's phone go too (#961): nothing a rehearsal does is kept.
+    const before = await this.spots;
+    if (before) {
+      for (const id of (await fieldSpots()) ?? []) {
+        if (!before.has(id)) await connection.request('field.remove', { id }).catch(() => {});
+      }
+    }
     this.host.changed(false);
     this.summary(minutes);
   }
@@ -192,5 +202,17 @@ export class Rehearsal {
     dialog.addEventListener('close', () => dialog.remove());
     this.host.shell.append(dialog);
     dialog.showModal();
+  }
+}
+
+/** The ids of the field walk's spots on this table, or null when it has no walk to ask. */
+async function fieldSpots(): Promise<string[] | null> {
+  try {
+    const response = await fetch('/api/field', { cache: 'no-store' });
+    if (!response.ok) return null;
+    const walk = (await response.json()) as { spots?: { id: string }[] };
+    return (walk.spots ?? []).map((spot) => spot.id);
+  } catch {
+    return null;
   }
 }
