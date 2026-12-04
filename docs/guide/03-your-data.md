@@ -107,6 +107,19 @@ A GeoTIFF that holds a value in each cell rather than ground heights: soil depth
 
 ![Dig: the raster cut at 55 m with a glowing edge](docs/screenshots/601-dig.png)
 
+**A stack of rasters.** Put several GeoTIFFs in one folder under `data/` and name them in the order they play: `01_today.tif`, `02_upgrade.tif`, or `noise_06.tif` to `noise_22.tif`. Point a dataset at the folder and give its Raster look the **Time** motion: the table plays through them on one colour scale, blending (or cutting) from one to the next, and the controller shows each one's name (the number and underscore are left off) with **Play** and **When** to hold one. Good for scenarios, hours, heights or depths of the same place.
+
+### Waves, rays, directions and sound by area
+
+Four options in the builder for things you cannot see: signals, noise, light and sound (#980 to #984). None is a new kind of layer; each is a setting on a look or motion you already know.
+
+- **Direction** (Look, points): a soft wedge from each point along a bearing column, in degrees clockwise from north, as wide and as long as you set or as two columns say. A list such as `30,150,270` gives one wedge each: a mast with three sectors. Antennas, loudspeakers, cameras, views.
+- **Stopped by buildings** (Motion, Pulse on points): the rings stop at walls, so each building casts a shadow; **Through walls** sets how faint a ring carries on behind it.
+- **Cast rays** (Motion, points): rays leave each point, or the mouse, and bounce off the buildings up to three times, fainter at each bounce, with lights running along them. **Aim** at a dataset of points keeps only the paths that reach one. It is a picture of the idea, not a simulation: paths from a real ray tracer come in as lines.
+- **Sound by area** (Motion, zones): pick the column (land use, say) and a sound for each value. Moving the mouse or a finger over the table blends the sounds by how much of each kind of area is around it, with a ring showing what you hear.
+
+**Test data** in New layer also offers a **Field** (a GeoTIFF of decibels), **Sources** (points with a bearing, width and reach) and **Walkers** (points with a time), to try these on your own table before you have data.
+
 ### Well and borehole logs (CSV or GIS file)
 
 Points for the wells, and a second dataset with a row per layer of each well: which well, from what depth, to what depth, the material, and a remark if any. In the custom layer of the wells, under **Interaction**, tick **A tap on one shows it on the controller**, then under **A log of layers under each one** choose the log's dataset and its columns. A tap on a well then draws its layers on the controller from the top down, coloured by material (fill, clay, sand, rock, in Swedish or English), with the depths.

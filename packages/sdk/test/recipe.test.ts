@@ -10,6 +10,7 @@ import {
   drawnShare,
   lookFor,
   metresPerTableMm,
+  MOTION_DEFAULTS,
   motionFor,
   paintBreaks,
   paintScale,
@@ -212,4 +213,11 @@ test('own class edges and a middle value (#94)', () => {
   const smooth = paintScale({ by: 'change', kind: 'number', ramp: 'diverging', mid: 0 }, rows, palette);
   assert.deepEqual(smooth.legend.map((l) => l.label), ['-40', '0', '60']);
   assert.equal(smooth.legend[1]!.color.toLowerCase(), palette.ramps.diverging![2]!.toLowerCase());
+});
+
+test('every motion block reaches its look (#980, #984)', () => {
+  for (const name of Object.keys(MOTION_DEFAULTS)) {
+    const motion = motionFor({ motion: [{ id: 'm', block: name, on: 'look', props: {} }] }, 'look');
+    assert.equal(Object.keys(motion).length, 1, `${name} is not passed to the look`);
+  }
 });

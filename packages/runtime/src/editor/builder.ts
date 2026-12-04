@@ -679,6 +679,19 @@ function testRecipe(def: TestDataDef, dataset: string): CustomLayer {
       props: { motion: 'orbiters', activity: `${dataset}-activity`, flows: `${dataset}-flows`, links: `${dataset}-links`, colours: 'category' },
     }];
   }
+  // Phase 1.1 (#983): a field with its cut-off slider, sources with their wedges and rings stopped by buildings, people walking.
+  if (def.kind === 'field') {
+    Object.assign(props, { color: { by: 'value', kind: 'number', ramp: 'sun', classes: 'continuous' }, opacity: 0.8, hide_below: 45, edge_glow: 0.7, unit: 'dB' });
+    recipe.controls = [{ id: 'quiet', type: 'range', label: 'Hide below', min: 30, max: 90, step: 1, default: 45, unit: 'dB', bind: `look.${look.id}.hide_below`, tier: 'primary' }];
+  }
+  if (def.kind === 'sources') {
+    Object.assign(props, { color: { by: 'kind', kind: 'category' }, radius_mm: 3.5, glow: 0.7, direction: 'bearing', direction_width: 'width_deg', direction_reach_m: 'reach_m' });
+    recipe.motion = [{ id: `${look.id}-pulse`, block: 'pulse', on: look.id, props: { period_s: 2.2, size_mm: 30, rings: 3, direction: 1, blocked: true, leak: 0.12 } }];
+  }
+  if (def.kind === 'walkers') {
+    Object.assign(props, { color: { by: 'person', kind: 'category' }, radius_mm: 2.5, glow: 0.8 });
+    recipe.motion = [{ id: `${look.id}-timeline`, block: 'timeline', on: look.id, props: { column: 't', duration_s: 40, hold_s: 2, keep: false, window: 0.03 } }];
+  }
   if (def.kind === 'network') {
     Object.assign(props, { color: { by: 'kind', kind: 'category' }, radius_mm: 5, glow: 0.4 });
     recipe.motion = [{
@@ -705,7 +718,8 @@ export async function addTestData(host: BuilderHost, def: TestDataDef): Promise<
       const response = await fetch(`/api/data/import?target=${encodeURIComponent(`data:${dataset}${file.suffix}`)}`, {
         method: 'POST',
         headers: { 'X-Filename': encodeURIComponent(file.filename.replace(def.dataset, dataset)) },
-        body: file.text,
+        // A raster (#983) goes as its bytes.
+        body: typeof file.text === 'string' ? file.text : new Blob([file.text as Uint8Array<ArrayBuffer>]),
       });
       if (response.status !== 200) {
         const report = await response.json().catch(() => null) as { summary?: string } | null;

@@ -153,6 +153,14 @@ function rayCircle(ox: number, oy: number, dx: number, dy: number, cx: number, c
   return t2 >= 0 ? t2 : Infinity;
 }
 
+/** The buildings whose boxes touch a rectangle in table metres (for rays and walls, #980). */
+export function buildingsNear(scene: ViewScene, minX: number, minY: number, maxX: number, maxY: number): number[] {
+  return near(scene.buildingCells, scene.cell, minX, minY, maxX, maxY);
+}
+
+/** Distance along a ray (unit direction) to a segment, or Infinity (#980). */
+export const rayToSegment = raySegment;
+
 /** Whether a point is inside a building (outside its holes). */
 export function insideBuilding(scene: ViewScene, [x, y]: Point): boolean {
   for (const i of near(scene.buildingCells, scene.cell, x, y, x, y)) {

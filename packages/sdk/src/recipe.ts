@@ -16,6 +16,12 @@ import { pointAlong } from './blocks/geo.ts';
 import type { MeasuredPath } from './blocks/geo.ts';
 import type { Area, Path, Shapes, Spot } from './blocks/sources.ts';
 import type { Pen, View } from './blocks/view.ts';
+import { RAYS_DEFAULTS, bearingAngle, bearings, drawBlockedRings, drawWedge, openReach } from './propagation.ts';
+import type { RaysProps } from './propagation.ts';
+import type { ViewScene } from './isovist.ts';
+import { ambienceLook, rayLook } from './recipe-waves.ts';
+import { AMBIENCE_DEFAULTS, AmbienceStage } from './area-sound.ts';
+import type { AmbienceProps } from './area-sound.ts';
 import type { Point } from './blocks/geo.ts';
 import { paletteColour, paletteHex } from './palette.ts';
 import type { ResolvedPalette } from './palette.ts';
@@ -71,6 +77,16 @@ export interface PointsProps {
    * pointing their way (#834); they carry `away_m`, their distance, for the controller. 0: off.
    */
   edge_m: number;
+  /**
+   * A soft wedge from each point along a bearing (#982): the column with the bearing in degrees
+   * clockwise from north (several, `30,150,270`, give several wedges). Null: none. An antenna's
+   * beam, a loudspeaker, a camera, a viewpoint.
+   */
+  direction: string | null;
+  /** How wide the wedge is, in degrees: a number, or a column that holds it. */
+  direction_width: number | string;
+  /** How far it reaches on the ground, in metres: a number, or a column that holds it. */
+  direction_reach_m: number | string;
 }
 export interface LinesProps {
   color: Paint;
@@ -101,7 +117,7 @@ export interface FillProps {
 }
 
 export const LOOK_DEFAULTS = {
-  points: { color: '@accent', radius_mm: 4, opacity: 1, glow: 0.5, core: true, stroke: null, stroke_mm: 0.6, label: null, shape: 'circle', icon: 'star', spread: false, edge_m: 0 } satisfies PointsProps,
+  points: { color: '@accent', radius_mm: 4, opacity: 1, glow: 0.5, core: true, stroke: null, stroke_mm: 0.6, label: null, shape: 'circle', icon: 'star', spread: false, edge_m: 0, direction: null, direction_width: 30, direction_reach_m: 80 } satisfies PointsProps,
   lines: { color: '@accent', width_mm: 2, opacity: 1, glow: 0.3, casing: true, dash: 'solid', dash_mm: 6, gap_mm: 4, arrows: 'none', arrow_mm: 4, arrow_gap_mm: 40 } satisfies LinesProps,
   fill: { color: '@accent', opacity: 0.55, stroke: '@accent', stroke_mm: 0.6, edge_glow: 0, shadow_mm: 0, hatch: false } satisfies FillProps,
   // The raster look's props (#601) are described in raster-look.ts.
@@ -127,6 +143,10 @@ export interface PulseProps {
   rings: number;
   /** Rings go out (+1, giving) or in (-1, gathering). */
   direction: 1 | -1;
+  /** On points (#981): rings stop at the buildings and leave a shadow behind them, as sound or a radio wave would. */
+  blocked: boolean;
+  /** With `blocked`: how bright a ring carries on in the shadow, 0 to 1 (what gets through the walls). */
+  leak: number;
 }
 export interface DrawInProps {
   /** Seconds to draw every line in (M4: 0.6 to 1.2 for a reveal; longer reads as a story). */
@@ -191,7 +211,7 @@ export interface PlaceProps {
 export const PLACE_DEFAULTS: PlaceProps = { motion: 'ripples', streets: 'roads', buildings: 'buildings', targets: null, activity: null, flows: null, links: null, cycle_s: 24, colours: 'each', reveal: false };
 
 export const MOTION_DEFAULTS = {
-  pulse: { period_s: 2, size_mm: 14, rings: 2, direction: 1 } satisfies PulseProps,
+  pulse: { period_s: 2, size_mm: 14, rings: 2, direction: 1, blocked: false, leak: 0.12 } satisfies PulseProps,
   'draw-in': { duration_s: 1.2, stagger: true } satisfies DrawInProps,
   flow: { speed_mm: 12 } satisfies FlowProps,
   particles: { per_line: 2, speed_mm: 20, size_mm: 2.5 } satisfies ParticlesProps,
@@ -201,13 +221,16 @@ export const MOTION_DEFAULTS = {
   place: PLACE_DEFAULTS,
   sound: SOUND_DEFAULTS,
   network: NETWORK_DEFAULTS,
+  rays: RAYS_DEFAULTS,
+  ambience: AMBIENCE_DEFAULTS,
 };
 /** Which motions fit which look (L1: verbs fit the form). */
 export const MOTIONS_FOR: Record<GeometryKind, (keyof typeof MOTION_DEFAULTS)[]> = {
-  points: ['pulse', 'attract', 'gravity', 'timeline', 'place', 'sound', 'network'],
+  points: ['pulse', 'attract', 'gravity', 'timeline', 'place', 'sound', 'network', 'rays'],
   lines: ['draw-in', 'flow', 'particles', 'timeline'],
-  fill: ['pulse', 'timeline'],
-  raster: [],
+  fill: ['pulse', 'timeline', 'ambience'],
+  // A raster look with frames plays through them (#979).
+  raster: ['timeline'],
 };
 
 /** The look a geometry gets by default (D2: a single file can be a layer). */
@@ -325,8 +348,31 @@ export interface LookMotion {
    * (a decimal step of the series), else the series plays from the layer's own time.
    */
   network?: Partial<NetworkProps> & { inputs?: NetworkInputs; position?: () => number };
-  /** The table's size in metres, for points shown at its edge (#834). Set by whoever draws the recipe. */
-  table?: { width: number; height: number };
+  /**
+   * The table's size in metres, for points shown at its edge (#834), and `north`, the unit vector of
+   * north in table metres, for directions (#982). Set by whoever draws the recipe.
+   */
+  table?: { width: number; height: number; north?: Point };
+  /**
+   * The site's buildings as obstacles (#980, #981), for rings that stop at walls and rays that
+   * bounce off them. Loaded by whoever draws the recipe when a motion asks for them.
+   */
+  obstacles?: ViewScene;
+  /**
+   * Rays from points (#980). `aim` is the targets dataset's points, in table metres; `at` is where
+   * the mouse or a phone put the source, for `source: "pointer"`. Set by whoever draws the recipe.
+   */
+  rays?: Partial<RaysProps> & { aim?: Point[]; at?: () => Point | null };
+  /**
+   * Sound by area (#984). `stage` plays the loops, owned and stopped by whoever draws the recipe;
+   * `at` is where the mouse or a finger is; `mix` hears the shares, for the controller.
+   */
+  ambience?: Partial<AmbienceProps> & { stage?: AmbienceStage; at?: () => Point | null; mix?: (parts: { label: string; share: number; colour: string }[]) => void };
+}
+
+/** Whether a recipe needs the buildings as obstacles: rings that stop at walls or rays (#980, #981). */
+export function needsObstacles(recipe: Pick<CustomLayer, 'motion'>): boolean {
+  return (recipe.motion ?? []).some((m) => m.block === 'rays' || (m.block === 'pulse' && m.props?.blocked === true));
 }
 
 function trace(view: View, points: readonly Point[], close: boolean): void {
@@ -373,6 +419,9 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
     const stepSeconds = Number(motion.network?.step_s) || NETWORK_DEFAULTS.step_s;
     // Points at one spot move apart around it (#827); the first side faces the middle of the data.
     const spread = props.spread ? { spreader: new Spreader(), room: middleOf(shapes.spots) } : null;
+    const rays = motion.rays && motion.obstacles ? rayLook(shapes.spots, motion.rays, motion.obstacles, mm, paint) : null;
+    const blocked = pulse?.blocked && motion.obstacles ? { scene: motion.obstacles, reach: new Map<Spot, Float32Array>() } : null;
+    const directions = props.direction ? { north: motion.table?.north ?? ([0, -1] as Point) } : null;
     return {
       id: block.id,
       kind,
@@ -393,7 +442,8 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
         sound?.draw(view, time, alpha);
         attract?.draw(view, time, alpha);
         walkers?.draw(view, time, alpha);
-        drawPoints(view, shapes.spots, { paint, radius, props, stroke, pulse, px: (m) => px(view, m), time, alpha, timeline: arrive ?? reveal, spread });
+        rays?.draw(view, time, alpha);
+        drawPoints(view, shapes.spots, { paint, radius, props, stroke, pulse, px: (m) => px(view, m), time, alpha, timeline: arrive ?? reveal, spread, blocked, directions, mm });
       },
     };
   }
@@ -430,6 +480,7 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
   const paint = paintScale(colour, colour !== props.color ? sweep!.flat : rows, palette);
   const stroke = props.stroke ? paletteColour(props.stroke, palette) : null;
   const pulse = motion.pulse ? { ...MOTION_DEFAULTS.pulse, ...motion.pulse } : null;
+  const ambience = motion.ambience ? ambienceLook(shapes.areas, motion.ambience, paint, motion.table) : null;
   return {
     id: block.id,
     kind,
@@ -438,6 +489,7 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
     draw(view, time, alpha) {
       sweep?.apply(rows, time);
       drawFills(view, shapes.areas, { paint, props, stroke, pulse, px: (m) => px(view, m), time, alpha, timeline: reveal });
+      ambience?.draw(view, time, alpha);
     },
   };
 }
@@ -461,6 +513,12 @@ interface PointsDraw {
   alpha: number;
   timeline: TimeReveal | null;
   spread?: { spreader: Spreader; room: Point } | null;
+  /** Rings that stop at walls (#981): the buildings, and each point's open reach once worked out. */
+  blocked?: { scene: ViewScene; reach: Map<Spot, Float32Array> } | null;
+  /** Wedges along a bearing (#982), with north on the table. */
+  directions?: { north: Point } | null;
+  /** Metres per table millimetre. */
+  mm?: number;
 }
 
 /** The middle of some points, in table metres. */
@@ -587,7 +645,35 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
       pen.arc(x, y, r * (1 + 3 * (1 - seen.fresh)), 0, Math.PI * 2);
       pen.stroke();
     }
-    if (o.pulse) {
+    if (o.directions) {
+      // Wedges along the point's bearings (#982), under the point.
+      const value = (column: number | string, fallback: number) => {
+        const v = typeof column === 'number' ? column : Number((spot.properties as Props | undefined)?.[column]);
+        return Number.isFinite(v) && v > 0 ? v : fallback;
+      };
+      const half = (Math.min(359, value(o.props.direction_width, 30)) * Math.PI) / 360;
+      const length = value(o.props.direction_reach_m, 80) * view.scale;
+      for (const b of bearings((spot.properties as Props | undefined)?.[o.props.direction!])) drawWedge(view, at, bearingAngle(b, o.directions.north), half, length, colour, alpha);
+    }
+    if (o.pulse && o.blocked) {
+      // Rings that stop at walls (#981): bright where the wave has a clear line, faint in the shadow.
+      const radius_m = o.pulse.size_mm * (o.mm ?? 1) + r / view.scale;
+      let reach = o.blocked.reach.get(spot);
+      if (!reach) {
+        reach = openReach(o.blocked.scene, spot.point, radius_m * 1.05);
+        o.blocked.reach.set(spot, reach);
+      }
+      drawBlockedRings({ ...view, time: o.time }, spot.point, reach, {
+        colour,
+        radius_m,
+        direction: o.pulse.direction,
+        count: Math.max(1, Math.round(o.pulse.rings)),
+        period: Math.max(0.6, o.pulse.period_s),
+        level: alpha * 0.9,
+        width: Math.max(1, r * 0.25) / view.detail,
+        leak: Number(o.pulse.leak ?? 0.12),
+      }, (i * 0.618) % 1);
+    } else if (o.pulse) {
       // Neighbours do not pulse together (M2: one calm motion, not a strobe).
       drawRings({ ...view, time: o.time }, spot.point, {
         colour,
@@ -1227,6 +1313,8 @@ export function motionFor(recipe: Pick<CustomLayer, 'motion'>, look: string, ove
     if (block.block === 'place') motion.place = props as Partial<PlaceProps>;
     if (block.block === 'sound') motion.sound = props as Partial<SoundProps>;
     if (block.block === 'network') motion.network = props as Partial<NetworkProps>;
+    if (block.block === 'rays') motion.rays = props as Partial<RaysProps>;
+    if (block.block === 'ambience') motion.ambience = props as Partial<AmbienceProps>;
   }
   return motion;
 }

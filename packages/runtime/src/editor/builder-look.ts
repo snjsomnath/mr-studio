@@ -120,6 +120,41 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
       nodes.push(field('White centre', toggle(Boolean(props.core), (v) => set('core', v), 'White centre')));
       // Points on at one time at one spot move apart, with an arrow back to the spot (#827).
       nodes.push(field('Space out at one spot', toggle(Boolean(props.spread), (v) => set('spread', v), 'Space out points at one spot')));
+      // A direction (#982): a soft wedge along a bearing column, as wide and long as fixed or by columns.
+      const dirRows = el('div', 'lb-sub');
+      const bearing = el('select');
+      bearing.setAttribute('aria-label', 'Direction from');
+      bearing.append(Object.assign(el('option'), { value: '', textContent: 'None' }));
+      const allColumns = [...new Set(rows.flatMap((r) => Object.keys(r ?? {})))];
+      for (const c of allColumns) bearing.append(Object.assign(el('option'), { value: c, textContent: c, selected: c === props.direction }));
+      const byOrFixed = (label: string, key: 'direction_width' | 'direction_reach_m', min: number, max: number, step: number, unit: string, fallback: number) => {
+        const box = el('div', 'lb-inline');
+        const from = el('select');
+        from.setAttribute('aria-label', `${label} from`);
+        from.append(Object.assign(el('option'), { value: '', textContent: 'Fixed' }));
+        for (const c of columns.filter((c) => c.kind === 'number')) from.append(Object.assign(el('option'), { value: c.name, textContent: `Column: ${c.name}`, selected: c.name === props[key] }));
+        const fixed = slider(typeof props[key] === 'number' ? props[key] : fallback, min, max, step, unit, (v) => set(key, v));
+        const showFixed = () => (fixed.style.display = typeof props[key] === 'string' ? 'none' : '');
+        from.addEventListener('change', () => {
+          set(key, from.value || fallback);
+          showFixed();
+        });
+        showFixed();
+        box.append(from, fixed);
+        return field(label, box);
+      };
+      const drawDirection = () => {
+        dirRows.hidden = !props.direction;
+        dirRows.replaceChildren(
+          ...(props.direction ? [byOrFixed('Width', 'direction_width', 2, 180, 1, '°', 30), byOrFixed('Reach', 'direction_reach_m', 5, 1000, 5, ' m', 80), el('p', 'lb-hint', 'A bearing is degrees clockwise from north. A list such as 30,150,270 gives a wedge for each: a mast with three sectors.')] : []),
+        );
+      };
+      bearing.addEventListener('change', () => {
+        set('direction', bearing.value || null);
+        drawDirection();
+      });
+      drawDirection();
+      nodes.push(field('Direction', bearing), el('p', 'lb-hint', 'A soft wedge from each point along a bearing: an antenna beam, a loudspeaker, a camera, a view.'), dirRows);
       // Points just off the table show at its edge, pointing their way (#834).
       nodes.push(field('Nearby, off the table', slider(props.edge_m ?? 0, 0, 2000, 50, ' m', (v) => set('edge_m', v))), el('p', 'lb-hint', 'Points this close to the table show at its edge with a chevron pointing their way. 0 leaves them off.'));
       nodes.push(field('Outline', colourPicker(props.stroke ?? null, palette, (v) => set('stroke', v), { allowNone: true, label: 'Outline colour' })));

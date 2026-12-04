@@ -112,3 +112,37 @@ export async function loadSiteField(site: Pick<SiteInfo, 'data'>, name: string, 
   }
   return parseFrame(await response.arrayBuffer());
 }
+
+/** A stack of rasters (#979): times, scenarios or heights, each with the label the controller shows. */
+export interface FieldFrames {
+  labels: string[];
+  frames: FieldFrame[];
+}
+
+/** The most frames a stack loads: a day by the hour, two days, or a long list of scenarios. */
+export const MOST_FRAMES = 48;
+
+/**
+ * Loads every frame of a raster dataset (#979): the GeoTIFFs of a folder in the order of their
+ * names (`01_today.tif`, `02_upgrade.tif`), or one file as a single frame. Labels come from the
+ * file names, with a leading number and `_` left out. At most `MOST_FRAMES`.
+ */
+export async function loadSiteFrames(site: Pick<SiteInfo, 'data'>, name: string, signal?: AbortSignal): Promise<FieldFrames> {
+  if (!hasSiteData(site, name)) throw new Error(`the site has no '${name}' dataset; add it under "data" in site.json`);
+  const response = await fetchFromHost(`/api/data/frames?${new URLSearchParams({ name })}`, signal);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    dataProblem({ name, reason: `couldn't list the '${name}' rasters: ${body?.error ?? `HTTP ${response.status}`}` });
+    throw new Error(`could not list the '${name}' rasters: ${body?.error ?? response.status}`);
+  }
+  const listed = ((await response.json()) as { frames?: { label: string }[] }).frames ?? [];
+  const wanted = listed.slice(0, MOST_FRAMES);
+  const frames = await Promise.all(
+    wanted.map(async (_, i) => {
+      const r = await fetchFromHost(`/api/data/field?${new URLSearchParams({ name, frame: String(i) })}`, signal);
+      if (!r.ok) throw new Error(`could not load frame ${i + 1} of the '${name}' rasters (${r.status})`);
+      return parseFrame(await r.arrayBuffer());
+    }),
+  );
+  return { labels: wanted.map((f) => f.label), frames };
+}

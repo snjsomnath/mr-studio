@@ -901,6 +901,7 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/data/media", get(list_media).post(save_media))
         .route("/api/data/drawing", post(drawings::save))
         .route("/api/data/field", get(data_field))
+        .route("/api/data/frames", get(data_frames))
         .route("/api/field", get(field_list))
         .route("/api/field/{file}", get(field_file))
         .route("/api/media", get(list_library))
@@ -1599,6 +1600,35 @@ struct FieldQuery {
     /// For a folder of hourly rasters, the hour (0 to 23).
     #[serde(default)]
     hour: Option<u32>,
+    /// For a stack of frames (#979), the frame from 0, in the order of the folder's names.
+    #[serde(default)]
+    frame: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+struct FramesQuery {
+    name: String,
+}
+
+/// `GET /api/data/frames?name=coverage` (#979): the frames of a raster dataset, `{ frames: [{ label }] }`,
+/// in the order `frame=` counts them. One file is one frame.
+async fn data_frames(State(state): State<Arc<AppState>>, Query(FramesQuery { name }): Query<FramesQuery>) -> axum::response::Response {
+    let read = {
+        let dir = state.site.dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let site = mrs_site::Site::load(&dir).map_err(|e| e.to_string())?;
+            mrs_site::field::frame_files(&site, &name)
+        })
+        .await
+    };
+    match read {
+        Ok(Ok(files)) => {
+            let frames: Vec<Value> = files.iter().map(|p| json!({ "label": mrs_site::field::frame_label(p) })).collect();
+            ([(header::CACHE_CONTROL, "no-cache")], Json(json!({ "frames": frames }))).into_response()
+        }
+        Ok(Err(error)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": error }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
 }
 
 /// `GET /api/data/field?name=pet&hour=14`: a raster dataset sampled on the site grid, as a binary
@@ -1606,11 +1636,15 @@ struct FieldQuery {
 /// none for that hour, so a layer can fall back to what it works out itself (#196). The frame is
 /// kept until the raster or site.json changes (#534, `rasters`).
 async fn data_field(State(state): State<Arc<AppState>>, Query(query): Query<FieldQuery>) -> axum::response::Response {
-    let FieldQuery { name, hour } = query;
+    let FieldQuery { name, hour, frame } = query;
     // Kept once read (#534): the same hour asked for again opens nothing.
     let read = {
         let state = state.clone();
-        tokio::task::spawn_blocking(move || state.rasters.frame(&state.site.dir, &name, hour)).await
+        tokio::task::spawn_blocking(move || match frame {
+            Some(frame) => state.rasters.frame_at(&state.site.dir, &name, frame),
+            None => state.rasters.frame(&state.site.dir, &name, hour),
+        })
+        .await
     };
     match read {
         Ok(Ok(Some(frame))) => {

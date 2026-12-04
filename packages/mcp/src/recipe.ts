@@ -104,7 +104,9 @@ export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
   (Array.isArray(recipe.look) ? recipe.look : []).forEach((block, n) => {
     const here = `${at}.look[${n}]`;
     if (typeof block?.block !== 'string') return;
-    if (block.block === 'raster') return warn(`${here}.block`, "a raster look (a WMS or tile map) is saved, but the recipe player does not draw it yet; show the map with the wms layer instead");
+    // A raster look draws a GeoTIFF of values (#601), or a folder of them as frames (#979). A WMS or tile map is not drawn by it.
+    const sources = Array.isArray(recipe.data) ? recipe.data : [];
+    if (block.block === 'raster' && sources.length && sources.every((d) => d?.wms || d?.tiles)) warn(`${here}.block`, 'a raster look draws a GeoTIFF (or a folder of them, played as frames by a timeline motion), not a WMS or tile map; show those with the wms layer instead');
     if (!(block.block in LOOK_DEFAULTS)) return err(`${here}.block`, `'${block.block}' is not a look block; the looks are ${Object.keys(LOOK_DEFAULTS).join(', ')} (the table is 2D, so there is no extrusion)`);
     const kind = block.block as Look;
     if (typeof block.id === 'string') kinds.set(block.id, kind);
