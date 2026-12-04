@@ -215,3 +215,84 @@ export function legendFor(recipe: CustomLayer, dir: string, siteData: Record<str
   if (!parts.length) return null;
   return lookLegend(parts).slice(0, 12);
 }
+
+/** A column a block names: the prop's path and the name. */
+function namedColumns(block: { block?: string; props?: Record<string, unknown> | null }): { prop: string; column: string }[] {
+  const out: { prop: string; column: string }[] = [];
+  const props = block.props ?? {};
+  const add = (prop: string, value: unknown) => {
+    if (typeof value === 'string' && value) out.push({ prop, column: value });
+  };
+  for (const [key, value] of Object.entries(props)) {
+    // A colour or a size by a column: { by: "<column>" }.
+    if (value && typeof value === 'object' && !Array.isArray(value) && 'by' in value) {
+      const by = (value as { by?: unknown }).by;
+      if (by !== 'value') add(`${key}.by`, by);
+    }
+  }
+  if (block.block === 'points') {
+    add('label', props.label);
+    add('direction', props.direction);
+    add('direction_width', props.direction_width);
+    add('direction_reach_m', props.direction_reach_m);
+  }
+  if (block.block === 'timeline') {
+    add('column', props.column);
+    add('end_column', props.end_column);
+    if (Array.isArray(props.series)) props.series.forEach((c, i) => add(`series[${i}]`, c));
+  }
+  if (block.block === 'ambience' || block.block === 'sound') add('column', props.column);
+  if (block.block === 'gravity' || block.block === 'attract') add('weight', props.weight);
+  return out;
+}
+
+/**
+ * Columns a recipe names that its data does not have (#985): a colour by `land_use` on a file with
+ * `landuse` draws everything in one colour and says nothing. Warned with the near names, and the
+ * sounds an ambience or sound motion names that are not in data/sounds/.
+ */
+export function checkRecipeData(recipe: CustomLayer, at: string, dir: string, siteData: Record<string, unknown> = {}): Issue[] {
+  const issues: Issue[] = [];
+  const data = Array.isArray(recipe.data) ? recipe.data : [];
+  const looks = Array.isArray(recipe.look) ? recipe.look : [];
+  const columnsOf = new Map<string, string[] | null>();
+  const columns = (lookId: string): string[] | null => {
+    if (columnsOf.has(lookId)) return columnsOf.get(lookId)!;
+    const look = looks.find((l) => l?.id === lookId);
+    const entry = data.find((d) => d?.id === look?.data);
+    const path = entry?.dataset ? siteData[entry.dataset] : entry?.path;
+    let found: string[] | null = null;
+    if (look?.block !== 'raster' && typeof path === 'string' && /\.(geo)?json$|\.csv$/i.test(path) && existsSync(join(dir, path))) {
+      const geo = readGeo(join(dir, path));
+      if (geo) found = [...new Set(geo.features.flatMap((f) => Object.keys(f.properties ?? {})))];
+    }
+    columnsOf.set(lookId, found);
+    return found;
+  };
+  const check = (here: string, lookId: string, block: { block?: string; props?: Record<string, unknown> | null }) => {
+    const have = columns(lookId);
+    if (!have || !have.length) return;
+    for (const { prop, column } of namedColumns(block)) {
+      if (have.includes(column)) continue;
+      const near = didYouMean(have, column, 2);
+      issues.push({ level: 'warning', path: `${here}.props.${prop}`, message: `the data has no column '${column}'${near.length ? ` (did you mean ${near.map((n) => `'${n}'`).join(' or ')}?)` : ''}; its columns are ${have.slice(0, 20).join(', ')}${have.length > 20 ? '…' : ''}` });
+    }
+  };
+  looks.forEach((block, n) => {
+    if (typeof block?.id === 'string') check(`${at}.look[${n}]`, block.id, block as { block?: string; props?: Record<string, unknown> | null });
+  });
+  (Array.isArray(recipe.motion) ? recipe.motion : []).forEach((block, n) => {
+    if (typeof block?.on === 'string') check(`${at}.motion[${n}]`, block.on, block as { block?: string; props?: Record<string, unknown> | null });
+    // Sounds by name live in data/sounds/ (#984).
+    const sounds = block?.block === 'ambience' ? (block.props as { sounds?: Record<string, unknown> } | undefined)?.sounds : undefined;
+    if (sounds && typeof sounds === 'object') {
+      for (const [value, file] of Object.entries(sounds)) {
+        if (typeof file !== 'string' || !file) continue;
+        const rel = file.includes('/') ? file : `data/sounds/${file}`;
+        if (!existsSync(join(dir, rel))) issues.push({ level: 'warning', path: `${at}.motion[${n}].props.sounds.${value}`, message: `${rel} does not exist; add it with add_files (kind sound)` });
+      }
+    }
+  });
+  return issues;
+}
+

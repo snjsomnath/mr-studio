@@ -431,6 +431,9 @@ describe('server over stdio', () => {
     assert.equal((await call(client, 'get_table', { site: 'tasks-863', part: 'layer:zones' })).structured.recipe.name, 'Land use');
     assert.ok((await call(client, 'get_table', { site: 'tasks-863', part: 'files' })).structured.files.some((f: any) => f.path === 'data/zones.geojson'));
     assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { branding: { languages: ['sv', 'en'] } } })).isError, false);
+    // #985: a column the data does not have is warned, with the near name.
+    const miswritten = await call(client, 'design_look', { site: 'tasks-863', id: 'zones-typo', add: false, recipe: { name: 'Land use typo', data: [{ id: 'z', path: 'data/zones.geojson' }], look: [{ id: 'f', block: 'fill', data: 'z', props: { color: { by: 'Use', kind: 'category' } } }] } });
+    assert.match(miswritten.text, /no column 'Use' \(did you mean 'use'\?\)/, miswritten.text);
     assert.equal((await call(client, 'check_table', { site: 'tasks-863' })).isError, false);
     // #858: near misses get a "did you mean", readiness hints name the tool call, failed saves say so.
     const typo = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'sunlite' });

@@ -11,7 +11,7 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:pa
 import { readLayerDir, type Catalog, type LayerEntry } from './core.ts';
 import { checkSiteShape } from './schema.ts';
 import type { LayerItem, LayerRef, SiteJson } from './site-types.ts';
-import { checkRecipe, checkIcon } from './recipe.ts';
+import { checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
 import type { Control, CustomLayer as SdkCustomLayer, LayerCategory } from '../../sdk/src/types.ts';
 
@@ -550,6 +550,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
       });
     }
     for (const issue of checkRecipe(recipe, at)) issues.push(issue);
+    if (dir) for (const issue of checkRecipeData(recipe, at, dir, manifest.data ?? {})) issues.push(issue);
   }
   // Ready to present? (#63): the same checks the editor's Checks button shows. Missing data is said above.
   {

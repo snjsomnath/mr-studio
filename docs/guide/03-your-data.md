@@ -26,6 +26,18 @@ Any other feed:
 5. If the feed has categories, fold them into a few **Groups**, such as Music & stage or Christmas. Add a group, give it a name and a colour, and pick each category's group in the list below. Groups are tried from the top, and a group with a season (Christmas, 15 Nov to 6 Jan) only takes items on in that season. Out of season they fall to the next group, or to the other group. Points coloured by group on the table use these colours. Press **Add the feed** or **Save the feed**.
 6. Some feeds only name a place, such as "Ullevi", without coordinates. Those places are listed under **Places**, with how many items name each. Paste a position (`57.7058, 11.9866`) or a map link for each one (**Find on a map** opens a map search) and press **Save the places**. MR Studio never guesses a position. The places are kept with the table in `data/<feed>-venues.csv`, so each one is placed only once, and later items there show at once.
 
+## What gets checked
+
+MR Studio never assumes a file comes in right. Everything is checked when it comes in and again when the table is checked (`mrstudio validate`, or Claude's `check_table`). Problems that stop the file are refused with the reason, and the rest are warnings that come with the file. Keep this list current when a check is added (#985).
+
+| When | What is checked |
+| --- | --- |
+| Add data, any file | It can be read and is not empty. The geometry is the kind the target needs, and mixed kinds are reported. The coordinate system is read, guessed (and said so) or asked for, and data is reprojected. Latitude and longitude may be swapped. A file that lands kilometres away is refused, and one partly off the table is reported and can be cropped. Decimal commas are read as points |
+| Add data, columns | Each column's type (number, text, date) and its values or range, shown before anything is saved. Buildings without heights, points without positions |
+| Add data, GeoTIFF | It covers the table at all (refused if not), and how much of it. Its range of values |
+| Table check, rasters | A GeoTIFF or frame with no values on the table, or that covers under half of it. A single value everywhere. A nodata value the file does not declare (-9999 drawn as data). Frames of one folder on far apart ranges (mixed units) |
+| Table check, custom layers | Every block and setting the player knows, with "did you mean" for near misses. Datasets and files that exist. Columns a look or motion names that the data does not have ("no column 'land_use' (did you mean 'landuse'?)"). Sounds a Sound by area names that are not in `data/sounds/` |
+
 ## What a good file looks like
 
 Every row of Your place and Add data has a **?**. It shows what the file should hold, with a short example, and **Download an example**: a small file of that kind around your own table, to open and look at, or bring straight back in to see it on the table. The same words are below, and the MCP server has them as `mrstudio://data-formats`.

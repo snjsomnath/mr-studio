@@ -144,6 +144,67 @@ pub fn frame_label(path: &Path) -> String {
     label.replace(['_', '-'], " ")
 }
 
+/// What looks wrong with the site's rasters of values (#985), one sentence each: a GeoTIFF or a
+/// frame that misses the table or covers little of it, one that holds a single value, a nodata
+/// value that was not declared (-9999 shown as data), and frames of one stack on far apart ranges
+/// (mixed units). Datasets that are not GeoTIFFs, and the scene's own rasters, are left alone.
+pub fn check_rasters(site: &Site) -> Vec<String> {
+    let mut out = Vec::new();
+    for name in site.data().keys() {
+        let Ok(files) = frame_files(site, name) else { continue };
+        let files: Vec<PathBuf> = files.into_iter().filter(|p| is_tif(p)).take(48).collect();
+        let mut ranges: Vec<(String, f32, f32)> = Vec::new();
+        for path in &files {
+            let file = path.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string();
+            let what = if files.len() > 1 { format!("{name}: {file}") } else { name.clone() };
+            let field = match read_file(site, name, path) {
+                Ok(field) => field,
+                Err(e) => {
+                    out.push(format!("{what} could not be read: {e}"));
+                    continue;
+                }
+            };
+            let total = field.data.len().max(1);
+            let finite: Vec<f32> = field.data.iter().copied().filter(|v| v.is_finite()).collect();
+            let share = finite.len() as f64 / total as f64;
+            if finite.is_empty() {
+                out.push(format!("{what} has no values on the table: it is somewhere else, or all nodata"));
+                continue;
+            }
+            if share < 0.5 {
+                out.push(format!("{what} covers only {:.0}% of the table", share * 100.0));
+            }
+            let suspicious = finite.iter().filter(|v| **v <= -9998.0 || v.abs() >= 1e30).count();
+            if suspicious > 0 {
+                out.push(format!(
+                    "{what} has {suspicious} cells of -9999 or similar: a nodata value the file does not declare, drawn as data"
+                ));
+            }
+            let (lo, hi) = field.range();
+            if (hi - lo).abs() < f32::EPSILON {
+                out.push(format!("{what} holds one value ({lo}) everywhere"));
+            }
+            ranges.push((file, lo, hi));
+        }
+        // Frames of one stack share a colour scale: ranges that hardly overlap suggest mixed units.
+        if ranges.len() > 1 {
+            let spans: Vec<f32> = ranges.iter().map(|(_, lo, hi)| (hi - lo).max(1e-6)).collect();
+            let widest = spans.iter().copied().fold(0.0_f32, f32::max);
+            let odd = ranges.iter().zip(&spans).any(|((file, lo, hi), span)| {
+                widest / span > 1000.0 || ranges.iter().all(|(other, olo, ohi)| other == file || *hi < *olo || *lo > *ohi)
+            });
+            if odd {
+                let list: Vec<String> = ranges.iter().map(|(file, lo, hi)| format!("{file} {lo:.4} to {hi:.4}")).collect();
+                out.push(format!(
+                    "{name}: its frames run on far apart ranges ({}); check that every frame is in the same unit",
+                    list.join(", ")
+                ));
+            }
+        }
+    }
+    out
+}
+
 /// Samples a raster at the centre of every cell of `grid`.
 pub fn on_grid(raster: &GeoRaster, grid: Grid, projection: &Projection) -> GridField {
     let width = grid.width as usize;
@@ -198,10 +259,15 @@ mod tests {
     /// A 2 m SWEREF99 TM raster around (lon 12, lat 57) whose value is its column number, with
     /// one hole of no data (-9999), as the demo's `pet_HH.tif` files are written.
     fn sweref_tif(path: &Path) {
+        tif_with(path, 0.0, 1.0, true);
+    }
+
+    /// A 400 m square GeoTIFF around the site, `shift_m` east of it, values times `scale`.
+    fn tif_with(path: &Path, shift_m: f64, scale: f32, declared: bool) {
         let (x, y) = Crs::parse("EPSG:3006").unwrap().forward(12.0, 57.0);
         let (width, height) = (200u32, 200u32);
-        let (left, top) = (x - 200.0, y + 200.0);
-        let mut data: Vec<f32> = (0..width * height).map(|i| (i % width) as f32).collect();
+        let (left, top) = (x - 200.0 + shift_m, y + 200.0);
+        let mut data: Vec<f32> = (0..width * height).map(|i| (i % width) as f32 * scale + 1.0).collect();
         data[(100 * width + 100) as usize] = -9999.0;
         let file = std::fs::File::create(path).unwrap();
         let mut encoder = TiffEncoder::new(file).unwrap();
@@ -210,7 +276,16 @@ mod tests {
         image.encoder().write_tag(Tag::ModelTiepointTag, &[0.0, 0.0, 0.0, left, top, 0.0][..]).unwrap();
         let keys: [u16; 16] = [1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, 3006];
         image.encoder().write_tag(Tag::GeoKeyDirectoryTag, &keys[..]).unwrap();
-        image.encoder().write_tag(Tag::GdalNodata, "-9999").unwrap();
+        if declared {
+            image.encoder().write_tag(Tag::GdalNodata, "-9999").unwrap();
+        } else {
+            // A patch of nodata the file does not declare.
+            for row in 80..120 {
+                for col in 80..120 {
+                    data[(row * width + col) as usize] = -9999.0;
+                }
+            }
+        }
         image.write_data(&data).unwrap();
     }
 
@@ -279,6 +354,30 @@ mod tests {
         assert_eq!(frame_files(&site, "one").unwrap().len(), 1, "one file is one frame");
         assert_eq!(frame_label(Path::new("02_upgrade.tif")), "upgrade");
         assert_eq!(frame_label(Path::new("2026.tif")), "2026");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rasters_that_look_wrong_are_warned_about() {
+        let dir = std::env::temp_dir().join(format!("mrs-field-check-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("data/cov")).unwrap();
+        tif_with(&dir.join("data/cov/1_today.tif"), 0.0, 1.0, true);
+        tif_with(&dir.join("data/cov/2_mm.tif"), 0.0, 10_000.0, true);
+        tif_with(&dir.join("data/away.tif"), 5000.0, 1.0, true);
+        tif_with(&dir.join("data/raw.tif"), 0.0, 1.0, false);
+        tif_with(&dir.join("data/good.tif"), 0.0, 1.0, true);
+        let site = site(
+            &dir,
+            r#"{ "cov": "data/cov", "away": "data/away.tif", "raw": "data/raw.tif", "good": "data/good.tif", "roads": "data/roads.geojson" }"#,
+        );
+        let warnings = check_rasters(&site);
+        let about = |name: &str| warnings.iter().filter(|w| w.starts_with(name)).count();
+        assert!(warnings.iter().any(|w| w.starts_with("away has no values")), "{warnings:?}");
+        assert!(warnings.iter().any(|w| w.starts_with("raw has") && w.contains("-9999")), "{warnings:?}");
+        assert!(warnings.iter().any(|w| w.starts_with("cov: its frames run on far apart ranges")), "{warnings:?}");
+        assert_eq!(about("cov"), 1, "{warnings:?}");
+        assert_eq!(about("good"), 0, "{warnings:?}");
+        assert_eq!(about("roads"), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1213,6 +1213,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         if (exe) {
           const result = await runCli(exe, ['validate', dir]);
           cli = { ran: true, ok: result.ok, output: result.output };
+          // Rasters that look wrong (#985): the command line's warnings join the issues.
+          for (const line of result.output.split(/\r?\n/)) {
+            const warned = /^Warning: (.+)$/.exec(line.trim());
+            if (warned) issues.push({ level: 'warning', path: 'data', message: warned[1]! });
+          }
         } else cli.note = 'mrstudio CLI not found; install the MR Studio app or set MRSTUDIO_CLI to also check the scene bake.';
       }
       const errors = issues.filter((i) => i.level === 'error').length;
