@@ -4900,6 +4900,11 @@ declare module "@mrstudio/sdk/propagation" {
     export function obstacles(areas: readonly Area[]): ViewScene;
     /** Whether a point lies inside a footprint (a source on a roof, a speaker in a hall). */
     export function insideObstacle(scene: ViewScene, point: Point): boolean;
+    /**
+     * The scene a source sees: a source inside a footprint stands on its roof (a mast, a speaker on
+     * a stage), so that building is left out and the wave starts at its edge.
+     */
+    export function fromRoof(scene: ViewScene, origin: Point): ViewScene;
     /** How far a wave from `origin` travels in each of `count` directions before a wall, up to `reach` metres. */
     export function openReach(scene: ViewScene, origin: Point, reach: number, count?: number): Float32Array;
     export interface BlockedRingStyle {
@@ -5252,6 +5257,126 @@ declare module "@mrstudio/sdk/area-sound" {
         share: number;
         colour: Rgba;
     }[], alpha: number): void;
+}
+declare module "@mrstudio/sdk/schemes" {
+    export interface CategoryScheme {
+        id: string;
+        label: string;
+        /** The categories in order, with their colours. */
+        classes: {
+            value: string;
+            color: string;
+        }[];
+        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
+        normalise(value: unknown): string | null;
+    }
+    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
+    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
+    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
+    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
+    /** A value's colour in a scheme, or null when the value is not one of its classes. */
+    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
+    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
+    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
+    /**
+     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
+     * `auto` (or nothing) picks the one every value belongs to.
+     */
+    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
+}
+declare module "@mrstudio/sdk/recipe-scales" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
+    export type Paint = string | PaintBy;
+    export interface PaintBy {
+        by: string;
+        /** `category`: one palette colour per value (C5: six shown, the rest grouped). `number`: a ramp. */
+        kind: 'category' | 'number';
+        /** For categories: the colour of each value, when the author picked one. */
+        colors?: Record<string, string>;
+        /** For categories: a scheme of their own (`epc`), `palette` for the table's category colours, or `auto` (the default): a scheme when every value belongs to one (#207). */
+        scheme?: string;
+        /** For numbers: the ramp's name in the palette. Default `sun`. */
+        ramp?: string;
+        /**
+         * For numbers: a smooth ramp, or classes of equal width, equal count, natural breaks (Jenks),
+         * or the author's own edges (`custom`, in `stops`). Default `continuous`.
+         */
+        classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
+        /** How many classes, 2 to 7. Default 5. */
+        count?: number;
+        /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
+        stops?: number[];
+        /**
+         * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
+         * middle, such as 0 or an average, and the two ends spread from it. Default: halfway.
+         */
+        mid?: number;
+    }
+    /** The class edges a numeric paint draws with: the author's own, or worked out from the values. */
+    export function paintBreaks(paint: Pick<PaintBy, 'classes' | 'count' | 'stops'>, values: readonly number[]): number[];
+    /**
+     * Where a value sits on the ramp, 0 to 1. With a middle the two halves stretch apart, so the
+     * middle colour lands on `mid` however lopsided the data is.
+     */
+    export function rampShare(n: number, lo: number, hi: number, mid?: number): number;
+    /** A size in table millimetres: fixed, or spread over a range by a numeric column. */
+    export type Size = number | {
+        by: string;
+        range: [number, number];
+    };
+    type Props = Record<string, any>;
+    /** The numeric values of a column, skipping blanks. */
+    export function columnNumbers(rows: readonly Props[], column: string): number[];
+    /** The distinct values of a column, most common first. */
+    export function columnCategories(rows: readonly Props[], column: string): string[];
+    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
+    export function profileColumns(rows: readonly Props[]): {
+        name: string;
+        kind: 'number' | 'category';
+        distinct: number;
+    }[];
+    /** Class breaks for numbers: the upper bound of each class but the last. */
+    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
+    /**
+     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
+     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
+     * `n - 1` breaks, each the lowest value of the class above it.
+     */
+    export function naturalBreaks(sorted: readonly number[], n: number): number[];
+    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
+    export interface PaintScale {
+        colour(properties: Props): Rgba;
+        legend: {
+            label: string;
+            color: string;
+        }[];
+    }
+    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
+    /** A size scale over the rows, in table mm. */
+    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
+}
+declare module "@mrstudio/sdk/recipe-waves" {
+    import type { Area, Spot } from "@mrstudio/sdk/blocks/sources";
+    import type { View } from "@mrstudio/sdk/blocks/view";
+    import type { ViewScene } from "@mrstudio/sdk/isovist";
+    import type { PaintScale } from "@mrstudio/sdk/recipe-scales";
+    import type { LookMotion } from "@mrstudio/sdk/recipe";
+    /**
+     * Rays from a look's points (#980): cast once against the buildings, or from where the mouse or a
+     * phone puts the source (`source: "pointer"`), cast again when it moves more than a metre.
+     */
+    export function rayLook(spots: readonly Spot[], o: NonNullable<LookMotion['rays']>, scene: ViewScene, mm: number, paint: PaintScale): {
+        draw(view: View, time: number, alpha: number): void;
+    };
+    /**
+     * Sound by area (#984) on an areas look: the shares of each category around the listener, a few
+     * times a second, set the loops' levels; the listening circle shows them.
+     */
+    export function ambienceLook(areas: readonly Area[], o: NonNullable<LookMotion['ambience']>, paint: PaintScale, table: LookMotion['table']): {
+        draw(view: View, time: number, alpha: number): void;
+    };
 }
 declare module "@mrstudio/sdk/event-time" {
     export type EventPeriod = 'all' | 'tonight' | 'weekend' | 'next7' | 'rolling' | 'custom';
@@ -6111,105 +6236,6 @@ declare module "@mrstudio/sdk/spread" {
         private last;
         frame(points: readonly SpreadInput[], room: [number, number], time: number): SpreadOffset[];
     }
-}
-declare module "@mrstudio/sdk/schemes" {
-    export interface CategoryScheme {
-        id: string;
-        label: string;
-        /** The categories in order, with their colours. */
-        classes: {
-            value: string;
-            color: string;
-        }[];
-        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
-        normalise(value: unknown): string | null;
-    }
-    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
-    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
-    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
-    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
-    /** A value's colour in a scheme, or null when the value is not one of its classes. */
-    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
-    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
-    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
-    /**
-     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
-     * `auto` (or nothing) picks the one every value belongs to.
-     */
-    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
-}
-declare module "@mrstudio/sdk/recipe-scales" {
-    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
-    /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
-    export type Paint = string | PaintBy;
-    export interface PaintBy {
-        by: string;
-        /** `category`: one palette colour per value (C5: six shown, the rest grouped). `number`: a ramp. */
-        kind: 'category' | 'number';
-        /** For categories: the colour of each value, when the author picked one. */
-        colors?: Record<string, string>;
-        /** For categories: a scheme of their own (`epc`), `palette` for the table's category colours, or `auto` (the default): a scheme when every value belongs to one (#207). */
-        scheme?: string;
-        /** For numbers: the ramp's name in the palette. Default `sun`. */
-        ramp?: string;
-        /**
-         * For numbers: a smooth ramp, or classes of equal width, equal count, natural breaks (Jenks),
-         * or the author's own edges (`custom`, in `stops`). Default `continuous`.
-         */
-        classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
-        /** How many classes, 2 to 7. Default 5. */
-        count?: number;
-        /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
-        stops?: number[];
-        /**
-         * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
-         * middle, such as 0 or an average, and the two ends spread from it. Default: halfway.
-         */
-        mid?: number;
-    }
-    /** The class edges a numeric paint draws with: the author's own, or worked out from the values. */
-    export function paintBreaks(paint: Pick<PaintBy, 'classes' | 'count' | 'stops'>, values: readonly number[]): number[];
-    /**
-     * Where a value sits on the ramp, 0 to 1. With a middle the two halves stretch apart, so the
-     * middle colour lands on `mid` however lopsided the data is.
-     */
-    export function rampShare(n: number, lo: number, hi: number, mid?: number): number;
-    /** A size in table millimetres: fixed, or spread over a range by a numeric column. */
-    export type Size = number | {
-        by: string;
-        range: [number, number];
-    };
-    type Props = Record<string, any>;
-    /** The numeric values of a column, skipping blanks. */
-    export function columnNumbers(rows: readonly Props[], column: string): number[];
-    /** The distinct values of a column, most common first. */
-    export function columnCategories(rows: readonly Props[], column: string): string[];
-    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
-    export function profileColumns(rows: readonly Props[]): {
-        name: string;
-        kind: 'number' | 'category';
-        distinct: number;
-    }[];
-    /** Class breaks for numbers: the upper bound of each class but the last. */
-    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
-    /**
-     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
-     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
-     * `n - 1` breaks, each the lowest value of the class above it.
-     */
-    export function naturalBreaks(sorted: readonly number[], n: number): number[];
-    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
-    export interface PaintScale {
-        colour(properties: Props): Rgba;
-        legend: {
-            label: string;
-            color: string;
-        }[];
-    }
-    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
-    /** A size scale over the rows, in table mm. */
-    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
 }
 declare module "@mrstudio/sdk/recipe" {
     import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
