@@ -550,6 +550,10 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
         println!("  custom     {}", site.manifest.custom.keys().cloned().collect::<Vec<_>>().join(", "));
     }
     println!("  baked in {:.0} ms", started.elapsed().as_secs_f64() * 1e3);
+    // Rasters of values that look wrong (#985): warned, not refused.
+    for warning in mrs_site::field::check_rasters(&site) {
+        println!("Warning: {warning}");
+    }
     if stats.buildings == 0 && site.manifest.scene.buildings.is_some() {
         bail!("no building falls inside the extent; check origin and extent");
     }
