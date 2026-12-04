@@ -223,6 +223,36 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function rasterPicture',
   },
   {
+    id: 'raster-frames', group: 'visual', name: 'Raster frames',
+    description: 'A folder of GeoTIFFs (01_today.tif, 02_upgrade.tif, or one per hour, height or scenario) played in name order on one shared colour scale, blending or cutting between frames (#979). The controller shows the frame name with Play and When. Coverage maps per scenario, noise by hour, flood depth over time, soil moisture by depth.',
+    usage: "data { dataset: <folder> } + look 'raster' + motion { block: 'timeline', props: { duration_s: 12, hold_s: 3, blend: true } }; GET /api/data/frames?name= lists the frames, /api/data/field?name=&frame=<n> reads one; loadSiteFrames, framesScale, framesAt",
+    detect: 'export function framesAt',
+  },
+  {
+    id: 'blocked-rings', group: 'visual', name: 'Rings stopped by buildings',
+    description: "A pulse on points whose rings stop at walls, so buildings cast a shadow and a faint ring carries on through it (leak) (#981). How a signal, a sound or a blast spreads around blocks rather than through them, from the table's own buildings.",
+    usage: "motion { block: 'pulse', on: <points look>, props: { blocked: true, leak: 0.12 } }; openReach(obstacles(areas), origin, reach), drawBlockedRings",
+    detect: 'export function openReach',
+  },
+  {
+    id: 'direction-wedges', group: 'visual', name: 'Direction wedges',
+    description: 'A soft wedge from each point along a bearing (degrees from north), as wide and long as fixed or by columns; a list such as 30,150,270 gives a wedge for each (#982). Antenna sectors and beams, loudspeakers, cameras, views, wind from a station.',
+    usage: "points look props { direction: '<bearing column>', direction_width: 30 | '<column>', direction_reach_m: 80 | '<column>' }; drawWedge, bearings, bearingAngle",
+    detect: 'export function drawWedge',
+  },
+  {
+    id: 'cast-rays', group: 'visual', name: 'Rays that bounce',
+    description: "Rays leave each point (or the pointer) and reflect off the table's buildings up to three times, fainter at each bounce, with lights travelling along them; aimed at a dataset of targets, only the paths that reach one are kept (#980). How a radio signal, a sound or light gets to a place. A teaching picture, not a simulation: real ray-tracer paths come in as a lines dataset.",
+    usage: "motion { block: 'rays', on: <points look>, props: { rays: 48, bounces: 2, reach_m: 300, keep: 0.6, targets: <data id> | null, speed_mm: 30, width_mm: 0.5, source: 'points' | 'pointer' } }; castRays, drawRays",
+    detect: 'export function castRays',
+  },
+  {
+    id: 'area-sound', group: 'visual', name: 'Sound by area',
+    description: "A looping sound per category of an areas dataset (land use: park, road, water), mixed by how much of each lies within radius_m of a listener, the mouse or a finger on the table or the middle (#984). Moving the pointer moves through the soundscape; a ring shows what is heard. The mix is published as sound_mix and sound_caption for the controller.",
+    usage: "motion { block: 'ambience', on: <fill look>, props: { column: 'landuse', sounds: { park: 'birds.mp3', road: 'traffic.mp3' }, radius_m: 60, volume: 0.8, listener: 'pointer' | 'centre', ring: true } } (sounds in data/sounds/); areaShares, AmbienceStage",
+    detect: 'export class AmbienceStage',
+  },
+  {
     id: 'entity-log', group: 'interaction', name: 'Log of layers on the controller',
     description: "Tap a well or borehole and the controller draws its layers top down from another dataset, coloured by material (clay, sand, rock).",
     usage: "tap-info props.log { data, key, from, to, material, note } (docs/contracts/site.md)",

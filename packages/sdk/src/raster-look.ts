@@ -77,18 +77,20 @@ function hex(n: number): string {
  * class), the cells past a cut-off left empty, and the cells just inside the cut marked for the
  * glow. `field` is a frame of f32 values with NaN where there is no data.
  */
-export function rasterPicture(field: FieldFrame, props: RasterProps, palette: ResolvedPalette): RasterPicture {
+export function rasterPicture(field: FieldFrame, props: RasterProps, palette: ResolvedPalette, shared?: { range: [number, number]; sample: number[] }): RasterPicture {
   const values = field.data;
   let lo = Infinity;
   let hi = -Infinity;
-  for (const v of values) {
-    if (!Number.isFinite(v)) continue;
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
+  if (shared) [lo, hi] = shared.range;
+  else
+    for (const v of values) {
+      if (!Number.isFinite(v)) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
   if (lo > hi) lo = hi = 0;
   const span = hi - lo || 1;
-  const sample = rasterSample(field).map((value) => ({ value }));
+  const sample = (shared?.sample ?? rasterSample(field)).map((value) => ({ value }));
   const paint: Paint = typeof props.color === 'string' ? props.color : ({ ...(props.color as PaintBy), by: 'value', kind: 'number' } as PaintBy);
   const scale = paintScale(paint, sample, palette);
 
@@ -136,4 +138,48 @@ export function rasterPicture(field: FieldFrame, props: RasterProps, palette: Re
     legend.push({ id: 'raster-0', label: props.unit || 'Value', color: `#${hex(r)}${hex(g)}${hex(b)}`, shape: 'fill' });
   }
   return { frame: { ...field, min: 0, max: 1, data }, colormap: { stops }, edge, edgeColormap, legend, range: [lo, hi] };
+}
+
+// ---- Frames (#979) ------------------------------------------------------------------------
+// A raster look over a stack of frames (times, scenarios, heights) plays through them with the
+// Through time motion. Every frame is coloured on one scale, worked out over all of them, so a
+// colour means the same value in every frame and the legend holds still.
+
+/** The range and a sample of values over every frame, for one scale (#979). */
+export function framesScale(frames: readonly Pick<FieldFrame, 'data'>[], most = 4000): { range: [number, number]; sample: number[] } {
+  let lo = Infinity;
+  let hi = -Infinity;
+  const sample: number[] = [];
+  const each = Math.max(1, Math.floor(most / Math.max(1, frames.length)));
+  for (const frame of frames) {
+    for (const v of frame.data) {
+      if (!Number.isFinite(v)) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    sample.push(...rasterSample(frame, each));
+  }
+  if (lo > hi) lo = hi = 0;
+  return { range: [lo, hi], sample };
+}
+
+/**
+ * Where a stack of `count` frames is at `time` seconds: frame `index`, and `blend` (0 to 1) of the
+ * way to the next. It sweeps through them in `duration_s`, holds the last for `hold_s`, then
+ * starts again. `position` (0 to 1, from the controller's When or a slide) holds it instead.
+ */
+export function framesAt(count: number, time: number, o: { duration_s?: number; hold_s?: number; blend?: boolean }, position: number | null = null): { index: number; blend: number } {
+  if (count <= 1) return { index: 0, blend: 0 };
+  let share: number;
+  if (position !== null && Number.isFinite(position)) share = Math.min(1, Math.max(0, position));
+  else {
+    const sweep = Math.max(0.5, Number(o.duration_s) || 12);
+    const hold = Math.max(0, Number(o.hold_s ?? 3));
+    const t = time % (sweep + hold);
+    share = Math.min(1, t / sweep);
+  }
+  const at = share * (count - 1);
+  const index = Math.min(count - 1, Math.floor(at));
+  const blend = index >= count - 1 || o.blend === false ? 0 : at - index;
+  return { index, blend };
 }

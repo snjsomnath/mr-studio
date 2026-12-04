@@ -29,15 +29,20 @@ import {
   placeStepTitles,
   rasterPicture,
   rasterProps,
-  loadSiteField,
+  framesAt,
+  framesScale,
+  loadSiteFrames,
   lookLegend,
   readShapes,
   resolvePalette,
   tableFrame,
   OWN_PERIODS,
+  needsObstacles,
+  obstacles as obstacleScene,
+  AmbienceStage,
 } from '@mrstudio/sdk';
 import { setTableTime, tableTime } from './table-time.ts';
-import type { CompiledLook, CustomLayer, FieldFrame, FieldOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
+import type { ViewScene, RasterPicture, CompiledLook, CustomLayer, FieldFrame, FieldOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
 
 const EMPTY: Shapes = { areas: [], paths: [], spots: [] };
 
@@ -47,7 +52,8 @@ const STRETCH_PACE: Record<string, number> = { tonight: 900, weekend: 3600, next
 
 export function isRasterData(data: RecipeData, site: Pick<SiteInfo, 'data'>): boolean {
   const path = data.path ?? (data.dataset ? site.data?.[data.dataset] : undefined);
-  return typeof path === 'string' && /\.tiff?$/i.test(path);
+  // A GeoTIFF, or a folder of them: hourly rasters, or a stack of frames (#979).
+  return typeof path === 'string' && (/\.tiff?$/i.test(path) || !/\.[a-z0-9]+\/?$/i.test(path));
 }
 /** Seconds a layer takes to fade in when its recipe says `enter: fade` (M4). */
 const FADE_S = 0.8;
@@ -172,53 +178,127 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       const surface = mapSurface(ctx.map.addCanvas('drawing'), frame);
       let recipe: CustomLayer = current()?.custom ?? { name: '' };
       let shapes = new Map<string, Shapes>();
-      /** Rasters of values on the table's grid (#601), by data entry id. */
-      let fields = new Map<string, FieldFrame>();
-      /** Each raster look's coloured field and the glow along its cut, by look id. */
-      const rasters = new Map<string, { main: FieldOverlay; edge: FieldOverlay; key: string; legend: LegendItem[] }>();
+      /** Rasters of values on the table's grid (#601), by data entry id: every frame of a stack (#979), with their labels and one scale. */
+      let fields = new Map<string, { frames: FieldFrame[]; labels: string[]; scale: ReturnType<typeof framesScale> | null }>();
+      /**
+       * Each raster look's coloured field and the glow along its cut, by look id. A stack of frames
+       * (#979) also has `next`, the frame it is fading into, and keeps each frame's picture once made.
+       */
+      const rasters = new Map<string, { main: FieldOverlay; next: FieldOverlay; edge: FieldOverlay; key: string; legend: LegendItem[]; pictures: Map<number, RasterPicture>; shown: [number, number]; props: ReturnType<typeof rasterProps>; data: string }>();
       const fadeOf = () => (recipe.enter === 'fade' ? ease(time / FADE_S) : 1);
       /** Draws the raster looks again: only when their props, the palette or the data changed. */
       const drawRasters = (overrides: Record<string, Record<string, unknown>>) => {
-        const palette = resolvePalette(ctx.site.palette);
         const wanted = new Set<string>();
         for (const block of recipe.look ?? []) {
           if (block.block !== 'raster') continue;
-          const field = block.data ? fields.get(block.data) : undefined;
-          if (!field) continue;
+          const stack = block.data ? fields.get(block.data) : undefined;
+          const field = stack?.frames[0];
+          if (!stack || !field) continue;
           wanted.add(block.id);
           let overlay = rasters.get(block.id);
+          const empty = { colormap: { stops: [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0]] as [number, number, number, number, number][] }, opacity: 0 };
           if (!overlay) {
             overlay = {
-              main: ctx.map.addField(`raster-${block.id}`, { colormap: { stops: [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0]] }, opacity: 0, smooth: false }),
-              edge: ctx.map.addField(`raster-${block.id}-edge`, { colormap: { stops: [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0]] }, opacity: 0, smooth: true, soften: 1.5 }),
+              main: ctx.map.addField(`raster-${block.id}`, { ...empty, smooth: false }),
+              next: ctx.map.addField(`raster-${block.id}-next`, { ...empty, smooth: false }),
+              edge: ctx.map.addField(`raster-${block.id}-edge`, { ...empty, smooth: true, soften: 1.5 }),
               key: '',
               legend: [],
+              pictures: new Map(),
+              shown: [-1, -1],
+              props: rasterProps(block.props),
+              data: block.data!,
             };
             rasters.set(block.id, overlay);
           }
           const props = rasterProps(block.props, overrides[block.id]);
-          const key = JSON.stringify([props, field.revision, field.width, field.height, ctx.site.palette]);
+          const key = JSON.stringify([props, stack.frames.map((f) => [f.revision, f.width, f.height]), ctx.site.palette]);
           if (key === overlay.key) continue;
           overlay.key = key;
-          const picture = rasterPicture(field, props, palette);
+          overlay.props = props;
+          overlay.data = block.data!;
+          // Every frame on one scale (#979), so a colour is the same value in each.
+          overlay.pictures = new Map();
+          overlay.shown = [-1, -1];
+          const picture = framePicture(overlay, 0);
           overlay.legend = picture.legend.map((row) => ({ ...row, id: `${block.id}-${row.id}` }));
-          overlay.main.setStyle({ colormap: picture.colormap, opacity: props.opacity * fadeOf(), smooth: false });
-          overlay.main.set(picture.frame);
-          overlay.edge.setStyle({ colormap: picture.edgeColormap, opacity: picture.edge ? fadeOf() : 0 });
-          if (picture.edge) overlay.edge.set(picture.edge);
+          showFrames(overlay, rasterFrame(block.id, stack.frames.length), true);
         }
         for (const [id, overlay] of rasters) {
           if (wanted.has(id)) continue;
           overlay.main.remove();
+          overlay.next.remove();
           overlay.edge.remove();
           rasters.delete(id);
         }
+      };
+      /** A frame's picture, made once per style (#979). */
+      const framePicture = (overlay: NonNullable<ReturnType<typeof rasters.get>>, index: number): RasterPicture => {
+        let picture = overlay.pictures.get(index);
+        if (!picture) {
+          const stack = fields.get(overlay.data)!;
+          const frame = stack.frames[Math.min(index, stack.frames.length - 1)]!;
+          picture = rasterPicture(frame, overlay.props, resolvePalette(ctx.site.palette), stack.frames.length > 1 && stack.scale ? stack.scale : undefined);
+          overlay.pictures.set(index, picture);
+        }
+        return picture;
+      };
+      /** Where a raster look's frames are now (#979): the Through time motion on it, held by the controller's When. */
+      const rasterFrame = (lookId: string, count: number): { index: number; blend: number } => {
+        if (count <= 1) return { index: 0, blend: 0 };
+        const motion = (recipe.motion ?? []).find((m) => m.on === lookId && m.block === 'timeline');
+        const held = ctx.params.time_play === false ? Number(ctx.params.time_at) / 100 : null;
+        // Without a Through time motion a stack shows its first frame unless the controller holds another.
+        if (!motion) return framesAt(count, 0, { blend: true }, held ?? 0);
+        return framesAt(count, time, motion.props ?? {}, held);
+      };
+      /** Shows frame `at.index` and fades the next one in over it by `at.blend`. */
+      const showFrames = (overlay: NonNullable<ReturnType<typeof rasters.get>>, at: { index: number; blend: number }, restyle = false) => {
+        const alpha = fadeOf();
+        const next = at.blend > 0.001 ? at.index + 1 : -1;
+        if (restyle || overlay.shown[0] !== at.index) {
+          const picture = framePicture(overlay, at.index);
+          overlay.main.setStyle({ colormap: picture.colormap, opacity: overlay.props.opacity * alpha, smooth: false });
+          overlay.main.set(picture.frame);
+          overlay.edge.setStyle({ colormap: picture.edgeColormap, opacity: picture.edge ? alpha : 0 });
+          if (picture.edge) overlay.edge.set(picture.edge);
+        }
+        if (next >= 0 && (restyle || overlay.shown[1] !== next)) {
+          const picture = framePicture(overlay, next);
+          overlay.next.setStyle({ colormap: picture.colormap, smooth: false });
+          overlay.next.set(picture.frame);
+        }
+        overlay.next.setStyle({ opacity: next >= 0 ? overlay.props.opacity * alpha * at.blend : 0 });
+        overlay.shown = [at.index, next];
       };
       /** Street networks that crowds walk on, by dataset name. */
       let streets = new Map<string, Shapes>();
       /** Place motions' other files (streets, buildings, targets, CSV tables), by name. */
       let extraShapes = new Map<string, Shapes>();
       let extraTables = new Map<string, Record<string, unknown>[]>();
+      /** The buildings as obstacles for waves and rays (#980, #981), made once from their shapes. */
+      let walls: { from: Shapes; scene: ViewScene } | null = null;
+      const obstaclesNow = (): ViewScene | undefined => {
+        const b = extraShapes.get('buildings');
+        if (!b) return undefined;
+        if (walls?.from !== b) walls = { from: b, scene: obstacleScene(b.areas) };
+        return walls.scene;
+      };
+      /** North on the table, a unit vector in table metres, for directions (#982). */
+      const north = (() => {
+        const o = ctx.site.origin;
+        const a = frame.toTable([o.lon, o.lat]);
+        const b = frame.toTable([o.lon, o.lat + 0.001]);
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] as [number, number];
+      })();
+      /** Where the mouse or a finger last was on the table, for rays from the pointer (#980). */
+      let pointerAt: [number, number] | null = null;
+      ctx.pointer.on((sample) => {
+        if (sample.phase === 'leave' || sample.phase === 'up') return;
+        if (sample.phase === 'move' && sample.source !== 'mouse' && !sample.pressed) return;
+        pointerAt = [sample.point[0], sample.point[1]];
+      });
       const placeNeeds = () => {
         const datasets = new Set<string>();
         /** Of those, the ones only their shapes are read from (#921). */
@@ -240,6 +320,14 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           if (f.series) csvs.add(f.series);
           if (f.streets) (datasets.add(f.streets), shapesOnly.add(f.streets));
         }
+        // Rays aim at a dataset of points (#980).
+        for (const m of recipe.motion ?? []) {
+          if (m.block !== 'rays' || typeof m.props?.targets !== 'string' || !m.props.targets) continue;
+          datasets.add(m.props.targets);
+          shapesOnly.add(m.props.targets);
+        }
+        // Rings that stop at walls and rays that bounce need the buildings (#980, #981).
+        if (needsObstacles(recipe)) (datasets.add('buildings'), shapesOnly.add('buildings'));
         // A file another motion reads columns from is read whole.
         for (const m of recipe.motion ?? []) if (m.block === 'network' && networkFiles(m.props ?? {}).links) shapesOnly.delete(networkFiles(m.props ?? {}).links!);
         return { datasets: [...datasets], shapesOnly: [...shapesOnly], csvs: [...csvs] };
@@ -251,6 +339,17 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       // the author asked to listen there (#150).
       const sounds = new SoundStage({ audible: hearsSound() });
       ctx.onCleanup(() => sounds.stop());
+      // Sound by area (#984): its loops, and the mix last sent to the controller.
+      const ambience = new AmbienceStage({ audible: hearsSound() });
+      ctx.onCleanup(() => ambience.stop());
+      let mixSent = '';
+      const sendMix = (parts: { label: string; share: number; colour: string }[]) => {
+        const key = JSON.stringify(parts);
+        if (key === mixSent) return;
+        mixSent = key;
+        // As a share per category, for a bars widget or the controller's Now panel.
+        ctx.publish({ sound_mix: parts.length ? parts.map((p) => ({ label: p.label, value: p.share, colour: p.colour })) : null, sound_caption: parts.length ? parts.slice(0, 3).map((p) => `${p.label} ${p.share}%`).join(' · ') : null });
+      };
       let dataKey = '';
       let styleKey = '';
       /** A jump on the time strip while playing (#829), taken by the next frame. */
@@ -273,15 +372,16 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
 
       const loadAll = async () => {
         const next = new Map<string, Shapes>();
-        const nextFields = new Map<string, FieldFrame>();
+        const nextFields = new Map<string, { frames: FieldFrame[]; labels: string[]; scale: ReturnType<typeof framesScale> | null }>();
         await Promise.all(
           (recipe.data ?? []).map(async (data) => {
             // A raster of values (#601) comes from the host already laid on the table's grid.
             if (isRasterData(data, ctx.site)) {
               if (!data.dataset) return;
               try {
-                const field = await loadSiteField(ctx.site, data.dataset);
-                if (field) nextFields.set(data.id, field);
+                // Every frame of a stack (#979); one file is one frame.
+                const { frames, labels } = await loadSiteFrames(ctx.site, data.dataset);
+                if (frames.length) nextFields.set(data.id, { frames, labels, scale: frames.length > 1 ? framesScale(frames) : null });
               } catch (error) {
                 console.warn(`[custom ${recipe.name}] ${data.id}: ${(error as Error).message}`);
               }
@@ -370,6 +470,14 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             const motion = motionFor(recipe, block.id, overrides.motion);
             if (motion.gravity) motion.gravity = { ...motion.gravity, streets: streets.get(String(motion.gravity.network ?? 'roads')) };
             if (motion.sound) motion.sound = { ...motion.sound, stage: sounds };
+            if (motion.ambience) motion.ambience = { ...motion.ambience, stage: ambience, at: () => pointerAt, mix: sendMix };
+            // Waves and rays meet the buildings (#980, #981); rays aim at targets or follow the pointer.
+            const scene = obstaclesNow();
+            if (scene) motion.obstacles = scene;
+            if (motion.rays) {
+              const aim = typeof motion.rays.targets === 'string' ? extraShapes.get(motion.rays.targets) : undefined;
+              motion.rays = { ...motion.rays, aim: aim ? aim.spots.map((s) => s.point) : [], at: () => pointerAt };
+            }
             // Through time (#95): the controller's Play and When hold the sweep where it is put.
             if (motion.timeline) {
               // Things that start and end (#828, #829): the controller picks the period and the pace.
@@ -425,7 +533,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             }
             // A look's own worked-out columns and "where" rule (#669), then the controller's "show only".
             const own = applyLookExpressions((block.data && shapes.get(block.data)) || EMPTY, block.props, vars);
-            return compileLook(block, filterShapes(own, filters[block.id]), palette, mm, { ...motion, table: { width: frame.width, height: frame.height } }, overrides.look[block.id]);
+            return compileLook(block, filterShapes(own, filters[block.id]), palette, mm, { ...motion, table: { width: frame.width, height: frame.height, north } }, overrides.look[block.id]);
           })
           .filter((look): look is CompiledLook => look !== null);
         drawRasters(overrides.look);
@@ -562,9 +670,18 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           for (let k = step; network && k >= 0 && note === null; k--) note = network.notes[k] ?? null;
           ctx.publish({ network_time: network ? (network.labels[step] ?? '') || null : null, network_step: network ? step : null, network_steps: network ? network.steps : null, network_note: note });
         }
+        // A raster look's frames (#979) move on with the play head.
+        let frameLabel: string | null = null;
+        for (const [id, overlay] of rasters) {
+          const stack = fields.get(overlay.data);
+          if (!stack || stack.frames.length <= 1) continue;
+          const at = rasterFrame(id, stack.frames.length);
+          showFrames(overlay, at);
+          frameLabel ??= stack.labels[at.blend > 0.5 ? at.index + 1 : at.index] ?? null;
+        }
         // The year or date on show, for the controller's Now panel (#95).
         const timed = looks.find((look) => look.timeLabel);
-        const label = timed ? timed.timeLabel!(time) : null;
+        const label = timed ? timed.timeLabel!(time) : frameLabel;
         // Where the play head is in the period, for the time strip's marker (#829), to a tenth of a percent.
         const share = timed?.timeShare ? Math.round(timed.timeShare(time) * 1000) / 10 : null;
         sinceTime += dt;
@@ -625,6 +742,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
           setTableTime(tableClock, timed ? timed.timeInstant!(time) : null);
         }
         sounds.audible = hearsSound();
+        ambience.audible = sounds.audible;
         const view = surface.begin(time);
         const alpha = recipe.enter === 'fade' ? ease(time / FADE_S) : 1;
         for (const look of looks) look.draw(view, time, alpha);
@@ -636,6 +754,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             if (!overlay) continue;
             const props = rasterProps(block.props, overrides[block.id]);
             overlay.main.setStyle({ opacity: props.opacity * alpha });
+            if (overlay.shown[1] < 0) overlay.next.setStyle({ opacity: 0 });
             overlay.edge.setStyle({ opacity: props.edge_glow > 0 ? alpha : 0 });
           }
         }

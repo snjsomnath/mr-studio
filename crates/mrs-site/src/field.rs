@@ -4,6 +4,11 @@
 //! The Chalmers demo's CoolPaths study writes its thermal comfort as `pet_08.tif` .. `pet_20.tif`
 //! (EPSG:3006, 2 m). A site lists that folder as a dataset (`"pet": "data/pet"`) and a layer asks
 //! for one hour of it: `GET /api/data/field?name=pet&hour=14`.
+//!
+//! Any other folder of GeoTIFFs is a stack of frames (#979): times, scenarios or heights, in
+//! the order of their names (`coverage_01`, `coverage_02`, … or `a_today`, `b_upgrade`). A
+//! custom layer's raster look plays through them: `GET /api/data/frames?name=x` lists them and
+//! `GET /api/data/field?name=x&frame=2` gives one.
 
 use std::path::{Path, PathBuf};
 
@@ -75,8 +80,7 @@ fn hourly_file(dir: &Path, hour: u32) -> Option<PathBuf> {
         .ok()?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
-            let tif =
-                p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"));
+            let tif = is_tif(p);
             let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
             // `pet_14`, `pet-14`, `14`: the hour is the last two digits, not part of a longer number.
             let before = stem.len().checked_sub(3).and_then(|i| stem.as_bytes().get(i).copied());
@@ -85,6 +89,59 @@ fn hourly_file(dir: &Path, hour: u32) -> Option<PathBuf> {
         .collect();
     found.sort();
     found.into_iter().next()
+}
+
+/// Whether a path is a GeoTIFF, by its extension.
+fn is_tif(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"))
+}
+
+/// A file name split into runs of digits and the rest, so `f2` sorts before `f10`.
+fn natural_key(name: &str) -> Vec<(u8, u64, String)> {
+    let mut out = Vec::new();
+    let mut chars = name.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        let digits = c.is_ascii_digit();
+        let mut run = String::new();
+        while let Some(&c) = chars.peek() {
+            if c.is_ascii_digit() != digits {
+                break;
+            }
+            run.push(c);
+            chars.next();
+        }
+        out.push(if digits { (0, run.parse().unwrap_or(u64::MAX), run) } else { (1, 0, run.to_lowercase()) });
+    }
+    out
+}
+
+/// The frames of a dataset (#979): the GeoTIFFs of its folder in the natural order of their
+/// names, or the dataset itself when it is one file.
+pub fn frame_files(site: &Site, name: &str) -> Result<Vec<PathBuf>, String> {
+    let relative = site.data().get(name).cloned().ok_or_else(|| format!("the site has no '{name}' dataset"))?;
+    let path = site.resolve(&relative).ok_or_else(|| format!("'{relative}' is outside the site folder"))?;
+    if path.is_file() {
+        return Ok(vec![path]);
+    }
+    if !path.is_dir() {
+        return Err(format!("'{relative}' does not exist"));
+    }
+    let mut found: Vec<PathBuf> = std::fs::read_dir(&path)
+        .map_err(|e| format!("'{relative}': {e}"))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_file() && is_tif(p))
+        .collect();
+    found.sort_by_cached_key(|p| natural_key(p.file_stem().and_then(|s| s.to_str()).unwrap_or_default()));
+    Ok(found)
+}
+
+/// What a frame is called on the controller: its file name without the extension, with `_`
+/// and `-` as spaces and a number in front (the sort order) left out: `02_upgrade` is "upgrade".
+pub fn frame_label(path: &Path) -> String {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    let trimmed = stem.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['_', '-', ' ', '.']);
+    let label = if trimmed.is_empty() { stem } else { trimmed };
+    label.replace(['_', '-'], " ")
 }
 
 /// Samples a raster at the centre of every cell of `grid`.
@@ -103,6 +160,17 @@ pub fn on_grid(raster: &GeoRaster, grid: Grid, projection: &Projection) -> GridF
 /// Reads a dataset (for `hour`, when it is a folder of hourly rasters) onto the site grid.
 pub fn read(site: &Site, name: &str, hour: Option<u32>) -> Result<Option<GridField>, String> {
     let Some(path) = dataset_file(site, name, hour)? else { return Ok(None) };
+    read_file(site, name, &path).map(Some)
+}
+
+/// Reads frame `frame` of a dataset (#979) onto the site grid. `Ok(None)` past its last frame.
+pub fn read_frame(site: &Site, name: &str, frame: u32) -> Result<Option<GridField>, String> {
+    let Some(path) = frame_files(site, name)?.into_iter().nth(frame as usize) else { return Ok(None) };
+    read_file(site, name, &path).map(Some)
+}
+
+/// Reads one GeoTIFF of a dataset onto the site grid.
+pub fn read_file(site: &Site, name: &str, path: &Path) -> Result<GridField, String> {
     // The scene's rasters may name their coordinate system in site.json, for files that do not.
     let scene = &site.manifest.scene;
     let crs = match name {
@@ -113,11 +181,11 @@ pub fn read(site: &Site, name: &str, hour: Option<u32>) -> Result<Option<GridFie
     .and_then(crate::Crs::parse);
     // A dataset raster that only cites its grid is placed as it was when it was added (#601).
     let raster = match crs {
-        Some(crs) => GeoRaster::read(&path, Some(crs)),
-        None => crate::import::read_on_table(site, &path).map(|(raster, _)| raster),
+        Some(crs) => GeoRaster::read(path, Some(crs)),
+        None => crate::import::read_on_table(site, path).map(|(raster, _)| raster),
     }
     .map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(Some(on_grid(&raster, site.grid(), &site.projection())))
+    Ok(on_grid(&raster, site.grid(), &site.projection()))
 }
 
 #[cfg(test)]
@@ -191,6 +259,26 @@ mod tests {
         let site = site(&dir, r#"{ "comfort": "data/utci.tif" }"#);
         assert!(read(&site, "comfort", Some(3)).unwrap().is_some());
         assert!(read(&site, "comfort", None).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_of_rasters_is_a_stack_of_frames_in_name_order() {
+        let dir = std::env::temp_dir().join(format!("mrs-field-frames-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("data/cov")).unwrap();
+        for name in ["f10_late", "f2_mid", "f1_early"] {
+            sweref_tif(&dir.join(format!("data/cov/{name}.tif")));
+        }
+        std::fs::write(dir.join("data/cov/notes.txt"), "not a frame").unwrap();
+        let site = site(&dir, r#"{ "cov": "data/cov", "one": "data/cov/f1_early.tif" }"#);
+        let frames = frame_files(&site, "cov").unwrap();
+        let labels: Vec<String> = frames.iter().map(|p| frame_label(p)).collect();
+        assert_eq!(labels, ["f1 early", "f2 mid", "f10 late"]);
+        assert!(read_frame(&site, "cov", 2).unwrap().is_some());
+        assert!(read_frame(&site, "cov", 3).unwrap().is_none(), "past the last frame");
+        assert_eq!(frame_files(&site, "one").unwrap().len(), 1, "one file is one frame");
+        assert_eq!(frame_label(Path::new("02_upgrade.tif")), "upgrade");
+        assert_eq!(frame_label(Path::new("2026.tif")), "2026");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

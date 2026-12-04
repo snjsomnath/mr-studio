@@ -40,6 +40,8 @@ export * from './networks.ts';
 export * from './voices.ts';
 export * from './audio.ts';
 export * from './isovist.ts';
+export * from './propagation.ts';
+export * from './area-sound.ts';
 export * from './schemes.ts';
 export * from './hero.ts';
 export * from './transition.ts';

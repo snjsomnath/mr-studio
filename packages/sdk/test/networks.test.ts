@@ -64,8 +64,8 @@ test('the energy network test data plays a day without problems, and draws', () 
   const frame = tableFrame(site);
   const files = makeTestData('network', site, 5);
   assert.deepEqual(files.map((f) => f.suffix), ['', '-links', '-series']);
-  const shapes = readShapes(JSON.parse(files[0]!.text) as GeoJsonCollection, frame);
-  const table = (suffix: string) => parseCsv(files.find((f) => f.suffix === suffix)!.text);
+  const shapes = readShapes(JSON.parse(files[0]!.text as string) as GeoJsonCollection, frame);
+  const table = (suffix: string) => parseCsv(files.find((f) => f.suffix === suffix)!.text as string);
   const data = networkData(shapes.spots, { linkRows: table('-links'), series: table('-series') }, { note: 'note' });
   assert.deepEqual(data.problems, []);
   assert.equal(data.steps, 24);

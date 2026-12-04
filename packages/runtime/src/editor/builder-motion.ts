@@ -20,7 +20,56 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     timeline: ['Through time', 'Plays the layer through time: features appear when their date comes, or their values change from one year to the next.'],
     sound: ['Sound', 'Points with a sound file (WAV, MP3, OGG) send out rings as they sound, like the bird-sounds demo. The table plays the sound.'],
     network: ['Network of flows', 'The points are nodes joined by links: flows run along them, as wide and quick as a time series says, rings show which nodes give and take, and gauges fill. Energy, heat, water or people.'],
+    rays: ['Cast rays', 'Rays leave each point and bounce off the buildings, fainter at each bounce, with lights travelling along them: how a radio signal, a sound or light reaches a place.'],
+    ambience: ['Sound by area', 'A sound for each kind of area (park, road, water), blended by how much of each is around the listener: move the mouse or a finger and hear the place change.'],
     place: ['Place motion', 'Twenty-two ways to bring places alive, from ripples and orbiters to gravity wells that bend the streets, plus six event effects that follow when each event is on. Pick one, then tune it.'],
+  };
+  /** The rows of sound by area (#984): the column, a sound per value, the listener and the circle. */
+  const ambienceRows = (look: RecipeBlock, p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void): HTMLElement[] => {
+    const rows: HTMLElement[] = [];
+    const column = el('select');
+    column.setAttribute('aria-label', 'Sound by');
+    const per = el('div', 'lb-sub');
+    let values: string[] = [];
+    const fill = async () => {
+      const sounds = ((await fetch('/api/data/sounds').then((r) => r.json()).catch(() => ({ sounds: [] }))) as { sounds: string[] }).sounds ?? [];
+      const names = sounds.map((path) => path.replace(/^data\/sounds\//, ''));
+      per.replaceChildren(
+        ...values.slice(0, 12).map((value) => {
+          const pick = el('select');
+          pick.setAttribute('aria-label', `Sound for ${value}`);
+          pick.append(Object.assign(el('option'), { value: '', textContent: 'Silent' }));
+          for (const n of names) pick.append(Object.assign(el('option'), { value: n, textContent: n, selected: n === p.sounds?.[value] }));
+          pick.addEventListener('change', () => {
+            const next = { ...(p.sounds ?? {}) };
+            if (pick.value) next[value] = pick.value;
+            else delete next[value];
+            set('sounds', next);
+          });
+          return field(value, pick);
+        }),
+        el('p', 'lb-hint', names.length ? 'Add more with "Add sounds" in the Sound motion of a points layer, or Insert › Sound.' : 'This table has no sounds yet: add MP3 or WAV files first.'),
+      );
+    };
+    void shapes(look).then((s) => {
+      const rowsOf = (s?.areas ?? []).map((x) => (x.properties ?? {}) as Record<string, unknown>);
+      const columns = profileColumns(rowsOf).filter((c) => c.kind === 'category');
+      if (!p.column) p.column = columns[0]?.name ?? null;
+      column.replaceChildren(...columns.map((c) => Object.assign(el('option'), { value: c.name, textContent: c.name, selected: c.name === p.column })));
+      values = [...new Set(rowsOf.map((r) => String(r[p.column] ?? '')).filter(Boolean))];
+      void fill();
+    });
+    column.addEventListener('change', () => {
+      set('column', column.value);
+      set('sounds', {});
+      redraw();
+    });
+    rows.push(field('Sound by', column), per);
+    rows.push(field('Hears around', slider(p.radius_m ?? 60, 10, 300, 5, ' m', (v) => set('radius_m', v))));
+    rows.push(field('Volume', slider(Math.round((p.volume ?? 0.8) * 100), 0, 100, 5, ' %', (v) => set('volume', v / 100))));
+    rows.push(field('Listener', segmented([['pointer', 'The pointer'], ['centre', 'The middle']] as const, p.listener === 'centre' ? 'centre' : 'pointer', (v) => set('listener', v), 'Listener')));
+    rows.push(field('Listening circle', toggle(p.ring ?? true, (v) => set('ring', v), 'Listening circle')));
+    return rows;
   };
   /** The rows of a sound motion (#150): where the sounds come from, how they play and the rings. */
   const soundRows = (look: RecipeBlock, p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void): HTMLElement[] => {
@@ -274,6 +323,19 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
             rows.push(field('Reach', slider(p.size_mm ?? 14, 4, 40, 1, ' mm', (v) => set('size_mm', v))));
             if (look.block === 'points') rows.push(field('Rings', slider(p.rings ?? 2, 1, 4, 1, '', (v) => set('rings', v))));
             rows.push(field('Direction', segmented([['out', 'Outward'], ['in', 'Inward']] as const, (p.direction ?? 1) > 0 ? 'out' : 'in', (v) => set('direction', v === 'out' ? 1 : -1), 'Direction')));
+            if (look.block === 'points') {
+              // Rings that stop at walls (#981): the buildings cast a shadow; a faint ring carries on in it.
+              const leakRow = el('div', 'lb-sub');
+              const drawLeak = () => {
+                leakRow.hidden = !p.blocked;
+                leakRow.replaceChildren(field('Through walls', slider(Math.round((p.leak ?? 0.12) * 100), 0, 60, 1, ' %', (v) => set('leak', v / 100))));
+              };
+              rows.push(field('Stopped by buildings', toggle(Boolean(p.blocked), (v) => {
+                set('blocked', v);
+                drawLeak();
+              }, 'Stopped by buildings')), leakRow);
+              drawLeak();
+            }
           } else if (name === 'draw-in') {
             rows.push(field('Takes', slider(p.duration_s ?? 1.2, 0.6, 8, 0.1, ' s', (v) => set('duration_s', v))));
             rows.push(field('One by one', toggle(p.stagger ?? true, (v) => set('stagger', v), 'One by one')));
@@ -307,6 +369,27 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
             });
             weight.addEventListener('change', () => set('weight', weight.value || null));
             rows.push(field('Pull by', weight));
+          } else if (name === 'timeline' && look.block === 'raster') {
+            // A stack of rasters (#979): a folder of GeoTIFFs, one per time, scenario or height, played in name order.
+            rows.push(field('Through all in', slider(p.duration_s ?? 12, 2, 120, 1, ' s', (v) => set('duration_s', v))));
+            rows.push(field('Hold the last', slider(p.hold_s ?? 3, 0, 20, 1, ' s', (v) => set('hold_s', v))));
+            rows.push(field('Between frames', segmented([['blend', 'Blend'], ['cut', 'Cut']] as const, p.blend === false ? 'cut' : 'blend', (v) => set('blend', v === 'blend'), 'Between frames')));
+            rows.push(el('p', 'lb-hint', 'Plays a folder of GeoTIFFs in the order of their names (01_today.tif, 02_upgrade.tif): times, scenarios or heights, all on one colour scale. The controller shows the frame\'s name, with Play and When to hold one.'));
+          } else if (name === 'rays') {
+            rows.push(field('Rays', slider(p.rays ?? 48, 4, 360, 4, '', (v) => set('rays', v))));
+            rows.push(field('Bounces', slider(p.bounces ?? 2, 0, 3, 1, '', (v) => set('bounces', v))));
+            rows.push(field('Reach', slider(p.reach_m ?? 300, 20, 2000, 10, ' m', (v) => set('reach_m', v))));
+            rows.push(field('Kept at a bounce', slider(Math.round((p.keep ?? 0.6) * 100), 10, 100, 5, ' %', (v) => set('keep', v / 100))));
+            rows.push(field('Lights', slider(p.speed_mm ?? 30, 0, 120, 5, ' mm/s', (v) => set('speed_mm', v))));
+            rows.push(field('Width', slider(p.width_mm ?? 0.5, 0.2, 2, 0.1, ' mm', (v) => set('width_mm', v))));
+            rows.push(field('From', segmented([['points', 'Each point'], ['pointer', 'The pointer']] as const, p.source === 'pointer' ? 'pointer' : 'points', (v) => set('source', v), 'Rays from')));
+            const aim = el('select');
+            aim.append(Object.assign(el('option'), { value: '', textContent: 'All round' }));
+            for (const d of vectorDatasets(host.store)) aim.append(Object.assign(el('option'), { value: d.name, textContent: `Towards ${d.name}`, selected: d.name === p.targets }));
+            aim.addEventListener('change', () => set('targets', aim.value || null));
+            rows.push(field('Aim', aim), el('p', 'lb-hint', 'Aimed at a dataset of points, only the paths that reach one are kept: the ways a signal gets to each listener. The buildings are the table\'s own.'));
+          } else if (name === 'ambience') {
+            rows.push(...ambienceRows(look, p, set, () => draw()));
           } else if (name === 'timeline') {
             // Two ways through time (#95): features appear when their date comes, or their values
             // change from one column to the next (pop_2000, pop_2010…) and the colour or size follows.
@@ -456,7 +539,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
         };
         const on = toggle(Boolean(existing), (checked) => {
           recipe.motion = recipe.motion!.filter((m) => !(m.on === look.id && m.block === name));
-          if (checked) recipe.motion!.push({ id: `${look.id}-${name}`, block: name, on: look.id, props: name === 'place' ? { motion: 'ripples' } : name === 'sound' ? { trigger: 'chorus' } : name === 'network' ? {} : { ...(MOTION_DEFAULTS as Record<string, object>)[name] } });
+          if (checked) recipe.motion!.push({ id: `${look.id}-${name}`, block: name, on: look.id, props: name === 'place' ? { motion: 'ripples' } : name === 'sound' ? { trigger: 'chorus' } : name === 'network' ? {} : name === 'timeline' && look.block === 'raster' ? { duration_s: 12, hold_s: 3, blend: true } : { ...(MOTION_DEFAULTS as Record<string, object>)[name] } });
           save();
           draw();
         }, title);

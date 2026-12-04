@@ -307,7 +307,7 @@ const SYNONYMS: Record<string, string[]> = {
   public: ['square', 'street', 'life'], space: ['square', 'street'], green: ['tree', 'trees', 'green'], trees: ['tree', 'green'],
   story: ['sequence', 'slideshow', 'guided'], workshop: ['sequence', 'sketch', 'guided'], tour: ['slideshow', 'guided', 'sequence'],
   history: ['old', 'historic', 'photo', 'before'], then: ['history', 'before', 'swipe'], now: ['today'], hidden: ['under', 'reveal', 'x-ray'], underground: ['under', 'reveal'],
-  noise: ['sound', 'soundscape'], sound: ['soundscape', 'sound'], night: ['light', 'lights', 'dark'],
+  noise: ['sound', 'soundscape', 'raster', 'rays'], signal: ['rays', 'coverage', 'antenna', 'raster'], radio: ['rays', 'antenna', 'direction', 'coverage'], antenna: ['direction', 'wedge', 'rays', 'beam'], coverage: ['raster', 'frames'], propagation: ['rays', 'blocked', 'bounce'], beam: ['direction', 'wedge'], wave: ['rays', 'pulse', 'blocked'], landuse: ['sound', 'area'], ambience: ['sound', 'area'], scenario: ['frames', 'raster', 'swipe'], sound: ['soundscape', 'sound'], night: ['light', 'lights', 'dark'],
 };
 
 export function tokens(text: string): string[] {

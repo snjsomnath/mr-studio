@@ -3632,6 +3632,19 @@ declare module "@mrstudio/sdk/data" {
      * the raster has no data. Null when a folder has no raster for `hour`.
      */
     export function loadSiteField(site: Pick<SiteInfo, 'data'>, name: string, hour?: number, signal?: AbortSignal): Promise<FieldFrame | null>;
+    /** A stack of rasters (#979): times, scenarios or heights, each with the label the controller shows. */
+    export interface FieldFrames {
+        labels: string[];
+        frames: FieldFrame[];
+    }
+    /** The most frames a stack loads: a day by the hour, two days, or a long list of scenarios. */
+    export const MOST_FRAMES = 48;
+    /**
+     * Loads every frame of a raster dataset (#979): the GeoTIFFs of a folder in the order of their
+     * names (`01_today.tif`, `02_upgrade.tif`), or one file as a single frame. Labels come from the
+     * file names, with a leading number and `_` left out. At most `MOST_FRAMES`.
+     */
+    export function loadSiteFrames(site: Pick<SiteInfo, 'data'>, name: string, signal?: AbortSignal): Promise<FieldFrames>;
 }
 declare module "@mrstudio/sdk/table-space" {
     import type { CanvasOverlay } from "@mrstudio/sdk/layer";
@@ -4774,6 +4787,472 @@ declare module "@mrstudio/sdk/palette" {
      */
     export function projectionWarning(hex: string): string | null;
 }
+declare module "@mrstudio/sdk/isovist" {
+    import type { Point } from "@mrstudio/sdk/blocks/geo";
+    import type { XY } from "@mrstudio/sdk/table-space";
+    /** A building footprint: rings in table metres, outer first. */
+    export interface ViewBuilding {
+        rings: XY[][];
+        /** What kind of building it is (the demo's `objekttyp`), for the view's breakdown. */
+        type: string;
+    }
+    /** A tree crown: a circle in table metres. */
+    export interface ViewTree {
+        x: number;
+        y: number;
+        r: number;
+    }
+    export interface ViewScene {
+        readonly buildings: readonly ViewBuilding[];
+        readonly trees: readonly ViewTree[];
+        /** Indices of the buildings and trees whose boxes touch a grid cell. */
+        readonly cell: number;
+        readonly buildingCells: Map<string, number[]>;
+        readonly treeCells: Map<string, number[]>;
+        /** Each building's box: min x, min y, max x, max y. */
+        readonly boxes: Float64Array;
+    }
+    export interface ViewOptions {
+        /** How far the eye reaches, in metres. Default 200. */
+        radius_m?: number;
+        /** The field of view in degrees; 360 for all round. Default 120. */
+        fov_deg?: number;
+        /** The direction the person faces, in radians in table space (0 = right, π/2 = down). */
+        heading?: number;
+        /** Rays cast across the field of view. Default 180. */
+        rays?: number;
+        /** Whether tree crowns block the view. Default true. */
+        trees?: boolean;
+    }
+    export type RayHit = 'open' | 'building' | 'tree';
+    export interface Ray {
+        angle: number;
+        dist: number;
+        hit: RayHit;
+        /** The building or tree it stopped at, else -1. */
+        index: number;
+    }
+    export interface ViewStats {
+        /** Rays cast. */
+        rays: number;
+        open: number;
+        trees: number;
+        buildings: number;
+        /** Building rays by building type. */
+        byType: Record<string, number>;
+        /** Share of rays that end in a tree crown: the green view factor, 0 to 1. */
+        gvf: number;
+        /** Share of rays that reach the edge of sight. */
+        openShare: number;
+        /** How many different buildings and trees are seen. */
+        seenBuildings: number;
+        seenTrees: number;
+    }
+    export interface Isovist {
+        origin: XY;
+        /** The edge of what is seen, in table metres. Starts and ends at the origin for a cone. */
+        polygon: XY[];
+        rays: Ray[];
+        seenBuildings: number[];
+        seenTrees: number[];
+        stats: ViewStats;
+    }
+    /** Indexes buildings and trees once, so each view only looks at what is near. */
+    export function viewScene(buildings: readonly ViewBuilding[], trees: readonly ViewTree[], cell?: number): ViewScene;
+    /** Distance along a ray (unit direction dx, dy) to a segment, or Infinity. */
+    function raySegment(ox: number, oy: number, dx: number, dy: number, ax: number, ay: number, bx: number, by: number): number;
+    /** The buildings whose boxes touch a rectangle in table metres (for rays and walls, #980). */
+    export function buildingsNear(scene: ViewScene, minX: number, minY: number, maxX: number, maxY: number): number[];
+    /** Distance along a ray (unit direction) to a segment, or Infinity (#980). */
+    export const rayToSegment: typeof raySegment;
+    /** Whether a point is inside a building (outside its holes). */
+    export function insideBuilding(scene: ViewScene, [x, y]: Point): boolean;
+    /** The point itself when it is outside every building, else the nearest one outside (5 m rings, 16 directions). */
+    export function outsideBuildings(scene: ViewScene, point: Point, reach?: number): XY;
+    /** Casts the view from `origin`. */
+    export function isovist(scene: ViewScene, origin: Point, options?: ViewOptions): Isovist;
+    /** The crown radius of a tree the demo's way: a given crown, else 2 m plus 0.3 m per metre of height. */
+    export function crownRadius(properties: Record<string, unknown>, fallback_m?: number): number;
+    /**
+     * One step of the demo's follow: a placed viewer stays put until the cursor is `threshold`
+     * metres away, then closes `speed` of the gap per step (60 steps a second).
+     */
+    export function follow(viewer: Point, cursor: Point, dt: number, threshold?: number, speed?: number): XY;
+    /** The compass bearing (degrees, 0 = north) of a direction in table space, for a table turned by `rotation_deg`. */
+    export function compassBearing(heading: number, rotation_deg: number): number;
+    /**
+     * Whether a view has moved enough to be worth sending on: the demo sends Street View a new
+     * place after 3 m or 15° of turning.
+     */
+    export function viewMoved(last: {
+        point: Point;
+        bearing: number;
+    } | null, point: Point, bearing: number, metres?: number, degrees?: number): boolean;
+}
+declare module "@mrstudio/sdk/propagation" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    import type { Point } from "@mrstudio/sdk/blocks/geo";
+    import type { Area } from "@mrstudio/sdk/blocks/sources";
+    import type { View } from "@mrstudio/sdk/blocks/view";
+    import type { ViewScene } from "@mrstudio/sdk/isovist";
+    import type { XY } from "@mrstudio/sdk/table-space";
+    /** Building footprints (areas in table metres) as obstacles for waves and rays. */
+    export function obstacles(areas: readonly Area[]): ViewScene;
+    /** Whether a point lies inside a footprint (a source on a roof, a speaker in a hall). */
+    export function insideObstacle(scene: ViewScene, point: Point): boolean;
+    /** How far a wave from `origin` travels in each of `count` directions before a wall, up to `reach` metres. */
+    export function openReach(scene: ViewScene, origin: Point, reach: number, count?: number): Float32Array;
+    export interface BlockedRingStyle {
+        colour: Rgba;
+        /** The furthest a ring travels, in metres. */
+        radius_m: number;
+        /** +1 out, -1 in. */
+        direction: number;
+        count: number;
+        period: number;
+        level: number;
+        /** Line width in pixels. */
+        width: number;
+        /** How bright a ring is in the shadow behind a wall, 0 to 1 (what gets through). */
+        leak: number;
+    }
+    /**
+     * Rings from `centre` that are bright where the wave has a clear line from the source and faint
+     * (`leak`) in the shadow behind a wall. `reach` is `openReach` for the centre, in metres per
+     * direction, angle 0 along +x and turning towards +y (the table's down).
+     */
+    export function drawBlockedRings(view: View, centre: Point, reach: Float32Array, style: BlockedRingStyle, phase?: number): void;
+    export interface RaysProps {
+        /** Rays cast all round from each point, or towards each target when `targets` is set. */
+        rays: number;
+        /** Reflections off facades, 0 to 3. */
+        bounces: number;
+        /** How far a ray travels in all, in metres, before it is spent. */
+        reach_m: number;
+        /** Each bounce keeps this share of the brightness (a facade takes the rest). */
+        keep: number;
+        /** A site dataset of points to aim at: only the paths that pass within `catch_m` of one are kept. */
+        targets: string | null;
+        catch_m: number;
+        /** Lights travelling along the rays, in table millimetres a second (0: none). */
+        speed_mm: number;
+        /** The width of a ray at the source, in table millimetres. */
+        width_mm: number;
+        /** `points`: from each point of the look. `pointer`: from where the mouse or a phone puts the source. */
+        source: 'points' | 'pointer';
+    }
+    export const RAYS_DEFAULTS: RaysProps;
+    /** One ray's way: the points it passes (source, each bounce, its end) and the brightness of each leg. */
+    export interface RayPath {
+        points: XY[];
+        levels: number[];
+        /** Metres along the whole path, to where each leg starts. */
+        starts: number[];
+        length: number;
+        /** The point it came from, by index in the look. */
+        from: number;
+    }
+    /**
+     * Casts rays from `origin` against the footprints, reflecting off each facade (angle in equals
+     * angle out) up to `bounces` times, until `reach_m` metres are spent. With `targets`, only the
+     * paths that pass within `catch_m` of a target are kept, cut where they reach it.
+     */
+    export function castRays(scene: ViewScene, origin: Point, o?: Partial<RaysProps>, targets?: readonly Point[], from?: number): RayPath[];
+    /**
+     * Draws ray paths: each leg a thin line, fainter after each bounce, with a glow, and lights that
+     * travel out from the source. `width` and `speed` are in pixels and metres a second.
+     */
+    export function drawRays(view: View, paths: readonly RayPath[], colour: (path: RayPath) => Rgba, o: {
+        width: number;
+        alpha: number;
+        speed: number;
+        time: number;
+        reveal?: number;
+    }): void;
+    /**
+     * Bearings in a feature's column, in degrees clockwise from north: one number, or several
+     * (`30,150,270`, a three-sector mast). Empty when the column holds none.
+     */
+    export function bearings(value: unknown): number[];
+    /**
+     * A soft wedge from `centre` (pixels) along a table angle (radians, 0 along +x, turning towards
+     * +y), `half` radians either side and `length` pixels long: bright at the source, fading out, with
+     * a brighter line down its middle.
+     */
+    export function drawWedge(view: View, centre: readonly [number, number], angle: number, half: number, length: number, colour: Rgba, alpha: number): void;
+    /**
+     * The table angle of a compass bearing (degrees clockwise from north), given `north`, the unit
+     * vector of north in table metres (x right, y down).
+     */
+    export function bearingAngle(bearing_deg: number, north: Point): number;
+}
+declare module "@mrstudio/sdk/audio" {
+    /** How a sound motion plays its points' sounds. */
+    export interface SoundProps {
+        /** The column naming each point's sound file (`blackbird.mp3`, or a path in the site folder). */
+        column: string | null;
+        /** One sound for every point, when there is no column. */
+        file: string | null;
+        /** `chorus`: a few at a time, at random, as in the bird demo. `loop`: every point, always. `tap`: only when asked (a tap, a card, a step). */
+        trigger: 'chorus' | 'loop' | 'tap';
+        /** For a chorus: how many play at once, and the quiet between one ending and the next starting. */
+        voices: number;
+        gap_s: number;
+        /** 0 to 1. */
+        volume: number;
+        /** How far a ring travels before it fades, in table mm (E5), and its width at the loudest. */
+        reach_mm: number;
+        width_mm: number;
+        /** How readily a rise in loudness counts as a call that sends out a ring: 0 calm, 1 eager. */
+        sensitivity: number;
+        /** A closed waveform round each point while it plays, drawn from the sound itself (#555). */
+        waveform: boolean;
+        /** How far the waveform swings out at the loudest, in table mm. */
+        wave_mm: number;
+    }
+    export const SOUND_DEFAULTS: SoundProps;
+    /** Columns that look like they name sound files. */
+    export function soundColumns(rows: readonly (Record<string, unknown> | undefined)[]): string[];
+    /** Where a point's sound is, relative to the site folder, or null when it has none. */
+    export function soundPath(row: Record<string, unknown> | undefined, props: Pick<SoundProps, 'column' | 'file'>): string | null;
+    /** What to call a point's sound on the controller: its name, species or label, else its file name. */
+    export function soundLabel(row: Record<string, unknown> | undefined, path: string | null): string;
+    /** A sound reduced to what the rings need, every `step` seconds. */
+    export interface SoundProfile {
+        duration: number;
+        step: number;
+        /** 0 to 1, the loudest window being 1. */
+        loudness: Float32Array;
+        /** 0 to 1: low and dull to high and bright (zero crossings per window). */
+        brightness: Float32Array;
+    }
+    /** Analyses mono samples. Windows are 20 ms. */
+    export function analyseSound(samples: Float32Array, sampleRate: number, step?: number): SoundProfile;
+    /**
+     * The waveform the table draws round a playing point (#555): the sound's last `span` seconds
+     * before `at`, wrapped round a circle. The newest moment sits at the top and the past runs down
+     * both sides, so the ring closes without a seam. `n` values, each the loudness at that moment,
+     * with the zero crossings (brightness) as a fine ripple so high song shimmers and low sound swells.
+     */
+    export function waveformRing(profile: SoundProfile, at: number, span: number, n: number, out?: Float32Array): Float32Array;
+    /** The profile at `t` seconds into the sound. */
+    export function profileAt(profile: SoundProfile, t: number): {
+        loudness: number;
+        brightness: number;
+    };
+    /**
+     * Finds calls in a loudness stream: a rise well above the recent average, no sooner than
+     * `refractory` seconds after the last. Each call sends out one ring.
+     */
+    export class PeakFinder {
+        private average;
+        private last;
+        /** A call has to fall away before the next one counts, so a held note is one call. */
+        private armed;
+        private readonly refractory;
+        private readonly rise;
+        constructor(sensitivity?: number, refractory?: number);
+        push(level: number, time: number, dt: number): boolean;
+    }
+    /**
+     * Picks which points start now. A chorus keeps up to `voices` going, one at a time with a
+     * gap after each ends, never the same point twice in a row. A loop starts everything not playing.
+     */
+    export class SoundSchedule {
+        private next;
+        private lastPicked;
+        private readonly random;
+        constructor(seed?: number);
+        starts(props: Pick<SoundProps, 'trigger' | 'voices' | 'gap_s'>, candidates: readonly number[], playing: ReadonlySet<number>, time: number, justEnded: boolean): number[];
+    }
+    /** What one point is doing now. */
+    export interface PointSound {
+        playing: boolean;
+        loudness: number;
+        brightness: number;
+        /** A call was heard this frame. */
+        call: boolean;
+    }
+    /** Loads and analyses a sound file once per page. Resolves null when it cannot be read. */
+    export function loadSound(url: string): Promise<{
+        buffer: AudioBuffer | null;
+        profile: SoundProfile;
+    } | null>;
+    /**
+     * The sounds of one layer's points. `audible` is false on surfaces that only show the rings
+     * (the editor's preview), so one room hears the table and nothing else.
+     */
+    export class SoundStage {
+        private readonly voices;
+        private readonly profiles;
+        private readonly buffers;
+        private readonly schedule;
+        /** Points asked to play (a tap, a card, a step), started as soon as their sound is ready. */
+        private readonly cues;
+        private readonly url;
+        audible: boolean;
+        volume: number;
+        constructor(options: {
+            audible: boolean;
+            url?: (path: string) => string;
+        });
+        /** Starts loading the sounds; points draw calm dots until theirs is ready. */
+        prepare(paths: Iterable<string>): void;
+        /** For tests and synthetic sounds: a profile without a file. */
+        setProfile(path: string, profile: SoundProfile): void;
+        /** Whether the page can actually be heard now (audible and the browser let audio start). */
+        get heard(): boolean;
+        /**
+         * Advances to `time` (seconds) and returns each point's sound. `paths[i]` is point i's
+         * sound or null. Call once per frame.
+         */
+        update(paths: readonly (string | null)[], props: SoundProps, time: number, dt: number): PointSound[];
+        /** Plays a point's sound now, once, whatever the trigger (a tap on it, its card, a step). */
+        cue(point: number): void;
+        /**
+         * The waveform round `point` at `time` (waveformRing), or null when it is not playing or its
+         * sound is not analysed yet. Call after `update` for the same frame.
+         */
+        waveform(point: number, time: number, span: number, n: number, out?: Float32Array): Float32Array | null;
+        /** Points playing now. */
+        playing(): number[];
+        /** Stops every sound, for when the layer turns off. */
+        stop(): void;
+        private startVoice;
+        private stopVoice;
+    }
+    /** The editor's switch for hearing sounds in its preview (#150). */
+    export const LISTEN_KEY = "mrstudio.listen";
+    export function setSessionSound(on: boolean): void;
+    /**
+     * Whether this page should be heard: the table always, the editor only when its author turned
+     * listening on, and neither while the controller's sound switch is off for the session.
+     */
+    export function hearsSound(): boolean;
+    /** The demo's mix: each bed at most `max`, with a 0.05 floor while it is still in play. */
+    export function soundscapeMix(gvf: number, max?: number): {
+        nature: number;
+        city: number;
+    };
+    /** Eases a volume towards its target: the demo's 0.1 per frame at 60 frames a second. */
+    export function easeVolume(current: number, target: number, dt: number, rate?: number): number;
+    /**
+     * A built-in bed, made from numbers so a table has a soundscape before anyone adds recordings.
+     * `nature`: chirps that sweep up and down between 2 and 6 kHz in short phrases, over soft
+     * leaves. `city`: a low rumble of traffic that swells as cars pass, over a band of hiss.
+     * The loop is seamless: what rings past the end wraps to the start.
+     */
+    export function synthBed(kind: 'nature' | 'city', sampleRate?: number, seconds?: number, seed?: number): Float32Array;
+    /** A bed: a sound file in the site (`data/sounds/...`), or the built-in one when null. */
+    export interface BedSpec {
+        file: string | null;
+    }
+    /**
+     * Plays the two beds and keeps their mix. Nothing is heard until the page has had a gesture
+     * (the browser's autoplay rule) or on a page that is not `audible`; the mix is still worked out,
+     * so the controller can show it.
+     */
+    export class Soundscape {
+        private readonly beds;
+        private readonly url;
+        private stopped;
+        audible: boolean;
+        constructor(options: {
+            audible: boolean;
+            url?: (path: string) => string;
+        });
+        /** The volumes now, after easing, 0 to 1. */
+        get volumes(): {
+            nature: number;
+            city: number;
+        };
+        /** Moves the mix towards `gvf` and (re)starts beds whose file changed. Call once per frame. */
+        update(gvf: number | null, specs: Record<'nature' | 'city', BedSpec>, master: number, dt: number): void;
+        stop(): void;
+        private start;
+        private release;
+    }
+    /** Seconds an ambient loop takes to come in or go. */
+    export const AMBIENT_FADE_S = 1.5;
+    /** Moves a volume towards `target` at a steady pace: from silence to full in `fade_s`. */
+    export function stepVolume(current: number, target: number, dt: number, fade_s?: number): number;
+    /**
+     * Plays one sound file of the site (`data/sounds/...`) on a loop, easing in when it starts and
+     * when its volume changes. `stop` lets it fade out by itself, so a layer can stop it as it closes.
+     * Nothing is heard until the page has had a gesture (the browser's autoplay rule) or on a page
+     * that is not `audible`.
+     */
+    export class AmbientLoop {
+        private source;
+        private gain;
+        private key;
+        private stopped;
+        private readonly url;
+        /** The volume now, after easing, 0 to 1. */
+        volume: number;
+        audible: boolean;
+        constructor(options: {
+            audible: boolean;
+            url?: (path: string) => string;
+        });
+        /** Eases towards `target` (0 to 1) and (re)starts the loop when `file` changed; null plays nothing. Call once per frame. */
+        update(file: string | null, target: number, dt: number): void;
+        /** Fades out over `fade_s` and stops. */
+        stop(fade_s?: number): void;
+        private start;
+        private release;
+    }
+    /** Where a sound named in a layer's setting is: a bare file name is one of the site's sounds (`data/sounds/`), else a path in the site. */
+    export function soundFilePath(name: string | null | undefined): string | null;
+}
+declare module "@mrstudio/sdk/area-sound" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    import type { Point } from "@mrstudio/sdk/blocks/geo";
+    import type { Area } from "@mrstudio/sdk/blocks/sources";
+    import type { View } from "@mrstudio/sdk/blocks/view";
+    export interface AmbienceProps {
+        /** The column whose value picks the sound (`landuse`, `kind`). */
+        column: string | null;
+        /** The sound for each value: a file in the table's sounds (`birds.mp3`) or a path in the site. */
+        sounds: Record<string, string>;
+        /** How far around the listener the areas are heard, in metres. */
+        radius_m: number;
+        /** 0 to 1, the loudest the mix plays. */
+        volume: number;
+        /** `pointer`: where the mouse or a finger is on the table. `centre`: the middle of the table, for a slide. */
+        listener: 'pointer' | 'centre';
+        /** The listening circle and its shares on the table. */
+        ring: boolean;
+    }
+    export const AMBIENCE_DEFAULTS: AmbienceProps;
+    /**
+     * The share of each value of `column` around `at` (table metres), within `radius` metres: 0 to 1
+     * each, adding up to at most 1 (the rest is ground with no area). Later areas win where they overlap.
+     */
+    export function areaShares(areas: readonly Area[], column: string, at: Point, radius: number): Map<string, number>;
+    /** The sound file for a value, as a path in the site, or null. */
+    export function ambienceFile(sounds: Record<string, string>, value: string): string | null;
+    /** Plays one loop per sound and keeps them at the mix. The player owns it and stops it with the layer. */
+    export class AmbienceStage {
+        private readonly loops;
+        private stopped;
+        audible: boolean;
+        constructor(options: {
+            audible: boolean;
+        });
+        /** Eases each file towards its level (0 to 1); files not named fade out. Call once per frame. */
+        update(levels: Map<string, number>, dt: number): void;
+        stop(): void;
+    }
+    /**
+     * The listening circle (#984): a faint disc at `at`, and around it a ring split into arcs, one per
+     * category, as long as its share and in its colour.
+     */
+    export function drawListening(view: View, at: Point, radius_m: number, parts: {
+        share: number;
+        colour: Rgba;
+    }[], alpha: number): void;
+}
 declare module "@mrstudio/sdk/event-time" {
     export type EventPeriod = 'all' | 'tonight' | 'weekend' | 'next7' | 'rolling' | 'custom';
     export interface EventTimeProps {
@@ -5043,6 +5522,8 @@ declare module "@mrstudio/sdk/marks" {
          * sweep from column to column, blending between them. Null plays a reveal by `column` instead.
          */
         series: string[] | null;
+        /** On a raster look with frames (#979): cross-fade from one frame to the next, or cut. */
+        blend: boolean;
     }
     export const TIMELINE_DEFAULTS: TimelineProps;
     /** A timeline's props with the time settings for things that start and end (#828). */
@@ -5263,225 +5744,6 @@ declare module "@mrstudio/sdk/places" {
     export type PlaceDataKind = keyof typeof PLACE_DATA_HELP;
     /** What each column a motion reads means. */
     export const PLACE_COLUMN_HELP: Record<string, string>;
-}
-declare module "@mrstudio/sdk/audio" {
-    /** How a sound motion plays its points' sounds. */
-    export interface SoundProps {
-        /** The column naming each point's sound file (`blackbird.mp3`, or a path in the site folder). */
-        column: string | null;
-        /** One sound for every point, when there is no column. */
-        file: string | null;
-        /** `chorus`: a few at a time, at random, as in the bird demo. `loop`: every point, always. `tap`: only when asked (a tap, a card, a step). */
-        trigger: 'chorus' | 'loop' | 'tap';
-        /** For a chorus: how many play at once, and the quiet between one ending and the next starting. */
-        voices: number;
-        gap_s: number;
-        /** 0 to 1. */
-        volume: number;
-        /** How far a ring travels before it fades, in table mm (E5), and its width at the loudest. */
-        reach_mm: number;
-        width_mm: number;
-        /** How readily a rise in loudness counts as a call that sends out a ring: 0 calm, 1 eager. */
-        sensitivity: number;
-        /** A closed waveform round each point while it plays, drawn from the sound itself (#555). */
-        waveform: boolean;
-        /** How far the waveform swings out at the loudest, in table mm. */
-        wave_mm: number;
-    }
-    export const SOUND_DEFAULTS: SoundProps;
-    /** Columns that look like they name sound files. */
-    export function soundColumns(rows: readonly (Record<string, unknown> | undefined)[]): string[];
-    /** Where a point's sound is, relative to the site folder, or null when it has none. */
-    export function soundPath(row: Record<string, unknown> | undefined, props: Pick<SoundProps, 'column' | 'file'>): string | null;
-    /** What to call a point's sound on the controller: its name, species or label, else its file name. */
-    export function soundLabel(row: Record<string, unknown> | undefined, path: string | null): string;
-    /** A sound reduced to what the rings need, every `step` seconds. */
-    export interface SoundProfile {
-        duration: number;
-        step: number;
-        /** 0 to 1, the loudest window being 1. */
-        loudness: Float32Array;
-        /** 0 to 1: low and dull to high and bright (zero crossings per window). */
-        brightness: Float32Array;
-    }
-    /** Analyses mono samples. Windows are 20 ms. */
-    export function analyseSound(samples: Float32Array, sampleRate: number, step?: number): SoundProfile;
-    /**
-     * The waveform the table draws round a playing point (#555): the sound's last `span` seconds
-     * before `at`, wrapped round a circle. The newest moment sits at the top and the past runs down
-     * both sides, so the ring closes without a seam. `n` values, each the loudness at that moment,
-     * with the zero crossings (brightness) as a fine ripple so high song shimmers and low sound swells.
-     */
-    export function waveformRing(profile: SoundProfile, at: number, span: number, n: number, out?: Float32Array): Float32Array;
-    /** The profile at `t` seconds into the sound. */
-    export function profileAt(profile: SoundProfile, t: number): {
-        loudness: number;
-        brightness: number;
-    };
-    /**
-     * Finds calls in a loudness stream: a rise well above the recent average, no sooner than
-     * `refractory` seconds after the last. Each call sends out one ring.
-     */
-    export class PeakFinder {
-        private average;
-        private last;
-        /** A call has to fall away before the next one counts, so a held note is one call. */
-        private armed;
-        private readonly refractory;
-        private readonly rise;
-        constructor(sensitivity?: number, refractory?: number);
-        push(level: number, time: number, dt: number): boolean;
-    }
-    /**
-     * Picks which points start now. A chorus keeps up to `voices` going, one at a time with a
-     * gap after each ends, never the same point twice in a row. A loop starts everything not playing.
-     */
-    export class SoundSchedule {
-        private next;
-        private lastPicked;
-        private readonly random;
-        constructor(seed?: number);
-        starts(props: Pick<SoundProps, 'trigger' | 'voices' | 'gap_s'>, candidates: readonly number[], playing: ReadonlySet<number>, time: number, justEnded: boolean): number[];
-    }
-    /** What one point is doing now. */
-    export interface PointSound {
-        playing: boolean;
-        loudness: number;
-        brightness: number;
-        /** A call was heard this frame. */
-        call: boolean;
-    }
-    /** Loads and analyses a sound file once per page. Resolves null when it cannot be read. */
-    export function loadSound(url: string): Promise<{
-        buffer: AudioBuffer | null;
-        profile: SoundProfile;
-    } | null>;
-    /**
-     * The sounds of one layer's points. `audible` is false on surfaces that only show the rings
-     * (the editor's preview), so one room hears the table and nothing else.
-     */
-    export class SoundStage {
-        private readonly voices;
-        private readonly profiles;
-        private readonly buffers;
-        private readonly schedule;
-        /** Points asked to play (a tap, a card, a step), started as soon as their sound is ready. */
-        private readonly cues;
-        private readonly url;
-        audible: boolean;
-        volume: number;
-        constructor(options: {
-            audible: boolean;
-            url?: (path: string) => string;
-        });
-        /** Starts loading the sounds; points draw calm dots until theirs is ready. */
-        prepare(paths: Iterable<string>): void;
-        /** For tests and synthetic sounds: a profile without a file. */
-        setProfile(path: string, profile: SoundProfile): void;
-        /** Whether the page can actually be heard now (audible and the browser let audio start). */
-        get heard(): boolean;
-        /**
-         * Advances to `time` (seconds) and returns each point's sound. `paths[i]` is point i's
-         * sound or null. Call once per frame.
-         */
-        update(paths: readonly (string | null)[], props: SoundProps, time: number, dt: number): PointSound[];
-        /** Plays a point's sound now, once, whatever the trigger (a tap on it, its card, a step). */
-        cue(point: number): void;
-        /**
-         * The waveform round `point` at `time` (waveformRing), or null when it is not playing or its
-         * sound is not analysed yet. Call after `update` for the same frame.
-         */
-        waveform(point: number, time: number, span: number, n: number, out?: Float32Array): Float32Array | null;
-        /** Points playing now. */
-        playing(): number[];
-        /** Stops every sound, for when the layer turns off. */
-        stop(): void;
-        private startVoice;
-        private stopVoice;
-    }
-    /** The editor's switch for hearing sounds in its preview (#150). */
-    export const LISTEN_KEY = "mrstudio.listen";
-    export function setSessionSound(on: boolean): void;
-    /**
-     * Whether this page should be heard: the table always, the editor only when its author turned
-     * listening on, and neither while the controller's sound switch is off for the session.
-     */
-    export function hearsSound(): boolean;
-    /** The demo's mix: each bed at most `max`, with a 0.05 floor while it is still in play. */
-    export function soundscapeMix(gvf: number, max?: number): {
-        nature: number;
-        city: number;
-    };
-    /** Eases a volume towards its target: the demo's 0.1 per frame at 60 frames a second. */
-    export function easeVolume(current: number, target: number, dt: number, rate?: number): number;
-    /**
-     * A built-in bed, made from numbers so a table has a soundscape before anyone adds recordings.
-     * `nature`: chirps that sweep up and down between 2 and 6 kHz in short phrases, over soft
-     * leaves. `city`: a low rumble of traffic that swells as cars pass, over a band of hiss.
-     * The loop is seamless: what rings past the end wraps to the start.
-     */
-    export function synthBed(kind: 'nature' | 'city', sampleRate?: number, seconds?: number, seed?: number): Float32Array;
-    /** A bed: a sound file in the site (`data/sounds/...`), or the built-in one when null. */
-    export interface BedSpec {
-        file: string | null;
-    }
-    /**
-     * Plays the two beds and keeps their mix. Nothing is heard until the page has had a gesture
-     * (the browser's autoplay rule) or on a page that is not `audible`; the mix is still worked out,
-     * so the controller can show it.
-     */
-    export class Soundscape {
-        private readonly beds;
-        private readonly url;
-        private stopped;
-        audible: boolean;
-        constructor(options: {
-            audible: boolean;
-            url?: (path: string) => string;
-        });
-        /** The volumes now, after easing, 0 to 1. */
-        get volumes(): {
-            nature: number;
-            city: number;
-        };
-        /** Moves the mix towards `gvf` and (re)starts beds whose file changed. Call once per frame. */
-        update(gvf: number | null, specs: Record<'nature' | 'city', BedSpec>, master: number, dt: number): void;
-        stop(): void;
-        private start;
-        private release;
-    }
-    /** Seconds an ambient loop takes to come in or go. */
-    export const AMBIENT_FADE_S = 1.5;
-    /** Moves a volume towards `target` at a steady pace: from silence to full in `fade_s`. */
-    export function stepVolume(current: number, target: number, dt: number, fade_s?: number): number;
-    /**
-     * Plays one sound file of the site (`data/sounds/...`) on a loop, easing in when it starts and
-     * when its volume changes. `stop` lets it fade out by itself, so a layer can stop it as it closes.
-     * Nothing is heard until the page has had a gesture (the browser's autoplay rule) or on a page
-     * that is not `audible`.
-     */
-    export class AmbientLoop {
-        private source;
-        private gain;
-        private key;
-        private stopped;
-        private readonly url;
-        /** The volume now, after easing, 0 to 1. */
-        volume: number;
-        audible: boolean;
-        constructor(options: {
-            audible: boolean;
-            url?: (path: string) => string;
-        });
-        /** Eases towards `target` (0 to 1) and (re)starts the loop when `file` changed; null plays nothing. Call once per frame. */
-        update(file: string | null, target: number, dt: number): void;
-        /** Fades out over `fade_s` and stops. */
-        stop(fade_s?: number): void;
-        private start;
-        private release;
-    }
-    /** Where a sound named in a layer's setting is: a bare file name is one of the site's sounds (`data/sounds/`), else a path in the site. */
-    export function soundFilePath(name: string | null | undefined): string | null;
 }
 declare module "@mrstudio/sdk/place-paint" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
@@ -5952,6 +6214,10 @@ declare module "@mrstudio/sdk/recipe-scales" {
 declare module "@mrstudio/sdk/recipe" {
     import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
     import type { View } from "@mrstudio/sdk/blocks/view";
+    import type { RaysProps } from "@mrstudio/sdk/propagation";
+    import type { ViewScene } from "@mrstudio/sdk/isovist";
+    import { AmbienceStage } from "@mrstudio/sdk/area-sound";
+    import type { AmbienceProps } from "@mrstudio/sdk/area-sound";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";
     import type { Arrows, PointShape, TimelinePosition, TimelineProps, TimelineStretch } from "@mrstudio/sdk/marks";
@@ -5990,6 +6256,16 @@ declare module "@mrstudio/sdk/recipe" {
          * pointing their way (#834); they carry `away_m`, their distance, for the controller. 0: off.
          */
         edge_m: number;
+        /**
+         * A soft wedge from each point along a bearing (#982): the column with the bearing in degrees
+         * clockwise from north (several, `30,150,270`, give several wedges). Null: none. An antenna's
+         * beam, a loudspeaker, a camera, a viewpoint.
+         */
+        direction: string | null;
+        /** How wide the wedge is, in degrees: a number, or a column that holds it. */
+        direction_width: number | string;
+        /** How far it reaches on the ground, in metres: a number, or a column that holds it. */
+        direction_reach_m: number | string;
     }
     export interface LinesProps {
         color: Paint;
@@ -6032,6 +6308,9 @@ declare module "@mrstudio/sdk/recipe" {
             icon: string;
             spread: false;
             edge_m: number;
+            direction: any;
+            direction_width: number;
+            direction_reach_m: number;
         };
         lines: {
             color: string;
@@ -6076,6 +6355,10 @@ declare module "@mrstudio/sdk/recipe" {
         rings: number;
         /** Rings go out (+1, giving) or in (-1, gathering). */
         direction: 1 | -1;
+        /** On points (#981): rings stop at the buildings and leave a shadow behind them, as sound or a radio wave would. */
+        blocked: boolean;
+        /** With `blocked`: how bright a ring carries on in the shadow, 0 to 1 (what gets through the walls). */
+        leak: number;
     }
     export interface DrawInProps {
         /** Seconds to draw every line in (M4: 0.6 to 1.2 for a reveal; longer reads as a story). */
@@ -6144,6 +6427,8 @@ declare module "@mrstudio/sdk/recipe" {
             size_mm: number;
             rings: number;
             direction: 1;
+            blocked: false;
+            leak: number;
         };
         'draw-in': {
             duration_s: number;
@@ -6176,6 +6461,8 @@ declare module "@mrstudio/sdk/recipe" {
         place: PlaceProps;
         sound: SoundProps;
         network: NetworkProps;
+        rays: RaysProps;
+        ambience: AmbienceProps;
     };
     /** Which motions fit which look (L1: verbs fit the form). */
     export const MOTIONS_FOR: Record<GeometryKind, (keyof typeof MOTION_DEFAULTS)[]>;
@@ -6288,12 +6575,44 @@ declare module "@mrstudio/sdk/recipe" {
             inputs?: NetworkInputs;
             position?: () => number;
         };
-        /** The table's size in metres, for points shown at its edge (#834). Set by whoever draws the recipe. */
+        /**
+         * The table's size in metres, for points shown at its edge (#834), and `north`, the unit vector of
+         * north in table metres, for directions (#982). Set by whoever draws the recipe.
+         */
         table?: {
             width: number;
             height: number;
+            north?: Point;
+        };
+        /**
+         * The site's buildings as obstacles (#980, #981), for rings that stop at walls and rays that
+         * bounce off them. Loaded by whoever draws the recipe when a motion asks for them.
+         */
+        obstacles?: ViewScene;
+        /**
+         * Rays from points (#980). `aim` is the targets dataset's points, in table metres; `at` is where
+         * the mouse or a phone put the source, for `source: "pointer"`. Set by whoever draws the recipe.
+         */
+        rays?: Partial<RaysProps> & {
+            aim?: Point[];
+            at?: () => Point | null;
+        };
+        /**
+         * Sound by area (#984). `stage` plays the loops, owned and stopped by whoever draws the recipe;
+         * `at` is where the mouse or a finger is; `mix` hears the shares, for the controller.
+         */
+        ambience?: Partial<AmbienceProps> & {
+            stage?: AmbienceStage;
+            at?: () => Point | null;
+            mix?: (parts: {
+                label: string;
+                share: number;
+                colour: string;
+            }[]) => void;
         };
     }
+    /** Whether a recipe needs the buildings as obstacles: rings that stop at walls or rays (#980, #981). */
+    export function needsObstacles(recipe: Pick<CustomLayer, 'motion'>): boolean;
     /** Props of a look block over its defaults, with control overrides (`look.<id>.<prop>`) applied. */
     export function lookProps<K extends GeometryKind>(kind: K, block: RecipeBlock, overrides?: Record<string, unknown>): (typeof LOOK_DEFAULTS)[K];
     /**
@@ -6405,7 +6724,28 @@ declare module "@mrstudio/sdk/raster-look" {
      * class), the cells past a cut-off left empty, and the cells just inside the cut marked for the
      * glow. `field` is a frame of f32 values with NaN where there is no data.
      */
-    export function rasterPicture(field: FieldFrame, props: RasterProps, palette: ResolvedPalette): RasterPicture;
+    export function rasterPicture(field: FieldFrame, props: RasterProps, palette: ResolvedPalette, shared?: {
+        range: [number, number];
+        sample: number[];
+    }): RasterPicture;
+    /** The range and a sample of values over every frame, for one scale (#979). */
+    export function framesScale(frames: readonly Pick<FieldFrame, 'data'>[], most?: number): {
+        range: [number, number];
+        sample: number[];
+    };
+    /**
+     * Where a stack of `count` frames is at `time` seconds: frame `index`, and `blend` (0 to 1) of the
+     * way to the next. It sweeps through them in `duration_s`, holds the last for `hold_s`, then
+     * starts again. `position` (0 to 1, from the controller's When or a slide) holds it instead.
+     */
+    export function framesAt(count: number, time: number, o: {
+        duration_s?: number;
+        hold_s?: number;
+        blend?: boolean;
+    }, position?: number | null): {
+        index: number;
+        blend: number;
+    };
 }
 declare module "@mrstudio/sdk/feed-presets" {
     import type { CustomLayer, SiteFeed } from "@mrstudio/sdk/types";
@@ -6438,102 +6778,6 @@ declare module "@mrstudio/sdk/feed-presets" {
      * effect (#830). Events up to 500 m off the table show at its edge, pointing their way (#834). Phones, the controller and the TV get What's on (#832) and the credit (#831).
      */
     export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): CustomLayer;
-}
-declare module "@mrstudio/sdk/isovist" {
-    import type { Point } from "@mrstudio/sdk/blocks/geo";
-    import type { XY } from "@mrstudio/sdk/table-space";
-    /** A building footprint: rings in table metres, outer first. */
-    export interface ViewBuilding {
-        rings: XY[][];
-        /** What kind of building it is (the demo's `objekttyp`), for the view's breakdown. */
-        type: string;
-    }
-    /** A tree crown: a circle in table metres. */
-    export interface ViewTree {
-        x: number;
-        y: number;
-        r: number;
-    }
-    export interface ViewScene {
-        readonly buildings: readonly ViewBuilding[];
-        readonly trees: readonly ViewTree[];
-        /** Indices of the buildings and trees whose boxes touch a grid cell. */
-        readonly cell: number;
-        readonly buildingCells: Map<string, number[]>;
-        readonly treeCells: Map<string, number[]>;
-        /** Each building's box: min x, min y, max x, max y. */
-        readonly boxes: Float64Array;
-    }
-    export interface ViewOptions {
-        /** How far the eye reaches, in metres. Default 200. */
-        radius_m?: number;
-        /** The field of view in degrees; 360 for all round. Default 120. */
-        fov_deg?: number;
-        /** The direction the person faces, in radians in table space (0 = right, π/2 = down). */
-        heading?: number;
-        /** Rays cast across the field of view. Default 180. */
-        rays?: number;
-        /** Whether tree crowns block the view. Default true. */
-        trees?: boolean;
-    }
-    export type RayHit = 'open' | 'building' | 'tree';
-    export interface Ray {
-        angle: number;
-        dist: number;
-        hit: RayHit;
-        /** The building or tree it stopped at, else -1. */
-        index: number;
-    }
-    export interface ViewStats {
-        /** Rays cast. */
-        rays: number;
-        open: number;
-        trees: number;
-        buildings: number;
-        /** Building rays by building type. */
-        byType: Record<string, number>;
-        /** Share of rays that end in a tree crown: the green view factor, 0 to 1. */
-        gvf: number;
-        /** Share of rays that reach the edge of sight. */
-        openShare: number;
-        /** How many different buildings and trees are seen. */
-        seenBuildings: number;
-        seenTrees: number;
-    }
-    export interface Isovist {
-        origin: XY;
-        /** The edge of what is seen, in table metres. Starts and ends at the origin for a cone. */
-        polygon: XY[];
-        rays: Ray[];
-        seenBuildings: number[];
-        seenTrees: number[];
-        stats: ViewStats;
-    }
-    /** Indexes buildings and trees once, so each view only looks at what is near. */
-    export function viewScene(buildings: readonly ViewBuilding[], trees: readonly ViewTree[], cell?: number): ViewScene;
-    /** Whether a point is inside a building (outside its holes). */
-    export function insideBuilding(scene: ViewScene, [x, y]: Point): boolean;
-    /** The point itself when it is outside every building, else the nearest one outside (5 m rings, 16 directions). */
-    export function outsideBuildings(scene: ViewScene, point: Point, reach?: number): XY;
-    /** Casts the view from `origin`. */
-    export function isovist(scene: ViewScene, origin: Point, options?: ViewOptions): Isovist;
-    /** The crown radius of a tree the demo's way: a given crown, else 2 m plus 0.3 m per metre of height. */
-    export function crownRadius(properties: Record<string, unknown>, fallback_m?: number): number;
-    /**
-     * One step of the demo's follow: a placed viewer stays put until the cursor is `threshold`
-     * metres away, then closes `speed` of the gap per step (60 steps a second).
-     */
-    export function follow(viewer: Point, cursor: Point, dt: number, threshold?: number, speed?: number): XY;
-    /** The compass bearing (degrees, 0 = north) of a direction in table space, for a table turned by `rotation_deg`. */
-    export function compassBearing(heading: number, rotation_deg: number): number;
-    /**
-     * Whether a view has moved enough to be worth sending on: the demo sends Street View a new
-     * place after 3 m or 15° of turning.
-     */
-    export function viewMoved(last: {
-        point: Point;
-        bearing: number;
-    } | null, point: Point, bearing: number, metres?: number, degrees?: number): boolean;
 }
 declare module "@mrstudio/sdk/hero" {
     export interface HeroFact {
@@ -6671,7 +6915,7 @@ declare module "@mrstudio/sdk/controller-map" {
 declare module "@mrstudio/sdk/test-data" {
     import type { GeometryKind } from "@mrstudio/sdk/recipe";
     import type { SiteInfo } from "@mrstudio/sdk/types";
-    export type TestDataKind = 'points' | 'places' | 'network' | 'lines' | 'areas';
+    export type TestDataKind = 'points' | 'places' | 'network' | 'lines' | 'areas' | 'field' | 'sources' | 'walkers';
     export interface TestDataDef {
         kind: TestDataKind;
         label: string;
@@ -6686,13 +6930,16 @@ declare module "@mrstudio/sdk/test-data" {
     export interface TestFile {
         suffix: '' | '-activity' | '-flows' | '-links' | '-series';
         filename: string;
-        text: string;
+        /** The file's text, or for a raster (#983) its bytes. */
+        text: string | Uint8Array;
     }
     /**
      * The files for one kind of test data on a table, in WGS84 so they go through the normal
      * import. Every position lies inside the table's extent.
      */
     export function makeTestData(kind: TestDataKind, site: Pick<SiteInfo, 'origin' | 'extent'>, seed?: number): TestFile[];
+    /** A minimal GeoTIFF: one float32 band, one strip, little-endian, on lon/lat (EPSG:4326). */
+    export function geoTiff(values: Float32Array, width: number, height: number, west: number, north: number, dx: number, dy: number): Uint8Array;
 }
 declare module "@mrstudio/sdk/table-pad" {
     import type { PanelContext } from "@mrstudio/sdk/layer";
@@ -7042,6 +7289,8 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/voices";
     export * from "@mrstudio/sdk/audio";
     export * from "@mrstudio/sdk/isovist";
+    export * from "@mrstudio/sdk/propagation";
+    export * from "@mrstudio/sdk/area-sound";
     export * from "@mrstudio/sdk/schemes";
     export * from "@mrstudio/sdk/hero";
     export * from "@mrstudio/sdk/transition";

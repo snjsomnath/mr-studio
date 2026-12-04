@@ -25,9 +25,16 @@ fn stamp(path: &Path) -> Option<Stamp> {
     Some(Stamp(meta.modified().ok(), meta.len()))
 }
 
+/// Which raster of a dataset: the file itself, one hour of an hourly folder, or a frame (#979).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    Hour(Option<u32>),
+    Frame(u32),
+}
+
 struct Entry {
     name: String,
-    hour: Option<u32>,
+    hour: Pick,
     site: Stamp,
     file: PathBuf,
     raster: Stamp,
@@ -48,10 +55,15 @@ impl Rasters {
     /// The dataset `name` (for `hour`, when it is a folder of hourly rasters) of the site in
     /// `dir`, as a field frame on the site's grid. `Ok(None)` when there is no raster for that hour.
     pub fn frame(&self, dir: &Path, name: &str, hour: Option<u32>) -> Result<Option<Bytes>, String> {
-        self.frame_within(dir, name, hour, LIMIT)
+        self.frame_within(dir, name, Pick::Hour(hour), LIMIT)
     }
 
-    fn frame_within(&self, dir: &Path, name: &str, hour: Option<u32>, limit: usize) -> Result<Option<Bytes>, String> {
+    /// Frame `frame` of a dataset (#979), kept like an hour.
+    pub fn frame_at(&self, dir: &Path, name: &str, frame: u32) -> Result<Option<Bytes>, String> {
+        self.frame_within(dir, name, Pick::Frame(frame), LIMIT)
+    }
+
+    fn frame_within(&self, dir: &Path, name: &str, hour: Pick, limit: usize) -> Result<Option<Bytes>, String> {
         let site_stamp = stamp(&dir.join("site.json"));
         let now = self.clock.fetch_add(1, Ordering::Relaxed);
         if let Some(site_stamp) = site_stamp {
@@ -66,9 +78,13 @@ impl Rasters {
         }
         // Read outside the lock: a large raster takes a moment, and other hours are asked for meanwhile.
         let site = Site::load(dir).map_err(|e| e.to_string())?;
-        let Some(file) = mrs_site::field::dataset_file(&site, name, hour)? else { return Ok(None) };
+        let file = match hour {
+            Pick::Hour(hour) => mrs_site::field::dataset_file(&site, name, hour)?,
+            Pick::Frame(frame) => mrs_site::field::frame_files(&site, name)?.into_iter().nth(frame as usize),
+        };
+        let Some(file) = file else { return Ok(None) };
         let raster_stamp = stamp(&file);
-        let Some(field) = mrs_site::field::read(&site, name, hour)? else { return Ok(None) };
+        let field = mrs_site::field::read_file(&site, name, &file)?;
         self.reads.fetch_add(1, Ordering::Relaxed);
         let frame = Bytes::from(field.to_frame());
         if let (Some(site), Some(raster)) = (site_stamp, raster_stamp) {
@@ -172,14 +188,14 @@ mod tests {
         let one = rasters.frame(&dir, "pet", Some(10)).unwrap().unwrap().len();
         // Room for two frames.
         for hour in [10, 11, 10, 12] {
-            rasters.frame_within(&dir, "pet", Some(hour), one * 2).unwrap().unwrap();
+            rasters.frame_within(&dir, "pet", Pick::Hour(Some(hour)), one * 2).unwrap().unwrap();
         }
         assert_eq!(rasters.reads(), 3);
         // 11 was used longest ago and went; 10 and 12 are still kept.
-        rasters.frame_within(&dir, "pet", Some(10), one * 2).unwrap().unwrap();
-        rasters.frame_within(&dir, "pet", Some(12), one * 2).unwrap().unwrap();
+        rasters.frame_within(&dir, "pet", Pick::Hour(Some(10)), one * 2).unwrap().unwrap();
+        rasters.frame_within(&dir, "pet", Pick::Hour(Some(12)), one * 2).unwrap().unwrap();
         assert_eq!(rasters.reads(), 3);
-        rasters.frame_within(&dir, "pet", Some(11), one * 2).unwrap().unwrap();
+        rasters.frame_within(&dir, "pet", Pick::Hour(Some(11)), one * 2).unwrap().unwrap();
         assert_eq!(rasters.reads(), 4);
         std::fs::remove_dir_all(&dir).unwrap();
     }

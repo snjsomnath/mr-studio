@@ -168,8 +168,10 @@ export interface TimelineProps {
    * sweep from column to column, blending between them. Null plays a reveal by `column` instead.
    */
   series: string[] | null;
+  /** On a raster look with frames (#979): cross-fade from one frame to the next, or cut. */
+  blend: boolean;
 }
-export const TIMELINE_DEFAULTS: TimelineProps = { column: null, duration_s: 12, hold_s: 3, keep: true, window: 0.15, series: null };
+export const TIMELINE_DEFAULTS: TimelineProps = { column: null, duration_s: 12, hold_s: 3, keep: true, window: 0.15, series: null, blend: true };
 
 /** A timeline's props with the time settings for things that start and end (#828). */
 /** The stretch the controller shows now and its pace (#917), read live. */
