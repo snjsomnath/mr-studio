@@ -1,7 +1,7 @@
 ---
 bump: patch
 issues: 999
-audience: operators
+audience: everyone
 ---
 ### A table's own programs: no terminal window, they stop with the table, and a repository update asks first
 
