@@ -376,6 +376,51 @@ body.has-full-map {
   font-size: 0.8rem;
 }
 
+/* The join QR code for slides (#963). */
+.phones-invite {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: 1rem;
+  align-items: start;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.phones-invite-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.phones-invite-words {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.phones-invite-words p {
+  margin: 0;
+}
+
+.phones-invite-address {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.phones-invite-code {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.phones-invite-note {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.phones-invite > .phones-invite-note {
+  grid-column: 1 / -1;
+}
+
 /* Five tools fit one row on a phone; their names shrink a little rather than wrap. */
 body[data-role='phone'] .tools > .segmented {
   display: grid;
