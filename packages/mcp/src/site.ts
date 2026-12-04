@@ -564,7 +564,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
       layers: refs.flatMap((ref) => {
         const entry = typeof ref?.use === 'string' ? findLayer(catalog, dir, ref.use, manifest) : undefined;
         const category = entry?.manifest?.category;
-        const top = { id: String(ref?.id ?? ref?.use), name: ref?.button?.name ?? entry?.manifest?.name ?? String(ref?.use), ambient: category === 'base' || category === 'ambient', hidden: Boolean(ref?.button?.hidden), side: ref?.button?.side ?? undefined, needs: [], noWords: !ref?.button?.description && (KIND_LAYERS.has(String(entry?.manifest?.id)) || !entry?.manifest?.description) };
+        const top = { id: String(ref?.id ?? ref?.use), name: ref?.button?.name ?? entry?.manifest?.name ?? String(ref?.use), ambient: category === 'base' || category === 'ambient', hidden: Boolean(ref?.button?.hidden), side: ref?.button?.side ?? undefined, needs: [], noWords: !ref?.button?.description && (KIND_LAYERS.has(String(entry?.manifest?.id)) || !entry?.manifest?.description), icon: ref?.button?.icon ?? entry?.manifest?.icon };
         return [top, ...(Array.isArray(ref?.items) ? ref.items : []).map((item) => ({ id: String(item?.id ?? item?.use), name: String(item?.use), ambient: true, parent: top.id }))];
       }),
     });

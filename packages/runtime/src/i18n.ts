@@ -175,6 +175,8 @@ const SV: Record<string, string> = {
   'Open the table to see live values here.': 'Öppna bordet för att se levande värden här.',
   // A phone's layers and map (#335)
   'Open {name}': 'Öppna {name}',
+  'Open {name}, on the table': 'Öppna {name}, visas på bordet',
+  'Background': 'Bakgrund',
   'Back to all layers': 'Tillbaka till alla lager',
   'Controls': 'Inställningar',
   'Map': 'Karta',

@@ -63,3 +63,16 @@ test('a name with an id in it, and a data layer with no words, are flagged for v
   assert.deepEqual(checks.find((c) => c.id === 'words:epc:about')?.fix, { kind: 'layer', id: 'epc' });
   assert.ok(!checks.some((c) => c.id.startsWith('words:') && !['showcase-today', 'epc'].some((id) => c.id.includes(id))));
 });
+
+test('two buttons with one icon are flagged, as they look alike on a phone (#1006)', () => {
+  const layers = [
+    { id: 'mobility', name: 'Mobility', ambient: false, side: 'left' as const, icon: 'route' },
+    { id: 'glow', name: 'Street glow', ambient: false, side: 'right' as const, icon: 'route' },
+    { id: 'quiet', name: 'Quiet', ambient: false, side: 'right' as const, icon: 'route', hidden: true },
+    { id: 'base', name: 'Base map', ambient: true, icon: 'route' },
+  ];
+  const checks = readiness({ ...ready, layers: [...ready.layers, ...layers] }).filter((c) => c.id.startsWith('icon:'));
+  assert.deepEqual(checks.map((c) => c.id), ['icon:glow']);
+  assert.equal(checks[0]!.level, 'nice');
+  assert.deepEqual(checks[0]!.fix, { kind: 'layer', id: 'glow' });
+});

@@ -44,15 +44,19 @@ test.describe('phones', () => {
   test('a phone turns a layer on beside the open one, and the controller says who did it (#473)', async ({ studio }) => {
     const { tv, press } = await controller(studio);
     await press('Sunlight', true);
-    const { phone } = await phoneJoined(studio);
+    const { phone, openApp } = await phoneJoined(studio);
     await namePhone(phone, 'Ada');
     await phone.getByRole('button', { name: 'Done' }).click();
+    // The grid (#1006): a layer on the table has a lit icon, and says so to screen readers.
+    await phone.getByRole('button', { name: 'Open Sunlight, on the table' }).waitFor();
+    assert.equal(await phone.locator('.layer-card:not(.is-open) input.switch:visible').count(), 0, 'the grid has no switches');
     const sunlight = layerCard(phone, 'Sunlight');
     const windCard = phone.locator('.layer-card', { hasText: 'Wind' });
+    await openApp('Wind');
     await windCard.getByLabel('Turn Wind on or off').check();
     // The controller follows, and says a phone did it; the open Sunlight stays, as the two share the table.
     await tv.getByText('Ada turned on Wind').waitFor();
-    await sunlight.locator('input.switch:checked').waitFor();
+    await sunlight.locator('input.switch:checked').waitFor({ state: 'attached' });
     // The rail's buttons fade between pressed and not.
     if (studio.shots) await tv.waitForTimeout(800);
     await studio.shot(tv, 'tv-phone-cue');
@@ -60,7 +64,10 @@ test.describe('phones', () => {
     // The phone turns Wind off again; Sunlight stays.
     await windCard.getByLabel('Turn Wind on or off').uncheck();
     await windCard.locator('input.switch:not(:checked)').waitFor();
-    await sunlight.locator('input.switch:checked').waitFor();
+    await sunlight.locator('input.switch:checked').waitFor({ state: 'attached' });
+    await phone.getByRole('button', { name: 'Back to all layers' }).click();
+    await phone.getByRole('button', { name: 'Open Sunlight, on the table' }).waitFor();
+    await studio.shot(phone, 'phone-grid');
   });
 
   test('a time set on a phone moves the controller\'s sun', async ({ studio }) => {

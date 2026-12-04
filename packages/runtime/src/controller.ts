@@ -95,7 +95,7 @@ export class Controller {
       // An X-ray glass or a Reveal line shows its items' legends (#637): they follow the items.
       if (state.parent && store.state.layers[state.parent]) this.cards.get(state.parent)?.sync(store.state.layers[state.parent]!);
       // A button moves when its author changes its side, and the buttons shared out around it may move too.
-      if (this.right && this.sides.has(id) && this.layoutKey() !== this.shown) this.arrange();
+      if ((this.right || this.role === 'phone') && this.layoutKey() !== this.shown) this.arrange();
     });
     store.onRemoved((id) => {
       this.cards.get(id)?.dispose();
@@ -176,22 +176,44 @@ export class Controller {
         last[side] = group;
         list.push(card.element);
       }
+    } else if (this.role === 'phone') {
+      // The phone's grid follows the controller (#1006): the left rail's buttons, then the right's,
+      // with their group names; then the map at rest, which has no button there, in a row of its own.
+      const rails = railButtons(store);
+      let last: string | undefined;
+      for (const side of ['left', 'right'] as const) {
+        for (const { id, group } of rails.filter((button) => button.side === side)) {
+          const state = store.state.layers[id]!;
+          if (group !== undefined && group !== last) elements.push(el('h3', 'phone-group', group));
+          last = group;
+          elements.push(make(id, store.manifest(state.layer)!, state).element);
+        }
+      }
+      // A hidden button is off phones too (#58), and so is an item shown inside another layer
+      // (a slideshow's web maps, #921): they have no button on the controller either.
+      const placed = new Set(rails.map((button) => button.id));
+      const rest: HTMLElement[] = [];
+      for (const id of [...store.state.scene].reverse()) {
+        const state = store.state.layers[id];
+        const manifest = state && store.manifest(state.layer);
+        if (!manifest || placed.has(id) || state.button?.hidden || state.parent || !isAtRest(manifest, state)) continue;
+        const card = make(id, manifest, state).element;
+        card.classList.add('is-at-rest');
+        rest.push(card);
+      }
+      if (rest.length > 0) elements.push(el('h3', 'phone-group phone-group-rest', t('Background')), ...rest);
     } else {
       for (const id of [...store.state.scene].reverse()) {
         const state = store.state.layers[id];
         const manifest = state && store.manifest(state.layer);
+        // The developer page keeps everything.
         if (!manifest) continue;
-        // A button the author hid is off phones too (#58); the developer page keeps everything.
-        if (this.role === 'phone' && state.button?.hidden) continue;
-        // So is an item shown inside another layer (a slideshow's web maps, #921): it has no
-        // button on the controller either, and comes on with its layer.
-        if (this.role === 'phone' && state.parent) continue;
         elements.push(make(id, manifest, state).element);
       }
     }
     this.root.replaceChildren(...elements);
     this.right?.replaceChildren(...onRight);
-    if (this.right) this.shown = this.layoutKey();
+    if (this.right || this.role === 'phone') this.shown = this.layoutKey();
     if (this.centre) {
       // The layer that was opened comes first; a tool kept alongside it follows.
       const ids = [...store.state.scene].reverse();
@@ -854,11 +876,13 @@ export class Controller {
     about.hidden = !words.description;
     title.append(heading, about);
     const back = el('button', 'app-back');
+    // On a phone the layers are an app grid (#1006): an icon, the controller's own, with the name under it.
+    const badge = el('span', 'app-icon');
+    let shownIcon = words.icon;
+    badge.append(icon(shownIcon, 28));
+    const open = el('button', 'app-open');
     if (phone) {
-      // The row opens the layer's page; on the page, the arrow goes back to the list.
-      const badge = el('span', 'app-icon');
-      if (manifest.icon) badge.append(icon(manifest.icon, 22));
-      const open = el('button', 'app-open');
+      // The icon opens the layer's page; on the page, the arrow goes back to the grid.
       open.type = 'button';
       open.setAttribute('aria-label', t('Open {name}', { name }));
       open.addEventListener('click', () => this.openApp(this.phoneOpen === id ? null : id));
@@ -962,10 +986,15 @@ export class Controller {
         power.checked = state.active;
         card.classList.toggle('is-active', state.active);
         if (phone) {
-          const open = this.phoneOpen === id;
-          card.classList.toggle('is-open', open);
-          back.hidden = !open;
-          body.hidden = !open;
+          const isOpen = this.phoneOpen === id;
+          card.classList.toggle('is-open', isOpen);
+          back.hidden = !isOpen;
+          body.hidden = !isOpen;
+          if (shownIcon !== button.icon) badge.replaceChildren(icon(button.icon, 28));
+          shownIcon = button.icon;
+          // The grid shows the switch's state as a lit icon; screen readers hear it (#1006).
+          const label = state.active ? t('Open {name}, on the table', { name: button.name }) : t('Open {name}', { name: button.name });
+          if (open.getAttribute('aria-label') !== label) open.setAttribute('aria-label', label);
           off.hidden = state.active;
           off.textContent = power.hidden ? t('This layer is turned on from the controller.') : t('Turn it on to see it on the table and use it here.');
           for (const part of [tabs, controls, ...(tools ? [tools.element] : [])]) part.classList.toggle('is-off', !state.active);

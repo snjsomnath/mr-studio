@@ -51,6 +51,8 @@ export interface ReadyLayer {
   needs?: string[];
   /** Visitors see no words about it: it holds the author's own data and none were written (#586). */
   noWords?: boolean;
+  /** The icon on its button, the author's or the layer's own. */
+  icon?: string;
 }
 
 export interface ReadyTable {
@@ -116,6 +118,14 @@ export function readiness(table: ReadyTable): ReadyCheck[] {
     } else if (layer.noWords) {
       checks.push({ id: `words:${layer.id}:about`, level: 'nice', text: `${layer.name} has no description, so visitors see only its name.`, action: 'Describe it', fix: { kind: 'layer', id: layer.id } });
     }
+  }
+  // A phone shows the buttons as an icon grid (#1006): two with one icon look alike there.
+  const byIcon = new Map<string, ReadyLayer>();
+  for (const layer of shown) {
+    if (!layer.icon) continue;
+    const first = byIcon.get(layer.icon);
+    if (!first) byIcon.set(layer.icon, layer);
+    else checks.push({ id: `icon:${layer.id}`, level: 'nice', text: `${layer.name} has the same icon as ${first.name}, so the two look alike on visitors' phones.`, action: 'Pick another icon', fix: { kind: 'layer', id: layer.id } });
   }
   if (!top.some((l) => l.ambient)) {
     checks.push({ id: 'rest:empty', level: 'should', text: 'The map shows nothing when no layer is open.', action: 'Choose what shows at rest', fix: { kind: 'guide', step: 'rest' } });
