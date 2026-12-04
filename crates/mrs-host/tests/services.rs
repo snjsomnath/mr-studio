@@ -375,3 +375,45 @@ fn service_secrets_are_checked() {
         assert!(problems.contains(expected), "missing '{expected}' in:\n{problems}");
     }
 }
+
+/// A service that starts a worker of its own, the way a venv's launcher starts the real Python
+/// on Windows. The worker writes a heartbeat file while it lives.
+const PARENT: &str = r#"
+import subprocess, sys, json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+subprocess.Popen([sys.executable, "-c", "import time\nwhile True:\n    open('heartbeat', 'w').write(str(time.time()))\n    time.sleep(0.1)\n"])
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        body = b'{"ok": true}'
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_the_table_stops_everything_its_services_started() {
+    let dir = site_with_service("tree");
+    std::fs::write(dir.join("services/adder/server.py"), PARENT).unwrap();
+    let heartbeat = dir.join("services/adder/heartbeat");
+    let host = start(dir.clone()).await;
+    let base = format!("http://{}", host.addr);
+    until(&base, "up").await;
+    for _ in 0..100 {
+        if heartbeat.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(heartbeat.exists(), "the worker never started");
+
+    // Something else still holds the table's state, as a background task may: the services
+    // stop anyway when the table stops (#999).
+    let held = host.state.clone();
+    host.shutdown().await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let beat = std::fs::read_to_string(&heartbeat).unwrap_or_default();
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert_eq!(std::fs::read_to_string(&heartbeat).unwrap_or_default(), beat, "the service's worker outlived the table");
+    drop(held);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -6,8 +6,9 @@
 //!
 //! - A table made on this computer is trusted from the start.
 //! - A folder opened by hand is asked about once.
-//! - A table that arrived as a `.mrstable` file is asked about once, and again whenever its
-//!   programs are no longer the ones that were allowed (an update brought others).
+//! - A table that arrived as a `.mrstable` file, or from a repository, is asked about once, and
+//!   again whenever its programs are no longer the ones that were allowed (an update brought
+//!   others, #999).
 //!
 //! "Open without them" is for this run of the app only, so the question comes back next time.
 
@@ -90,6 +91,18 @@ impl Allowed {
         self.tables.insert(site.to_path_buf(), Record { arrived: Arrived::File, fingerprint });
     }
 
+    /// The table in `site` follows a repository: other people's programs reach it with "Update
+    /// from the repository", so it is asked about as a table from a file is (#999). A table made
+    /// here and published from here stays trusted.
+    pub fn follows_repository(&mut self, site: &Path) {
+        match self.tables.get(site) {
+            Some(Record { arrived: Arrived::Here | Arrived::File, .. }) => {}
+            _ => {
+                self.tables.insert(site.to_path_buf(), Record { arrived: Arrived::File, fingerprint: String::new() });
+            }
+        }
+    }
+
     /// `copy` is a copy of `site` made on this computer: it is trusted as far as `site` is.
     pub fn copied(&mut self, site: &Path, copy: &Path) {
         if let Some(record) = self.tables.get(site).cloned() {
@@ -132,6 +145,26 @@ mod tests {
 
     fn programs(fingerprint: &str) -> Programs {
         Programs { services: vec!["Model (python run.py)".into()], layers: vec!["rings".into()], fingerprint: fingerprint.into() }
+    }
+
+    #[test]
+    fn a_table_from_a_repository_is_asked_again_when_an_update_brings_other_programs() {
+        let mut allowed = Allowed::default();
+        let table = Path::new("/t/chalmers");
+        // Opened as a folder and allowed once, before it was known to follow a repository.
+        allowed.said_run(table, &programs("one"));
+        assert!(allowed.allows(table, &programs("two")));
+        allowed.follows_repository(table);
+        assert!(!allowed.allows(table, &programs("two")), "asked once more");
+        allowed.said_run(table, &programs("two"));
+        allowed.follows_repository(table);
+        assert!(allowed.allows(table, &programs("two")), "the same programs again: not asked");
+        assert!(!allowed.allows(table, &programs("three")), "an update brought others: asked");
+        // A table made here stays trusted, published or not.
+        let mine = Path::new("/t/mine");
+        allowed.made_here(mine);
+        allowed.follows_repository(mine);
+        assert!(allowed.allows(mine, &programs("any")));
     }
 
     #[test]

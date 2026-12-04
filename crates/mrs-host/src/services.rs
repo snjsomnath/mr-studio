@@ -18,6 +18,8 @@ use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::watch;
 
+use crate::tree::Tree;
+
 /// Where answers are kept, inside the site folder. Hidden, so a `.mrstable` export leaves it out.
 /// Why a held service is not running, in the operator's words.
 pub const HELD: &str = "not started: this table's own programs are not run on this computer";
@@ -102,6 +104,12 @@ impl Drop for Services {
 }
 
 impl Services {
+    /// Stops every program the services started, and starts none again (#999). The host calls
+    /// it when it stops, as other tasks may still hold the state these services live in.
+    pub fn stop(&self) {
+        let _ = self.stop.send(true);
+    }
+
     /// Starts the site's local services and returns at once; they come up in the background.
     /// `incident` is told when one stops by itself, for the operator log.
     /// With `run` false no program is started (#506): each local service is `held`.
@@ -286,12 +294,15 @@ async fn step(
     what: &str,
     stopped: &mut watch::Receiver<bool>,
 ) -> Result<(), String> {
-    command.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-    let mut child = command.spawn().map_err(|e| format!("could not run {what}: {e}"))?;
-    let lines = pipe_output(entry, &mut child);
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut tree = Tree::spawn(command).map_err(|e| format!("could not run {what}: {e}"))?;
+    let lines = pipe_output(entry, tree.child());
     let status = tokio::select! {
-        status = child.wait() => status.map_err(|e| format!("{what}: {e}"))?,
-        _ = stopped.changed() => return Err("stopped".into()),
+        status = tree.child().wait() => status.map_err(|e| format!("{what}: {e}"))?,
+        _ = stopped.changed() => {
+            tree.kill().await;
+            return Err("stopped".into());
+        }
     };
     lines.await;
     if !status.success() {
@@ -406,10 +417,10 @@ async fn supervise(
             .envs(keys)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        let mut child = match command.spawn() {
-            Ok(child) => child,
+            .stderr(Stdio::piped());
+        // In a tree of its own (#999): no console window, and stopping it stops all it started.
+        let mut tree = match Tree::spawn(command) {
+            Ok(tree) => tree,
             Err(e) => {
                 entry.set(ServiceState::Down, Some(format!("could not start {program}: {e}")));
                 incident(format!("service '{}' could not start: {e}", entry.spec.id));
@@ -419,16 +430,16 @@ async fn supervise(
                 continue;
             }
         };
-        let output = tokio::spawn(pipe_output(&entry, &mut child));
+        let output = tokio::spawn(pipe_output(&entry, tree.child()));
         let address = format!("http://127.0.0.1:{port}");
         let started = SystemTime::now();
         // Up once its health path answers; down if it exits or does not answer in time.
         let mut up = false;
         let ended = loop {
             tokio::select! {
-                status = child.wait() => break Some(status),
+                status = tree.child().wait() => break Some(status),
                 _ = stopped.changed() => {
-                    let _ = child.kill().await;
+                    tree.kill().await;
                     output.abort();
                     return;
                 }
@@ -444,11 +455,13 @@ async fn supervise(
                 status.address = Some(address.clone());
                 tracing::info!("service '{}' is up at {address}", entry.spec.id);
             } else if !up && started.elapsed().unwrap_or_default() > start_within {
-                let _ = child.kill().await;
+                tree.kill().await;
                 break None;
             }
         };
         output.abort();
+        // The first program ended by itself: what it started goes with it before a restart.
+        tree.kill().await;
         let why = match ended {
             Some(Ok(status)) => format!("it stopped ({status})"),
             Some(Err(e)) => format!("it stopped: {e}"),

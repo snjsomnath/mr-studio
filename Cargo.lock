@@ -2869,6 +2869,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "keyring",
+ "libc",
  "mrs-engine",
  "mrs-relay",
  "mrs-site",
@@ -2884,6 +2885,7 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

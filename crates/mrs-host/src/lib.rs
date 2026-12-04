@@ -24,6 +24,7 @@ pub mod relay;
 pub mod services;
 pub mod sources;
 mod transit;
+mod tree;
 mod whatif;
 mod wms;
 mod ws;
@@ -656,6 +657,8 @@ pub struct RunningHost {
 
 impl RunningHost {
     pub async fn shutdown(self) {
+        // The services' programs stop with the table, whatever else still holds the state (#999).
+        self.state.services.stop();
         let _ = self.shutdown.send(());
         let _ = self.task.await;
     }
@@ -663,6 +666,7 @@ impl RunningHost {
     /// Stops serving. Open connections get `grace` to close; after that the listener is
     /// released anyway, so the port is free for the next session.
     pub async fn stop(self, grace: std::time::Duration) {
+        self.state.services.stop();
         let _ = self.shutdown.send(());
         let abort = self.task.abort_handle();
         if tokio::time::timeout(grace, self.task).await.is_err() {
