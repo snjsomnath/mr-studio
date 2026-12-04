@@ -312,7 +312,11 @@ body[data-role='tv'][data-density='minimal'] .layer-welcome.attract {
   margin-left: auto;
 }
 
-.layer-how-button + .layer-close {
+.layer-how-button[hidden] {
+  display: none;
+}
+
+.layer-how-button:not([hidden]) + .layer-close {
   margin-left: 0;
 }
 
@@ -377,21 +381,48 @@ body[data-role='tv'][data-density='minimal'] .layer-welcome.attract {
   line-height: 1.5;
 }
 
-.how-refs {
+/* A box's Markdown (#1024): paragraphs and lists, links in the accent. */
+.how-text {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.how-text ul,
+.how-text ol {
   margin: 0;
   padding-left: 1.1rem;
   display: grid;
   gap: 0.6rem;
 }
 
-.how-ref a {
+.how-text a {
   color: var(--accent);
   overflow-wrap: anywhere;
 }
 
-.how-ref-note {
-  display: block;
-  margin-top: 0.15rem;
+.how-note {
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+/* Shown on opening (#1023): under the open layer's controls, quieter than the sheet. */
+.layer-how-inline {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+
+.layer-how-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.layer-how-inline .how-part h3 {
+  margin-top: 0.75rem;
+}
+
+.layer-how-inline .how-part p,
+.layer-how-inline .how-part li {
+  font-size: 0.95rem;
 }

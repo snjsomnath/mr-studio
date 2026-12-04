@@ -3,7 +3,7 @@
  * the rails of layer buttons, the open layer in the centre and the welcome loop.
  */
 import { feedCredits, isVisible } from '@mrstudio/sdk';
-import type { Connection, Participant, LayerManifest, LayerState, PanelContext, PanelHandlers, Role } from '@mrstudio/sdk';
+import type { Connection, Participant, LayerButton, LayerManifest, LayerState, PanelContext, PanelHandlers, Role } from '@mrstudio/sdk';
 import { AttractLoop, effectOf } from './attract.ts';
 import { icon } from './editor/icons.ts';
 import { language, offered, t } from './i18n.ts';
@@ -331,11 +331,22 @@ export class Controller {
     const how = el('button', 'layer-close layer-how-button');
     how.type = 'button';
     how.append(icon('info', 20), el('span', undefined, t('How this works')));
-    how.hidden = !hasHow(manifest);
+    how.hidden = true;
     how.addEventListener('click', () => {
       const now = store.manifest(manifest.id) ?? manifest;
-      document.body.append(howSheet(heading.textContent ?? now.name, now, credit.textContent || undefined));
+      document.body.append(howSheet(heading.textContent ?? now.name, now, credit.textContent || undefined, store.state.layers[id]?.button));
     });
+    // With the table's "Show how it works" (#1023, on unless switched off) it sits under the
+    // controls as soon as the layer opens, and the button steps aside.
+    const inlineHow = howZone(store, id, manifest, 'section', false);
+    const syncHow = () => {
+      const state = store.state.layers[id];
+      const can = hasHow(store.manifest(manifest.id) ?? manifest, state?.button);
+      const inline = can && store.state.site.tv?.show_how !== false;
+      how.hidden = !can || inline;
+      inlineHow.sync(inline);
+    };
+    const stopHowTv = store.onTv(syncHow);
     words.append(mark, text, how, close);
     // While the layer is in trouble (#259) the centre says so above its controls.
     const troubleLine = el('p', 'layer-trouble', t('Not available right now. It is starting again by itself.'));
@@ -438,7 +449,7 @@ export class Controller {
     // A slideshow step's own layer: its hero and controls, as from its own button (#552).
     // What's on at the play head (#832): for the guide, every event the table shows, coincident ones too.
     const whatsOn = whatsOnSection();
-    body.append(guest.element, legend.element, sounds.element, whatsOn.element);
+    body.append(guest.element, legend.element, sounds.element, whatsOn.element, inlineHow.element);
     // "More settings" closes the primary row when there is one, so it costs no height of its own.
     if (generated && moreRows.childElementCount > 0) (primary.childElementCount > 0 ? primary : body).append(more);
 
@@ -460,6 +471,7 @@ export class Controller {
       body,
       dispose: () => {
         stopClock();
+        stopHowTv();
         guest.dispose();
         for (const cleanup of heroCleanups) cleanup();
         for (const cleanup of stageCleanups) cleanup();
@@ -480,6 +492,7 @@ export class Controller {
         // The layer's own credit, and those of the feeds it reads (#831), with no setup.
         setText(credit, [state.button?.credit ? t(state.button.credit) : '', ...feedCredits(store.manifest(id)?.custom ?? manifest.custom, store.state.site.feeds)].filter(Boolean).join(' · '));
         credit.hidden = !credit.textContent;
+        syncHow();
         // A layer the slideshow is showing is part of the slideshow: its button is marked, not pressed,
         // and the slideshow's strip speaks for it in the centre.
         const open = state.active && !state.shown_by;
@@ -964,12 +977,10 @@ export class Controller {
     const whatsOn = whatsOnSection({ own: phone });
     body.append(whatsOn.element);
     if (phone) body.append(off);
-    // How this works (#1021), closed under the layer's controls.
-    if (phone && hasHow(manifest)) {
-      const how = el('details', 'phone-how');
-      how.append(el('summary', undefined, t('How this works')), howItWorks(manifest, state0Credit(store, id)));
-      body.append(how);
-    }
+    // How this works (#1021) under the layer's controls: open when the table shows it on opening (#1023).
+    const phoneHow = phone ? howZone(store, id, manifest, 'details', true) : null;
+    const syncPhoneHow = () => phoneHow?.sync(hasHow(store.manifest(manifest.id) ?? manifest, store.state.layers[id]?.button), store.state.site.tv?.show_how !== false);
+    if (phoneHow) body.append(phoneHow.element);
     showTab();
     card.append(body);
     // A layer with nothing a phone can use, not even its switch, is left off the phone.
@@ -980,7 +991,13 @@ export class Controller {
       if (nothingElse) card.hidden = !may;
     };
     allowSwitch();
-    const stopTv = phone ? store.onTv(allowSwitch) : () => {};
+    syncPhoneHow();
+    const stopTv = phone
+      ? store.onTv(() => {
+          allowSwitch();
+          syncPhoneHow();
+        })
+      : () => {};
     const stopLayers = phone ? store.onLayer(allowSwitch) : () => {};
     const stopClock = store.onClock((layer) => layer === id && followClock(store, id, widgets));
 
@@ -998,6 +1015,7 @@ export class Controller {
         const button = layerButton(id, manifest, state);
         setText(heading, button.name);
         setText(about, button.description);
+        syncPhoneHow();
         about.hidden = !button.description;
         power.checked = state.active;
         card.classList.toggle('is-active', state.active);
@@ -1042,8 +1060,39 @@ function state0Credit(store: Store, id: string): string | undefined {
   return credit ? t(credit) : undefined;
 }
 
+/**
+ * A layer's "How this works" in place (#1023): under the controller's controls, or a phone's
+ * section to open. Drawn again only when its words change: the table's boxes, the layer's own,
+ * the credit or the visitors' language.
+ */
+function howZone(store: Store, id: string, manifest: LayerManifest, kind: 'section' | 'details', withCredit: boolean) {
+  const element = el(kind, kind === 'details' ? 'phone-how' : 'layer-how-inline');
+  element.hidden = true;
+  let drawn = '';
+  let opened: boolean | undefined;
+  return {
+    element,
+    sync(show: boolean, open = false): void {
+      element.hidden = !show;
+      if (!show) return;
+      const now = store.manifest(manifest.id) ?? manifest;
+      const button = store.state.layers[id]?.button;
+      const credit = withCredit ? state0Credit(store, id) : undefined;
+      const key = JSON.stringify([button?.info ?? null, now.about ?? null, credit ?? '', language()]);
+      if (key !== drawn) {
+        drawn = key;
+        const content = howItWorks(now, credit, button);
+        if (kind === 'details') element.replaceChildren(el('summary', undefined, t('How this works')), content);
+        else element.replaceChildren(el('h3', 'layer-how-title', t('How this works')), content);
+      }
+      // Opened or closed when the table's switch changes; a visitor's own tap stays until then.
+      if (element instanceof HTMLDetailsElement && opened !== open) element.open = opened = open;
+    },
+  };
+}
+
 /** "How this works" over the controller's centre (#1021): read, then closed with the button or a tap outside. */
-function howSheet(name: string, manifest: LayerManifest, credit: string | undefined): HTMLElement {
+function howSheet(name: string, manifest: LayerManifest, credit: string | undefined, button?: LayerButton): HTMLElement {
   const sheet = el('div', 'how-sheet');
   sheet.setAttribute('role', 'dialog');
   sheet.setAttribute('aria-modal', 'true');
@@ -1064,7 +1113,7 @@ function howSheet(name: string, manifest: LayerManifest, credit: string | undefi
   const mark = el('span', 'layer-button-icon');
   mark.append(icon(manifest.icon, 24));
   head.append(mark, el('h2', undefined, t('How {name} works', { name })), close);
-  card.append(head, howItWorks(manifest, credit));
+  card.append(head, howItWorks(manifest, credit, button));
   sheet.append(card);
   queueMicrotask(() => close.focus());
   return sheet;

@@ -1367,6 +1367,12 @@ declare module "@mrstudio/sdk/types" {
          * the controller shows the newest one's controls. Default true.
          */
         two_layers?: boolean;
+        /**
+         * Opening a layer shows its "How this works" under its controls on the controller, and open on
+         * a phone's layer page (#1023), without pressing How this works. Default true; false keeps
+         * it behind the How this works button.
+         */
+        show_how?: boolean;
     }
     /** The site's About page on the controller: a title, a few lines, and who made it. */
     export interface TvAbout {
@@ -1632,6 +1638,23 @@ declare module "@mrstudio/sdk/types" {
          * other; `compact` always uses small swatches in columns; `off` shows no legend.
          */
         legend?: 'auto' | 'full' | 'compact' | 'off';
+        /**
+         * "How this works", written for this table (#1024): up to 6 boxes of a heading, such as "What
+         * you are seeing", "How it is worked out" or "Built on", and Markdown text. When there are any
+         * they replace the layer's own `about.seeing`, `method` and `references`.
+         */
+        info?: InfoBox[];
+    }
+    /** One box of a layer's "How this works" (#1024). */
+    export interface InfoBox {
+        /** At most 60 characters. */
+        title: string;
+        /**
+         * At most 1200 characters of Markdown: paragraphs, `-` and `1.` lists (an indented line
+         * continues an item), `**bold**`, `*italic*`, `[words](https://…)`; bare links and `doi:10.…`
+         * become links. Never HTML.
+         */
+        text: string;
     }
     export interface Participant {
         /** The surface in the slot. It changes when the phone reconnects; the slot does not. */
