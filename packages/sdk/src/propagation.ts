@@ -4,7 +4,7 @@
 // - Blocked rings (#981): a pulse that stops at walls and leaves a shadow behind them, with a
 //   faint ring that carries on into the shadow (what gets through).
 // - Rays (#980): rays cast from a point that reflect off the facades, up to three bounces, each
-//   bounce fainter, with lights travelling along them. 6G multipath, sound reflections, light.
+//   bounce fainter, with lights travelling along them. Radio multipath, sound reflections, light.
 // - Directions (#982): a soft wedge from a point along a bearing, as wide and as long as its
 //   columns say: an antenna's beam, a loudspeaker, a camera, a viewpoint.
 //
