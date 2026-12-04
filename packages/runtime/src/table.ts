@@ -236,12 +236,18 @@ export class TableView {
         drawn.clipped.add(overlay.element);
         drawn.surfaces.add(overlay.element);
         this.clipElement(instance, overlay.element);
-        if (this.model?.calibrated) this.placeOverlay(overlay.element);
+        // Through a calibration the canvas is shown inside the map, so it is draped on the model
+        // with it (#1002); otherwise it stays over the page.
+        const drapeIn = (layer: { id: string; type: 'raster'; source: string; paint: Record<string, number> }) => add(layer.id, layer as maplibregl.AddLayerObject);
+        this.drapeable.set(overlay, drapeIn);
+        if (this.model?.calibrated) overlay.drape(true, drapeIn);
         track(() => {
+          this.drapeable.delete(overlay);
           drawn.overlays.delete(overlay);
           drawn.surfaces.delete(overlay.element);
           drawn.clipped.delete(overlay.element);
           overlay.remove();
+          forget(`drape:canvas:${instance}:${id}`);
         });
         return overlay;
       },
@@ -562,6 +568,8 @@ export class TableView {
   }
 
   private frame: ReturnType<typeof tableFrame> | null = null;
+  /** Layer canvases that go inside the map while a calibration drapes it (#1002), with how each adds its map layer. */
+  private drapeable = new Map<MapCanvasOverlay, (layer: { id: string; type: 'raster'; source: string; paint: Record<string, number> }) => void>();
 
   /** The view moved or resized: page elements of clipped layers are clipped again. */
   private reclipElements = (): void => {
@@ -717,6 +725,8 @@ export class TableView {
    */
   placeOverlays(): void {
     if (this.intro) return;
+    const calibrated = !!this.model?.calibrated;
+    for (const [overlay, add] of this.drapeable) overlay.drape(calibrated, add);
     const transform = this.model?.overlayTransform() ?? '';
     for (const element of this.container.querySelectorAll<HTMLElement>(':scope > canvas[data-overlay], :scope > .table-decoration')) this.placeOverlay(element, transform);
   }

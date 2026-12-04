@@ -324,11 +324,33 @@ export function bearings(value: unknown): number[] {
  * +y), `half` radians either side and `length` pixels long: bright at the source, fading out, with
  * a brighter line down its middle.
  */
-export function drawWedge(view: View, centre: readonly [number, number], angle: number, half: number, length: number, colour: Rgba, alpha: number): void {
+export function drawWedge(
+  view: View,
+  centre: readonly [number, number],
+  angle: number,
+  half: number,
+  length: number,
+  colour: Rgba,
+  alpha: number,
+  /** How far each direction is open from the centre (`openReach`, metres) and pixels per metre: the wedge stops at walls (#1002). */
+  open?: { reach: Float32Array; scale: number },
+): void {
   if (alpha <= 0 || length < 1) return;
   const pen = view.pen;
   const [x, y] = centre;
   pen.save();
+  if (open && open.reach.length > 2) {
+    const n = open.reach.length;
+    pen.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = (i * Math.PI * 2) / n;
+      const d = open.reach[i]! * open.scale;
+      if (i === 0) pen.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+      else pen.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+    }
+    pen.closePath();
+    pen.clip();
+  }
   const gradient = pen.createRadialGradient(x, y, 0, x, y, length);
   gradient.addColorStop(0, css(colour, 0.55 * alpha));
   gradient.addColorStop(0.7, css(colour, 0.22 * alpha));

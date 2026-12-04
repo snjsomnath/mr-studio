@@ -97,3 +97,25 @@ test('a source on a roof sends its waves and rays out from the roof edge (#980, 
   assert.ok(reach[0]! < 65, 'the next building still stops it');
   assert.ok(castRays(scene, [0, 0], { rays: 12, bounces: 1, reach_m: 100 }).length > 0);
 });
+
+test('a wedge stops at the walls its rings stop at (#1002)', async () => {
+  const { drawWedge } = await import('../src/index.ts');
+  const scene = obstacles([square(20, -5, 10)]);
+  const reach = openReach(scene, [0, 0], 100, 72);
+  const path: [number, number][] = [];
+  let clipped = false;
+  const pen = new Proxy({} as Record<string, unknown>, {
+    get: (_t, key) => {
+      if (key === 'moveTo' || key === 'lineTo') return (x: number, y: number) => !clipped && path.push([x, y]);
+      if (key === 'clip') return () => (clipped = true);
+      if (key === 'createRadialGradient') return () => ({ addColorStop: () => {} });
+      return () => {};
+    },
+    set: () => true,
+  });
+  drawWedge({ pen, scale: 2, detail: 1 } as never, [0, 0], 0, 0.3, 200, [255, 255, 255, 1], 1, { reach, scale: 2 });
+  assert.ok(clipped, 'the wedge should be clipped');
+  // Along +x the wall is 20 m away, 40 px at 2 px a metre; behind the source the way is open.
+  assert.ok(Math.abs(path[0]![0] - 40) < 1, `${path[0]}`);
+  assert.ok(Math.abs(path[36]![0] + 200) < 1, `${path[36]}`);
+});

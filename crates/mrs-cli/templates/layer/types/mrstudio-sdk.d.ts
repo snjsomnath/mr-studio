@@ -4984,7 +4984,12 @@ declare module "@mrstudio/sdk/propagation" {
      * +y), `half` radians either side and `length` pixels long: bright at the source, fading out, with
      * a brighter line down its middle.
      */
-    export function drawWedge(view: View, centre: readonly [number, number], angle: number, half: number, length: number, colour: Rgba, alpha: number): void;
+    export function drawWedge(view: View, centre: readonly [number, number], angle: number, half: number, length: number, colour: Rgba, alpha: number, 
+    /** How far each direction is open from the centre (`openReach`, metres) and pixels per metre: the wedge stops at walls (#1002). */
+    open?: {
+        reach: Float32Array;
+        scale: number;
+    }): void;
     /**
      * The table angle of a compass bearing (degrees clockwise from north), given `north`, the unit
      * vector of north in table metres (x right, y down).
