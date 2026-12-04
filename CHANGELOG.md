@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.85.1 (2026-12-04)
+
+### Fixes
+
+#### Direction wedges always stop at walls (#1007)
+
+![Wedges from points beside buildings, each stopping at the walls](docs/screenshots/wedges-stop-at-walls.png)
+
+A points look's direction wedges now stop at the table's building walls whether or not the points also have rings, so a beam never passes through a building.
+
 ## 0.85.0 (2026-12-04)
 
 ### New
