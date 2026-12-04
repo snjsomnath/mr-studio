@@ -370,8 +370,9 @@ export interface LookMotion {
   ambience?: Partial<AmbienceProps> & { stage?: AmbienceStage; at?: () => Point | null; mix?: (parts: { label: string; share: number; colour: string }[]) => void };
 }
 
-/** Whether a recipe needs the buildings as obstacles: rings that stop at walls or rays (#980, #981). */
-export function needsObstacles(recipe: Pick<CustomLayer, 'motion'>): boolean {
+/** Whether a recipe needs the buildings as obstacles: rings that stop at walls, rays, or direction wedges, which always stop at walls (#980, #981, #982). */
+export function needsObstacles(recipe: Pick<CustomLayer, 'motion'> & Partial<Pick<CustomLayer, 'look'>>): boolean {
+  if ((recipe.look ?? []).some((l) => l.block === 'points' && Boolean(l.props?.direction))) return true;
   return (recipe.motion ?? []).some((m) => m.block === 'rays' || (m.block === 'pulse' && m.props?.blocked === true));
 }
 
@@ -420,7 +421,8 @@ export function compileLook(block: RecipeBlock, shapes: Shapes, palette: Resolve
     // Points at one spot move apart around it (#827); the first side faces the middle of the data.
     const spread = props.spread ? { spreader: new Spreader(), room: middleOf(shapes.spots) } : null;
     const rays = motion.rays && motion.obstacles ? rayLook(shapes.spots, motion.rays, motion.obstacles, mm, paint) : null;
-    const blocked = pulse?.blocked && motion.obstacles ? { scene: motion.obstacles, reach: new Map<Spot, Float32Array>(), wedges: new Map<Spot, Float32Array>() } : null;
+    // Wedges always stop at walls; rings only with `blocked` (#981, #1002).
+    const blocked = (pulse?.blocked || props.direction) && motion.obstacles ? { scene: motion.obstacles, reach: new Map<Spot, Float32Array>(), wedges: new Map<Spot, Float32Array>() } : null;
     const directions = props.direction ? { north: motion.table?.north ?? ([0, -1] as Point) } : null;
     return {
       id: block.id,
@@ -653,7 +655,7 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
       };
       const half = (Math.min(359, value(o.props.direction_width, 30)) * Math.PI) / 360;
       const length = value(o.props.direction_reach_m, 80) * view.scale;
-      // With rings that stop at walls, the wedges stop there too (#1002).
+      // Wedges stop at walls, as a beam through a building reads as a mistake (#1002).
       let open: Float32Array | undefined;
       if (o.blocked) {
         open = o.blocked.wedges.get(spot);
@@ -662,7 +664,7 @@ function drawPoints(view: View, spots: readonly Spot[], o: PointsDraw): void {
       const clip = open ? { reach: open, scale: view.scale } : undefined;
       for (const b of bearings((spot.properties as Props | undefined)?.[o.props.direction!])) drawWedge(view, at, bearingAngle(b, o.directions.north), half, length, colour, alpha, clip);
     }
-    if (o.pulse && o.blocked) {
+    if (o.pulse?.blocked && o.blocked) {
       // Rings that stop at walls (#981): bright where the wave has a clear line, faint in the shadow.
       const radius_m = o.pulse.size_mm * (o.mm ?? 1) + r / view.scale;
       let reach = o.blocked.reach.get(spot);
