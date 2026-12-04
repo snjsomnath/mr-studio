@@ -177,6 +177,31 @@ test.describe('phones', () => {
     await phone.getByText('Thanks for joining').waitFor();
   });
 
+  test('Present › Phones… saves the join QR code as a picture for slides (#963)', async ({ studio }) => {
+    const dev = await studio.open('/edit', { width: 1500, height: 800 });
+    await dev.getByRole('tab', { name: 'Present' }).click();
+    await dev.getByRole('button', { name: 'Phones…' }).click();
+    const invite = dev.locator('.phones-invite');
+    await invite.getByText(studio.code, { exact: true }).waitFor();
+    await studio.shot(dev, 'phones/963-phones-invite');
+    const [download] = await Promise.all([dev.waitForEvent('download'), invite.getByRole('button', { name: 'Save as picture' }).click()]);
+    const png = require('node:fs').readFileSync(await download.path()).toString('base64');
+    // The saved picture scans to the join address, as a phone camera reads it off a slide.
+    const { width, height, pixels } = await dev.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width / 2;
+      canvas.height = image.height / 2;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return { width: canvas.width, height: canvas.height, pixels: Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data) };
+    }, png);
+    assert.equal(jsQR(Uint8ClampedArray.from(pixels), width, height)?.data, `${studio.base}/phone?c=${studio.code}`);
+    if (process.env.E2E_SHOTS) require('node:fs').writeFileSync(require('node:path').join(process.env.E2E_SHOTS, 'phones', '963-join-qr-picture.png'), Buffer.from(png, 'base64'));
+  });
+
   test('Present › Guide’s phone… shows its QR, and the guide pauses the phones from the table (#98, #847)', async ({ studio }) => {
     const dev = await studio.open('/edit', { width: 1500, height: 800 });
     const { phone } = await phoneJoined(studio);

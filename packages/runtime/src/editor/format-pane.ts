@@ -299,7 +299,8 @@ export function settings(ed: Editor, id: string, manifest: LayerManifest, title 
     body.append(side);
     if (spec.preview === 'phone-spot') {
       const frame = el('figure', 'ed-phone-preview');
-      const screen = el('div', 'ed-phone-screen');
+      // Its own class (#960): View › Phone's column has .ed-phone-screen.
+      const screen = el('div', 'ed-spot-screen');
       frame.append(screen, el('figcaption', undefined, 'What a visitor\u2019s phone shows'));
       body.append(frame);
       let last = '';

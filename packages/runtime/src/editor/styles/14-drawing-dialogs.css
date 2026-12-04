@@ -114,6 +114,9 @@
   background: var(--ed-window);
   color: var(--ed-text);
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+  /* Record, Phones and Guide's phone open without a backdrop, beside the live map (#959). Above
+     the map's own stacked pieces (glow, ribbons, spot canvases), so none shows through. */
+  z-index: 40;
 }
 
 .ed-dialog:not([open]) {
@@ -554,6 +557,8 @@
 /* Shrink controller (#388): in Both, the controller docks as a small live picture in the corner. */
 .ed-surfaces {
   position: relative;
+  /* The previews' stacked pieces stay inside the canvas, under the editor's own windows (#959). */
+  isolation: isolate;
 }
 
 .ed-surface-shrink {
@@ -1239,7 +1244,7 @@
   color: var(--ed-muted, #5d6879);
 }
 
-.ed-phone-screen {
+.ed-spot-screen {
   --bg: #f4f5f8;
   --panel: #ffffff;
   --card: #ffffff;
@@ -1260,14 +1265,14 @@
   font-size: 14px;
 }
 
-.ed-phone-screen .profile-sheet {
+.ed-spot-screen .profile-sheet {
   position: absolute;
   /* A phone's sizes, at the size of the frame: about 360 px wide, as most phones are. */
   zoom: 0.79;
   background: rgba(0, 0, 0, 0.12);
 }
 
-.ed-phone-screen .field-sheet-card {
+.ed-spot-screen .field-sheet-card {
   max-height: 100%;
 }
 

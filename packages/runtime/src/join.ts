@@ -198,8 +198,125 @@ export function phonesPanel(store: Store, connection: Connection, options: { hea
   };
   show();
   store.onParticipants(show);
-  panel.append(pause, list, tools);
+  panel.append(inviteTools(store), pause, list, tools);
   return panel;
+}
+
+/**
+ * The join QR code for slides (#963): the invitation as a picture to copy or save, for an
+ * organiser who puts it in a presentation before the session. The code is new each time the table
+ * starts, so the picture is good until MR Studio closes or the table is opened again.
+ */
+function inviteTools(store: Store): HTMLElement {
+  const box = el('div', 'phones-invite');
+  const draw = () => {
+    const { join_url: url, code } = store.state.session;
+    if (!url) {
+      box.replaceChildren(el('p', 'phones-invite-note', t('Phones cannot join this table now, so there is no QR code to share.')));
+      return;
+    }
+    const qr = el('div', 'phones-invite-qr');
+    qr.append(qrSvg(url));
+    const words = el('div', 'phones-invite-words');
+    const where = new URL(url);
+    words.append(el('p', 'phones-invite-address', `${where.host}${where.pathname}`), el('p', 'phones-invite-code', code));
+    const said = el('p', 'phones-invite-note', t('Good until MR Studio closes or the table is opened again: then the code is new.'));
+    said.setAttribute('role', 'status');
+    const picture = () => invitePicture(url, code, store.state.site.name);
+    const copy = el('button', 'action', t('Copy QR for slides')) as HTMLButtonElement;
+    copy.type = 'button';
+    copy.title = t('A picture with the QR code, the address and the code, to paste into a slide');
+    copy.addEventListener('click', () => {
+      // The picture is handed over as a promise, inside the click, as WebKit asks.
+      const png = picture().then((canvas) => toPng(canvas));
+      const done = (text: string) => (said.textContent = text);
+      try {
+        navigator.clipboard
+          .write([new ClipboardItem({ 'image/png': png })])
+          .then(() => done(t('Copied. Paste it into your slides.')))
+          .catch(() => save(png).then(() => done(t('Could not copy here, so it was saved as a picture instead.'))));
+      } catch {
+        void save(png).then(() => done(t('Could not copy here, so it was saved as a picture instead.')));
+      }
+    });
+    const keep = el('button', 'action', t('Save as picture')) as HTMLButtonElement;
+    keep.type = 'button';
+    keep.addEventListener('click', () => void save(picture().then((canvas) => toPng(canvas))));
+    const buttons = el('div', 'phones-tools');
+    buttons.append(copy, keep);
+    words.append(buttons, said);
+    box.replaceChildren(qr, words);
+  };
+  draw();
+  let shown = store.state.session.join_url;
+  store.onParticipants(() => {
+    if (store.state.session.join_url === shown) return;
+    shown = store.state.session.join_url;
+    draw();
+  });
+  return box;
+}
+
+function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('no picture'))), 'image/png'));
+}
+
+async function save(png: Promise<Blob>): Promise<void> {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await png);
+  link.download = `join-qr-${new Date().toISOString().slice(0, 10)}.png`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+/**
+ * The invitation as a picture for a slide (#963): the QR code large and sharp, "Join from your
+ * phone", the table's name, and the address and code to type instead. 1200 x 1500 px on white.
+ */
+export async function invitePicture(url: string, code: string, table: string): Promise<HTMLCanvasElement> {
+  const width = 1200;
+  const height = 1500;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, width, height);
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  const count = qr.getModuleCount();
+  const cell = Math.floor(900 / count);
+  const side = cell * count;
+  const left = Math.round((width - side) / 2);
+  const top = 150;
+  g.fillStyle = '#000000';
+  for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) if (qr.isDark(row, col)) g.fillRect(left + col * cell, top + row * cell, cell, cell);
+  await document.fonts?.ready;
+  const font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#111827';
+  g.font = `700 64px ${font}`;
+  g.fillText(t('Join from your phone'), width / 2, 100, width - 80);
+  let y = top + side + 100;
+  g.fillStyle = '#4b5563';
+  g.font = `500 40px ${font}`;
+  if (table) {
+    g.fillText(table, width / 2, y, width - 80);
+    y += 80;
+  }
+  const where = new URL(url);
+  const [before, middle, after] = t('or open {address} and enter {code}').split(/\{address\}|\{code\}/);
+  g.font = `400 34px ${font}`;
+  g.fillText(`${(before ?? '').trim()} ${where.host}${where.pathname}`.trim(), width / 2, y, width - 80);
+  y += 90;
+  g.font = `500 34px ${font}`;
+  g.fillText(`${(middle ?? '').trim()}`.trim(), width / 2, y - 40, width - 80);
+  g.fillStyle = '#111827';
+  g.font = `800 96px ${font}`;
+  g.fillText(`${code}${(after ?? '').trim()}`, width / 2, y + 60, width - 80);
+  return canvas;
 }
 
 /**
