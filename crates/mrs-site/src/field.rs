@@ -176,7 +176,9 @@ pub fn check_rasters(site: &Site) -> Vec<String> {
             }
             let suspicious = finite.iter().filter(|v| **v <= -9998.0 || v.abs() >= 1e30).count();
             if suspicious > 0 {
-                out.push(format!("{what} has {suspicious} cells of -9999 or similar: a nodata value the file does not declare, drawn as data"));
+                out.push(format!(
+                    "{what} has {suspicious} cells of -9999 or similar: a nodata value the file does not declare, drawn as data"
+                ));
             }
             let (lo, hi) = field.range();
             if (hi - lo).abs() < f32::EPSILON {
@@ -193,7 +195,10 @@ pub fn check_rasters(site: &Site) -> Vec<String> {
             });
             if odd {
                 let list: Vec<String> = ranges.iter().map(|(file, lo, hi)| format!("{file} {lo:.4} to {hi:.4}")).collect();
-                out.push(format!("{name}: its frames run on far apart ranges ({}); check that every frame is in the same unit", list.join(", ")));
+                out.push(format!(
+                    "{name}: its frames run on far apart ranges ({}); check that every frame is in the same unit",
+                    list.join(", ")
+                ));
             }
         }
     }
@@ -361,7 +366,10 @@ mod tests {
         tif_with(&dir.join("data/away.tif"), 5000.0, 1.0, true);
         tif_with(&dir.join("data/raw.tif"), 0.0, 1.0, false);
         tif_with(&dir.join("data/good.tif"), 0.0, 1.0, true);
-        let site = site(&dir, r#"{ "cov": "data/cov", "away": "data/away.tif", "raw": "data/raw.tif", "good": "data/good.tif", "roads": "data/roads.geojson" }"#);
+        let site = site(
+            &dir,
+            r#"{ "cov": "data/cov", "away": "data/away.tif", "raw": "data/raw.tif", "good": "data/good.tif", "roads": "data/roads.geojson" }"#,
+        );
         let warnings = check_rasters(&site);
         let about = |name: &str| warnings.iter().filter(|w| w.starts_with(name)).count();
         assert!(warnings.iter().any(|w| w.starts_with("away has no values")), "{warnings:?}");
