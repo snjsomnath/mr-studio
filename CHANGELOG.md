@@ -4,6 +4,38 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.82.0 (2026-12-04)
+
+### New
+
+#### Copy the join QR code into your slides (#963)
+
+**Present › Phones…** now shows the visitors' QR code with its address and code, and two buttons: **Copy QR for slides** puts a picture on the clipboard, with the QR code, "Join from your phone", the table's name and the code to type, ready to paste into PowerPoint or Keynote. **Save as picture** keeps the same picture as a file.
+
+The code is new each time the table starts, so make the picture on the day: it works until MR Studio closes or the table is opened again.
+
+![Present › Phones… with the QR code and Copy QR for slides](docs/screenshots/963-phones-invite.png)
+
+#### Services get their licence from Sources and keys, and energy layers play on one clock (#964, #966, #969, #970, #972, #973)
+
+A table's own service, such as an energy optimiser, can now get a licence or key from **Settings › Sources and keys** when the table starts. Add it there as a **Licence or key**. The table only names it, so the key stays on the computer and never travels with the table. If it is missing, the service waits and says which key it needs.
+
+In a custom layer with both a network of flows and a timeline, the two now share one Play and one When, so a roof lights up in the same hour that its power flows down the street.
+
+Claude, through the MCP server, also gives better advice. It no longer offers a layer that only shares a few words with a step: energy flows are not Sunlight. It points a layer at data the table already has under a slightly different name instead of importing it again, warns when the app is older than the server, and no longer says that tap-to-read isn't drawn.
+
+![A licence for a table's own service in Sources and keys](docs/screenshots/972-licence-or-key.png)
+
+### Fixes
+
+#### Clear dialogs, a tidy phone preview, and a rehearsal that keeps nothing (#959, #960, #961)
+
+**Guide's phone**, **Record** and **Phones** no longer show a blurred ghost of the map and its field walk spots through them.
+
+**View › Phone** fits its column again, as one phone frame beside the map, instead of spilling over the panel on the right.
+
+Spots marked on the phone during **Rehearse** are taken back when the rehearsal finishes, as everything else a rehearsal changes is. To empty a real walk, open Field walk on the controller and press **Clear the walk**.
+
 ## 0.81.1 (2026-12-03)
 
 ### Fixes
