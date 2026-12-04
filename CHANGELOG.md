@@ -4,6 +4,22 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.84.1 (2026-12-04)
+
+### Fixes
+
+#### Rings, rays and paths land on the model under a projector (#1002)
+
+![Top: before, flat over the model. Bottom: now, draped on the buildings](docs/screenshots/1002-drape-calibration.png)
+
+With a projector calibration, what a custom layer draws (rings, rays, direction wedges, paths, points) is now draped on the model through the projector camera, like the base map. Before, it was placed on a flat ground plane, so on a slope like Chalmers it landed beside the buildings it should meet. Direction wedges now also stop at walls when the point's rings do.
+
+#### The opening lands on the model through a projector calibration (#997)
+
+On a calibrated table the opening's streets, buildings and trees are now drawn on the model through the projector's camera, as the layers are, so they build where the layers then appear, on roofs and slopes too. Before, they were drawn on one flat ground plane and landed beside the model on a hilly site or under a projector at an angle. The border's light follows the model's calibrated edge. The ambient glow also reads its colours from the right places on a calibrated table.
+
+![Before and after on a test projector](docs/screenshots/997-opening-calibrated.jpg)
+
 ## 0.84.0 (2026-12-04)
 
 ### New
