@@ -63,9 +63,52 @@ Drop in a GeoJSON, CSV, shapefile, GeoPackage or raster. Colour it by a value an
 Proposals, walks and phases told step by step, with a slideshow or a guided tour on the guide's phone.
 </td>
 </tr>
+<tr>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/6bb74059c26c7b96a0cf84373238b00239caf3e0/docs/screenshots/601-dig.png" alt="Soil depth coloured over the campus, with the Dig cut-off peeling the shallow ground away">
+<h3>Ground and underground</h3>
+Soil, rock and groundwater as layers you peel back with a Dig slider, a borehole's log on the controller, and a glass or a reveal line that shows what lies under the street.
+</td>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/6bb74059c26c7b96a0cf84373238b00239caf3e0/docs/screenshots/phase-1-1-waves-rays-sound.png" alt="Direction wedges, rings stopped by buildings, rays bouncing off walls, two scenarios blending, and sound by area">
+<h3>Waves, radio and sound</h3>
+Signals and noise you can't see: rings that stop at walls, beams from a mast, rays that bounce off buildings, simulation results that blend from today to tomorrow, and the sound of each place under your finger.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/6bb74059c26c7b96a0cf84373238b00239caf3e0/docs/screenshots/837-effects.png" alt="Six event effects on the table: concert light, paint, snow, a crowd wave, festoon lights and tour travellers">
+<h3>Events and city life</h3>
+What's on in the city from a live feed, each kind of event with its own effect on the table, and a What's on list on the controller and phones. One play head moves the events, the sun and the walkers together.
+</td>
+<td valign="top">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/6bb74059c26c7b96a0cf84373238b00239caf3e0/docs/screenshots/526-playback-room.png" alt="The playback room of a recorded workshop: the table, the controller and what happened, with notes">
+<h3>People and workshops</h3>
+Visitors mark places, draw routes and collect photos and sounds on a field walk with their phones. Record a workshop and play it back, with chapters, notes and an anonymised export for research.
+</td>
+</tr>
 </table>
 
-Plus traffic with headlights, trams and ferries (simulated or live), lit windows, swaying trees, cool walking routes, what a person can see from a spot, masterplans that trace themselves in, a magnifier glass and a reveal line people move across the table, aerial photos, WMS maps and more. The full list is under [Core layers](#core-layers).
+Plus street glow, swaying trees, a magnifier glass and a reveal line people move across the table, and more. The full list is under [Core layers](#core-layers).
+
+## Domains
+
+| Domain | What the table shows | Made with |
+| --- | --- | --- |
+| Sun and daylight | Shadows at any hour, sun hours, seasons, golden hour, the sun at one spot | Sunlight |
+| Wind | Flow between buildings and through trees, live | Wind |
+| Water | Rain running off, gathering and pooling, live | Stormwater |
+| Heat and comfort | The coolest walk by thermal comfort (PET), heat and comfort maps from your rasters | Cool paths, custom layers |
+| Mobility | Traffic, trams, buses, trains and ferries (live from Västtrafik or simulated), trips over time, walkers and cyclists | Traffic, Public transport, Mobility, Street life |
+| Views and greenery | What a person can see from a spot, how green and how loud that view is, trees | Isovist, Trees |
+| Energy and buildings | Buildings coloured by energy class or any value, lit windows, live numbers and charts on the controller | Map data, custom layers, Building lights, controller pages |
+| Ground and underground | Soil depth, rock surface and geology, a Dig slider, borehole logs, X-ray glass and reveal line | Custom layers (raster look), Magnifier, Reveal line |
+| Waves, radio and sound | Coverage and noise maps that play over time, beams, pulses stopped by buildings, bouncing rays, sound by area | Custom layers (look and motion blocks) |
+| Events and city life | A live events feed with an effect per kind of event, What's on, the table's one play head | Custom layers from a data feed |
+| Plans and history | Masterplans that trace themselves in phase by phase, old maps and photos, aerials, planning maps | Masterplan, Picture or video, Base map, Web map (WMS) |
+| Stories and tours | Slideshows, guided tours from the guide's phone, video walks, an opening with music | Slideshow, Video walk, Present |
+| Participation | Phones mark places, routes and areas, field walks with photos and sounds, recorded workshops | Sketch, Field walk, recorded sessions |
+| Your own models | A research model or solver run as a service beside the table, layers in code for what blocks can't do | Services, the SDK |
 
 ## Make a table without code
 
