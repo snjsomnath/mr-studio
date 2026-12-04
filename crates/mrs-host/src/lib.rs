@@ -2059,13 +2059,27 @@ async fn forward_to_service(
         .into_response()
 }
 
+/// Whether `url` names this computer (127.0.0.1, ::1 or localhost).
+fn on_this_computer(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else { return false };
+    let Some(host) = url.host_str() else { return false };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 /// One request to a service: its status, content type and body, or why it gave no usable answer
 /// (it could not be reached, or it failed with a server error).
 async fn ask_service(method: String, url: String, kind: Option<String>, body: Bytes) -> services::Answer {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    static DIRECT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     // Models take their time: a campus day is seconds, a year minutes. Jobs poll instead.
-    let client =
-        CLIENT.get_or_init(|| reqwest::Client::builder().timeout(std::time::Duration::from_secs(300)).build().expect("an HTTP client"));
+    let build = |direct: bool| {
+        let builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(300));
+        if direct { builder.no_proxy() } else { builder }.build().expect("an HTTP client")
+    };
+    // A service on this computer is never asked through a proxy the computer has set (#993);
+    // one elsewhere goes the way the computer's other web requests go.
+    let client = if on_this_computer(&url) { DIRECT.get_or_init(|| build(true)) } else { CLIENT.get_or_init(|| build(false)) };
     let method = reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::GET);
     let mut request = client.request(method, url).body(body);
     if let Some(kind) = kind {
@@ -2085,6 +2099,16 @@ async fn ask_service(method: String, url: String, kind: Option<String>, body: By
 #[cfg(test)]
 mod guard_tests {
     use super::*;
+
+    #[test]
+    fn only_this_computer_skips_the_proxy() {
+        for here in ["http://127.0.0.1:8000/api", "http://localhost:5000", "http://LOCALHOST", "http://[::1]:80/x", "http://127.0.0.2"] {
+            assert!(on_this_computer(here), "{here}");
+        }
+        for away in ["https://ecom.chalmers.se/api", "http://10.0.0.5:8000", "http://localhost.example.com", "not a url"] {
+            assert!(!on_this_computer(away), "{away}");
+        }
+    }
 
     #[tokio::test]
     async fn a_feed_goes_gzipped_to_a_page_that_takes_it() {
