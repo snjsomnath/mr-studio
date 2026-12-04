@@ -713,6 +713,23 @@ sites/lindholmen/layers/energy-flows/
   and the layer reports that it is not running.
 - A `.mrstable` export carries the packages with their `dist/`, without `node_modules`.
 
+### Who changes what (#977)
+
+A site layer's package and a site's services are made in code, by whoever keeps them (often in the table's
+repository), and change only there. The editor and the host never write to `layers/<id>/` or `services/<id>/`.
+
+| What | Where it lives | Changed by |
+| --- | --- | --- |
+| The package: `layer.json` (controls, entities, panels, stage, sound, requires), `src/`, `dist/` | `layers/<id>/` | Its developers, in code (or the MCP's developer tools `create_layer`, `build_layer`). Never the editor |
+| A service's code and data | `services/<id>/` | Its developers, in code. Never the editor |
+| A service entry (`run`, `url`, `secrets`…) | `services` in site.json | Its developers (by hand, or the MCP's `add_service`). The editor has no place for it |
+| The layer on this table: its button (name, side, group, order), `active`, `params` (values of the package's own controls), `hide`, `items`, `steps` | `layers` in site.json | The editor and `edit_layer`, as for any layer: this is the table's arrangement, not the layer's code |
+| TV pages that show its panels | `tv.pages` in site.json | The editor's Pages, as for any layer. A page names a panel; the panel itself stays in `layer.json` |
+
+`design_look` makes recipes (`custom:<id>`) and never touches a site layer.
+
+On a table kept in git ("Update from the repository", #776), the table is authored on one computer and the others take updates; nothing is ever merged. When the table was changed on the computer being updated (its arrangement in site.json, say), Update asks what to keep: **Keep mine as a separate table, and take the repository's here**, or **Take the repository's, and set mine aside** (guide 12-git). A change to a package or a service that was made by hand on a table computer, outside the repository, is handled the same way. It also changes the programs, so the app asks "Run them" again (#506).
+
 ### Plain JavaScript, with no build (#680)
 
 A package may be plain JavaScript instead, for a computer with no Node (the managed studio PC):
