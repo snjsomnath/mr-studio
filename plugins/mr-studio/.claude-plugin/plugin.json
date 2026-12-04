@@ -1,7 +1,7 @@
 {
   "name": "mr-studio",
   "description": "Build MR Studio tables by talking to Claude: the MR Studio MCP server and the skill that teaches how tables are designed.",
-  "version": "0.83.0",
+  "version": "0.84.0",
   "author": { "name": "MR Studio" },
   "homepage": "https://github.com/snjsomnath/mr-studio/blob/main/docs/MCP.md",
   "repository": "https://github.com/snjsomnath/mr-studio",

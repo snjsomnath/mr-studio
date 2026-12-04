@@ -4,6 +4,28 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.84.0 (2026-12-04)
+
+### New
+
+#### Warnings for miswritten columns and rasters that look wrong (#985)
+
+Checking a table now catches two kinds of data mistake that used to pass without a word.
+
+A custom layer that names a column its data does not have is warned about, with the nearest name: "the data has no column 'land_use' (did you mean 'use'?)". This covers colour, size, label, direction, time and sound columns, and sounds that are not in the table's sounds folder. Before, such a layer simply drew everything in one colour.
+
+`mrstudio validate`, which Claude runs as **check_table**, also checks every GeoTIFF of values and every frame of a folder. It warns about one with no values on the table, one that covers less than half of it, one value everywhere, -9999 cells the file does not declare as nodata, and frames of one folder on far apart ranges, which usually means mixed units.
+
+Help, under **Bring in your own data › What gets checked**, now lists every check in one table.
+
+![The new warnings from mrstudio validate and check_table](docs/screenshots/985-data-checks.png)
+
+### For developers
+
+#### A table's own services work on computers with a web proxy (#993, #988)
+
+On a computer with a web proxy set, such as a managed PC with `HTTP_PROXY`, the host sent its requests to the table's services through the proxy. The services then never became ready. It now talks to services on the same computer directly. A service elsewhere still goes through the proxy. The site contract also says what makes a copied backend travel well with a table: it stays inside its folder, keeps its data in `.data/` and caches in dot folders, lists every import, and names the tag it was copied from.
+
 ## 0.83.0 (2026-12-04)
 
 ### New
