@@ -310,11 +310,17 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     async () => {
       // A server older than the app beside it misses what the app can do (#852): say so first.
       const app = installedAppVersion(catalog);
-      const stale = app && SERVER_VERSION !== '0.0.0-dev' && olderThan(SERVER_VERSION, app)
+      const known = app && SERVER_VERSION !== '0.0.0-dev';
+      const stale = known && olderThan(SERVER_VERSION, app)
         ? `This MR Studio server is ${SERVER_VERSION}, older than the MR Studio app on this computer (${app}). Tell the user to update it: for npx, use "@mrstudio/mcp@latest" in the client's settings and restart the client; for the Claude Desktop extension, install mr-studio.mcpb from the latest release. Keep only one of the two.\n\n`
         : '';
-      return reply(stale + serverInstructions(catalog), {
-        server: { version: SERVER_VERSION, app: app ?? 'not found', ...(stale ? { update: true } : {}) },
+      // And the other way (#970): a newer server describes layers, settings and fixes the app
+      // doesn't have yet, and can write a table the app can't fully open or show.
+      const behind = known && !stale && olderThan(app, SERVER_VERSION)
+        ? `The MR Studio app on this computer (${app}) is older than this server (${SERVER_VERSION}). Tell the user to update the app first: in MR Studio, Updates › Check now, or the latest installer from https://github.com/snjsomnath/mr-studio/releases/latest. Until then, what this server describes may not be in the app yet, and tables it writes may not open or show fully there.\n\n`
+        : '';
+      return reply(stale + behind + serverInstructions(catalog), {
+        server: { version: SERVER_VERSION, app: app ?? 'not found', ...(stale ? { update: true } : {}), ...(behind ? { update_app: true } : {}) },
         core: { version: catalog.version, source: catalog.source, root: catalog.root, site_format: SITE_FORMAT },
         project_folder: project,
         layers: catalog.layers.map((l) => `${l.id}: ${l.manifest.description ?? ''}`),
@@ -428,6 +434,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       return {
         data: new Set<string>([...Object.keys(m.data ?? {}), ...(['buildings', 'trees', 'terrain', 'mesh'] as const).filter((k) => m.scene?.[k])]),
         services: new Set<string>((Array.isArray(m.services) ? m.services : []).map((x) => x?.id).filter(Boolean)),
+        entries: (m.data ?? {}) as Record<string, unknown>,
       };
     } catch {
       return null;
@@ -1387,12 +1394,13 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         command: z.array(z.string()).optional().describe('["{python}", "-m", "uvicorn", "app.main:app", "--port", "{port}"]'),
         venv: z.string().optional().describe('.venv, made on the first start'),
         requirements: z.string().optional().describe('requirements.txt, installed into the venv'),
-        env: z.record(z.string(), z.string()).optional(),
+        env: z.record(z.string(), z.string()).optional().describe('Plain settings only, never keys'),
+        secrets: z.record(z.string(), z.string()).optional().describe('Keys from Sources and keys, put in the environment as it starts: { "GRB_LICENSEID": "gurobi", "GRB_WLSACCESSID": "gurobi.user" } (a source id for its key, <id>.user for its user name). The person adds the source on this computer as a "Licence or key"'),
         health: z.string().optional().describe('The path that answers 200 when ready; default /'),
         start_s: z.number().positive().optional(),
       },
     },
-    async ({ site, id, name, url, cwd, command, venv, requirements, env, health, start_s }) => {
+    async ({ site, id, name, url, cwd, command, venv, requirements, env, secrets, health, start_s }) => {
       if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) return fail(`'${id}' must be lowercase letters, digits and dashes.`, undefined, { code: 'invalid_params', next: [] });
       if (Boolean(url) === Boolean(cwd || command)) return fail('Give either url (a service elsewhere) or cwd and command (a program the host starts), not both or neither.', undefined, { code: 'invalid_params', next: [] });
       if (!url && (!cwd || !command?.length)) return fail('A program the host starts needs both cwd and command.', undefined, { code: 'invalid_params', next: [] });
@@ -1402,7 +1410,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (command && !command.some((a) => a.includes('{port}')) && !Object.values(env ?? {}).some((v) => v.includes('{port}'))) issues.push({ level: 'warning', path: `services.${id}.run.command`, message: 'nothing says {port}; the host picks the port and the service must listen on it' });
       return editScene(site, (m) => {
         // Without url, cwd and command were checked above.
-        const entry: Service = { id, ...(name ? { name } : {}), ...(url ? { url } : { run: { cwd: cwd!, command: command!, ...(venv ? { venv } : {}), ...(requirements ? { requirements } : {}), ...(env && Object.keys(env).length ? { env } : {}), ...(start_s ? { start_s } : {}) } }), ...(health ? { health } : {}) };
+        const entry: Service = { id, ...(name ? { name } : {}), ...(url ? { url } : { run: { cwd: cwd!, command: command!, ...(venv ? { venv } : {}), ...(requirements ? { requirements } : {}), ...(env && Object.keys(env).length ? { env } : {}), ...(secrets && Object.keys(secrets).length ? { secrets } : {}), ...(start_s ? { start_s } : {}) } }), ...(health ? { health } : {}) };
         const list: Service[] = Array.isArray(m.services) ? m.services : [];
         const at_ = list.findIndex((s) => s?.id === id);
         if (at_ >= 0) list[at_] = entry;

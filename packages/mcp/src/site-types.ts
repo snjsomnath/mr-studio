@@ -438,6 +438,11 @@ export interface ServiceRun {
   requirements?: string | null;
   /** Extra environment variables. `{port}` is filled in here too. Keys go in Sources and keys, never here. */
   env?: Record<string, string>;
+  /** Environment variables filled from Sources and keys when the service starts (#972): the
+   * variable, then the source's id for its key, or `<id>.user` for its user name. For example
+   * `{ "GRB_WLSACCESSID": "gurobi.user", "GRB_LICENSEID": "gurobi" }`. The key stays on
+   * the computer that runs the table; site.json only names it. */
+  secrets?: Record<string, string>;
   /** Seconds the service may take to answer its health path after it starts. Default 60. */
   start_s?: number | null;
 }

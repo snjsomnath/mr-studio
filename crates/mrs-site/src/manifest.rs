@@ -1122,6 +1122,12 @@ pub struct ServiceRun {
     /// Extra environment variables. `{port}` is filled in here too. Keys go in Sources and keys, never here.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
+    /// Environment variables filled from Sources and keys when the service starts (#972): the
+    /// variable, then the source's id for its key, or `<id>.user` for its user name. For example
+    /// `{ "GRB_WLSACCESSID": "gurobi.user", "GRB_LICENSEID": "gurobi" }`. The key stays on
+    /// the computer that runs the table; site.json only names it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secrets: BTreeMap<String, String>,
     /// Seconds the service may take to answer its health path after it starts. Default 60.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_s: Option<f64>,

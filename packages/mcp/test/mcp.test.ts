@@ -11,7 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildCapabilities, parsePatterns, rank } from '../src/capabilities.ts';
+import { buildCapabilities, nearDataset, parsePatterns, rank, withSite, type Capability } from '../src/capabilities.ts';
 import { loadLive, parseRoadmap, plannedKernelsFrom } from '../src/core.ts';
 import { checkPaint, checkRecipe } from '../src/recipe.ts';
 import { checkControlValue, previewPlan } from '../src/site.ts';
@@ -79,6 +79,17 @@ async function call(client: Client, tool: string, input: Record<string, unknown>
 }
 
 describe('unit', () => {
+  test('a dataset the table has under a near name is pointed at, not imported again (#966)', () => {
+    const entries = { 'ecom-buildings': { path: 'data/ecom/buildings.geojson' }, 'ecom-nodes': { path: 'data/ecom/nodes.geojson' } };
+    assert.equal(nearDataset('ecom_buildings', Object.keys(entries), entries), 'ecom-buildings');
+    assert.equal(nearDataset('ecom_flows', Object.keys(entries), entries), null);
+    assert.equal(nearDataset('nodes', ['ecom-nodes'], entries), 'ecom-nodes', 'the same file name');
+    const cap = { id: 'layer:x', kind: 'layer', status: 'needs_setup', requires: [{ kind: 'data', what: 'ecom_buildings', how: 'add_files' }] } as unknown as Capability;
+    const seen = withSite(cap, { data: new Set(Object.keys(entries)), services: new Set(), entries });
+    assert.equal(seen.requires[0]!.met, false);
+    assert.match(seen.requires[0]!.how, /already has this as 'ecom-buildings'.*table_settings.*"ecom_buildings": \{"path":"data\/ecom\/buildings.geojson"\}/);
+  });
+
   test('controls follow the host rules', () => {
     const control = (c: object) => c as Control;
     const range = control({ type: 'range', min: 0, max: 24, step: 0.25 });
@@ -292,6 +303,21 @@ describe('server over stdio', () => {
     assert.ok(JSON.parse(await read('mrstudio://schema/site')));
     const listed = (await client.listResources()).resources.map((r) => r.uri);
     assert.ok(listed.some((u) => u.startsWith('mrstudio://examples/')), 'no example sites listed');
+  });
+
+  test('a step that only shares words with a layer is a gap, not that layer (#964)', async () => {
+    const steps = [
+      { title: 'Energy flows', want: 'Hourly flows from grid, solar and battery travelling along the streets, links widen with flow, rings out of nodes that give and into nodes that take, battery gauge, play and scrub' },
+      { title: 'Change the community', want: 'Pick a building on table or phone, toggle membership or solar, optimiser reruns' },
+    ];
+    const a = await call(client, 'assess_experience', { title: 'Energy community', goal: 'People see who shares energy', steps });
+    assert.equal(a.isError, false, a.text);
+    const [flows, edit] = a.structured.steps;
+    assert.equal(flows.layer, undefined, JSON.stringify(flows));
+    assert.equal(flows.status, 'needs_development');
+    assert.ok(flows.gap.related.includes('block:network-flows'), JSON.stringify(flows.gap));
+    assert.equal(edit.constraint, undefined, 'picking a building on the table is not 3D');
+    assert.notEqual(edit.status, 'buildable', JSON.stringify(edit));
   });
 
   test('designs an experience from a goal, builds what exists and lists the gaps (#327)', async () => {

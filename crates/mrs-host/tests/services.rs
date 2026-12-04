@@ -26,7 +26,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health": self.send(200, {"ok": True})
         elif self.path == "/crash": os._exit(3)
-        else: self.send(200, {"path": self.path, "mode": os.environ.get("MODE")})
+        else: self.send(200, {"path": self.path, "mode": os.environ.get("MODE"), "licence": os.environ.get("LICENCE"), "licensee": os.environ.get("LICENSEE")})
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/job":
@@ -74,6 +74,10 @@ async fn start(site_dir: PathBuf) -> RunningHost {
 }
 
 async fn start_with(site_dir: PathBuf, programs: bool) -> RunningHost {
+    start_with_sources(site_dir, programs, mrs_host::Sources::in_memory()).await
+}
+
+async fn start_with_sources(site_dir: PathBuf, programs: bool, sources: mrs_host::Sources) -> RunningHost {
     mrs_host::start(HostConfig {
         site_dir,
         layers_dir: repo().join("packages/layers"),
@@ -81,7 +85,7 @@ async fn start_with(site_dir: PathBuf, programs: bool) -> RunningHost {
         bind: "127.0.0.1:0".parse().unwrap(),
         backend: Backend::Cpu,
         session: Default::default(),
-        sources: std::sync::Arc::new(mrs_host::Sources::in_memory()),
+        sources: std::sync::Arc::new(sources),
         programs,
     })
     .await
@@ -288,5 +292,54 @@ async fn a_recording_keeps_what_a_service_answered_and_its_playback_gives_it_bac
     played.shutdown().await;
     for d in [dir.clone(), recordings, copy] {
         let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// #972: a service's licence comes from Sources and keys, never from site.json. Missing, the
+/// service is not started and says which; saved, it reaches the program's environment.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_gets_its_licence_from_sources_and_keys() {
+    let dir = site_with_service("secrets");
+    let mut manifest: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("site.json")).unwrap()).unwrap();
+    manifest["services"][0]["run"]["secrets"] = json!({ "LICENCE": "solver", "LICENSEE": "solver.user" });
+    std::fs::write(dir.join("site.json"), manifest.to_string()).unwrap();
+    assert!(!std::fs::read_to_string(dir.join("site.json")).unwrap().contains("s3cret"));
+
+    let host = start_with_sources(dir.clone(), true, mrs_host::Sources::in_memory()).await;
+    let base = format!("http://{}", host.addr);
+    until(&base, "down").await;
+    let page: Value = reqwest::get(format!("{base}/api/services")).await.unwrap().json().await.unwrap();
+    assert!(page["services"][0]["message"].as_str().unwrap().contains("'solver' in Sources and keys"), "{page}");
+    host.shutdown().await;
+
+    let sources = mrs_host::Sources::in_memory();
+    sources
+        .save(mrs_host::sources::Change {
+            id: Some("solver".into()),
+            kind: Some(mrs_host::sources::Kind::Key),
+            name: Some("Solver licence".into()),
+            user: Some("lab-17".into()),
+            secret: Some("s3cret".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let host = start_with_sources(dir.clone(), true, sources).await;
+    let base = format!("http://{}", host.addr);
+    until(&base, "up").await;
+    let echoed: Value = reqwest::get(format!("{base}/api/services/adder/call/env")).await.unwrap().json().await.unwrap();
+    assert_eq!((echoed["licence"].as_str(), echoed["licensee"].as_str()), (Some("s3cret"), Some("lab-17")));
+    host.shutdown().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn service_secrets_are_checked() {
+    let mut site = mrs_site::Site::load(repo().join("sites/sample")).unwrap();
+    let service = |value: Value| serde_json::from_value::<mrs_site::Service>(value).unwrap();
+    site.manifest.services = vec![service(json!({ "id": "s", "run": { "cwd": "data", "command": ["x"],
+        "env": { "KEY": "x" }, "secrets": { "KEY": "solver", "bad-name": "solver", "OK": "Not An Id" } } }))];
+    let problems = site.problems().join("\n");
+    for expected in ["secrets.KEY: is also in env", "secrets.bad-name: an environment variable", "secrets.OK: 'Not An Id'"] {
+        assert!(problems.contains(expected), "missing '{expected}' in:\n{problems}");
     }
 }

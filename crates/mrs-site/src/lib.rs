@@ -455,6 +455,21 @@ impl Site {
                     if run.command.is_empty() {
                         out.push(format!("{at}.run.command: name the program to start"));
                     }
+                    for (variable, source) in &run.secrets {
+                        if variable.is_empty()
+                            || !variable.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            || variable.starts_with(|c: char| c.is_ascii_digit())
+                        {
+                            out.push(format!("{at}.run.secrets.{variable}: an environment variable is letters, digits and _"));
+                        }
+                        if run.env.contains_key(variable) {
+                            out.push(format!("{at}.run.secrets.{variable}: is also in env; a key comes from one place"));
+                        }
+                        let id = source.strip_suffix(".user").unwrap_or(source);
+                        if !crate::is_instance_id(id) {
+                            out.push(format!("{at}.run.secrets.{variable}: '{source}' names a source by its id (lowercase letters, digits and dashes), or '<id>.user'"));
+                        }
+                    }
                     for (name, path) in [("venv", &run.venv), ("requirements", &run.requirements)] {
                         if path
                             .as_deref()

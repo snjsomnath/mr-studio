@@ -6,6 +6,7 @@ import { join, relative } from 'node:path';
 
 import type { LayerManifest, PanelSpec } from '../../sdk/src/types.ts';
 import type { SiteManifest } from './site.ts';
+import { nearDataset, pointAtExisting } from './capabilities.ts';
 
 /** One thing `@mrstudio/sdk` exports, as its source declares it. */
 export interface SdkExport {
@@ -249,7 +250,11 @@ export function checkLayerPackage(dir: string, site: { manifest: Partial<SiteMan
   // What it needs of the site.
   const req = manifest.requires ?? {};
   const data = new Set([...Object.keys(site.manifest?.data ?? {}), ...(['buildings', 'trees', 'terrain', 'mesh'] as const).filter((k) => site.manifest?.scene?.[k])]);
-  for (const d of req.data ?? []) if (!data.has(d)) add('error', 'requires', `needs dataset '${d}', which the site does not have yet (scene.${d} or data.${d}); bring it in with add_files (target ${['buildings', 'trees', 'walkways', 'trips', 'terrain'].includes(d) ? d : `data:${d}`})`, 'layer.json');
+  for (const d of req.data ?? []) {
+    if (data.has(d)) continue;
+    const near = nearDataset(d, data, site.manifest?.data ?? {});
+    add('error', 'requires', near ? `needs dataset '${d}': ${pointAtExisting(d, near, site.manifest?.data?.[near])}` : `needs dataset '${d}', which the site does not have yet (scene.${d} or data.${d}); bring it in with add_files (target ${['buildings', 'trees', 'walkways', 'trips', 'terrain'].includes(d) ? d : `data:${d}`})`, 'layer.json');
+  }
   const services = new Set((Array.isArray(site.manifest?.services) ? site.manifest.services : []).map((s) => s?.id));
   for (const s of req.services ?? []) if (!services.has(s)) add('error', 'requires', `calls service '${s}', which site.json "services" does not declare; add it with add_service`, 'layer.json');
   for (const k of req.kernels ?? []) if (!site.kernels.includes(k)) add('error', 'requires', `needs kernel '${k}', which this core does not have (${site.kernels.join(', ')})`, 'layer.json');

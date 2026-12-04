@@ -149,9 +149,14 @@ export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
     for (const key of Object.keys(props)) if (!known.includes(key)) err(`${here}.props.${key}`, `a ${block.block} motion has no '${key}'${meant(known, key)}; its props are ${known.join(', ')}`);
   });
 
-  if (Array.isArray(recipe.interaction) && recipe.interaction.length) {
-    warn(`${at}.interaction`, "the recipe player does not draw interaction blocks yet; they are saved but do nothing on the table (a sound motion's tap works without one)");
-  }
+  // Tap to read (#38) is drawn: the host makes each tap-info's features pickable, with their facts
+  // on the controller. Only what really does nothing is warned about (#973).
+  (Array.isArray(recipe.interaction) ? recipe.interaction : []).forEach((block, n) => {
+    const here = `${at}.interaction[${n}]`;
+    if (block?.block !== 'tap-info') return warn(`${here}.block`, `'${block?.block}' is saved but does nothing on the table; the one interaction block is tap-info (a sound motion's tap works without one)`);
+    const source = (Array.isArray(recipe.data) ? recipe.data : []).find((d) => d?.id === block.data);
+    if (source && !source.dataset) warn(`${here}.data`, `tap-info on '${block.data}' does nothing: only a site dataset (data { id, dataset }) can be picked, not a path, WMS or tiles`);
+  });
   return issues;
 }
 

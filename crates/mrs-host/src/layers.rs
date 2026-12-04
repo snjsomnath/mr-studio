@@ -773,11 +773,16 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
     // can pause and scrub: `network_play` and `network_at` (a share of the series, in %).
     if recipe.motion.iter().any(|m| m.block == "network") {
         let taken = |id: &str| recipe.controls.iter().any(|c| c.get("id").and_then(Value::as_str) == Some(id));
+        // One play head (#969): beside a timeline (not over events) the network follows the
+        // timeline's Play and When, so the controller shows one of each.
+        let timelines: Vec<_> = recipe.motion.iter().filter(|m| m.block == "timeline").collect();
+        let one_clock = !timelines.is_empty()
+            && !timelines.iter().any(|m| m.props.get("end_column").and_then(Value::as_str).is_some_and(|c| !c.is_empty()));
         let mut extra = Vec::new();
-        if !taken("network_play") {
+        if !one_clock && !taken("network_play") {
             extra.push(serde_json::json!({ "id": "network_play", "type": "toggle", "label": "Play", "default": true, "tier": "primary" }));
         }
-        if !taken("network_at") {
+        if !one_clock && !taken("network_at") {
             extra.push(serde_json::json!({
                 "id": "network_at", "type": "range", "label": "Time", "min": 0, "max": 100, "step": 1, "default": 0, "unit": "%", "shows": "network_time", "tier": "primary"
             }));
@@ -1365,5 +1370,29 @@ mod tests {
         let def = custom_def("energy", &announcing).unwrap();
         let panel = def.manifest["panels"].as_array().unwrap().iter().find(|p| p["id"] == "network-note").unwrap();
         assert_eq!(panel["props"]["body"]["bind"], json!("shared.network_note"));
+    }
+
+    #[test]
+    fn a_network_beside_a_timeline_has_one_play_and_time() {
+        // #969: buildings shaded by the hour and the flows between them share one play head.
+        let recipe: mrs_site::CustomLayer = serde_json::from_value(json!({
+            "name": "Energy",
+            "data": [{ "id": "nodes", "dataset": "nodes" }, { "id": "roofs", "dataset": "roofs" }],
+            "look": [{ "id": "dots", "block": "points", "data": "nodes" }, { "id": "roofs", "block": "fill", "data": "roofs" }],
+            "motion": [
+                { "id": "dots-network", "block": "network", "on": "dots", "props": { "links": "links" } },
+                { "id": "roofs-time", "block": "timeline", "on": "roofs", "props": { "series": ["h0", "h1", "h2"] } }
+            ]
+        }))
+        .unwrap();
+        let def = custom_def("energy", &recipe).unwrap();
+        let ids: Vec<&str> = def.manifest["controls"].as_array().unwrap().iter().filter_map(|c| c["id"].as_str()).collect();
+        assert!(ids.contains(&"time_play") && ids.contains(&"time_at"), "{ids:?}");
+        assert!(!ids.contains(&"network_play") && !ids.contains(&"network_at"), "{ids:?}");
+        // Over events the timeline keeps its own strip, so the network keeps its own play head.
+        let mut events = recipe.clone();
+        events.motion[1].props.insert("end_column".into(), json!("end"));
+        let def = custom_def("energy", &events).unwrap();
+        assert!(def.manifest["controls"].as_array().unwrap().iter().any(|c| c["id"] == "network_play"));
     }
 }
