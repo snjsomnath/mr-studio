@@ -6642,8 +6642,8 @@ declare module "@mrstudio/sdk/recipe" {
             }[]) => void;
         };
     }
-    /** Whether a recipe needs the buildings as obstacles: rings that stop at walls or rays (#980, #981). */
-    export function needsObstacles(recipe: Pick<CustomLayer, 'motion'>): boolean;
+    /** Whether a recipe needs the buildings as obstacles: rings that stop at walls, rays, or direction wedges, which always stop at walls (#980, #981, #982). */
+    export function needsObstacles(recipe: Pick<CustomLayer, 'motion'> & Partial<Pick<CustomLayer, 'look'>>): boolean;
     /** Props of a look block over its defaults, with control overrides (`look.<id>.<prop>`) applied. */
     export function lookProps<K extends GeometryKind>(kind: K, block: RecipeBlock, overrides?: Record<string, unknown>): (typeof LOOK_DEFAULTS)[K];
     /**

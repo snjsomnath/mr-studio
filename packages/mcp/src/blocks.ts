@@ -236,7 +236,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'direction-wedges', group: 'visual', name: 'Direction wedges',
-    description: 'A soft wedge from each point along a bearing (degrees from north), as wide and long as fixed or by columns; a list such as 30,150,270 gives a wedge for each (#982). Antenna sectors and beams, loudspeakers, cameras, views, wind from a station.',
+    description: 'A soft wedge from each point along a bearing (degrees from north), as wide and long as fixed or by columns; a list such as 30,150,270 gives a wedge for each (#982). Wedges stop at the building walls (#1002). Antenna sectors and beams, loudspeakers, cameras, views, wind from a station.',
     usage: "points look props { direction: '<bearing column>', direction_width: 30 | '<column>', direction_reach_m: 80 | '<column>' }; drawWedge, bearings, bearingAngle",
     detect: 'export function drawWedge',
   },

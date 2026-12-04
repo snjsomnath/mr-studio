@@ -221,3 +221,9 @@ test('every motion block reaches its look (#980, #984)', () => {
     assert.equal(Object.keys(motion).length, 1, `${name} is not passed to the look`);
   }
 });
+
+test('direction wedges load the buildings, so they stop at walls (#1002)', async () => {
+  const { needsObstacles } = await import('../src/index.ts');
+  assert.equal(needsObstacles({ motion: [], look: [{ id: 'a', block: 'points', data: 'd', props: { direction: 'azimuth' } }] } as never), true);
+  assert.equal(needsObstacles({ motion: [], look: [{ id: 'a', block: 'points', data: 'd', props: {} }] } as never), false);
+});
