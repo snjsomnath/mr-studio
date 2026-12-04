@@ -38,7 +38,11 @@ ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 "#;
 
 fn site_with_service(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mrs-services-{name}-{}", std::process::id()));
+    site_with_service_in(&std::env::temp_dir(), name)
+}
+
+fn site_with_service_in(root: &std::path::Path, name: &str) -> PathBuf {
+    let dir = root.join(format!("mrs-services-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     copy(&repo().join("sites/sample"), &dir);
     std::fs::create_dir_all(dir.join("services/adder")).unwrap();
@@ -51,6 +55,29 @@ fn site_with_service(name: &str) -> PathBuf {
     }]);
     std::fs::write(dir.join("site.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
     dir
+}
+
+/// `dir` as a path relative to the current directory (`../../tmp/...`), where one can be made.
+fn relative_to_here(dir: &std::path::Path) -> PathBuf {
+    let here = std::env::current_dir().unwrap();
+    let mut common = 0;
+    for (a, b) in here.components().zip(dir.components()) {
+        if a != b {
+            break;
+        }
+        common += 1;
+    }
+    if common == 0 {
+        return dir.to_path_buf(); // Another drive: no relative path exists.
+    }
+    let mut out = PathBuf::new();
+    for _ in here.components().skip(common) {
+        out.push("..");
+    }
+    for part in dir.components().skip(common) {
+        out.push(part);
+    }
+    out
 }
 
 fn copy(from: &std::path::Path, to: &std::path::Path) {
@@ -208,12 +235,17 @@ fn bad_service_entries_are_reported() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_service_with_a_venv_gets_one_made_and_runs_in_it() {
-    let dir = site_with_service("venv");
+    // Kept beside the build, not in /tmp: from the crate's folder that is `../../target/tmp/...`,
+    // which goes wrong when joined twice (from /tmp, extra `..` stop at the root and hide it).
+    let dir = site_with_service_in(&PathBuf::from(env!("CARGO_TARGET_TMPDIR")), "venv");
     let mut manifest: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("site.json")).unwrap()).unwrap();
     manifest["services"][0]["run"]["venv"] = json!(".venv");
     manifest["services"][0]["run"]["command"] = json!(["{python}", "server.py", "{port}"]);
     std::fs::write(dir.join("site.json"), manifest.to_string()).unwrap();
-    let host = start(dir.clone()).await;
+    // Given as a relative path, as `mrstudio dev --site chalmers` does (#975): the venv still
+    // lands in the service's own folder.
+    let relative = relative_to_here(&dir);
+    let host = start(relative).await;
     let base = format!("http://{}", host.addr);
     until(&base, "up").await;
     assert!(dir.join("services/adder/.venv").is_dir());

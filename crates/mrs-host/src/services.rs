@@ -130,6 +130,9 @@ impl Services {
             });
             if let Some(run) = spec.run.as_ref().filter(|_| run) {
                 if let Some(dir) = site.resolve(&run.cwd) {
+                    // Absolute once, before anything runs in it (#975): the venv is made with the
+                    // folder as current directory, so a relative --site would join it twice.
+                    let dir = std::path::absolute(&dir).unwrap_or(dir);
                     let incident = incident.clone();
                     tokio::spawn(supervise(entry.clone(), dir, sources.clone(), stopped.clone(), move |m| incident(m)));
                 }
