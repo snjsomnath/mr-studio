@@ -284,7 +284,23 @@ export function wave(t: number): number {
   return (t - from) / (to - from);
 }
 
-/** Draws the build at time `t` (0 to 1) on `context`, `project` turning a position into pixels; `mm` is a millimetre on the table in pixels. */
+/**
+ * Draws the light round the table's border on its own, at time `t`, around `corners` already in
+ * pixels. Used when the build is draped on a calibrated model (#997): the border's soft light
+ * reaches past the model's edge, where there is nothing to drape it on.
+ */
+export function drawOpeningBorder(context: CanvasRenderingContext2D, size: { width: number; height: number }, corners: Position[], t: number, mm: number): void {
+  context.clearRect(0, 0, size.width, size.height);
+  context.globalCompositeOperation = 'lighter';
+  drawBorder(context, corners, t, glow(), mm);
+  context.globalCompositeOperation = 'source-over';
+  context.globalAlpha = 1;
+}
+
+/**
+ * Draws the build at time `t` (0 to 1) on `context`, `project` turning a position into pixels; `mm`
+ * is a millimetre on the table in pixels. `border` false leaves the border's light to `drawOpeningBorder`.
+ */
 export function drawOpening(
   context: CanvasRenderingContext2D,
   size: { width: number; height: number },
@@ -292,6 +308,7 @@ export function drawOpening(
   project: (p: Position) => Position,
   t: number,
   mm: number,
+  border = true,
 ): void {
   context.clearRect(0, 0, size.width, size.height);
   const lift = darkness(t);
@@ -353,7 +370,7 @@ export function drawOpening(
   // The light: the table's border, sparks at the tips of the tracing streets, and the wave of the reveal.
   const sprite = glow();
   context.globalCompositeOperation = 'lighter';
-  if (opening.corners) drawBorder(context, opening.corners.map(project), t, sprite, mm);
+  if (border && opening.corners) drawBorder(context, opening.corners.map(project), t, sprite, mm);
   if (sprite && tips.length) {
     const s = SIZES.spark * mm;
     context.globalAlpha = shown * 0.8;

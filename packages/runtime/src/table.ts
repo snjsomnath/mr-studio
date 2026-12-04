@@ -1,4 +1,4 @@
-import { fitTable, revealPath, revealPolygon, sameReveal, tableFrame, tableMmPx } from '@mrstudio/sdk';
+import { fitTable, revealPath, revealPolygon, sameReveal, tableFrame, tableMmPx, lonLatToTable } from '@mrstudio/sdk';
 import type { CanvasOverlay, DrawingOverlay, Colormap, FieldOverlay, FieldOverlayStyle, FlowOverlay, FlowOverlayStyle, MapHandle, ModelHandle, PixelRect, RevealShape, Shape, ShapeOverlay, SiteInfo, SpriteImage, SpriteOverlay, SpriteStyle, StrokeOverlay, TablePicture, TablePointer, DisplayQuality } from '@mrstudio/sdk';
 import maplibregl, { SMOOTH_CANVAS } from './maplibre';
 
@@ -12,7 +12,7 @@ import { MapFlowOverlay } from './flow-overlay.ts';
 import { MapSpriteOverlay } from './sprite-overlay.ts';
 import { MapStrokeOverlay } from './stroke-overlay.ts';
 import { ModelView } from './model/view.ts';
-import { drawOpening, PHASES } from './opening.ts';
+import { drawOpening, drawOpeningBorder, PHASES } from './opening.ts';
 import type { Opening } from './opening.ts';
 import { pixelRatio } from './quality.ts';
 import { tablePointer } from './table-pointer.ts';
@@ -20,6 +20,8 @@ import { tablePointer } from './table-pointer.ts';
 const EARTH_CIRCUMFERENCE_M = 40_075_016.686;
 /** Width in pixels of a layer's canvas unless it asks for another. */
 const CANVAS_WIDTH = 2048;
+/** How wide the build's canvas is when it is draped on a calibrated model (#997), in pixels. */
+const OPENING_CANVAS_WIDTH = 2048;
 /** Each scene layer has an invisible marker in the map's stack; what the layer draws goes just below it. */
 const slot = (instance: string) => `slot:${instance}`;
 
@@ -783,9 +785,16 @@ export class TableView {
 
   /**
    * The table copied `width` pixels wide, for the ambient glow (#476): the map and every canvas
-   * over it, taken as the map renders. Null when the map doesn't render within a second.
+   * over it, taken as the map renders, with where the site's corners are in that copy. Null when
+   * the map doesn't render within a second.
+   *
+   * The copy is the flat map, as laid out before any projector calibration (#997): the map's
+   * own canvas and each 2D canvas at its place in the page without the warp that carries it onto
+   * the model. The projected model's canvas is left out. Copied as seen, the warped canvases
+   * landed at their bounding boxes and the model's picture mixed with the flat map's, so the glow
+   * read its colours from the wrong places on a calibrated table.
    */
-  sample(width: number): Promise<ImageData | null> {
+  sample(width: number): Promise<{ image: ImageData; edges: [[number, number], [number, number], [number, number], [number, number]] } | null> {
     const { map, container } = this;
     const out = (this.sampleCanvas ??= document.createElement('canvas'));
     return new Promise((resolve) => {
@@ -793,25 +802,36 @@ export class TableView {
       void map.once('render', () => {
         clearTimeout(timer);
         try {
-          const box = container.getBoundingClientRect();
-          if (box.width < 1 || box.height < 1) return resolve(null);
-          const scale = width / box.width;
-          const height = Math.max(1, Math.round(box.height * scale));
+          const boxWidth = container.clientWidth;
+          const boxHeight = container.clientHeight;
+          if (boxWidth < 1 || boxHeight < 1) return resolve(null);
+          const scale = width / boxWidth;
+          const height = Math.max(1, Math.round(boxHeight * scale));
           if (out.width !== width || out.height !== height) [out.width, out.height] = [width, height];
           const g = out.getContext('2d', { willReadFrequently: true })!;
           g.fillStyle = this.site.basemap.background;
           g.fillRect(0, 0, width, height);
+          const mapCanvas = map.getCanvas();
           for (const canvas of container.querySelectorAll('canvas')) {
-            if (canvas.classList.contains('table-glow') || canvas.closest('.table-ribbon')) continue;
-            const r = canvas.getBoundingClientRect();
-            if (r.width < 1 || r.height < 1 || canvas.width < 1) continue;
+            if (canvas.classList.contains('table-glow') || canvas.classList.contains('table-model') || canvas.closest('.table-ribbon')) continue;
+            if (canvas.width < 1) continue;
+            const place = layoutBox(canvas, container);
+            if (!place || place.width < 1 || place.height < 1) continue;
             const style = getComputedStyle(canvas);
             if (style.visibility === 'hidden' || style.display === 'none') continue;
-            g.globalAlpha = Number(style.opacity) || 1;
-            g.drawImage(canvas, (r.left - box.left) * scale, (r.top - box.top) * scale, r.width * scale, r.height * scale);
+            // The draped map's own canvas is see-through on the page (the model shows it), but it is the picture.
+            const opacity = canvas === mapCanvas ? 1 : Number(style.opacity);
+            const alpha = Number.isFinite(opacity) ? opacity : 1;
+            if (alpha <= 0) continue;
+            g.globalAlpha = alpha;
+            g.drawImage(canvas, place.left * scale, place.top * scale, place.width * scale, place.height * scale);
           }
           g.globalAlpha = 1;
-          resolve(g.getImageData(0, 0, width, height));
+          const edges = this.site.corners.map((corner) => {
+            const point = map.project(corner);
+            return [point.x * scale, point.y * scale];
+          }) as [[number, number], [number, number], [number, number], [number, number]];
+          resolve({ image: g.getImageData(0, 0, width, height), edges });
         } catch (error) {
           console.warn('[glow] no copy of the table', error);
           resolve(null);
@@ -1016,25 +1036,91 @@ export class TableView {
     // as the curtain, so the curtain goes at once.
     this.playFade(layers, length * PHASES.lift[0], 0);
     const finishFade = this.cancelIntro;
-    const overlay = new MapCanvasOverlay(this.map, this.container, 'opening', this.site, { top: true });
-    overlay.element.style.zIndex = '4';
-    this.placeOverlay(overlay.element);
+    const painter = this.model?.calibrated ? this.drapedOpening() : this.flatOpening();
     const start = performance.now();
     let frame = 0;
     const done = () => {
       cancelAnimationFrame(frame);
-      overlay.remove();
+      painter.remove();
     };
     const tick = () => {
       const elapsed = performance.now() - start;
       if (elapsed >= length) return done();
-      drawOpening(overlay.context, overlay, opening, (p) => overlay.project(p), elapsed / length, tableMmPx(overlay, this.site, 1));
+      painter.draw(opening, elapsed / length);
       frame = requestAnimationFrame(tick);
     };
     tick();
     this.cancelIntro = () => {
       done();
       finishFade?.();
+    };
+  }
+
+  /** The build drawn on a page canvas over the flat map: map pixels are the surface's pixels. */
+  private flatOpening(): { draw(opening: Opening, t: number): void; remove(): void } {
+    const overlay = new MapCanvasOverlay(this.map, this.container, 'opening', this.site, { top: true });
+    overlay.element.style.zIndex = '4';
+    return {
+      draw: (opening, t) => drawOpening(overlay.context, overlay, opening, (p) => overlay.project(p), t, tableMmPx(overlay, this.site, 1)),
+      remove: () => overlay.remove(),
+    };
+  }
+
+  /**
+   * The build drawn into the map itself, on a canvas over the site's extent, when a projector
+   * calibration drapes the map on the model (#997). It then goes through the projector's camera
+   * with everything else and lands on the roofs and slopes, as the layers do. A page canvas only
+   * follows the calibration at the ground's typical height, so on a hilly site or under a
+   * projector at an angle the build landed beside the model.
+   */
+  private drapedOpening(): { draw(opening: Opening, t: number): void; remove(): void } {
+    const { map, site } = this;
+    const { width_m, height_m } = site.extent;
+    const canvas = document.createElement('canvas');
+    canvas.width = OPENING_CANVAS_WIDTH;
+    canvas.height = Math.max(1, Math.round((canvas.width * height_m) / width_m));
+    const context = canvas.getContext('2d')!;
+    const size = { width: canvas.width, height: canvas.height };
+    const mm = tableMmPx({ pixelsPerMetre: canvas.width / width_m }, site, 1);
+    const project = ([lon, lat]: readonly number[]): [number, number] => {
+      const [u, v] = lonLatToTable(site, lon!, lat!);
+      return [u * size.width, v * size.height];
+    };
+    // Dark from the first frame the map shows, as the curtain it takes over from.
+    context.fillStyle = CURTAIN_COLOUR;
+    context.fillRect(0, 0, size.width, size.height);
+    const id = 'opening';
+    map.addSource(id, { type: 'canvas', canvas, coordinates: site.corners, animate: true } as maplibregl.CanvasSourceSpecification);
+    // Over every layer of the map: added last, with no layer to go before.
+    map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 1, 'raster-fade-duration': 0 } });
+    // The border's light reaches past the model's edge, where nothing is draped, so it is drawn
+    // on the page around the model's calibrated footprint, as the ambient glow is.
+    const border = document.createElement('canvas');
+    border.className = 'table-opening-border';
+    border.setAttribute('aria-hidden', 'true');
+    border.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4';
+    this.container.append(border);
+    const borderContext = border.getContext('2d')!;
+    return {
+      draw: (opening, t) => {
+        drawOpening(context, size, opening, project, t, mm, false);
+        const footprint = this.model?.footprint();
+        const width = this.container.clientWidth;
+        const height = this.container.clientHeight;
+        const ratio = window.devicePixelRatio || 1;
+        if (border.width !== Math.round(width * ratio) || border.height !== Math.round(height * ratio)) [border.width, border.height] = [Math.round(width * ratio), Math.round(height * ratio)];
+        borderContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+        if (!footprint) return borderContext.clearRect(0, 0, width, height);
+        const [tl, tr] = footprint as [[number, number], [number, number]];
+        const borderMm = tableMmPx({ pixelsPerMetre: Math.hypot(tr[0] - tl[0], tr[1] - tl[1]) / width_m }, site, 1);
+        drawOpeningBorder(borderContext, { width, height }, footprint, t, borderMm);
+      },
+      remove: () => {
+        if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(id)) map.removeSource(id);
+        border.remove();
+        map.triggerRepaint();
+      },
     };
   }
 
@@ -1184,4 +1270,22 @@ function styleElement(element: HTMLElement, intensity: number): void {
 /** A canvas fades below intensity 1. It is already drawn at full strength, so above 1 it stays as it is. */
 function canvasOpacity(opacity: number, intensity: number): number {
   return opacity * Math.min(1, Math.max(0, intensity));
+}
+
+/**
+ * Where `element` is laid out inside `container`, in CSS pixels, ignoring CSS transforms: the
+ * place it has before a projector calibration warps it (#997). Null when it is not inside.
+ */
+function layoutBox(element: HTMLElement, container: HTMLElement): { left: number; top: number; width: number; height: number } | null {
+  let left = 0;
+  let top = 0;
+  let at: HTMLElement | null = element;
+  // The table's container is positioned (the map makes it so), so offset parents end there.
+  while (at && at !== container) {
+    left += at.offsetLeft;
+    top += at.offsetTop;
+    at = at.offsetParent as HTMLElement | null;
+  }
+  if (!at) return null;
+  return { left, top, width: element.offsetWidth, height: element.offsetHeight };
 }

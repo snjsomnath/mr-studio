@@ -10,7 +10,7 @@ import type { SiteInfo } from '@mrstudio/sdk';
 import { pixelsPerCm } from './ribbon-bands.ts';
 
 type RGB = [number, number, number];
-type Quad = [[number, number], [number, number], [number, number], [number, number]];
+export type Quad = [[number, number], [number, number], [number, number], [number, number]];
 
 /** Colours read along each edge, from one end to the other. */
 export const SEGMENTS = 10;
@@ -178,14 +178,17 @@ export function paintGlow(out: Uint8ClampedArray, width: number, height: number,
 export interface GlowMeasure {
   footprint: [number, number][];
   surface: { width: number; height: number };
-  /** Where the table view (what `sample` copies) is on the surface, when it doesn't fill it. */
-  view?: { left: number; top: number; width: number };
 }
 
 /** What the glow needs from the table view. */
 export interface GlowSource {
-  /** The table copied `width` pixels wide, with the surface's proportions, or null when it can't be. */
-  sample(width: number): Promise<ImageData | null>;
+  /**
+   * The table copied `width` pixels wide, with the surface's proportions, and where the model's
+   * edges are in that copy, or null when it can't be. The copy is the flat map and its canvases
+   * as drawn, before any projector calibration bends them (#997), so `edges` are the site's
+   * corners on the flat map, not the calibrated footprint the glow is painted around.
+   */
+  sample(width: number): Promise<{ image: ImageData; edges: Quad } | null>;
   /** What the open layers ask of the glow, the most recent first: 'off', a fixed colour, or nothing. */
   glowWish(): 'off' | string | null;
 }
@@ -279,12 +282,9 @@ export class AmbientGlow {
     this.lastSample = now;
     try {
       const width = 96;
-      const image = await this.source.sample(width);
-      if (!image) return;
-      const view = measured.view ?? { left: 0, top: 0, width: measured.surface.width };
-      const k = image.width / Math.max(1, view.width);
-      const quad = measured.footprint.map(([x, y]) => [(x - view.left) * k, (y - view.top) * k]) as Quad;
-      this.target = edgeColours(image, quad, colours);
+      const sampled = await this.source.sample(width);
+      if (!sampled) return;
+      this.target = edgeColours(sampled.image, sampled.edges, colours);
     } catch (error) {
       console.warn('[glow] the table could not be read', error);
     } finally {

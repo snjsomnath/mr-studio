@@ -411,7 +411,7 @@ async function main() {
           [r.right - f.left, r.bottom - f.top],
           [r.left - f.left, r.bottom - f.top],
         ];
-        return r.width > 0 ? { footprint, surface: { width: f.width, height: f.height }, view: { left: r.left - f.left, top: r.top - f.top, width: r.width } } : null;
+        return r.width > 0 ? { footprint, surface: { width: f.width, height: f.height } } : null;
       }, () => store.state.site.table);
       tableChanged = () => {
         reserve();
