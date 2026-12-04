@@ -28,6 +28,12 @@ base64 = "0.23"
 tower = { version = "0.5", features = ["util"] }
 parking_lot = "0.13"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
 [dev-dependencies]
 tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw"] }
 png = "0.18"

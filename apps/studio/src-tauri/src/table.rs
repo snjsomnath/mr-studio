@@ -281,6 +281,10 @@ pub(crate) async fn may_run_programs(app: &AppHandle, site: &Path) -> anyhow::Re
         let site = site.clone();
         tokio::task::spawn_blocking(move || mrs_site::programs::Programs::of(&site)).await?
     };
+    // A table from a repository is asked about as a table from a file is (#999).
+    if crate::git_tables::follows(&site) {
+        shell.allow(|allowed| allowed.follows_repository(&site));
+    }
     if programs::Allowed::read(&shell.programs_path()).allows(&site, &found) {
         return Ok(true);
     }

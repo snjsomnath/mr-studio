@@ -339,7 +339,7 @@ Layers reach a service only through the host, from this computer, and name it in
 
 What the host does with them:
 
-- Starts each `run` service when the table opens, waits for `health`, and starts it again after a crash with a growing pause (1 s up to a minute). Each stop is in the operator log. It stops them when the table closes. A change to `services` takes effect when the table opens again.
+- Starts each `run` service when the table opens, waits for `health`, and starts it again after a crash with a growing pause (1 s up to a minute). Each stop is in the operator log. It stops them when the table closes. Each runs in a process tree of its own (#999): with no console window on Windows, and stopping it ends everything it started, too (a venv's `python.exe` on Windows is a launcher with the real Python as its child). That also happens when the host itself ends. A change to `services` takes effect when the table opens again.
 - The host talks to a service on this computer (`run`, or a `url` on 127.0.0.1, ::1 or localhost) directly, never through a proxy the computer has set in `HTTP_PROXY`, `ALL_PROXY` or its system settings (#993). A `url` elsewhere goes the way the computer's other web requests go.
 - `GET /api/services` gives each service's state (`installing`, `starting`, `up`, `down`, `remote`, or `held` when the table was opened without its programs, see below), why, and how often it restarted; `/api/services/<id>/log` the last lines it wrote.
 - `/api/services/<id>/call/<path>` forwards any method, with its body and query, to the service. The same request from several views of the table at once (the projector and the editor both run the layer) reaches the service once, and they share the answer, so a job starts once.
@@ -356,7 +356,7 @@ What the host does with them:
 
 **Asking first (#506).** A table's `run` services and the built code of its own layers (`layers/<id>/dist/`) are programs that run on the computer that opens it. The desktop app asks before they run, naming each one: **Run them**, **Open without them** or **Cancel**.
 
-- A table made on this computer is never asked about. A folder opened by hand is asked about once. A table that arrived as a `.mrstable` file is asked about once, and again when an update brings other programs (the services' commands and files or the layers' code changed; `mrs_site::programs` fingerprints them, leaving out the venv, caches and logs).
+- A table made on this computer is never asked about. A folder opened by hand is asked about once. A table that arrived as a `.mrstable` file or from a repository (#999) is asked about once, and again when an update brings other programs (the services' commands and files or the layers' code changed; `mrs_site::programs` fingerprints them, leaving out the venv, caches and logs).
 - A yes is remembered in `programs.json` in the app's own settings folder, never in the table's folder. "Open without them" holds until the app is closed, so the question comes back.
 - Opened without them (`HostConfig.programs: false`), the table still shows: no service is started and each is `held`, calls to it answer from what was kept or say why, and the table's own layers are listed without their code (`held: true` in the manifest, no `module`), draw nothing and report through layer health that the table was opened without its programs.
 - `mrstudio dev` runs them without asking: it is the developer's own command, on their own table. `mrstudio dev --without-programs` opens the table as data, and `mrstudio export` never runs them.

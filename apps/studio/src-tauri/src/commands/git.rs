@@ -26,7 +26,10 @@ pub(crate) async fn table_from_git(
     })
     .await
     .map_err(text)??;
-    let entry = sites::describe(sites::canonical(path), "sites folder");
+    let path = sites::canonical(path);
+    // Someone else's table: its programs are asked about before they run, and again when an update brings others (#999).
+    shell.allow(|allowed| allowed.follows_repository(&path));
+    let entry = sites::describe(path, "sites folder");
     tracing::info!("got table '{}' from a repository into {}", entry.name, entry.path.display());
     Ok(entry)
 }
