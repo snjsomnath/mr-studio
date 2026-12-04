@@ -40,5 +40,9 @@
   "south": "söder",
   "south-west": "sydväst",
   "west": "väster",
-  "north-west": "nordväst"
+  "north-west": "nordväst",
+  "Wind sound": "Vindljud",
+  "A recording that loops while the wind shows, louder in a stronger wind, and fades out when the layer closes. A sound of the table's, such as wind.mp3.": "En inspelning som spelas i slinga medan vinden visas, starkare när det blåser mer, och tonar ut när lagret stängs. Ett av bordets ljud, till exempel wind.mp3.",
+  "No sound": "Inget ljud",
+  "Wind sound volume": "Vindljudets volym"
 }
