@@ -1566,6 +1566,13 @@
             "type": "string"
           }
         },
+        "secrets": {
+          "description": "Environment variables filled from Sources and keys when the service starts (#972): the\nvariable, then the source's id for its key, or `<id>.user` for its user name. For example\n`{ \"GRB_WLSACCESSID\": \"gurobi.user\", \"GRB_LICENSEID\": \"gurobi\" }`. The key stays on\nthe computer that runs the table; site.json only names it.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "start_s": {
           "description": "Seconds the service may take to answer its health path after it starts. Default 60.",
           "type": [

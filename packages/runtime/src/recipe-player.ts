@@ -255,6 +255,14 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       let styleKey = '';
       /** A jump on the time strip while playing (#829), taken by the next frame. */
       let jump: number | null = null;
+      // One play head (#969): a layer with a network and a timeline (not over events) plays both
+      // on the network's clock, so a roof lights up in the same hour its flow runs down the street.
+      // The timeline's Play and When drive it; the host gives no second Play and Time.
+      const oneClock = (() => {
+        const motions = recipe.motion ?? [];
+        const timelines = motions.filter((m) => m.block === 'timeline');
+        return motions.some((m) => m.block === 'network') && timelines.length > 0 && !timelines.some((m) => m.props?.end_column);
+      })();
       let time = 0;
       let loading: Promise<void> | null = null;
       /** Where Next is in a place motion that steps (#341), and the time it got there. */
@@ -376,6 +384,10 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
                   return { ...(chosen ? { period: chosen === 'now' ? 'next7' : chosen } : {}), ...(pace ? { speed: pace } : {}) };
                 },
                 position: () => {
+                  if (oneClock) {
+                    const steps = networkOf()?.steps;
+                    return steps ? Math.min(1, clock.position / Math.max(1, steps - 1)) : null;
+                  }
                   if (ctx.params.time_play === false) return Number(ctx.params.time_at) / 100;
                   // A jump on the time strip while playing: play carries on from there.
                   const at = jump;
@@ -505,15 +517,18 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       let sincePublish = Infinity;
 
       // ---- A network's play head (#280): one for the layer, paused and scrubbed from the controller ----
-      const clock = { position: 0, playing: ctx.params.network_play !== false };
+      const playParam = oneClock ? 'time_play' : 'network_play';
+      const clock = { position: 0, playing: ctx.params[playParam] !== false };
       const networkOf = () => looks.find((look) => look.network)?.network;
       const stepSeconds = () => Number((recipe.motion ?? []).find((m) => m.block === 'network')?.props?.step_s) || 2;
       const seek = () => {
-        const at = Number(ctx.params.network_at);
+        const at = Number(oneClock ? ctx.params.time_at : ctx.params.network_at);
         const steps = networkOf()?.steps ?? 1;
-        if (Number.isFinite(at)) clock.position = Math.min(steps - 1e-6, Math.max(0, (at / 100) * steps));
+        // When moves column to column, so its 100 % is the last step, not the end of it.
+        const span = oneClock ? Math.max(0, steps - 1) : steps;
+        if (Number.isFinite(at)) clock.position = Math.min(steps - 1e-6, Math.max(0, (at / 100) * span));
       };
-      if (Number(ctx.params.network_at) > 0) seek();
+      let seekWhenLoaded = oneClock ? ctx.params.time_play === false : Number(ctx.params.network_at) > 0;
       let shownStep = -1;
       let shownTime: string | null = null;
       let sinceBars = 1;
@@ -532,6 +547,11 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         time += dt;
         refresh();
         const network = networkOf();
+        // A held moment waits for the network's steps before it can be found.
+        if (network && seekWhenLoaded) {
+          seekWhenLoaded = false;
+          seek();
+        }
         if (network && clock.playing) clock.position = (clock.position + dt / stepSeconds()) % Math.max(1, network.steps);
         // The time the table shows, for the controller, ribbons and dashboards to bind to.
         const step = network ? Math.floor(clock.position) : -1;
@@ -637,8 +657,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         },
         update: (changed) => {
           if (changed.includes('play')) wanted = String(ctx.params.play ?? '').trim();
-          if (changed.includes('network_play')) clock.playing = ctx.params.network_play !== false;
-          if (changed.includes('network_at')) seek();
+          if (changed.includes(playParam)) clock.playing = ctx.params[playParam] !== false;
+          if (changed.includes(oneClock ? 'time_at' : 'network_at')) seek();
           const events = (recipe.motion ?? []).some((m) => m.block === 'timeline' && m.props?.end_column);
           if (events && changed.includes('time_at') && ctx.params.time_play !== false) jump = Number(ctx.params.time_at) / 100;
           refresh();

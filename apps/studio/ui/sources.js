@@ -55,8 +55,9 @@
     vasttrafik: { user: 'Client ID (optional)', secret: 'Client secret or authentication key', placeholder: 'From developer.vasttrafik.se' },
     lantmateriet: { user: 'Geotorget user name', secret: 'Password' },
     carto: { secret: 'API key' },
+    key: { user: 'User name or id (optional)', secret: 'Key or licence' },
   };
-  const INITIALS = { vasttrafik: 'VT', lantmateriet: 'LM', mapbox: 'Mb', carto: 'CA', wms: 'WMS', wmts: 'WT', arcgis: 'AG', tiles: 'XYZ', streetview: 'SV', feed: '{ }' };
+  const INITIALS = { vasttrafik: 'VT', lantmateriet: 'LM', mapbox: 'Mb', carto: 'CA', wms: 'WMS', wmts: 'WT', arcgis: 'AG', tiles: 'XYZ', streetview: 'SV', feed: '{ }', key: 'Key' };
 
   let templates = [];
   /** Test results this page has seen; a fresh one is shown under the card. */
@@ -107,17 +108,21 @@
     const secretLabel = el('label', { className: 'wide' }, '', el('div', { className: 'key-row' }, secret, forget));
     const nameLabel = el('label', {}, 'Name', name);
     const authLabel = el('label', {}, 'Sign-in', auth);
-    fields.append(nameLabel, authLabel, el('label', { className: 'wide' }, source.url.includes('{z}') ? 'Tile address ({z}/{x}/{y})' : 'Address', url), userLabel, paramLabel, secretLabel);
+    const urlLabel = el('label', { className: 'wide' }, source.url.includes('{z}') ? 'Tile address ({z}/{x}/{y})' : 'Address', url);
+    fields.append(nameLabel, authLabel, urlLabel, userLabel, paramLabel, secretLabel);
+    // A licence or key for a table's own service (#972) has no address and no sign-in to choose.
+    const isKey = source.kind === 'key';
+    urlLabel.hidden = isKey;
 
     // A named service needs only its key; how it signs in stays behind More settings.
     let more = !template?.single;
     const layout = () => {
       const a = AUTH[auth.value];
       nameLabel.hidden = !more;
-      authLabel.hidden = !more;
+      authLabel.hidden = !more || isKey;
       paramLabel.hidden = !a.param || !more;
       paramLabel.firstChild.textContent = a.param ?? '';
-      userLabel.hidden = !a.user;
+      userLabel.hidden = !a.user && !isKey;
       userLabel.firstChild.textContent = (auth.value === source.auth && words.user) || a.user || '';
       secretLabel.hidden = !a.secret;
       secretLabel.firstChild.textContent = (auth.value === source.auth && words.secret) || a.secret || '';
@@ -231,8 +236,9 @@
     street: 'M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM8 21v-6l-2-1 2-4h8l2 4-2 1v6',
     relay: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18ZM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
     feed: 'M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01',
+    key: 'M15 3a6 6 0 1 1-5.2 9L3 18.8V21h3v-2h2v-2h2l1.8-1.8A6 6 0 0 1 15 3ZM16.5 7.5h.01',
   };
-  const KIND_OF = { vasttrafik: 'transit', lantmateriet: 'aerial', streetview: 'street', relay: 'relay', feed: 'feed' };
+  const KIND_OF = { vasttrafik: 'transit', lantmateriet: 'aerial', streetview: 'street', relay: 'relay', feed: 'feed', key: 'key' };
   function kindIcon(kind) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
@@ -253,7 +259,8 @@
         if (!template.single) {
           // A custom service starts with a name and an address to fill in on its card.
           const n = document.querySelectorAll('.sources-page .card').length + 1;
-          Object.assign(change, { name: `${template.name} ${n}`, url: template.kind === 'tiles' ? 'https://example.org/{z}/{x}/{y}.png' : template.kind === 'feed' ? 'https://example.org/api/events' : 'https://example.org/service' });
+          Object.assign(change, { name: `${template.name} ${n}` });
+          if (template.kind !== 'key') Object.assign(change, { url: template.kind === 'tiles' ? 'https://example.org/{z}/{x}/{y}.png' : template.kind === 'feed' ? 'https://example.org/api/events' : 'https://example.org/service' });
         }
         const view = await api.save(change);
         await load();

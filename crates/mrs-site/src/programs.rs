@@ -42,7 +42,8 @@ impl Programs {
             services.push(format!("{name} ({})", run.command.join(" ")));
             // Everything that decides what is started, then the files it is started among.
             hash.update(
-                serde_json::to_vec(&(&service.id, &run.cwd, &run.command, &run.venv, &run.requirements, &run.env)).unwrap_or_default(),
+                serde_json::to_vec(&(&service.id, &run.cwd, &run.command, &run.venv, &run.requirements, &run.env, &run.secrets))
+                    .unwrap_or_default(),
             );
             if let Some(folder) = site.resolve(&run.cwd) {
                 let venv = run.venv.as_ref().map(|v| folder.join(v));

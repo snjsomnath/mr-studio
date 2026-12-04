@@ -259,10 +259,33 @@ export function buildCapabilities(catalog: Catalog, extraLayers: LayerEntry[] = 
   return out;
 }
 
+/**
+ * A dataset the site has under a near name: `ecom-buildings` for a layer that asks for
+ * `ecom_buildings`, or the same file name (#966). Null when there is none, or more than one.
+ */
+export function nearDataset(want: string, have: Iterable<string>, paths: Record<string, unknown> = {}): string | null {
+  const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const stemOf = (p: unknown) => (typeof p === 'string' ? plain(p.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '')) : '');
+  const found = [...have].filter((name) => name !== want && (plain(name) === plain(want) || stemOf((paths[name] as { path?: unknown } | undefined)?.path) === plain(want)));
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** How to point a layer's dataset name at one the site already has, rather than import it again (#966). */
+export function pointAtExisting(want: string, near: string, entry: unknown): string {
+  return `the table already has this as '${near}' (data.${near}${typeof (entry as { path?: unknown })?.path === 'string' ? `, ${(entry as { path: string }).path}` : ''}); don't import it again: point the name at it with table_settings set { "data": { "${want}": ${JSON.stringify(entry ?? {})} } }`;
+}
+
 /** Marks each requirement met or not for a site's data, services and files. */
-export function withSite(cap: Capability, site: { data: Set<string>; services: Set<string> } | null): Capability {
+export function withSite(cap: Capability, site: { data: Set<string>; services: Set<string>; entries?: Record<string, unknown> } | null): Capability {
   if (!site) return cap;
-  const requires = cap.requires.map((r) => (r.kind === 'data' ? { ...r, met: site.data.has(r.what) } : r.kind === 'service' && cap.kind === 'layer' ? { ...r, met: site.services.has(r.what) } : r));
+  const requires = cap.requires.map((r) => {
+    if (r.kind === 'data') {
+      if (site.data.has(r.what)) return { ...r, met: true };
+      const near = nearDataset(r.what, site.data, site.entries);
+      return near ? { ...r, met: false, how: pointAtExisting(r.what, near, site.entries?.[near]) } : { ...r, met: false };
+    }
+    return r.kind === 'service' && cap.kind === 'layer' ? { ...r, met: site.services.has(r.what) } : r;
+  });
   const unmet = requires.some((r) => r.met === false);
   return { ...cap, requires, status: cap.status === 'needs_setup' && !unmet && !requires.some((r) => r.kind === 'file') ? 'available' : cap.status };
 }

@@ -39,6 +39,9 @@ pub enum Kind {
     /// Any web feed of data (#820), open or with a key: events, sensors, a calendar. A table's
     /// `feeds` fetch through it.
     Feed,
+    /// A licence or key that one of a table's own services needs (#972), such as a solver
+    /// licence. Nothing is sent anywhere: the host hands it to the service when it starts.
+    Key,
 }
 
 /// How a request to the service is signed.
@@ -78,7 +81,7 @@ pub struct Template {
     pub single: bool,
 }
 
-pub const TEMPLATES: [Template; 11] = [
+pub const TEMPLATES: [Template; 12] = [
     Template {
         kind: Kind::Vasttrafik,
         name: "Västtrafik",
@@ -165,6 +168,17 @@ pub const TEMPLATES: [Template; 11] = [
         purpose: "Any web address that answers with data (JSON, GeoJSON, CSV or a calendar), such as an events list, open or with a key",
         url: "",
         auth: Auth::None,
+        param: "",
+        get_key: "",
+        single: false,
+    },
+    Template {
+        kind: Kind::Key,
+        name: "Licence or key",
+        purpose:
+            "A licence or key a table's own service needs, such as a solver licence; it is handed to the service when the table starts",
+        url: "",
+        auth: Auth::Bearer,
         param: "",
         get_key: "",
         single: false,
@@ -471,6 +485,23 @@ impl Sources {
         Ok(secret)
     }
 
+    /// A value a site service asks for by name (#972): `<source id>` is its key, `<source id>.user`
+    /// its user name or client id. Only the host's service supervisor asks, to put it in the
+    /// environment of a program it starts; surfaces never see it.
+    pub async fn for_service(&self, name: &str) -> Result<String, String> {
+        let (id, part) = name.split_once('.').unwrap_or((name, ""));
+        let connection = self.list.read().iter().find(|c| c.id == id).cloned();
+        let Some(connection) = connection else {
+            return Err(format!("needs '{id}' in Sources and keys, which this computer does not have"));
+        };
+        match part {
+            "user" if !connection.user.is_empty() => Ok(connection.user),
+            "user" => Err(format!("'{id}' in Sources and keys has no user name")),
+            "" => self.secret(id).await?.ok_or_else(|| format!("'{id}' in Sources and keys has no key yet")),
+            other => Err(format!("'{name}': a source gives its key ('{id}') or its user name ('{id}.user'), not '{other}'")),
+        }
+    }
+
     /// Every connection, without its secret.
     pub fn list(&self) -> Vec<View> {
         let list = self.list.read().clone();
@@ -743,6 +774,10 @@ impl Sources {
                     None => Err(Refusal::new(502, "Mapbox did not answer as expected.")),
                 }
             }
+            Kind::Key => match self.secret(&c.id).await {
+                Ok(Some(_)) => Ok("Saved. The table's services that name it get it when they start.".into()),
+                _ => Err(Refusal::new(424, "Add the key first.")),
+            },
             Kind::Relay => {
                 let answer = send(self.sign(c, parse(&format!("{}/health", c.url.trim_end_matches('/')))?, false).await?).await?;
                 if !answer.status().is_success() {
@@ -870,6 +905,10 @@ pub fn origin(url: &str) -> Option<String> {
 }
 
 fn check(c: &Connection) -> Result<(), String> {
+    // A licence or key for a service (#972) has no address: it never leaves this computer.
+    if c.kind == Kind::Key {
+        return if c.url.is_empty() { Ok(()) } else { Err("a licence or key has no address".into()) };
+    }
     if c.url.is_empty() {
         return Err("give the service's address".into());
     }

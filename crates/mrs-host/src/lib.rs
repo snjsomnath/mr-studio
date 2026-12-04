@@ -726,7 +726,7 @@ pub async fn start(config: HostConfig) -> anyhow::Result<RunningHost> {
     let field = field::Field::open(&site.dir, (site.manifest.origin.lon, site.manifest.origin.lat), &hub.session().id);
     // The site's services start now and come up in the background; their incidents go to the operator log.
     let (service_incidents, mut service_incident_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    let services = services::Services::start(&site, config.programs, move |message| {
+    let services = services::Services::start(&site, config.programs, config.sources.clone(), move |message| {
         tracing::warn!("{message}");
         let _ = service_incidents.send(message);
     });

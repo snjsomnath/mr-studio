@@ -105,7 +105,8 @@ impl Services {
     /// Starts the site's local services and returns at once; they come up in the background.
     /// `incident` is told when one stops by itself, for the operator log.
     /// With `run` false no program is started (#506): each local service is `held`.
-    pub fn start(site: &Site, run: bool, incident: impl Fn(String) + Send + Sync + 'static) -> Self {
+    /// Keys a service names in `run.secrets` come from `sources` as it starts (#972).
+    pub fn start(site: &Site, run: bool, sources: Arc<crate::Sources>, incident: impl Fn(String) + Send + Sync + 'static) -> Self {
         let (stop, stopped) = watch::channel(false);
         let incident = Arc::new(incident);
         let mut entries = BTreeMap::new();
@@ -130,7 +131,7 @@ impl Services {
             if let Some(run) = spec.run.as_ref().filter(|_| run) {
                 if let Some(dir) = site.resolve(&run.cwd) {
                     let incident = incident.clone();
-                    tokio::spawn(supervise(entry.clone(), dir, stopped.clone(), move |m| incident(m)));
+                    tokio::spawn(supervise(entry.clone(), dir, sources.clone(), stopped.clone(), move |m| incident(m)));
                 }
             }
             entries.insert(spec.id.clone(), entry);
@@ -324,12 +325,19 @@ fn pipe_output(entry: &Arc<Entry>, child: &mut tokio::process::Child) -> impl st
 }
 
 /// Supervises one local service: install, start, wait for health, restart after a crash.
-async fn supervise(entry: Arc<Entry>, dir: PathBuf, mut stopped: watch::Receiver<bool>, incident: impl Fn(String) + Send + Sync + 'static) {
+async fn supervise(
+    entry: Arc<Entry>,
+    dir: PathBuf,
+    sources: Arc<crate::Sources>,
+    mut stopped: watch::Receiver<bool>,
+    incident: impl Fn(String) + Send + Sync + 'static,
+) {
     let run = entry.spec.run.clone().expect("a local service");
     let health = entry.spec.health.clone().unwrap_or_else(|| "/".into());
     let start_within = Duration::from_secs_f64(run.start_s.unwrap_or(60.0).clamp(1.0, 3600.0));
     let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build().expect("an HTTP client");
     let mut backoff = Duration::from_secs(1);
+    let mut told: Option<String> = None;
     loop {
         if *stopped.borrow() {
             return;
@@ -358,6 +366,31 @@ async fn supervise(entry: Arc<Entry>, dir: PathBuf, mut stopped: watch::Receiver
                 continue;
             }
         };
+        // Its keys from Sources and keys (#972), read as it starts so a key added later is used
+        // on the next try. A missing one says which, in the operator log and on the service.
+        let mut keys = Vec::with_capacity(run.secrets.len());
+        let mut missing = None;
+        for (variable, source) in &run.secrets {
+            match sources.for_service(source).await {
+                Ok(value) => keys.push((variable.clone(), value)),
+                Err(why) => {
+                    missing = Some(format!("{variable} {why}"));
+                    break;
+                }
+            }
+        }
+        if let Some(why) = missing {
+            entry.set(ServiceState::Down, Some(why.clone()));
+            // Said once in the operator log, not every minute it is still missing.
+            if told.as_deref() != Some(why.as_str()) {
+                incident(format!("service '{}' was not started: {why}", entry.spec.id));
+                told = Some(why);
+            }
+            if wait(&mut stopped, MAX_BACKOFF).await {
+                return;
+            }
+            continue;
+        }
         entry.set(ServiceState::Starting, None);
         let program = fill(&run.command[0], port, &python);
         let mut command = tokio::process::Command::new(&program);
@@ -365,7 +398,8 @@ async fn supervise(entry: Arc<Entry>, dir: PathBuf, mut stopped: watch::Receiver
             .args(run.command[1..].iter().map(|a| fill(a, port, &python)))
             .current_dir(&dir)
             .env("PORT", port.to_string())
-            .envs(run.env.iter().map(|(k, v)| (k, fill(v, port, &python))))
+            .envs(run.env.iter().map(|(k, v)| (k.clone(), fill(v, port, &python))))
+            .envs(keys)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -125,8 +125,11 @@ function limitHit(cap: Capability, asked: string): string | null {
   return null;
 }
 
+/** Words every step uses, which say nothing about 3D, text or hands (#964: "pick a building on table or phone" is not 3D). */
+const EVERYDAY = /\b(tables?|buildings?|phones?|controllers?|maps?|people)\b/gi;
+
 function constraintFor(caps: Capability[], text: string): Capability | undefined {
-  const hit = rank(caps.filter((c) => c.kind === 'constraint'), text)[0];
+  const hit = rank(caps.filter((c) => c.kind === 'constraint'), text.replace(EVERYDAY, ' '))[0];
   return hit && hit.score >= MIN_SCORE ? hit.capability : undefined;
 }
 
@@ -183,9 +186,28 @@ export function assessExperience(plan: ExperiencePlan, caps: Capability[], layer
       } else why = ['named in the plan'];
     } else {
       const ranked = rank(layerCaps, text);
-      if (ranked[0] && ranked[0].score >= MIN_SCORE) {
-        cap = ranked[0].capability;
-        why = ranked[0].why;
+      // A layer that only shares a few words is not a match (#964): energy flows are not Sunlight
+      // because both mention hours and play. It must cover enough of the step, and not be far
+      // behind a block or site feature that fits it better (the network motion, entities, ribbons).
+      const best = ranked[0];
+      const parts = rank(caps.filter((c) => c.kind !== 'layer' && c.kind !== 'constraint' && c.status !== 'planned'), text);
+      const asked = new Set(tokens(text));
+      const covered = best ? new Set(best.why.map((w) => w.split('→')[0]!).filter((w) => !w.match(EVERYDAY))).size / Math.max(1, asked.size) : 0;
+      if (best && best.score >= MIN_SCORE && covered >= 0.25 && !(parts[0] && parts[0].score >= 2 * best.score)) {
+        cap = best.capability;
+        why = best.why;
+      } else if (parts[0] && parts[0].score >= 2 * MIN_SCORE) {
+        report.alternatives = ranked.slice(0, 3).map((m) => ({ id: m.capability.id, name: m.capability.name, status: m.capability.status }));
+        const fit = parts.filter((m, i) => m.score >= parts[0]!.score / 2 && parts.findIndex((o) => o.capability.name === m.capability.name) === i).slice(0, 4);
+        report.status = constraint ? 'unsupported' : 'needs_development';
+        if (!constraint)
+          report.gap = {
+            for: step.title,
+            kind: 'new-layer',
+            summary: `No layer does this, but ${fit.map((m) => m.capability.name).join(', ')} ${fit.length === 1 ? 'does' : 'do'}: make it a custom layer with design_look (looks and motions) or a site code layer (entities, panels, services).`,
+            related: fit.map((m) => m.capability.id),
+          };
+        return report;
       }
       report.alternatives = ranked.slice(cap ? 1 : 0, cap ? 4 : 3).map((m) => ({ id: m.capability.id, name: m.capability.name, status: m.capability.status }));
     }
