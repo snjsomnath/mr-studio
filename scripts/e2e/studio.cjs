@@ -242,7 +242,8 @@ const test = base.test.extend({
 // ---- Helpers that several files share ----
 
 /** Controls are looked up inside their layer's card: layers may share control names. */
-const layerCard = (page, name) => page.locator('.layer-card', { hasText: name });
+// A layer's card by its name, not any words in it: "How this works" (#1021) names other layers.
+const layerCard = (page, name) => page.locator('.layer-card').filter({ has: page.locator(':scope > header h2').getByText(name, { exact: true }) });
 
 /** The controller: a layer is a button; pressing it opens the layer, pressing it again closes it. */
 async function controller(studio, address = '/tv') {
