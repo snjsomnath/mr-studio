@@ -47,6 +47,8 @@ const RAMPS = {
   sun: ['#2a1458', '#7a2a7a', '#c8466a', '#f0803c', '#fcc860', '#fff6c8'],
   ice: ['#141e50', '#1f4f9a', '#2f86c8', '#5cc0e0', '#a8e6f0', '#eefcff'],
   glow: ['#1d1a4a', '#3b3f9e', '#2f8fb0', '#3cc79a', '#b8e86a', '#fbffc8'],
+  // Grey with no hue (#1019): a second scale beside a coloured one (rock under soil) that can never be read as part of it.
+  stone: ['#1f1f21', '#3d3d40', '#5e5f62', '#86878a', '#b4b5b7', '#e6e6e7'],
   diverging: ['#3b6fe0', '#7fb2f0', '#e8e4dc', '#f6a85c', '#e2463c'],
 } satisfies Record<string, Ramp>;
 

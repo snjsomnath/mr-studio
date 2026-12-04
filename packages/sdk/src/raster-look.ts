@@ -3,7 +3,8 @@
 // coloured by value with the palette's ramps and classes, like a numeric column of a vector
 // look. Two cut-offs hide the cells below or above a value, and a visitor's slider can move
 // them: a soil-depth raster becomes "Dig", where the ground peels away metre by metre and the
-// layers below show through. The cut's edge can glow, so the change reads on the table.
+// layers below show through. The cut's edge glows: a line traced along the exact cut value
+// (#1019), so where the ground is cut reads at a glance and moves with the slider.
 //
 // The frames are drawn with `ctx.map.addField`, coloured on the GPU, and only rebuilt when a
 // prop or the data changes, never per frame (#596). Everything stays 2D, from straight above.
@@ -14,6 +15,7 @@ import type { Colormap } from './colormap.ts';
 import { paletteColour } from './palette.ts';
 import type { ResolvedPalette } from './palette.ts';
 import type { FieldFrame, LegendItem } from './types.ts';
+import type { Stroke } from './layer.ts';
 
 export interface RasterProps {
   /** By value (always `by: "value"`, `kind: "number"`): ramp, classes, middle. A fixed colour paints every cell alike. */
@@ -23,7 +25,7 @@ export interface RasterProps {
   hide_below: number | null;
   /** Hide cells above this value (null: none hidden). */
   hide_above: number | null;
-  /** A glow along the cut, 0 to 1, in `edge_color`. */
+  /** A glowing line along the cut, 0 to 1, in `edge_color` (#1019): a contour at the cut value. */
   edge_glow: number;
   edge_color: string;
   /** Words after numbers in the legend: `m`, `dB`. */
@@ -43,9 +45,15 @@ export function rasterProps(props: Record<string, unknown> | undefined, override
 export interface RasterPicture {
   frame: FieldFrame;
   colormap: Colormap;
-  /** Cells along the cut, 0 or 1; null when nothing is cut or the glow is off. */
-  edge: FieldFrame | null;
-  edgeColormap: Colormap;
+  /**
+   * The glowing cut (#1019): lines along the cut value, in cells (x across, y down, 0 to the
+   * field's width and height, a cell's centre at +0.5); empty when nothing is cut or the glow is off.
+   * `cutLines` turns them into table metres.
+   */
+  cut: [number, number][][];
+  /** The cut's colour, `#rrggbb`, and how strongly it glows (0 to 1). */
+  cutColour: string;
+  cutGlow: number;
   legend: LegendItem[];
   /** The values on the table, low and high, for sliders. */
   range: [number, number];
@@ -110,26 +118,13 @@ export function rasterPicture(field: FieldFrame, props: RasterProps, palette: Re
     data[i] = 1 + Math.round(((v - lo) / span) * (LEVELS - 1));
   }
 
-  // The glow: cells within a band of the cut on the side that stays, a soft line where the ground was cut.
-  let edge: FieldFrame | null = null;
-  const cuts = (below !== null && below > lo) || (above !== null && above < hi);
-  if (props.edge_glow > 0 && cuts) {
-    const band = span / 40;
-    const glow = new Uint8Array(values.length);
-    let any = false;
-    for (let i = 0; i < values.length; i++) {
-      const v = values[i]!;
-      if (!Number.isFinite(v) || data[i] === 0) continue;
-      const near = (below !== null && v - below < band) || (above !== null && above - v < band);
-      if (near) {
-        glow[i] = 255;
-        any = true;
-      }
-    }
-    if (any) edge = { ...field, min: 0, max: 1, data: glow };
+  // The glow (#1019): a line traced along the cut value itself, so it sits exactly where the ground stops.
+  const cut: [number, number][][] = [];
+  if (props.edge_glow > 0) {
+    if (below !== null && below > lo && below <= hi) cut.push(...contourLines(field, below));
+    if (above !== null && above < hi && above >= lo) cut.push(...contourLines(field, above));
   }
   const [er, eg, eb] = paletteColour(props.edge_color, palette, 'focus');
-  const edgeColormap: Colormap = { stops: [[0, er, eg, eb, 0], [1, er, eg, eb, Math.round(255 * Math.min(1, props.edge_glow))]] };
 
   const unit = props.unit ? ` ${props.unit}` : '';
   const legend: LegendItem[] = scale.legend.map((row, i) => ({ id: `raster-${i}`, label: `${row.label}${unit}`, color: row.color, shape: 'fill' }));
@@ -137,7 +132,123 @@ export function rasterPicture(field: FieldFrame, props: RasterProps, palette: Re
     const [r, g, b] = paletteColour(props.color, palette, 'accent');
     legend.push({ id: 'raster-0', label: props.unit || 'Value', color: `#${hex(r)}${hex(g)}${hex(b)}`, shape: 'fill' });
   }
-  return { frame: { ...field, min: 0, max: 1, data }, colormap: { stops }, edge, edgeColormap, legend, range: [lo, hi] };
+  return { frame: { ...field, min: 0, max: 1, data }, colormap: { stops }, cut, cutColour: `#${hex(er)}${hex(eg)}${hex(eb)}`, cutGlow: Math.min(1, props.edge_glow), legend, range: [lo, hi] };
+}
+
+// ---- The glowing cut (#1019) -------------------------------------------------------------
+
+/**
+ * Lines where a field of values crosses `level` (marching squares between cell centres), joined
+ * end to end and smoothed, in cells: x across, y down, a cell's centre at +0.5. Squares with a
+ * cell of no data are left out, so a line stops where the data does.
+ */
+export function contourLines(field: Pick<FieldFrame, 'width' | 'height' | 'data'>, level: number, smooth = 2): [number, number][][] {
+  const { width: w, height: h, data } = field;
+  if (w < 2 || h < 2) return [];
+  // Each crossing is named by the cell edge it sits on, so two squares meeting there share it.
+  const points = new Map<number, [number, number]>();
+  const at = (i: number, j: number, horizontal: boolean): number => {
+    const key = (j * w + i) * 2 + (horizontal ? 0 : 1);
+    if (!points.has(key)) {
+      const a = data[j * w + i]!;
+      const b = horizontal ? data[j * w + i + 1]! : data[(j + 1) * w + i]!;
+      const t = a === b ? 0.5 : Math.min(1, Math.max(0, (level - a) / (b - a)));
+      points.set(key, horizontal ? [i + 0.5 + t, j + 0.5] : [i + 0.5, j + 0.5 + t]);
+    }
+    return key;
+  };
+  const links = new Map<number, number[]>();
+  const link = (p: number, q: number) => {
+    (links.get(p) ?? links.set(p, []).get(p)!).push(q);
+    (links.get(q) ?? links.set(q, []).get(q)!).push(p);
+  };
+  for (let j = 0; j < h - 1; j++) {
+    for (let i = 0; i < w - 1; i++) {
+      const tl = data[j * w + i]!;
+      const tr = data[j * w + i + 1]!;
+      const br = data[(j + 1) * w + i + 1]!;
+      const bl = data[(j + 1) * w + i]!;
+      if (!Number.isFinite(tl) || !Number.isFinite(tr) || !Number.isFinite(br) || !Number.isFinite(bl)) continue;
+      const kind = (tl >= level ? 8 : 0) | (tr >= level ? 4 : 0) | (br >= level ? 2 : 0) | (bl >= level ? 1 : 0);
+      if (kind === 0 || kind === 15) continue;
+      const top = () => at(i, j, true);
+      const right = () => at(i + 1, j, false);
+      const bottom = () => at(i, j + 1, true);
+      const left = () => at(i, j, false);
+      switch (kind) {
+        case 1: case 14: link(left(), bottom()); break;
+        case 2: case 13: link(bottom(), right()); break;
+        case 3: case 12: link(left(), right()); break;
+        case 4: case 11: link(top(), right()); break;
+        case 6: case 9: link(top(), bottom()); break;
+        case 7: case 8: link(left(), top()); break;
+        // Two corners across from each other: the middle of the square says which pair joins.
+        case 5: case 10: {
+          const middleIn = (tl + tr + br + bl) / 4 >= level;
+          if ((kind === 5) === middleIn) { link(left(), top()); link(bottom(), right()); }
+          else { link(left(), bottom()); link(top(), right()); }
+          break;
+        }
+      }
+    }
+  }
+  // Walk the links into lines: open ones from their ends first, then the closed rings left over.
+  const used = new Set<string>();
+  const edge = (p: number, q: number) => (p < q ? `${p}:${q}` : `${q}:${p}`);
+  const walk = (start: number): number[] => {
+    const line = [start];
+    let here = start;
+    for (;;) {
+      const next = (links.get(here) ?? []).find((q) => !used.has(edge(here, q)));
+      if (next === undefined) break;
+      used.add(edge(here, next));
+      line.push(next);
+      here = next;
+    }
+    return line;
+  };
+  const lines: number[][] = [];
+  for (const [p, qs] of links) if (qs.length === 1 && !used.has(edge(p, qs[0]!))) lines.push(walk(p));
+  for (const [p, qs] of links) if (qs.some((q) => !used.has(edge(p, q)))) lines.push(walk(p));
+  return lines.filter((line) => line.length > 1).map((line) => chaikin(line.map((key) => points.get(key)!), smooth));
+}
+
+/** Rounds a line's corners (Chaikin), keeping its ends, so a line traced on a coarse grid reads smooth. */
+function chaikin(line: [number, number][], passes: number): [number, number][] {
+  let out = line;
+  const closed = out.length > 3 && out[0]![0] === out[out.length - 1]![0] && out[0]![1] === out[out.length - 1]![1];
+  for (let n = 0; n < passes && out.length > 2; n++) {
+    const next: [number, number][] = closed ? [] : [out[0]!];
+    for (let k = 0; k < out.length - 1; k++) {
+      const [ax, ay] = out[k]!;
+      const [bx, by] = out[k + 1]!;
+      next.push([0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by], [0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by]);
+    }
+    if (closed) next.push(next[0]!);
+    else next.push(out[out.length - 1]!);
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * A raster look's glowing cut as strokes for `ctx.map.addStrokes`, in table metres (#1019): a wide
+ * soft halo (10 mm), a narrower brighter one (4.5 mm) and a crisp core (1.6 mm), each `mm` wide on the physical table, so the
+ * line glows the same on any table. `cells` are the field's width and height, `size` the table's
+ * in metres, `metresPerMm` from `tableMm(site, 1)`.
+ */
+export function cutStrokes(picture: Pick<RasterPicture, 'cut' | 'cutColour' | 'cutGlow'>, cells: [number, number], size: [number, number], metresPerMm: number): Stroke[] {
+  if (picture.cut.length === 0 || picture.cutGlow <= 0) return [];
+  const sx = size[0] / cells[0];
+  const sy = size[1] / cells[1];
+  const lines = picture.cut.map((line) => line.map(([x, y]) => [x * sx, y * sy] as [number, number]));
+  const g = picture.cutGlow;
+  const passes: [mm: number, alpha: number][] = [
+    [10, 0.22 * g],
+    [4.5, 0.45 * g],
+    [1.6, Math.min(1, 0.4 + 0.6 * g)],
+  ];
+  return passes.flatMap(([mm, alpha]) => lines.map((points) => ({ points, colour: picture.cutColour, width: mm * metresPerMm, alpha })));
 }
 
 // ---- Frames (#979) ------------------------------------------------------------------------
