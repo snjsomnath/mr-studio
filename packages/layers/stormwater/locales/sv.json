@@ -30,5 +30,9 @@
   "Unmapped ground soaks up": "Okarterad mark tar upp",
   "Open ground the table's data says nothing about. With surfaces off, all open ground.": "Öppen mark som bordets data inte säger något om. Med ytor avstängda all öppen mark.",
   "Each surface soaks up its own way": "Varje yta tar upp vatten på sitt sätt",
-  "Asphalt sheds the rain, grass and sandy soil soak it up, rain gardens hold it and drains take it away. The surfaces come from the table's roads, paths, land cover and soil data.": "Asfalt leder bort regnet, gräs och sandig jord tar upp det, regnbäddar håller kvar det och brunnar för bort det. Ytorna kommer från bordets vägar, gångar, marktäcke och jordartsdata."
+  "Asphalt sheds the rain, grass and sandy soil soak it up, rain gardens hold it and drains take it away. The surfaces come from the table's roads, paths, land cover and soil data.": "Asfalt leder bort regnet, gräs och sandig jord tar upp det, regnbäddar håller kvar det och brunnar för bort det. Ytorna kommer från bordets vägar, gångar, marktäcke och jordartsdata.",
+  "Rain sound": "Regnljud",
+  "A recording that loops while it rains, louder in heavier rain and silent when the rain stops. It fades out when the layer closes. A sound of the table's, such as rain.mp3.": "En inspelning som spelas i slinga medan det regnar, starkare i kraftigare regn och tyst när regnet upphör. Den tonar ut när lagret stängs. Ett av bordets ljud, till exempel rain.mp3.",
+  "No sound": "Inget ljud",
+  "Rain sound volume": "Regnljudets volym"
 }

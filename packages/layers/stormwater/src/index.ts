@@ -1,4 +1,4 @@
-import { colormaps, defineLayer } from '@mrstudio/sdk';
+import { AmbientLoop, colormaps, defineLayer, hearsSound, soundFilePath } from '@mrstudio/sdk';
 import type { FieldFrame, FlowOverlay, LayerManifest, TableContext } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -20,6 +20,9 @@ interface Params {
   detail: string;
   drops: number;
   opacity: number;
+  /** A recording looping while it rains (the Chalmers demo's rain.mp3); empty for none. */
+  sound: string;
+  soundVolume: number;
 }
 
 /** Frames a second from the engine; the drops animate on the table in between. */
@@ -28,6 +31,14 @@ const FIELD_HZ = 10;
 const FAST = 1.2;
 /** Water slower than this draws no drops, m/s: it is pooling, and the pools show it. */
 const STILL = 0.03;
+
+/**
+ * How loud the rain sound plays, 0 to 1, for `rain` mm/h: silent with no rain, a light shower
+ * quiet, and from about 60 mm/h (a cloudburst) at full volume (#998).
+ */
+function rainLoudness(rain: number): number {
+  return rain <= 0 ? 0 : Math.min(1, 0.25 + 0.75 * rain / 60);
+}
 
 function kernelParams(ctx: TableContext<Params>, storm?: number) {
   const { rain, infiltration, pace, surfaces, roofs, trees, detail } = ctx.params;
@@ -87,6 +98,14 @@ export default defineLayer<Params>({
     };
     restyle();
     ctx.publish({ ramp: colormaps.water, ...describe({}, ctx.params.rain, false, ctx) });
+
+    // The rain sound (#998): it falls with the rain, and fades out when the layer closes.
+    const sound = new AmbientLoop({ audible: hearsSound() });
+    ctx.onCleanup(() => sound.stop());
+    ctx.onFrame((dt) => {
+      sound.audible = hearsSound();
+      sound.update(soundFilePath(ctx.params.sound), ctx.params.soundVolume * rainLoudness(ctx.params.rain), Math.min(dt, 0.25));
+    });
 
     const stream = await ctx.engine.open('stormwater', kernelParams(ctx), ['depth', 'u', 'v'], { maxHz: FIELD_HZ });
     stream.on('depth', (frame) => pools.set(frame));

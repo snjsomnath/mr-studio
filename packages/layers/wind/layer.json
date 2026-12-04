@@ -39,7 +39,9 @@
       ]
     },
     { "id": "playback", "type": "range", "label": "Animation speed", "help": "How fast the ribbons and particles move.", "min": 0.25, "max": 3, "step": 0.25, "unit": "×", "default": 1, "tier": "more" },
-    { "id": "opacity", "type": "range", "label": "Opacity", "help": "How strongly the layer draws over the map.", "min": 0.1, "max": 1, "step": 0.05, "default": 1, "tier": "more" }
+    { "id": "opacity", "type": "range", "label": "Opacity", "help": "How strongly the layer draws over the map.", "min": 0.1, "max": 1, "step": 0.05, "default": 1, "tier": "more" },
+    { "id": "sound", "type": "text", "label": "Wind sound", "help": "A recording that loops while the wind shows, louder in a stronger wind, and fades out when the layer closes. A sound of the table's, such as wind.mp3.", "default": "", "none": "No sound", "media": ["sound"], "mediaBy": "path", "tier": "more" },
+    { "id": "soundVolume", "type": "range", "label": "Wind sound volume", "min": 0, "max": 1, "step": 0.05, "default": 0.6, "tier": "more" }
   ],
   "tools": []
 }
