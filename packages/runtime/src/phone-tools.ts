@@ -75,6 +75,16 @@ export function toolGeometry(site: SiteInfo, type: ToolSpec['type'], corners: [n
 
 /** The light base map under a phone's map (#335), from the host's tile cache. */
 const TILES = 'osm';
+const STREETS_KEY = 'mrstudio.streets';
+
+/** Whether this phone shows the street map under its drawing map: on unless the visitor hid it. */
+function streetsShown(): boolean {
+  try {
+    return localStorage.getItem(STREETS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
 /** A view of the phone's map: the part of the table shown, in metres. */
 interface ViewBox {
   x: number;
@@ -196,7 +206,25 @@ class ToolPad {
       full.setAttribute('aria-label', on ? t('Close the full screen map') : t('Full screen map'));
       this.scheduleTiles();
     });
-    corner.append(fit, full);
+    // The street map under the table, faint so drawings stand out; a visitor can hide it (#1006).
+    const streets = el('button', 'tool-map-button tool-map-streets', t('Map'));
+    streets.type = 'button';
+    const showStreets = (on: boolean) => {
+      map.classList.toggle('no-tiles', !on);
+      streets.setAttribute('aria-pressed', String(on));
+      streets.setAttribute('aria-label', on ? t('Hide the street map') : t('Show the street map'));
+    };
+    showStreets(streetsShown());
+    streets.addEventListener('click', () => {
+      const on = map.classList.contains('no-tiles');
+      showStreets(on);
+      try {
+        localStorage.setItem(STREETS_KEY, on ? '1' : '0');
+      } catch {
+        // Private browsing: the choice lasts until the page closes.
+      }
+    });
+    corner.append(streets, fit, full);
     frame.append(map, corner);
 
     this.hint = el('p', 'tool-hint');

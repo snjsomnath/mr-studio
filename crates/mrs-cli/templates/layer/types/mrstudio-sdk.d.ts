@@ -7282,6 +7282,8 @@ declare module "@mrstudio/sdk/readiness" {
         needs?: string[];
         /** Visitors see no words about it: it holds the author's own data and none were written (#586). */
         noWords?: boolean;
+        /** The icon on its button, the author's or the layer's own. */
+        icon?: string;
     }
     export interface ReadyTable {
         /** The site's datasets by name. */
