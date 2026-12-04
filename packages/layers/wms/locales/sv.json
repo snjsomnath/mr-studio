@@ -24,5 +24,7 @@
   "Opacity": "Opacitet",
   "Choose a map, or give the service address (or a sign-in from Sources) and its layers": "Välj en karta, eller ange tjänstens adress (eller en inloggning från Källor) och dess lager",
   "Loading the map…": "Laddar kartan…",
-  "The map could not be loaded: {reason}": "Kartan gick inte att ladda: {reason}"
+  "The map could not be loaded: {reason}": "Kartan gick inte att ladda: {reason}",
+  "An official map service on the table, such as a detailed plan, zoning or an aerial photo.": "En officiell karttjänst på bordet, till exempel en detaljplan, markanvändning eller ett flygfoto.",
+  "The map is fetched from the service the table names, as it publishes it.": "Kartan hämtas från tjänsten som bordet anger, så som den publiceras."
 }

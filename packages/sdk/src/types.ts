@@ -239,6 +239,20 @@ export interface LayerDialog {
   preview?: 'phone-spot';
 }
 
+/** A publication or project a layer is built on (#1021). */
+export interface LayerReference {
+  /** As they are cited: "Deepank Verma, Olaf Mumm and Vanessa Miriam Carlow". */
+  authors: string;
+  year?: number;
+  title: string;
+  /** Journal, volume and article or pages: "City and Environment Interactions 30, 100349". */
+  venue?: string;
+  doi?: string;
+  url?: string;
+  /** How this layer uses or changes it: "Gothenburg adaptation: …". */
+  note?: string;
+}
+
 export interface LayerManifest {
   api: number;
   id: string;
@@ -258,7 +272,18 @@ export interface LayerManifest {
   /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. */
   requires?: { kernels?: string[]; data?: string[]; services?: string[]; app?: string };
   /** For people choosing layers, read by the MCP server's find_capabilities: what it is for, the questions it answers, what it goes well with and its limits. */
-  about?: { purpose?: string; questions?: string[]; pairs_with?: string[]; limits?: string[] };
+  about?: {
+    purpose?: string;
+    questions?: string[];
+    pairs_with?: string[];
+    limits?: string[];
+    /** How it is computed, in a sentence or two for visitors (#1021): "A 2D lattice Boltzmann model…". */
+    method?: string;
+    /** What the colours, lines and moving things on the table mean (#1021). */
+    seeing?: string;
+    /** The work it is built on (#1021), shown with the method on the controller and phones. */
+    references?: LayerReference[];
+  };
   controls?: Control[];
   tools?: ToolSpec[];
   /**

@@ -13,6 +13,7 @@ import { layerModule } from './registry.ts';
 import { customHero, hasCustomHero } from './custom-hero.ts';
 import { PHONE_SEND_INTERVAL, toolSection } from './phone-tools.ts';
 import { whatsOnSection } from './whats-on.ts';
+import { hasHow, howItWorks } from './layer-how.ts';
 import type { Store } from './store.ts';
 import { avatarOf, nameOf } from './avatars.ts';
 import { canJoin, chosenLayers, joinLayer } from './two-layers.ts';
@@ -326,7 +327,16 @@ export class Controller {
     close.type = 'button';
     close.append(icon('close', 20), el('span', undefined, t('Close')));
     close.addEventListener('click', () => void connection.request('layer.activate', { layer: id, active: false }).catch(() => {}));
-    words.append(mark, text, close);
+    // How this works (#1021): the method, what the table shows and the work it is built on.
+    const how = el('button', 'layer-close layer-how-button');
+    how.type = 'button';
+    how.append(icon('info', 20), el('span', undefined, t('How this works')));
+    how.hidden = !hasHow(manifest);
+    how.addEventListener('click', () => {
+      const now = store.manifest(manifest.id) ?? manifest;
+      document.body.append(howSheet(heading.textContent ?? now.name, now, credit.textContent || undefined));
+    });
+    words.append(mark, text, how, close);
     // While the layer is in trouble (#259) the centre says so above its controls.
     const troubleLine = el('p', 'layer-trouble', t('Not available right now. It is starting again by itself.'));
     troubleLine.hidden = true;
@@ -954,6 +964,12 @@ export class Controller {
     const whatsOn = whatsOnSection({ own: phone });
     body.append(whatsOn.element);
     if (phone) body.append(off);
+    // How this works (#1021), closed under the layer's controls.
+    if (phone && hasHow(manifest)) {
+      const how = el('details', 'phone-how');
+      how.append(el('summary', undefined, t('How this works')), howItWorks(manifest, state0Credit(store, id)));
+      body.append(how);
+    }
     showTab();
     card.append(body);
     // A layer with nothing a phone can use, not even its switch, is left off the phone.
@@ -1018,6 +1034,40 @@ function closeOthers(store: Store, connection: Connection, id: string): void {
     if (other === id || !state?.active || state.parent || state.shown_by || !manifest || isAtRest(manifest, state) || manifest.alongside) continue;
     void connection.request('layer.activate', { layer: other, active: false, cue: false }).catch(() => {});
   }
+}
+
+/** The credit the table wrote for a layer, in the visitors' language. */
+function state0Credit(store: Store, id: string): string | undefined {
+  const credit = store.state.layers[id]?.button?.credit;
+  return credit ? t(credit) : undefined;
+}
+
+/** "How this works" over the controller's centre (#1021): read, then closed with the button or a tap outside. */
+function howSheet(name: string, manifest: LayerManifest, credit: string | undefined): HTMLElement {
+  const sheet = el('div', 'how-sheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-label', t('How {name} works', { name }));
+  const card = el('div', 'how-card');
+  const head = el('header', 'how-head');
+  const close = el('button', 'layer-close');
+  close.type = 'button';
+  close.append(icon('close', 20), el('span', undefined, t('Close')));
+  const shut = () => {
+    sheet.remove();
+    removeEventListener('keydown', onKey);
+  };
+  const onKey = (event: KeyboardEvent) => event.key === 'Escape' && shut();
+  addEventListener('keydown', onKey);
+  close.addEventListener('click', shut);
+  sheet.addEventListener('click', (event) => event.target === sheet && shut());
+  const mark = el('span', 'layer-button-icon');
+  mark.append(icon(manifest.icon, 24));
+  head.append(mark, el('h2', undefined, t('How {name} works', { name })), close);
+  card.append(head, howItWorks(manifest, credit));
+  sheet.append(card);
+  queueMicrotask(() => close.focus());
+  return sheet;
 }
 
 /** Sets an element's words only when they differ, so a steady value costs the page nothing. */

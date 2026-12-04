@@ -3,7 +3,7 @@
   "id": "lens",
   "name": "Magnifier",
   "description": "A glass people move over the table: the controller shows what is under it larger, or the table shows the layers placed inside it, like an X-ray",
-  "about": {"purpose": "Lets people look closer or look through: the table marks a circle and the controller shows it larger through a glass, or the table reveals hidden layers under it like an X-ray.", "questions": ["What lies under or behind what we see?", "What does the proposal look like right here, compared with today?"], "pairs_with": ["swipe", "plan", "media"], "limits": ["Shows layers placed inside it; it does not compute anything itself"]},
+  "about": {"purpose": "Lets people look closer or look through: the table marks a circle and the controller shows it larger through a glass, or the table reveals hidden layers under it like an X-ray.", "questions": ["What lies under or behind what we see?", "What does the proposal look like right here, compared with today?"], "pairs_with": ["swipe", "plan", "media"], "limits": ["Shows layers placed inside it; it does not compute anything itself"], "seeing": "A circle the table looks into: shown larger on the controller, or with what lies underneath revealed inside it."},
   "icon": "magnifier",
   "category": "analysis",
   "reveals": true,

@@ -15,5 +15,7 @@
   "Street sound": "Gatuljud",
   "A recording that loops quietly while the street life is on, and fades out when another layer opens. A sound of the table's, such as city.mp3.": "En inspelning som spelas tyst i slinga medan gatulivet visas och tonar ut när ett annat lager öppnas. Ett av bordets ljud, till exempel city.mp3.",
   "No sound": "Inget ljud",
-  "Street sound volume": "Gatuljudets volym"
+  "Street sound volume": "Gatuljudets volym",
+  "Walkers, cyclists and street lights along the streets.": "Fotgängare, cyklister och gatlyktor längs gatorna.",
+  "People are simulated along the table's streets and paths; they are not counted.": "Människorna simuleras längs bordets gator och gångvägar; de är inte räknade."
 }

@@ -1038,6 +1038,19 @@ declare module "@mrstudio/sdk/types" {
         /** A live preview beside the controls: `phone-spot` is the phone's Mark a spot sheet. */
         preview?: 'phone-spot';
     }
+    /** A publication or project a layer is built on (#1021). */
+    export interface LayerReference {
+        /** As they are cited: "Deepank Verma, Olaf Mumm and Vanessa Miriam Carlow". */
+        authors: string;
+        year?: number;
+        title: string;
+        /** Journal, volume and article or pages: "City and Environment Interactions 30, 100349". */
+        venue?: string;
+        doi?: string;
+        url?: string;
+        /** How this layer uses or changes it: "Gothenburg adaptation: …". */
+        note?: string;
+    }
     export interface LayerManifest {
         api: number;
         id: string;
@@ -1067,6 +1080,12 @@ declare module "@mrstudio/sdk/types" {
             questions?: string[];
             pairs_with?: string[];
             limits?: string[];
+            /** How it is computed, in a sentence or two for visitors (#1021): "A 2D lattice Boltzmann model…". */
+            method?: string;
+            /** What the colours, lines and moving things on the table mean (#1021). */
+            seeing?: string;
+            /** The work it is built on (#1021), shown with the method on the controller and phones. */
+            references?: LayerReference[];
         };
         controls?: Control[];
         tools?: ToolSpec[];
