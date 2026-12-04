@@ -4,6 +4,22 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.86.0 (2026-12-04)
+
+### New
+
+#### Phones show the layers as an app grid (#1006)
+
+A visitor's phone shows the table's layers as icons, like a phone's home screen, instead of one long row per layer. They follow the controller's order and groups, and the map at rest sits under Background. A lit icon with a dot is on the table. Tapping an icon opens the layer's page, where its description and on/off switch are. The street map under a phone's drawing map is now faint and grey, so drawings stand out, and a Map button hides it. The editor's checks now flag two buttons with the same icon, since they look alike on the grid.
+
+![The phone's layer grid in English and Swedish](docs/screenshots/1006-phone-grid.png)
+
+#### Digging reads clearly: a glowing line at the dig depth, a grey rock scale and two legend boxes (#1019)
+
+Visitors at the Chalmers table could not tell what they were peeling away when they dug into the soil. A raster look's glow along the cut is now a crisp line traced along the exact cut value, with a soft halo, and it moves as the Dig slider moves. A new `stone` ramp (grey, no hue) gives a second scale, such as the rock under the soil, colours that never read as part of the first. When a layer shows more than one scale, the controller puts each in a box of its own under its heading.
+
+![Dig with the glowing line, the stone ramp and two legend boxes](docs/screenshots/1019-dig.png)
+
 ## 0.85.1 (2026-12-04)
 
 ### Fixes
