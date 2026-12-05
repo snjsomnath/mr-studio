@@ -11,6 +11,36 @@ type GroupListener = (group: string, state: GroupState, previous: GroupState | u
 export type Played = Pick<SessionState, 'scene' | 'layers' | 'groups' | 'top' | 'base' | 'at_rest' | 'labels' | 'library'>;
 const ARRANGEMENT = ['top', 'base', 'at_rest', 'labels', 'library'] as const;
 
+/** The package name a group goes by on the controller and phones: `group:slideshow`, `group:set`. */
+export const groupPackage = (kind: GroupState['kind']): string => `group:${kind}`;
+
+/** What a group is called and shows as on a rail when its card names nothing. */
+const GROUP_MANIFESTS: Record<GroupState['kind'], LayerManifest> = {
+  set: { api: 1, id: groupPackage('set'), name: 'Layer set', icon: 'layers', category: 'analysis', controls: [] },
+  reveal: { api: 1, id: groupPackage('reveal'), name: 'Reveal', icon: 'reveal', category: 'analysis', controls: [] },
+  slideshow: { api: 1, id: groupPackage('slideshow'), name: 'Slideshow', icon: 'slides', category: 'analysis', controls: [] },
+};
+
+/**
+ * A group as the controller and phones treat a button: open or closed, its button, and for a
+ * slideshow where Next is. A reveal has a layer of its own (its drawing, with the group's id),
+ * which the rails use instead.
+ */
+export function groupItem(group: GroupState): LayerState {
+  const step = group.step;
+  return {
+    layer: groupPackage(group.kind),
+    active: group.active,
+    intensity: 1,
+    params: {},
+    shared: {},
+    button: group.button,
+    ...(group.top ? { top: true as const } : {}),
+    ...(group.by ? { by: group.by } : {}),
+    ...(step ? { step: { index: step.index, count: step.count, playing: step.playing, titles: step.titles } } : {}),
+  };
+}
+
 /** The surface's copy of the session state. It only changes when the host says so. */
 export class Store {
   state: SessionState;
@@ -177,8 +207,49 @@ export class Store {
   }
 
   /** The catalogue entry for a layer package, in the visitors' language on their screens. */
+  /** What plays as `id` on a rail or a phone: the layer, or the group as a button (see `groupItem`). */
+  item(id: string): LayerState | undefined {
+    const layer = this.state.layers[id];
+    if (layer) return layer;
+    const group = this.state.groups?.[id];
+    return group ? groupItem(group) : undefined;
+  }
+
+  /** Every layer and group by id, groups as buttons; a slideshow always says how many slides it has. */
+  items(): Record<string, LayerState> {
+    const out: Record<string, LayerState> = { ...this.state.layers };
+    for (const [id, group] of Object.entries(this.state.groups ?? {})) {
+      if (id in out) continue;
+      const item = groupItem(group);
+      if (group.kind === 'slideshow' && !item.step) item.step = { index: 0, count: group.members.length, playing: false };
+      out[id] = item;
+    }
+    return out;
+  }
+
+  /** Whether `id` is a group: opened with `group.activate`, not `layer.activate`. */
+  isGroup(id: string): boolean {
+    return Boolean(this.state.groups?.[id]);
+  }
+
+  /** Moves a slideshow or a layer's own steps on (`group.step` or `layer.step`). */
+  step(connection: Connection, id: string, to: string | number): Promise<unknown> {
+    return this.isGroup(id) ? connection.request('group.step', { group: id, to }) : connection.request('layer.step', { layer: id, to });
+  }
+
+  /** Plays or holds a slideshow, or a layer's own steps. */
+  play(connection: Connection, id: string, playing: boolean): Promise<unknown> {
+    return this.isGroup(id) ? connection.request('group.play', { group: id, playing }) : connection.request('layer.play', { layer: id, playing });
+  }
+
+  /** Opens or closes a layer or a group. */
+  activate(connection: Connection, id: string, active: boolean): Promise<unknown> {
+    return this.isGroup(id) ? connection.request('group.activate', { group: id, active }) : connection.request('layer.activate', { layer: id, active });
+  }
+
   manifest(layer: string): LayerManifest | undefined {
-    const manifest = this.manifests.find((manifest) => manifest.id === layer);
+    const kind = layer.startsWith('group:') ? (layer.slice(6) as GroupState['kind']) : undefined;
+    const manifest = (kind && GROUP_MANIFESTS[kind]) || this.manifests.find((manifest) => manifest.id === layer);
     if (!manifest || !this.translate) return manifest;
     let done = this.translated.get(manifest);
     if (!done) this.translated.set(manifest, (done = this.translate(manifest)));

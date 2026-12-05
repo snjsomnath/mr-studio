@@ -173,7 +173,7 @@ export class Ribbons {
     }
     const opened = open.some((id) => {
       const state = store.state.layers[id]!;
-      return !state.parent && !state.shown_by && !store.manifest(state.layer)?.alongside;
+      return !state.by && !store.manifest(state.layer)?.alongside;
     });
     if (opened) return null;
     const { join_url: url, code } = store.state.session;

@@ -85,19 +85,21 @@ export class Controller {
       this.idleReset();
       this.phoneCue(centre);
     }
-    store.onLayer((id, state) => {
-      // Opening a layer closes the About page.
+    const changed = (id: string, state: LayerState) => {
+      // Opening a layer or a group closes the About page.
       const manifest = store.manifest(state.layer);
-      if (state.active && !state.parent && this.aboutOpen && manifest && !isAtRest(manifest, state)) this.showAbout(false);
+      if (state.active && !state.by && this.aboutOpen && manifest && !isAtRest(manifest, state)) this.showAbout(false);
       this.cards.get(id)?.sync(state);
       this.creditMaps();
-      // The slideshow's stage speaks for the layer it shows: its legend and step names follow that layer.
-      if (state.shown_by && store.state.layers[state.shown_by]) this.cards.get(state.shown_by)?.sync(store.state.layers[state.shown_by]!);
-      // An X-ray glass or a Reveal line shows its items' legends (#637): they follow the items.
-      if (state.parent && store.state.layers[state.parent]) this.cards.get(state.parent)?.sync(store.state.layers[state.parent]!);
+      // The group showing a layer speaks for it: a slideshow's strip and legend, a reveal's legends (#637).
+      const by = state.by && state.by !== id ? store.item(state.by) : undefined;
+      if (by) this.cards.get(state.by!)?.sync(by);
       // A button moves when its author changes its side, and the buttons shared out around it may move too.
       if ((this.right || this.role === 'phone') && this.layoutKey() !== this.shown) this.arrange();
-    });
+    };
+    store.onLayer(changed);
+    // A reveal's button is its drawing, a layer; a set's and a slideshow's are the group's.
+    store.onGroup((id) => !store.state.layers[id] && changed(id, store.item(id)!));
     store.onRemoved((id) => {
       this.cards.get(id)?.dispose();
       this.cards.delete(id);
@@ -167,7 +169,7 @@ export class Controller {
     if (this.right) {
       const last = { left: null as string | null | undefined, right: null as string | null | undefined };
       for (const { id, side, group } of railButtons(store)) {
-        const state = store.state.layers[id]!;
+        const state = store.item(id)!;
         const card = make(id, store.manifest(state.layer)!, state);
         this.sides.set(id, side);
         const list = side === 'right' ? onRight : elements;
@@ -184,7 +186,7 @@ export class Controller {
       let last: string | undefined;
       for (const side of ['left', 'right'] as const) {
         for (const { id, group } of rails.filter((button) => button.side === side)) {
-          const state = store.state.layers[id]!;
+          const state = store.item(id)!;
           if (group !== undefined && group !== last) elements.push(el('h3', 'phone-group', group));
           last = group;
           elements.push(make(id, store.manifest(state.layer)!, state).element);
@@ -197,7 +199,7 @@ export class Controller {
       for (const id of [...store.state.scene].reverse()) {
         const state = store.state.layers[id];
         const manifest = state && store.manifest(state.layer);
-        if (!manifest || placed.has(id) || state.button?.hidden || state.parent || !isAtRest(manifest, state)) continue;
+        if (!manifest || placed.has(id) || state.button?.hidden || !isAtRest(manifest, state)) continue;
         const card = make(id, manifest, state).element;
         card.classList.add('is-at-rest');
         rest.push(card);
@@ -210,6 +212,17 @@ export class Controller {
         // The developer page keeps everything.
         if (!manifest) continue;
         elements.push(make(id, manifest, state).element);
+      }
+    }
+    // The layers a group shows (a set's, a reveal's) have no button, but their controls show in
+    // the centre while the group shows them.
+    if (this.centre) {
+      const placed = new Set(railButtons(store, true).map((button) => button.id));
+      for (const id of store.state.scene) {
+        const state = store.state.layers[id];
+        const manifest = state && store.manifest(state.layer);
+        if (!state || !manifest || placed.has(id) || this.cards.has(id) || isAtRest(manifest, state)) continue;
+        make(id, manifest, state);
       }
     }
     this.root.replaceChildren(...elements);
@@ -238,8 +251,8 @@ export class Controller {
     const mine = store.manifest(store.state.layers[id]?.layer ?? '');
     // A layer a slideshow shows leaves the slideshow when it is opened, so it is opened first:
     // closing the slideshow after that no longer takes it off.
-    const fromShow = Boolean(store.state.layers[id]?.shown_by);
-    const activate = connection.request('layer.activate', { layer: id, active: true }).catch(() => {});
+    const fromShow = Boolean(store.state.layers[id]?.by);
+    const activate = store.activate(connection, id, true).catch(() => {});
     if (fromShow) await activate;
     if (!mine?.alongside) closeOthers(store, connection, id);
   }
@@ -302,9 +315,9 @@ export class Controller {
         void joinLayer(store, connection, id).catch(() => {});
         return;
       }
-      const state = store.state.layers[id];
-      // A layer a slideshow is showing is opened from its own button: it leaves the slideshow and stays.
-      if (state?.active && !state.shown_by) void connection.request('layer.activate', { layer: id, active: false }).catch(() => {});
+      const state = store.item(id);
+      // A layer a group is showing is opened from its own button: it leaves the group and stays.
+      if (state?.active && !state.by) void store.activate(connection, id, false).catch(() => {});
       else void this.open(id);
     });
     card.append(press);
@@ -326,7 +339,7 @@ export class Controller {
     const close = el('button', 'layer-close');
     close.type = 'button';
     close.append(icon('close', 20), el('span', undefined, t('Close')));
-    close.addEventListener('click', () => void connection.request('layer.activate', { layer: id, active: false }).catch(() => {}));
+    close.addEventListener('click', () => void store.activate(connection, id, false).catch(() => {}));
     // How this works (#1021): the method, what the table shows and the work it is built on.
     const how = el('button', 'layer-close layer-how-button');
     how.type = 'button';
@@ -493,12 +506,14 @@ export class Controller {
         setText(credit, [state.button?.credit ? t(state.button.credit) : '', ...feedCredits(store.manifest(id)?.custom ?? manifest.custom, store.state.site.feeds)].filter(Boolean).join(' · '));
         credit.hidden = !credit.textContent;
         syncHow();
-        // A layer the slideshow is showing is part of the slideshow: its button is marked, not pressed,
-        // and the slideshow's strip speaks for it in the centre.
-        const open = state.active && !state.shown_by;
-        press.setAttribute('aria-pressed', String(open));
-        press.classList.toggle('is-shown', Boolean(state.active && state.shown_by));
-        card.classList.toggle('is-active', open);
+        // A layer a group is showing is part of the group: its button is marked, not pressed. Its
+        // controls show in the centre, except a slide's: the slideshow's strip speaks for it.
+        const pressed = state.active && !state.by;
+        const slide = Boolean(state.by && state.by !== id && store.group(state.by)?.kind === 'slideshow');
+        const open = state.active && !slide;
+        press.setAttribute('aria-pressed', String(pressed));
+        press.classList.toggle('is-shown', Boolean(state.active && state.by && state.by !== id));
+        card.classList.toggle('is-active', pressed);
         card.classList.toggle('is-trouble', Boolean(state.health));
         note.hidden = !state.health;
         troubleLine.hidden = !state.health;
@@ -511,10 +526,8 @@ export class Controller {
         busy.sync(state);
         entities.sync(state);
         guest.sync(state);
-        // A slideshow made of layers is driven by its steps: its own slide controls step aside.
-        const stepped = Boolean(manifest.sequence && state.step);
         for (const w of widgets) {
-          w.row.hidden = stepped || !isVisible(w.control, state.params) || Boolean(state.hide?.includes(w.control.id));
+          w.row.hidden = !isVisible(w.control, state.params) || Boolean(state.hide?.includes(w.control.id));
           w.sync(clockParam(store, id, w.control, state.params), state.params, state.shared);
         }
         more.hidden = ![...moreRows.children].some((row) => !(row as HTMLElement).hidden);
@@ -539,20 +552,20 @@ export class Controller {
     };
   }
 
-  /** The layers open on the controller: on, with a button, not part of another layer. */
+  /** The layers and groups open on the controller: on, in the controller's list, not shown by a group. */
   private openLayers(): string[] {
     const { store } = this;
-    return store.state.scene.filter((id) => {
-      const state = store.state.layers[id];
+    return (store.state.top ?? []).map((entry) => entry.ref).filter((id) => {
+      const state = store.item(id);
       const manifest = state && store.manifest(state.layer);
-      return Boolean(state?.active && !state.parent && !state.shown_by && manifest && !isAtRest(manifest, state));
+      return Boolean(state?.active && !state.by && manifest && !isAtRest(manifest, state));
     });
   }
 
-  /** The open layer that Next and Previous move: the one with steps, not a tool kept alongside. */
+  /** What Next and Previous move: an open slideshow, or an open layer with steps of its own, not a tool kept alongside. */
   private stepping(): string | undefined {
     const { store } = this;
-    return this.openLayers().find((id) => store.state.layers[id]?.step && !store.manifest(store.state.layers[id]!.layer)?.alongside);
+    return this.openLayers().find((id) => store.item(id)?.step && !store.manifest(store.item(id)!.layer)?.alongside);
   }
 
   /**
@@ -570,7 +583,7 @@ export class Controller {
       if (!id) return;
       event.preventDefault();
       const to = back ? 'previous' : event.shiftKey ? 'skip' : 'next';
-      void this.connection.request('layer.step', { layer: id, to }).catch(() => {});
+      void this.store.step(this.connection, id, to).catch(() => {});
     });
   }
 
@@ -616,14 +629,14 @@ export class Controller {
     }
     if (front) {
       const body = this.cards.get(front)?.body;
-      const state = this.store.state.layers[front];
-      if (body && state?.active && !state.shown_by) body.hidden = false;
+      const state = this.store.item(front);
+      if (body && state?.active && !state.by) body.hidden = false;
     }
     if (!this.pair) return;
     const { element, swap, name, mark, close } = this.pair;
     element.hidden = !other || this.aboutOpen;
     if (!other) return;
-    const state = this.store.state.layers[other]!;
+    const state = this.store.item(other)!;
     const manifest = this.store.manifest(state.layer)!;
     const button = layerButton(other, manifest, state, defaultSideOf(this.store, other));
     name.textContent = button.name;
@@ -656,7 +669,7 @@ export class Controller {
     });
     close.addEventListener('click', () => {
       const other = swap.dataset.layer;
-      if (other) void this.connection.request('layer.activate', { layer: other, active: false }).catch(() => {});
+      if (other) void this.store.activate(this.connection, other, false).catch(() => {});
     });
     element.append(swap, close);
     return { element, swap, name, mark, close };
@@ -780,8 +793,8 @@ export class Controller {
   /** Closes the open layers, leaving tools kept alongside (the phones' sketch) on. */
   private closeLayers(): void {
     for (const id of this.openLayers()) {
-      if (this.store.manifest(this.store.state.layers[id]!.layer)?.alongside) continue;
-      void this.connection.request('layer.activate', { layer: id, active: false }).catch(() => {});
+      if (this.store.manifest(this.store.item(id)!.layer)?.alongside) continue;
+      void this.store.activate(this.connection, id, false).catch(() => {});
     }
   }
 
@@ -923,7 +936,7 @@ export class Controller {
       const on = power.checked;
       // A phone opens a layer the way the controller does (#335): it joins the open one when the two
       // can share the table, else the open one makes way (#473).
-      const turned = phone && on && !manifest.alongside ? joinLayer(store, connection, id) : connection.request('layer.activate', { layer: id, active: on });
+      const turned = phone && on && !manifest.alongside ? joinLayer(store, connection, id) : store.activate(connection, id, on);
       turned.catch(() => (power.checked = !on));
     });
     // Phones turn layers on and off too (#335), unless the table, the layer or a tour holds them back.
@@ -1044,13 +1057,13 @@ export class Controller {
   }
 }
 
-/** Closes the open layers other than `id`, as opening a layer from its button does. Tools kept alongside, the map at rest and a slideshow's layers (the host takes those off with it) stay. */
+/** Closes the open layers and groups other than `id`, as opening one from its button does. Tools kept alongside, the map at rest and what a group shows (the host takes those off with it) stay. */
 function closeOthers(store: Store, connection: Connection, id: string): void {
-  for (const other of store.state.scene) {
-    const state = store.state.layers[other];
+  for (const other of (store.state.top ?? []).map((entry) => entry.ref)) {
+    const state = store.item(other);
     const manifest = state && store.manifest(state.layer);
-    if (other === id || !state?.active || state.parent || state.shown_by || !manifest || isAtRest(manifest, state) || manifest.alongside) continue;
-    void connection.request('layer.activate', { layer: other, active: false, cue: false }).catch(() => {});
+    if (other === id || !state?.active || state.by || !manifest || isAtRest(manifest, state) || manifest.alongside) continue;
+    void store.activate(connection, other, false).catch(() => {});
   }
 }
 

@@ -123,6 +123,23 @@ impl Hub {
                 let def = instance.def;
                 *instance = old.clone();
                 instance.def = def;
+            } else if let Some(old) = inner.scene.iter().find(|old| {
+                old.id == instance.id
+                    && old_catalog[old.def].source == catalog[instance.def].source
+                    && old.state.rest == instance.state.rest
+            }) {
+                // Its definition changed (a setting, its card, its look): it takes the new one and
+                // keeps playing as it was, so editing an open layer leaves it open.
+                let state = &mut instance.state;
+                state.active = old.state.active;
+                state.intensity = old.state.intensity;
+                state.shared = old.state.shared.clone();
+                state.by = old.state.by.clone();
+                state.place = old.state.place.clone();
+                state.step = old.state.step.clone();
+                state.selection = old.state.selection.clone();
+                state.health = old.state.health.clone();
+                state.clock = old.state.clock.clone();
             }
         }
         for run in groups.iter_mut() {
@@ -139,9 +156,14 @@ impl Hub {
                 });
             }
         }
-        // Who shows a layer must still be there.
+        // Who shows a layer must still be there, and the layer takes its place's new settings.
         let ids: Vec<String> = groups.iter().map(|g| g.id.clone()).collect();
         for instance in &mut scene {
+            if let Some(run) = instance.state.by.as_ref().and_then(|by| groups.iter().find(|g| &g.id == by)) {
+                if let Some(k) = run.state.members.iter().position(|m| m == &instance.id) {
+                    instance.state.place = run.state.places[k].clone();
+                }
+            }
             if instance.state.by.as_ref().is_some_and(|by| !ids.contains(by)) {
                 instance.state.by = None;
                 instance.state.place = Place::default();
@@ -256,7 +278,7 @@ impl Builder<'_> {
             step: None,
             on: Map::new(),
         };
-        self.groups.push(GroupRun { id: id.to_string(), group: group.clone(), state });
+        self.groups.push(GroupRun { id: id.to_string(), state });
         for member in &group.members {
             if self.model.groups.contains_key(&member.r#ref) {
                 self.group(&member.r#ref)?;

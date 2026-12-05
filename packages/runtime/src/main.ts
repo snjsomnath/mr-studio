@@ -14,7 +14,7 @@ import { browserLanguage, keepOwnLanguage, language, offered, ownLanguage, setLa
 import type { Language } from './i18n.ts';
 import { joinPanel, pausedBanner, recordingNotice, watchingBanner } from './join.ts';
 import { recordingDot } from './record.ts';
-import { LayerManager, stackOrder } from './layer-manager.ts';
+import { LayerManager } from './layer-manager.ts';
 import { followTableTime } from './table-time.ts';
 import { loadSiteModules } from './registry.ts';
 import { fieldCard } from './field-phone.ts';
@@ -348,7 +348,7 @@ async function main() {
         const table = store.state.site.table;
         const length = openingLength(table);
         const { layers, scene } = store.state;
-        const resting = stackOrder(store, scene).filter((id) => layers[id]?.active);
+        const resting = scene.filter((id) => layers[id]?.active);
         if (table?.intro === 'zoom') {
           sounds?.opened(length);
           return view.playIntro();

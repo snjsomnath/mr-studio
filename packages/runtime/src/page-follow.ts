@@ -1,21 +1,24 @@
 // Controller pages that follow the table (#677). A site page with `follows` comes up by itself while
-// its layer is on, or while its slideshow is at its step; the rule that matched last wins, and pages
+// its layer is on, or while its slideshow is at its slide; the rule that matched last wins, and pages
 // without a rule take turns while none matches. A guide's pin (`session.page`) beats every rule.
 
 import type { LayerState, PageFollow, TvPage } from '@mrstudio/sdk';
 
+/** A slideshow, as `Store.items` gives it. */
+const isSlideshow = (state: LayerState) => state.layer === 'group:slideshow';
+
 /**
  * Whether the table is where a rule says now. A step is the number the controller shows: a
- * sequence's step counted from 1, or how many of a layer's sub-steps are out.
+ * slideshow's slide counted from 1, or how many of a layer's own steps are out. `items` are
+ * the layers and groups by id (`Store.items`).
  */
-export function followMatches(rule: PageFollow, layers: Readonly<Record<string, LayerState>>): boolean {
-  const state = layers[rule.layer];
+export function followMatches(rule: PageFollow, items: Readonly<Record<string, LayerState>>): boolean {
+  const state = items[rule.layer];
   if (!state?.active) return false;
   if (rule.step === undefined) return true;
   const at = state.step;
   if (!at) return false;
-  const sequence = (state.steps?.sequence?.length ?? 0) > 0;
-  return (sequence ? at.index + 1 : at.index) === rule.step;
+  return (isSlideshow(state) ? at.index + 1 : at.index) === rule.step;
 }
 
 /** Picks the pages that may show, by their place in `tv.pages`, remembering when each rule began to match. */
@@ -55,11 +58,11 @@ export class PageChooser {
 }
 
 /** What a page's rule says, for the editor and warnings: problems with it, or none. */
-export function followProblem(rule: PageFollow, layers: Readonly<Record<string, LayerState>>): string | undefined {
-  const state = layers[rule.layer];
+export function followProblem(rule: PageFollow, items: Readonly<Record<string, LayerState>>): string | undefined {
+  const state = items[rule.layer];
   if (!state) return `follows '${rule.layer}', which is not on this table`;
   if (rule.step === undefined) return undefined;
-  const count = state.steps?.sequence?.length;
+  const count = isSlideshow(state) ? state.step?.count : undefined;
   if (count !== undefined && count > 0 && rule.step > count) return `follows step ${rule.step} of '${rule.layer}', which has ${count}`;
   return undefined;
 }
