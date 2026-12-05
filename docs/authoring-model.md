@@ -233,9 +233,9 @@ Each concept has one home per part of the system, named after it:
 | --- | --- | --- | --- | --- | --- |
 | Data | `model/data.rs` | `Data`, `KnownData` | data loading | `editor/library/` | `data.add`, `data.update`, `data.remove` |
 | Analysis | `model/analysis.rs` (needs) | `Analysis`, `needs` | engine jobs | `editor/library/` | `analysis.run` |
-| Layer | `model/layer.rs` | `Layer`, `Card` | `layer-player` | `editor/layer/` | `layer.create`, `layer.update`, `layer.remove` |
-| Group | `model/group.rs` | `Group`, `Place` | `group-player` (one player for set, reveal, slideshow) | `editor/group/` | `group.make`, `group.convert`, `group.ungroup`, `group.move` |
-| Label | `model/label.rs` | `Label` | rail and phone grid | `editor/organise/` | `label.set` |
+| Layer | `model/layer.rs` | `Layer`, `Card` | `layer-player` | `editor/tree/` (rows), Format pane | `layer.create`, `layer.update`, `layer.remove` |
+| Group | `model/group.rs` | `Group`, `Place` | `group-player` (one player for set, reveal, slideshow) | `editor/group/` (settings, place strip), `editor/tree/` (arrange verbs, drag) | `group.make`, `group.update`, `group.convert`, `group.ungroup`, `group.move`, `group.separate`, `place.set` |
+| Label | `model/label.rs` | `Label` | rail and phone grid | `editor/tree/` (rail sections, Label menu) | `label.update` |
 
 Rules for the code:
 

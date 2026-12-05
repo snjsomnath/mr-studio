@@ -26,7 +26,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 | --- | --- | --- |
 | Title bar | File, AutoSave and Save (#931), Undo/Redo, the table's name and saved state, Help (?), Share, Present | Settings, tool buttons |
 | Ribbon | Commands, grouped by tab. Galleries (themes, layers). Buttons that open dialogs, with a trailing … | Fields you type into, toggles that duplicate a list row, panels |
-| Left list | The map's stack: At rest (the base map and map life) above the layers, in drawing order. Below it, its own group: Controller and Phones | Button order or sides, files, settings |
+| Left panel | Two tabs (#1029). **Table**: a tree of layers and groups. Base and At rest are pinned at the top, then the Left and Right rails under their labels, then Controller and Phones. **Library**: the table's data (known data first) and the layers and groups placed nowhere | Settings, button words |
 | Canvas | What the visitor sees: the map, the controller, or both (View tab), live. In Both, Shrink controller on the controller's header docks it as a small live thumbnail (#388). A click on the map selects the layer that drew there, topmost first; a layer that reads clicks itself (CoolPaths, Sunlight) keeps them while it is open (#425). Rehearse runs here. | Forms, galleries, file lists, hints |
 | Format pane (right) | The settings of what is selected, and the only place they are edited. Its left edge drags it wider (#639), remembered on this computer; a double click puts it back. Text settings have their name above the box | Anything about something not selected |
 | Status bar | Saved, connection, engine, "N things to check before presenting" | Actions that change the table |
@@ -50,8 +50,8 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 
 | Tab | Groups and commands | PowerPoint's |
 | --- | --- | --- |
-| Home | Layer: Duplicate, Remove · Selection: Hide, Move up/down, Rename, Reset settings · Find a command (⌘K, #65) | Home |
-| Insert | Layers: layer gallery ▾ (#59), Add inside… (#453), Custom layer · Your data: Data file (a file, or From a web address: a data feed from Sources, its fields matched with pickers, #820, #822, #841), Open data (OpenStreetMap, elevation) · Media: Picture, Video, Sound, 3D model · Draw elsewhere: Starter pack… (#450, the table's basics for QGIS, Illustrator, Photoshop, PowerPoint; also File › Export starter pack) | Insert |
+| Home | Selection: Duplicate, Delete, Rename, Reset settings · Arrange: Arrange (2 picked make a reveal, more a slideshow), Make set (Ctrl+G), Make reveal, Make slideshow, Ungroup (Ctrl+Shift+G), Change to, Use in, Make separate · Organise: Move up/down, Label, Show/Hide, Lock · Find a command (⌘K, #65) | Home |
+| Insert | Layers: layer gallery ▾ (#59), Custom layer · Your data: Data file (a file, or From a web address: a data feed from Sources, its fields matched with pickers, #820, #822, #841), Open data (OpenStreetMap, elevation) · Media: Picture, Video, Sound, 3D model · Draw elsewhere: Starter pack… (#450, the table's basics for QGIS, Illustrator, Photoshop, PowerPoint; also File › Export starter pack) | Insert |
 | Design | Controller theme gallery · Controller: Icons / Icons and names, Controller pages… (#155) · Map: Base map style ▾, Palette · Table: Table size and place…, Welcome and languages…, Starter tables… (#469) | Design |
 | Present | Check: Ready to present? (#63) · Start: Rehearse, Present · Session: Record, Mark chapter (#839), Phones…, Pause phones, Show how it works (#1023, a table switch, on by default), Guide's phone… (#847) · Set up: Calibrate (#935), Screens and colour… (the app's Settings), Quality and sounds… (Screens and calibration… in a browser) · Send: Share by email (#372), Export | Slide Show |
 | View | Map / Controller / Both, Phone (#389), zoom, table outline · Media library… (a dialog) · Open in a window | View |
@@ -75,6 +75,11 @@ In no tab: button names and words (Format pane of the button's layer), button si
 | A button's side | Format pane › Side | 2 |
 | A button's order | Select the row, then Move up or Move down | 2 |
 | Drawing order on the map | Select the row, then Move up or Move down | 2 |
+| Order of slides, or of the two sides of a reveal | Select the row inside the group, then Move up or Move down | 2 |
+| Make a reveal or a slideshow | Pick the rows (Shift or Ctrl), then Home › Arrange | 3 (a slideshow layer, then its slides one by one) |
+| Show one layer alone while editing | Alt-click its eye | 0 |
+| Group settings (slideshow timing, reveal shape) | Select the group's row, Format pane | 1 (inside the slideshow layer) |
+| Seconds, transition, opacity, volume in one place | Select the row inside its group, Format pane › In this group | 0 (per slide only) |
 | Add a layer | Insert › layer gallery | 4 |
 | Bring in a file | Insert (file first) | 4, two behaviours |
 | Check before presenting | Present › Ready to present? | 0 (#63) |
@@ -97,8 +102,8 @@ Right-click is a shortcut, never a home. A command may run from several places (
 
 | Right-click on | Menu |
 | --- | --- |
-| A layer row in the list | Open, Rename, Duplicate, Hide, Reset settings, Remove, Settings… |
-| An At rest row | Show/Hide, Move up/down, Remove, Settings… |
+| A row in the Table tree | Arrange (when 2 or more are picked), Make set, Make reveal, Make slideshow, Ungroup, Change to, Use in, Make separate (a reused item), Move up/down, Rename, Duplicate, Delete, Settings… |
+| A data row in the Library | Make a layer from it, Replace, Take out of the table |
 | A button on the controller preview | Rename, Hide from the controller, Settings… |
 | Something drawn on the map | Select the layer that drew it, then that layer's menu (needs layers to report what they drew, #60) |
 | Empty map | Add a layer…, Base map style, Settings… for At rest |
@@ -137,17 +142,29 @@ After that, **Present › Ready to present?** (#63) is the guide: each missing i
 ## Settled in #388, #389, #395, #396, #397, #399
 
 - **Empty table**: the map shows one card, "No layers yet" with **Insert a layer**. The map and controller carry no other hints.
-- **Several layers**: Ctrl-click (⌘-click on a Mac) or Shift-click adds a row to the selection. Show, Hide and Remove act on all of them; the Format pane says how many are selected and shows the settings of the first.
+- **Several layers**: Ctrl-click (⌘-click on a Mac) or Shift-click adds a row to the selection, in the order picked. Show, Hide, Delete and the Arrange verbs act on all of them; the Format pane says how many are picked and offers the Arrange verbs that fit.
 - **Mac and Windows**: shortcuts use ⌘ on a Mac and Ctrl elsewhere; dialogs put the confirming button last on a Mac and first on Windows (`editor/platform.ts`).
 - **Units and formats** (#397): one formatter in the SDK (`formatUnit`, `formatDecimal`, `formatClock`, `formatDate`, `parseNumber`). Visitors' screens follow their language (5,0 m/s in Swedish); the editor stays in English. Typed numbers read with a point or a comma.
 - **Version history** (#395): File › Version history… (also the Saved status) lists every kept version, who made it and when; *What changed* says what it did ("Wind: wind speed 5 → 8 m/s"), and *Go back* restores it as a new version on top. The MCP server has `list_versions` and `restore_version`.
 - **Two authors at once** (#396): a change from the MCP server, another editor or the controller updates the list, canvas and Format pane in place, with a notice and Undo. The field being typed in is never replaced: the other value is offered (*Use theirs*), and the author's wins when they finish.
 - **Room for the map**: *Shrink controller* on the controller's caption docks it as a small live picture in the corner; click it to enlarge. **View › Phone** shows a visitor's phone beside the map, live. Both are remembered on this computer, not in the table.
 
+## The Table tree
+
+The Table tab is the one place the table's structure is edited (#1029, [authoring-model.md](authoring-model.md)).
+
+- **Rows**: a kind badge (Set, Reveal, Slideshow), *used N×* for a reused item, ♪ when it plays sound, and a dot when Ready to present has something to say about it. Inside Base and At rest the top row draws last, as in Photoshop.
+- **Eye**: really turns the item off, and it is saved. In a reveal the member is skipped, in a slideshow the slide is passed over, in a set it starts off. **Alt-click** the eye shows that item alone on the canvas while editing (not saved).
+- **Lock** stops canvas clicks from picking a layer (kept on this computer). **Double-click** a group to work inside it: the rest of the map dims and a *Whole table* crumb leads back. Double-click a layer to rename it.
+- **Filter**: type to filter by name, or pick a kind, a label, *sound* or *problems* from its menu.
+- **Move up and down** mean drawing order in Base and At rest, button order on a rail, and slide or side order inside a group.
+- **Drag** is a shortcut for Move and Use in: drop between rows to move, onto the middle of a group to put it inside. **Alt-drag** reuses the item instead of moving it. A Library row dragged onto the tree places it.
+- **Delete, Duplicate and edits on a reused item** ask *Only here* (it is made separate first) or *Everywhere*.
+- **Selecting** a slideshow, a reveal or a set shows that group's settings, its members and its card; a row inside a group adds an *In this group* strip (seconds and transition in a slideshow; on, opacity and switchable in a set, Base and At rest; volume for an item that sounds).
+
 ## Still to design
 
 - **Custom layer builder**: becomes sections of the Format pane (Data, Look, Motion, Interaction); its button is handled like any layer's.
-- **Slides and layer items**: children under their layer in the list; select one, format it in the pane.
 - **Controller panels and widgets** (#155, #357): select a panel on the controller preview, edit it in the Format pane.
 - **The operator**: running a table at an exhibition (Present controls, a lock so visitors can't reach the editor, idle reset) is a different person from the author, and not designed yet.
 - **One place for messages**: saved state, live data sources, performance warnings (#262), layer buttons that do not fit on the controller (#614) and readiness report in the status bar; a change that can be undone shows one notice with Undo.

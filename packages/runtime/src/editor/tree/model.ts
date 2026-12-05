@@ -12,52 +12,18 @@ export interface At {
   index: number;
 }
 
-export type GroupKind = 'set' | 'reveal' | 'slideshow';
+import type { SiteModel } from '@mrstudio/sdk';
+
+// The format 4 types, from the SDK (one definition per concept).
+export type GroupKind = SiteModel.GroupKind;
 export type Kind = 'layer' | GroupKind;
-
-export interface Card {
-  name?: string;
-  icon?: string;
-  description?: string;
-}
-
-export interface Place {
-  on?: boolean;
-  opacity?: number;
-  volume?: number;
-  seconds?: number;
-}
-
-export interface Member {
-  ref: string;
-  place?: Place;
-}
-
-export interface TopItem {
-  ref: string;
-  labels?: string[];
-  side?: 'left' | 'right';
-  hidden?: boolean;
-}
-
-export interface Label {
-  name: string;
-  side?: 'left' | 'right';
-}
-
-export interface LayerDef {
-  package?: string;
-  card?: Card;
-  sound?: unknown;
-  draws?: string[];
-}
-
-export interface GroupDef {
-  kind: GroupKind;
-  members: Member[];
-  card?: Card;
-  settings?: Record<string, unknown>;
-}
+export type Card = SiteModel.Card;
+export type Place = SiteModel.Place;
+export type Member = SiteModel.Member;
+export type TopItem = SiteModel.TopItem;
+export type Label = SiteModel.Label;
+export type LayerDef = SiteModel.Layer;
+export type GroupDef = SiteModel.Group;
 
 /** What the tree reads: the places and the library, as the session carries them. */
 export interface TableModel {

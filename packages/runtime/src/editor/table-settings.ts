@@ -46,14 +46,10 @@ function swedishWords(store: Store, save: (translations: Record<string, string>)
     add(credit.role);
     add(credit.note);
   }
-  for (const id of store.state.scene) {
-    const state = store.state.layers[id];
+  // Every layer's and group's words: a button, a slide's title and caption, a switch.
+  for (const state of [...Object.values(store.state.layers), ...Object.values(store.state.groups)]) {
     add(state?.button?.name);
     add(state?.button?.description);
-    for (const step of state?.steps?.sequence ?? []) {
-      add(step.title);
-      add(step.description);
-    }
   }
   const saved = { ...(site.branding.translations?.sv ?? {}) };
   const missing = [...texts].filter((english) => !saved[english]).length;
@@ -256,8 +252,8 @@ export function placeSettings(host: TableSettingsHost): HTMLElement[] {
     ['bloom', 'Bloom'],
     ['sunrise', 'Sunrise'],
   ]) sound.append(Object.assign(el('option'), { value: v, textContent: text }));
-  sound.value = t.intro_sound ?? 'reveal';
-  sound.addEventListener('change', () => table({ table: { intro_sound: sound.value === 'reveal' ? null : sound.value } }));
+  sound.value = t.sound?.intro ?? 'reveal';
+  sound.addEventListener('change', () => table({ table: { sound: { ...t.sound, intro: sound.value === 'reveal' ? undefined : (sound.value as 'bloom' | 'sunrise') } } }));
   const listen = el('button', 'ed-button', 'Listen');
   listen.type = 'button';
   listen.title = 'Play the opening music on this computer';

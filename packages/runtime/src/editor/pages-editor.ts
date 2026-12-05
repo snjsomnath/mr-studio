@@ -79,8 +79,10 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
     draw();
   };
 
-  /** A layer's name as its button says it, else its id. */
+  /** A layer's or group's name as its button says it, else its id. */
   const layerName = (id: string): string => {
+    const group = store.state.groups[id];
+    if (group) return group.button?.name || id;
     const state = store.state.layers[id];
     const manifest = state && store.manifest(state.layer);
     return state && manifest ? layerButton(id, manifest, state).name : id;
@@ -89,18 +91,17 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
   const ruleText = (rule: PageFollow | undefined): string | undefined => {
     if (!rule) return undefined;
     if (rule.step === undefined) return `While ${layerName(rule.layer)} is on`;
-    const step = store.state.layers[rule.layer]?.steps?.sequence?.[rule.step - 1];
-    return `${layerName(rule.layer)}, step ${rule.step}${step?.title ? `: ${step.title}` : ''}`;
+    const slide = store.state.groups[rule.layer]?.members[rule.step - 1];
+    return `${layerName(rule.layer)}, slide ${rule.step}${slide ? `: ${layerName(slide)}` : ''}`;
   };
-  /** The choices for when a page comes up: each top-level layer, and each step of a slideshow. */
+  /** The choices for when a page comes up: each button on the controller, and each slide of a slideshow. */
   const ruleChoices = (): { value: string; label: string; rule?: PageFollow }[] => {
     const choices: { value: string; label: string; rule?: PageFollow }[] = [{ value: '', label: 'Takes turns with the other pages' }];
-    for (const id of store.state.scene) {
-      const state = store.state.layers[id];
-      const manifest = state && store.manifest(state.layer);
-      if (!state || state.parent || !manifest || manifest.category === 'base') continue;
+    for (const { ref: id } of store.state.top) {
       choices.push({ value: `layer:${id}`, label: ruleText({ layer: id })!, rule: { layer: id } });
-      (state.steps?.sequence ?? []).forEach((_, index) => {
+      const group = store.state.groups[id];
+      if (group?.kind !== 'slideshow') continue;
+      group.members.forEach((_, index) => {
         const rule = { layer: id, step: index + 1 };
         choices.push({ value: `step:${id}:${index + 1}`, label: ruleText(rule)!, rule });
       });
@@ -367,12 +368,7 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
     }
     const layer = el('select');
     layer.append(new Option('None', ''));
-    for (const id of store.state.scene) {
-      const state = store.state.layers[id];
-      const manifest = state && store.manifest(state.layer);
-      if (!manifest || state.parent) continue;
-      layer.append(new Option(state.button?.name ?? manifest.name, id, false, spec.layer === id));
-    }
+    for (const { ref: id } of store.state.top) layer.append(new Option(layerName(id), id, false, spec.layer === id));
     layer.addEventListener('change', () => {
       spec.layer = layer.value || undefined;
       save();
