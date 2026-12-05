@@ -256,6 +256,17 @@ The move is a breaking change: `site.json` becomes format 4, host requests and M
 - Main is merged into `authoring-model` regularly (at least after each main release), so fixes reach the branch and the final merge stays small.
 - The converter for the Chalmers, Lindholmen and Universeum tables lands on the branch before it merges, and those tables are checked on it.
 
+### Keeping legacy out
+
+Nothing from the old model stays behind on the branch. Each step removes what it replaces, and CI enforces it:
+
+1. **Replace and remove in the same pull request.** A step that builds the new way deletes the old way, its tests and its docs in that pull request. No feature switches, no second code path, no "legacy" folders. Every pull request to the branch has a **Removes** list beside what it adds.
+2. **A retired-words ratchet.** `scripts/check-retired.mjs` runs in CI on the branch. It holds the old words and keys (`items`, `steps`, `custom:`, `mapdata`, `shown_by`, `stack`, `Add inside`, `custom layer`) with how many times each still appears in source, docs and the MCP server. A count may only go down, and a pull request that adds a use fails. Every count must be 0 before the branch merges.
+3. **Format 4 only.** The host reads format 4 and refuses anything older with a message that names the converter. The converter (`mrstudio convert`) is a separate command, never part of loading, and nothing like today's `migrate::leave_out_retired` is added.
+4. **Unused code fails CI.** Unused exports and files fail the TypeScript checks (knip or the same in a small script), Rust's dead-code warning is an error on the branch, and `scripts/unused-css.mjs` already covers styles.
+5. **One registry per concept.** Every editor command, setting and host request names the concept it belongs to (data, layer, group, label, place). A test fails on any that names none or names a retired one.
+6. **The gap list is the merge gate.** The "Where today differs" table is the branch's checklist. The branch merges when every row is closed, every retired-word count is 0, the three tables are converted, and the full Chalmers journey has been re-run with click counts.
+
 ## Where today differs
 
 Status on main at 0.86.0. Each line is a gap to close.
