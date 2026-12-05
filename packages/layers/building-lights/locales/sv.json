@@ -4,5 +4,7 @@
   "Windows lit": "Tända fönster",
   "Light colour": "Ljusets färg",
   "Change pace": "Takt",
-  "Opacity": "Opacitet"
+  "Opacity": "Opacitet",
+  "Lit windows in the buildings as the evening falls.": "Tända fönster i husen när kvällen faller.",
+  "Windows are suggested from the building footprints. They are not real occupancy data.": "Fönstren antyds utifrån husens fotavtryck. Det är inte verkliga uppgifter om vem som är hemma."
 }

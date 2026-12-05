@@ -51,7 +51,7 @@ test.describe('phones', () => {
     await phone.getByRole('button', { name: 'Open Sunlight, on the table' }).waitFor();
     assert.equal(await phone.locator('.layer-card:not(.is-open) input.switch:visible').count(), 0, 'the grid has no switches');
     const sunlight = layerCard(phone, 'Sunlight');
-    const windCard = phone.locator('.layer-card', { hasText: 'Wind' });
+    const windCard = layerCard(phone, 'Wind');
     await openApp('Wind');
     await windCard.getByLabel('Turn Wind on or off').check();
     // The controller follows, and says a phone did it; the open Sunlight stays, as the two share the table.
@@ -86,7 +86,7 @@ test.describe('phones', () => {
     const { tv } = await controller(studio);
     const { phone, openApp } = await phoneJoined(studio);
     await openApp('Sketch');
-    const pad = phone.locator('.layer-card', { hasText: 'Sketch' }).locator('.tool-map');
+    const pad = layerCard(phone, 'Sketch').locator('.tool-map');
     // The pad is found again for each tap: the page may have scrolled.
     const tap = async (u, v) => {
       await pad.scrollIntoViewIfNeeded();

@@ -954,6 +954,14 @@
               "type": "null"
             }
           ]
+        },
+        "info": {
+          "description": "\"How this works\", written for this table (#1024): boxes of a heading and text, such as\n\"What you are seeing\" or \"Built on\". When there are any, they replace the layer's own.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InfoBox"
+          },
+          "maxItems": 6
         }
       },
       "additionalProperties": false
@@ -988,6 +996,27 @@
           "type": "string",
           "const": "off"
         }
+      ]
+    },
+    "InfoBox": {
+      "description": "One box of a layer's \"How this works\" (#1024): a heading and plain text, where links and\nDOIs become links.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "text"
       ]
     },
     "LayerItem": {

@@ -104,5 +104,7 @@
   "Normal": "Normal",
   "Fast": "Snabb",
   "Fastest": "Snabbast",
-  "How fast the day plays. A winter day and night take about 13 seconds at Normal.": "Hur fort dagen spelas upp. En vinterdag och natt tar ungefär 13 sekunder i Normal."
+  "How fast the day plays. A winter day and night take about 13 seconds at Normal.": "Hur fort dagen spelas upp. En vinterdag och natt tar ungefär 13 sekunder i Normal.",
+  "Shadows cast by buildings and trees at the chosen date and time. Golden hour shows where low morning or evening sun still reaches. Sun hours colours each spot by how many hours of direct sun it gets over the whole day; the key on the controller gives the hours.": "Skuggor från hus och träd vid valt datum och klockslag. Gyllene timmen visar var den låga morgon- eller kvällssolen når fram. Soltimmar färgar varje plats efter hur många timmar direkt sol den får under hela dagen; nyckeln på kontrollen visar timmarna.",
+  "The sun's position comes from the NOAA solar equations for the table's place and time zone. For each spot on a fine grid a ray is traced towards the sun over the buildings' and trees' heights: a building blocks it, a tree crown lets part of the light through. Sun hours add this up over the day. Shadows fall on the ground, not on facades.": "Solens läge räknas med NOAA:s solekvationer för bordets plats och tidszon. För varje punkt i ett fint rutnät följs en stråle mot solen över husens och trädens höjd: ett hus stoppar den, en trädkrona släpper igenom en del av ljuset. Soltimmar summerar detta över dagen. Skuggorna faller på marken, inte på fasaderna."
 }

@@ -11,5 +11,7 @@
   "Streetlight colour": "Gatlyktornas färg",
   "Size": "Storlek",
   "Opacity": "Opacitet",
-  "× real": "× verklig"
+  "× real": "× verklig",
+  "Walkers, cyclists and street lights along the streets.": "Fotgängare, cyklister och gatlyktor längs gatorna.",
+  "People are simulated along the table's streets and paths; they are not counted.": "Människorna simuleras längs bordets gator och gångvägar; de är inte räknade."
 }

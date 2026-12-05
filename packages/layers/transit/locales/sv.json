@@ -19,5 +19,7 @@
   "This site has no transit data, so the lines are made up along its streets": "Den här platsen har inga kollektivtrafikdata, så linjerna är påhittade längs dess gator",
   "This site has no transit data or streets, so there is nothing to show": "Den här platsen har varken kollektivtrafikdata eller gator, så det finns inget att visa",
   "The live feed sends only the vehicles. Add a transit dataset to the table to draw routes and stops.": "Liveflödet skickar bara fordonen. Lägg till kollektivtrafikdata i bordet för att visa linjer och hållplatser.",
-  "This table has no routes or stops to draw. Add a transit dataset to show them.": "Bordet har inga linjer eller hållplatser att visa. Lägg till kollektivtrafikdata för att visa dem."
+  "This table has no routes or stops to draw. Add a transit dataset to show them.": "Bordet har inga linjer eller hållplatser att visa. Lägg till kollektivtrafikdata för att visa dem.",
+  "Trams, buses, trains and ferries moving along their lines, in their line colours, with stops.": "Spårvagnar, bussar, tåg och färjor längs sina linjer, i linjefärgerna, med hållplatser.",
+  "Vehicles either run a made-up timetable on the table's lines or follow a live feed of real positions when the table has one.": "Fordonen kör antingen en påhittad tidtabell på bordets linjer eller följer ett direktflöde med verkliga positioner när bordet har ett."
 }

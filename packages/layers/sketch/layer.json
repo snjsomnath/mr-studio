@@ -3,7 +3,7 @@
   "id": "sketch",
   "name": "Sketch",
   "description": "Mark places, draw and point out routes and areas on the table from a phone",
-  "about": {"purpose": "Lets everyone contribute: people mark places, routes and areas on the table from their phones.", "questions": ["Where do you go, and what would you change?", "Which places feel unsafe, loved or missing?"], "pairs_with": ["isovist", "coolpaths", "plan"], "limits": ["A phone adds words to its own last mark only; there is no voting on marks yet"]},
+  "about": {"purpose": "Lets everyone contribute: people mark places, routes and areas on the table from their phones.", "questions": ["Where do you go, and what would you change?", "Which places feel unsafe, loved or missing?"], "pairs_with": ["isovist", "coolpaths", "plan"], "limits": ["A phone adds words to its own last mark only; there is no voting on marks yet"], "seeing": "Places, routes and areas people marked from their phones, each in their phone's colour."},
   "icon": "pencil",
   "attract": { "effect": "waves" },
   "alongside": true,

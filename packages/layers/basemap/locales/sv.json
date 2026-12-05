@@ -25,5 +25,7 @@
   "Choose a map source, or set one up under Sources.": "Välj en kartkälla, eller lägg till en under Källor.",
   "Loading the map…": "Laddar kartan…",
   "The map could not be loaded from this source. Check it under Sources.": "Kartan gick inte att ladda från den här källan. Kontrollera den under Källor.",
-  "The map could not be loaded: no connection to the map service, and no copy kept from before.": "Kartan gick inte att ladda: ingen kontakt med karttjänsten och ingen sparad kopia sedan tidigare."
+  "The map could not be loaded: no connection to the map service, and no copy kept from before.": "Kartan gick inte att ladda: ingen kontakt med karttjänsten och ingen sparad kopia sedan tidigare.",
+  "The ground of the place under every other layer: a street map, an aerial photo or a terrain map.": "Platsens mark under alla andra lager: en gatukarta, ett flygfoto eller en terrängkarta.",
+  "Map tiles from the chosen service, such as OpenStreetMap, Esri or OpenTopoMap, kept on the studio computer. The map data belongs to its makers, credited on the map.": "Kartbilder från vald tjänst, till exempel OpenStreetMap, Esri eller OpenTopoMap, sparade på studiodatorn. Kartdata tillhör sina upphovsmän, som anges på kartan."
 }

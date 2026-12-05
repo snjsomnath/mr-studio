@@ -12,5 +12,6 @@
   "Add a video to the table": "Lägg till en video på bordet",
   "Add the path the video was filmed along (GeoJSON)": "Lägg till vägen videon filmades längs (GeoJSON)",
   "Pause the walk": "Pausa promenaden",
-  "Play the walk": "Spela promenaden"
+  "Play the walk": "Spela promenaden",
+  "A filmed walk on the controller, with the walker moving on the table where it was filmed.": "En filmad promenad på kontrollen, med vandraren som rör sig på bordet där den filmades."
 }

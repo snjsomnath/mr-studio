@@ -40,5 +40,7 @@
   "south": "söder",
   "south-west": "sydväst",
   "west": "väster",
-  "north-west": "nordväst"
+  "north-west": "nordväst",
+  "How air moves at street level when the wind blows from the chosen direction. Ribbons and particles follow the flow and are coloured by speed; the speed map colours the ground. The key on the controller gives metres per second.": "Hur luften rör sig i gatunivå när det blåser från vald riktning. Band och partiklar följer strömningen och färgas efter hastighet; hastighetskartan färgar marken. Nyckeln på kontrollen visar meter per sekund.",
+  "A two-dimensional lattice Boltzmann model (D2Q9, two-relaxation-time) of the air around the building footprints, with tree crowns slowing the air that passes through them. It is qualitative: it shows sheltered spots and gusty gaps, but it does not model air over roofs and is not a validated wind-comfort or safety assessment.": "En tvådimensionell lattice Boltzmann-modell (D2Q9, två relaxationstider) av luften kring husens fotavtryck, där trädkronor bromsar luften som passerar. Den är kvalitativ: den visar läsidor och blåsiga passager, men räknar inte med luften över taken och är ingen validerad bedömning av vindkomfort eller säkerhet."
 }
