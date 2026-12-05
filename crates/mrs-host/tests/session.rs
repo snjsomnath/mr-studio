@@ -624,6 +624,20 @@ async fn the_scene_is_composed_and_saved() {
     composer.request("layer.update", json!({ "layer": "trees", "patch": { "hide_controls": ["opacity"] } })).await.unwrap();
     assert_eq!(saved(&site)["layers"]["trees"]["hide_controls"], json!(["opacity"]));
 
+    // Several picked, one change (the Format pane with several layers): every one of them, one request.
+    composer
+        .request("layer.update", json!({ "layers": ["wind", "trees"], "patch": { "card": { "credit": "Lantmäteriet" } } }))
+        .await
+        .unwrap();
+    assert_eq!(saved(&site)["layers"]["wind"]["card"]["credit"], "Lantmäteriet");
+    assert_eq!(saved(&site)["layers"]["trees"]["card"]["credit"], "Lantmäteriet");
+    assert!(composer.request("layer.update", json!({ "layers": [], "patch": {} })).await.is_err(), "names no layer");
+    assert!(composer
+        .request("layer.update", json!({ "layers": ["wind", "ghost"], "patch": { "card": { "credit": "x" } } }))
+        .await
+        .is_err());
+    assert_eq!(saved(&site)["layers"]["wind"]["card"]["credit"], "Lantmäteriet", "all or nothing");
+
     // Removing takes the layer out of the session and the file.
     composer.request("layer.remove", json!({ "layer": "cars-2" })).await.unwrap();
     let event = host.state.hub.welcome(0)["state"].clone();

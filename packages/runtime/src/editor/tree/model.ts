@@ -132,9 +132,14 @@ export function nameOf(model: TableModel, facts: Pick<RowFacts, 'fallback'>, ref
   return named;
 }
 
-/** A new group's name, from what it holds: "Sunlight and Building uses", "Wind and 3 more". */
-export function groupName(model: TableModel, facts: Pick<RowFacts, 'fallback'>, refs: readonly string[]): string {
+/**
+ * A new group's name, from what it holds. A set is its main layer with what lies under it, so it
+ * takes the main layer's name ("Wind"); a reveal or slideshow names its members ("Sunlight and
+ * Building uses", "Wind and 3 more").
+ */
+export function groupName(model: TableModel, facts: Pick<RowFacts, 'fallback'>, refs: readonly string[], kind?: GroupKind): string {
   const names = refs.map((r) => nameOf(model, facts, r));
+  if (kind === 'set' && names[0]) return names[0];
   const name = names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`;
   return name.length > 40 ? `${name.slice(0, 39)}…` : name;
 }

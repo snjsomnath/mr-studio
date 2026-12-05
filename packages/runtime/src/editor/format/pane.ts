@@ -16,6 +16,7 @@ import { kindWord } from '../tree/model.ts';
 import { layerPane } from './layer.ts';
 import { dataPane } from './data.ts';
 import { labelPane } from './label.ts';
+import { manyPane } from './many.ts';
 
 /** Whether a part of the inspector that folds is open, remembered on this computer (#64). */
 export function opened(ed: Editor, key: string, open?: boolean): boolean {
@@ -95,6 +96,8 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
       section.append(go);
     }
     nodes.push(section);
+    // Layers picked together: the settings they share, changed for all at once.
+    nodes.push(...(manyPane(ed, picked) ?? []));
   } else if (context.kind === 'home') {
     nodes.push(head('moon', AT_REST, 'When nothing is open'), ...restPane(ed));
   } else if (context.kind === 'data') {

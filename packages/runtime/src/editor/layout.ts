@@ -42,6 +42,8 @@ export const RIBBON: LayoutTab[] = [
     tip: 'Work on what is picked: arrange it into sets, reveals and slideshows, move it, label it, duplicate or delete it',
     groups: [
       // Adding is Insert's (rule 10, #460): Home works on what is already there.
+      // The format painter (Office's Clipboard group): one look carried onto many layers.
+      { name: 'Clipboard', items: ['look.copy', 'look.paste'] },
       { name: 'Selection', items: ['layer.duplicate', 'layer.remove', 'layer.rename', 'place.up', 'place.down', 'layer.reset'], keep: true },
       { name: 'Arrange', items: [large('group.arrange'), 'group.set', 'group.reveal', 'group.slideshow', 'group.ungroup', 'group.change', 'group.use', 'group.separate'], keep: true },
       { name: 'Organise', items: ['label.set', 'layer.lock', 'place.toggle'] },

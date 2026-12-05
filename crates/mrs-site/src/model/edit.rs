@@ -196,6 +196,7 @@ pub fn layer_create(
     layer: Layer,
     at: Option<At>,
     place: Place,
+    like: Option<&str>,
 ) -> Result<(String, String), String> {
     let wanted = id
         .map(str::to_string)
@@ -213,7 +214,14 @@ pub fn layer_create(
     settings_to_data(m, &mut layer);
     m.layers.insert(id.clone(), layer);
     if let Some(at) = at {
-        put(m, &at.slot, at.index, Entry::Member(Member { r#ref: id.clone(), place }))?;
+        // Put beside a button of the controller's list (`like`), it takes that button's labels and
+        // rail, as a new slide takes the place of the one picked: no labelling after adding.
+        let neighbour = like.and_then(|r| m.top.iter().find(|t| t.r#ref == r)).filter(|_| at.slot == Slot::Top);
+        let entry = match neighbour {
+            Some(n) => Entry::Top(TopItem { r#ref: id.clone(), labels: n.labels.clone(), side: n.side, hidden: false }),
+            None => Entry::Member(Member { r#ref: id.clone(), place }),
+        };
+        put(m, &at.slot, at.index, entry)?;
     }
     Ok((id, format!("Added {name}")))
 }
@@ -869,6 +877,20 @@ mod tests {
     }
 
     #[test]
+    fn a_new_layer_beside_a_button_takes_its_labels_and_rail() {
+        let mut m = table();
+        let layer = || Layer { package: Some("stormwater".into()), ..Layer::default() };
+        let (id, _) = layer_create(&mut m, None, layer(), Some(at("top", Some(2))), Place::default(), Some("wind")).unwrap();
+        assert_eq!(top(&m), ["sun", "wind", "stormwater", "trees"], "right after the button picked");
+        assert_eq!(m.top[2].labels, ["Simulations"], "under the same label, with no labelling after");
+        let (other, _) = layer_create(&mut m, None, layer(), Some(at("top", None)), Place::default(), None).unwrap();
+        assert!(m.top.last().is_some_and(|t| t.r#ref == other && t.labels.is_empty()), "without a neighbour: the end, unlabelled");
+        let (_, _) = layer_create(&mut m, None, layer(), Some(at("base", None)), Place::default(), Some("wind")).unwrap();
+        assert_eq!(m.base.len(), 2, "a neighbour on the controller's list means nothing in Base");
+        assert_ne!(id, other);
+    }
+
+    #[test]
     fn layers_are_created_updated_and_removed() {
         let mut m = table();
         let (id, _) = layer_create(
@@ -877,6 +899,7 @@ mod tests {
             Layer { package: Some("stormwater".into()), ..Layer::default() },
             Some(at("top", Some(0))),
             Place::default(),
+            None,
         )
         .unwrap();
         assert_eq!((id.as_str(), m.top[0].r#ref.as_str()), ("stormwater", "stormwater"));

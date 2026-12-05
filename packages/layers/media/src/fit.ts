@@ -6,6 +6,14 @@ export function isVideo(file: string): boolean {
   return /\.(mp4|webm|mov|m4v)$/i.test(file.split(/[?#]/)[0] ?? '');
 }
 
+/**
+ * The turn a picture is shown at when it is left to match the table (`auto`): a quarter turn when
+ * one is upright and the other lies down, so a portrait scan fills a landscape table; else as it is.
+ */
+export function autoTurn(width: number, height: number, boxW: number, boxH: number): 0 | 90 {
+  return width > 0 && height > 0 && width < height !== boxW < boxH ? 90 : 0;
+}
+
 /** A quarter turn the picture is shown at: 0, 90, 180 or 270 degrees clockwise. */
 export function quarterTurn(value: unknown): 0 | 90 | 180 | 270 {
   const n = ((Math.round(Number(value) / 90) * 90) % 360 + 360) % 360;
