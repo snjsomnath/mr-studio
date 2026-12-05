@@ -404,7 +404,11 @@ fn outside_summary(keys: &[String], when: &str) -> String {
 pub fn key_words(key: &str) -> &str {
     match key {
         "layers" => "the layers",
-        "custom" => "custom layers",
+        "groups" => "the groups",
+        "base" => "Base",
+        "at_rest" => "At rest",
+        "top" => "the controller's list",
+        "labels" => "the labels",
         "palette" => "the palette",
         "tv" => "the controller",
         "display" => "display quality",

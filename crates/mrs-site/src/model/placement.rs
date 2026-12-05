@@ -240,12 +240,12 @@ mod tests {
         std::fs::create_dir_all(dir.join("data")).unwrap();
         std::fs::write(dir.join("data/buildings.geojson"), r#"{"type":"FeatureCollection","features":[]}"#).unwrap();
         let manifest = json!({
-            "format": 3, "id": "t", "name": "T",
+            "format": 4, "id": "t", "name": "T",
             "origin": { "lon": 11.97, "lat": 57.69 },
             "extent": { "width_m": 100, "height_m": 60, "rotation_deg": 0 },
             "table": { "width_cm": 100, "height_cm": 60 },
             "scene": { "cell_m": 1, "buildings": { "path": "data/buildings.geojson" } },
-            "layers": []
+            "layers": {}
         });
         std::fs::write(dir.join("site.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
         let site = Site::load(&dir).unwrap();

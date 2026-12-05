@@ -41,6 +41,12 @@ pub(super) fn scratch_hub_with(name: &str, edit: impl FnOnce(&std::path::Path)) 
     Hub::new(&site, catalog, 4170, None, SessionOptions::default()).unwrap()
 }
 
+/// The session that site.json on disk expands to, as `{ "layers": [instances…] }`.
+pub(super) fn saved_session(dir: &std::path::Path) -> Value {
+    let site = Site::load(dir).unwrap();
+    serde_json::json!({ "layers": serde_json::to_value(site.manifest.plan().unwrap().layers).unwrap() })
+}
+
 pub(super) fn layer(hub: &Hub, id: &str) -> Value {
     hub.welcome(0)["state"]["layers"][id].clone()
 }

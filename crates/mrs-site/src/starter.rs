@@ -412,7 +412,7 @@ fn column_name(mut col: usize) -> String {
 
 /// The street network: the `roads` dataset, or another whose name says streets or roads.
 fn streets_path(site: &Site) -> Option<String> {
-    let data = &site.manifest.data;
+    let data = site.data();
     data.get("roads").cloned().or_else(|| {
         data.iter().find(|(k, _)| ["street", "road"].iter().any(|w| k.to_ascii_lowercase().contains(w))).map(|(_, v)| v.clone())
     })

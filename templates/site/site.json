@@ -1,5 +1,5 @@
 {
-  "format": 3,
+  "format": 4,
   "id": "our-table",
   "name": "Our table",
   "origin": {
@@ -23,16 +23,22 @@
     "background": "#0b0e14",
     "style": null
   },
-  "layers": [
-    {
-      "use": "basemap",
-      "id": "basemap",
-      "active": true
+  "layers": {
+    "basemap": {
+      "package": "basemap"
     },
+    "sunlight": {
+      "package": "sunlight"
+    }
+  },
+  "base": [
     {
-      "use": "sunlight",
-      "id": "sunlight",
-      "active": false
+      "ref": "basemap"
+    }
+  ],
+  "top": [
+    {
+      "ref": "sunlight"
     }
   ],
   "branding": {

@@ -313,7 +313,7 @@ mod tests {
         let from = dir.join("harbour");
         std::fs::create_dir_all(from.join("data")).unwrap();
         std::fs::create_dir_all(from.join(".mrstudio/history")).unwrap();
-        std::fs::write(from.join("site.json"), r#"{"format":3,"id":"harbour","name":"Harbour","scene":[]}"#).unwrap();
+        std::fs::write(from.join("site.json"), r#"{"format":4,"id":"harbour","name":"Harbour","scene":[]}"#).unwrap();
         std::fs::write(from.join("data/trees.geojson"), "{}").unwrap();
         let to = dir.join("Harbour after");
         copy_table(&from, &to, "Harbour after").unwrap();

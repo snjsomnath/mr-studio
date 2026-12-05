@@ -205,7 +205,7 @@ mod tests {
         let report = json!({
             "version": "0.20.0",
             "os": "macos aarch64",
-            "table": { "name": "Lindholmen", "id": "lindholmen", "format": 3 },
+            "table": { "name": "Lindholmen", "id": "lindholmen", "format": 4 },
             "engine": { "backend": "gpu", "adapter": "Apple M4 Pro" },
             "layers": [
                 { "id": "trees", "layer": "trees", "active": true, "health": { "status": "retrying", "reason": "couldn't read trees.geojson (HTTP 404)" } },
@@ -216,7 +216,7 @@ mod tests {
             "incidents": [{ "at": 7200, "message": "The engine restarted" }],
         });
         let text = text(&report);
-        assert!(text.contains("Table: Lindholmen (lindholmen), site format 3"));
+        assert!(text.contains("Table: Lindholmen (lindholmen), site format 4"));
         assert!(text.contains("trees (trees): retrying: couldn't read trees.geojson (HTTP 404)"));
         assert!(text.contains("sun (sunlight): off"));
         assert!(text.contains("[01:00:00 UTC] table window, layer 'trees': TypeError: x is undefined (x3)"));

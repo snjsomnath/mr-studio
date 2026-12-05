@@ -268,7 +268,19 @@ function itemsOf(schema: Schema): Schema | null {
   return null;
 }
 
-/** The keys each level of site.json takes ("layers[]" is a layer entry), for help and the editable list. */
+/** The value schema of a map such as `layers` (an object keyed by id), through $ref and Option. */
+function mapOf(schema: Schema): Schema | null {
+  const s = resolveRef(schema);
+  if (typeof s !== 'object') return null;
+  if (!s.properties && s.additionalProperties && typeof s.additionalProperties === 'object') return s.additionalProperties;
+  for (const option of (s.anyOf ?? s.oneOf ?? []) as Schema[]) {
+    const found = mapOf(option);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The keys each level of site.json takes ("top[]" is a list entry, "layers.*" a layer by id), for help and the editable list. */
 export function fieldsOf(schema: JsonSchema): SiteSchema {
   ROOT = schema;
   const out: SiteSchema = {};
@@ -285,7 +297,9 @@ export function fieldsOf(schema: JsonSchema): SiteSchema {
       return;
     }
     const items = itemsOf(at);
-    if (items) visit(items, `${path}[]`, depth + 1);
+    if (items) return visit(items, `${path}[]`, depth + 1);
+    const values = mapOf(at);
+    if (values) visit(values, `${path}.*`, depth + 1);
   };
   visit(schema, '', 0);
   return out;

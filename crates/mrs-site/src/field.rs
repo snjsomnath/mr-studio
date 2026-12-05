@@ -290,8 +290,14 @@ mod tests {
     }
 
     fn site(dir: &Path, data: &str) -> Site {
+        // Each name names a file of the library.
+        let files: std::collections::BTreeMap<String, String> = serde_json::from_str(data).unwrap();
+        let data = serde_json::to_string(
+            &files.iter().map(|(k, v)| (k.clone(), crate::model::Data::file(v.clone()))).collect::<std::collections::BTreeMap<_, _>>(),
+        )
+        .unwrap();
         let text = format!(
-            r#"{{ "format": 3, "id": "t", "name": "T", "origin": {{ "lon": 12, "lat": 57 }},
+            r#"{{ "format": 4, "id": "t", "name": "T", "origin": {{ "lon": 12, "lat": 57 }},
                  "extent": {{ "width_m": 100, "height_m": 60 }}, "scene": {{ "cell_m": 2 }}, "data": {data} }}"#
         );
         Site { dir: dir.to_path_buf(), manifest: serde_json::from_str(&text).unwrap(), calibration: None }

@@ -1,6 +1,6 @@
 // What is in a site's data folder (#320): datasets with feature counts, geometry, columns and
 // bounds, pictures, video and sounds, and which site.json keys use each file. Read-only, so a
-// model picks a custom layer's `by` column or a media file by name instead of guessing.
+// model picks a look's `by` column or a media file by name instead of guessing.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
@@ -96,7 +96,7 @@ function cells(line: string): string[] {
   return out.map((c) => c.trim());
 }
 
-/** The site.json keys that name each path: scene.buildings, data.zones, a layer's params, a custom layer's data. */
+/** The site.json keys that name each path: scene.buildings, data.zones, a layer's settings. */
 function uses(manifest: Partial<SiteManifest> | null): Map<string, string[]> {
   const found = new Map<string, string[]>();
   const add = (path: unknown, where: string) => {
@@ -107,15 +107,9 @@ function uses(manifest: Partial<SiteManifest> | null): Map<string, string[]> {
   const pathOf = (v: unknown) => (typeof v === 'object' && v ? ((v as { path?: unknown; file?: unknown }).path ?? (v as { file?: unknown }).file) : v);
   for (const [k, v] of Object.entries(manifest?.scene ?? {})) add(pathOf(v), `scene.${k}`);
   for (const [k, v] of Object.entries(manifest?.data ?? {})) add(pathOf(v), `data.${k}`);
-  const params = (entry: { params?: Record<string, unknown> }, where: string) => {
-    for (const [k, v] of Object.entries(entry?.params ?? {})) add(v, `${where}.params.${k}`);
-  };
-  for (const l of manifest?.layers ?? []) {
-    params(l, l.id);
-    for (const item of l.items ?? []) params(item, `${l.id}.${item.id}`);
-    for (const [i, step] of (l.steps?.sequence ?? []).entries()) params(step, `${l.id}.steps[${i}]`);
+  for (const [id, l] of Object.entries(manifest?.layers ?? {})) {
+    for (const [k, v] of Object.entries(l?.settings ?? {})) add(v, `layers.${id}.settings.${k}`);
   }
-  for (const [id, recipe] of Object.entries(manifest?.custom ?? {})) for (const d of recipe?.data ?? []) add(d?.path, `custom.${id}.data.${d.id}`);
   if (manifest?.branding?.logo) add(manifest.branding.logo, 'branding.logo');
   return found;
 }

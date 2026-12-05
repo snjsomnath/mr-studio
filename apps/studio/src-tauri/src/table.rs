@@ -33,7 +33,6 @@ pub(crate) fn take_opened_file(shell: State<'_, Shell>) -> Option<PathBuf> {
 pub(crate) struct ImportedTable {
     path: PathBuf,
     name: String,
-    upgraded: Option<String>,
     /// Sources its layers use that are not set up on this computer, or have no key yet.
     missing: Vec<mrs_site::package::SourceNeed>,
     problems: Vec<String>,
@@ -142,7 +141,6 @@ pub(crate) async fn import_table(
     Ok(Some(ImportOutcome::Done(ImportedTable {
         path: sites::canonical(imported.dir),
         name: imported.name,
-        upgraded: imported.upgraded,
         missing,
         problems: imported.problems,
         updated: imported.replaced.is_some(),
@@ -167,15 +165,8 @@ async fn launch_with(app: &AppHandle, site: PathBuf, lan: bool, playback: Option
     let mut host = shell.host.lock().await;
     stop_locked(app, &mut host).await?;
 
-    // A site saved by an older version is brought up to this version's format, on disk,
-    // with the original kept beside it. A site from a newer version is refused with advice.
-    let upgraded = mrs_site::migrate::upgrade_site(&site).map_err(|e| match mrs_site::version::needs_newer(&site) {
-        Some(needed) => anyhow::anyhow!(mrs_site::version::update_message(&needed)),
-        None => e.into(),
-    })?;
-    if let Some(done) = upgraded {
-        tracing::info!("upgraded {} from site format {} to {}: {}", site.display(), done.from, done.to, done.changes.join("; "));
-    }
+    // A table in an older site format is refused by the host with a message that names
+    // `mrstudio convert` (#1026); nothing converts it on the way in.
 
     // A table changed by a newer MR Studio opens only when someone says so (#509).
     may_open_newer(app, &site).await?;
