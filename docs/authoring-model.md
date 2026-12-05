@@ -266,6 +266,7 @@ Nothing from the old model stays behind on the branch. Each step removes what it
 4. **Unused code fails CI.** Unused exports and files fail the TypeScript checks (knip or the same in a small script), Rust's dead-code warning is an error on the branch, and `scripts/unused-css.mjs` already covers styles.
 5. **One registry per concept.** Every editor command, setting and host request names the concept it belongs to (data, layer, group, label, place). A test fails on any that names none or names a retired one.
 6. **The gap list is the merge gate.** The "Where today differs" table is the branch's checklist. The branch merges when every row is closed, every retired-word count is 0, the three tables are converted, and the full Chalmers journey has been re-run with click counts.
+7. **Promotion needs shown evidence** (Sanjay, 2026-12-05: "only promote to main when we have demonstrably shown easier working, better ui, fewer clicks and cleaner codebase"). Before the merge, Sanjay gets and approves: the Chalmers rebuild journey re-run with time and steps compared to the 2026-12-04 walk; before and after screenshots of the same steps; click counts against that baseline; and the retired-words counts at 0 with lines, files and special-case counts before and after.
 
 ## Where today differs
 
