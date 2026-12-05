@@ -5,7 +5,8 @@
   "description": "A site layer: rings where the table is tapped, and a counter on the controller",
   "icon": "sparkle",
   "category": "analysis",
-  "requires": { "kernels": [], "data": [], "services": [] },
+  "needs": {},
+  "requires": { "services": [] },
   "controls": [
     { "id": "color", "type": "color", "label": "Colour", "default": "#ffb84d", "tier": "more" },
     { "id": "size", "type": "range", "label": "Ring size", "min": 10, "max": 200, "step": 5, "default": 60, "unit": "m" },

@@ -246,7 +246,11 @@ mod tests {
     #[test]
     fn a_masterplan_steps_through_its_phases_without_a_table_window() {
         let hub = scratch_hub_with("plan-steps", |dir| {
-            with_plan(dir, "plan", r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g data-mrs-phase="0" data-mrs-name="Roads"><path d="M0 0L1 1"/></g><g data-mrs-phase="1" data-mrs-name="Parks"><path d="M0 0L2 2"/></g><g data-mrs-phase="2" data-mrs-name="Homes"><path d="M0 0L3 3"/></g></svg>"#);
+            with_plan(
+                dir,
+                "plan",
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g data-mrs-phase="0" data-mrs-name="Roads"><path d="M0 0L1 1"/></g><g data-mrs-phase="1" data-mrs-name="Parks"><path d="M0 0L2 2"/></g><g data-mrs-phase="2" data-mrs-name="Homes"><path d="M0 0L3 3"/></g></svg>"#,
+            );
         });
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
         let tv = |method: &str, p: Value| hub.request(Role::Tv, 0, method, &p);
@@ -276,7 +280,11 @@ mod tests {
     fn a_drawing_copied_in_by_hand_is_marked_into_phases() {
         // Campus Vision (#617): the SVG was copied into data/ without the import, so no marks.
         let hub = scratch_hub_with("plan-unmarked", |dir| {
-            with_plan(dir, "campus", r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="projektgräns"><path d="M0 0L1 1"/></g><g id="LEVANDE-CAMPUS"><path d="M0 0L2 2"/></g><g id="Gröna-mötesplatser"><path d="M0 0L3 3"/></g></svg>"#);
+            with_plan(
+                dir,
+                "campus",
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="projektgräns"><path d="M0 0L1 1"/></g><g id="LEVANDE-CAMPUS"><path d="M0 0L2 2"/></g><g id="Gröna-mötesplatser"><path d="M0 0L3 3"/></g></svg>"#,
+            );
         });
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
         let layer_json = json!({ "package": "plan", "settings": { "dataset": "campus" }, "card": { "name": "Vision" } });
@@ -294,8 +302,11 @@ mod tests {
         let hub = scratch_hub("steps");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
         let step = |to: Value| dev("group.step", json!({ "group": "story", "to": to }));
-        dev("group.make", json!({ "kind": "slideshow", "members": ["sunlight", "wind", "mobility"], "id": "story",
-            "settings": { "loop": false } }))
+        dev(
+            "group.make",
+            json!({ "kind": "slideshow", "members": ["sunlight", "wind", "mobility"], "id": "story",
+            "settings": { "loop": false } }),
+        )
         .unwrap();
         dev("place.set", json!({ "at": { "in": "story", "index": 0 }, "patch": { "time": { "hour": 9 } } })).unwrap();
         dev("place.set", json!({ "at": { "in": "story", "index": 2 }, "patch": { "then": "stop" } })).unwrap();
@@ -362,8 +373,11 @@ mod tests {
     fn a_timed_slideshow_moves_on_by_itself() {
         let hub = scratch_hub("timed");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("group.make", json!({ "kind": "slideshow", "members": ["sunlight", "wind"], "id": "story",
-            "settings": { "advance": "timer" } }))
+        dev(
+            "group.make",
+            json!({ "kind": "slideshow", "members": ["sunlight", "wind"], "id": "story",
+            "settings": { "advance": "timer" } }),
+        )
         .unwrap();
         dev("place.set", json!({ "at": { "in": "story", "index": 0 }, "patch": { "seconds": 5 } })).unwrap();
         dev("group.activate", json!({ "group": "story", "active": true })).unwrap();

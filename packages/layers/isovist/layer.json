@@ -6,7 +6,7 @@
   "about": {"purpose": "Puts people in someone's shoes: what they see from a spot, how green that view is, and how it sounds.", "questions": ["What does a person see from here, and how enclosed does it feel?", "Does the proposal block a view or open one up?"], "pairs_with": ["sketch", "swipe", "sunlight"], "limits": ["Needs buildings", "One viewer at a time", "Street View needs its key in Sources and keys"], "seeing": "What a person standing at the red dot can see: the yellow area is in view, the buildings and trees it reaches are lit, and the line behind shows where they walked.", "method": "180 sight lines are cast from the viewer against the building footprints and tree crowns, within a 120° field of view or all round, up to 200 m. The visible area is the shape they enclose, an isovist.", "references": [{"authors": "Michael L. Benedikt", "year": 1979, "title": "To take hold of space: isovists and isovist fields", "venue": "Environment and Planning B 6 (1), 47-65", "doi": "10.1068/b060047"}]},
   "icon": "eye",
   "attract": { "effect": "sightlines" },
-  "requires": { "kernels": [], "data": ["buildings"] },
+  "analysis": "isovist",
   "controls": [
     {
       "id": "fov", "tab": "data", "type": "select", "label": "Field of view", "default": "120", "phone": true,

@@ -823,7 +823,14 @@ impl Hub {
             guide_code,
             options,
             catalog: RwLock::new(Arc::new(catalog)),
-            inner: Mutex::new(Inner { scene, groups, model: site.manifest.clone(), seats: Vec::new(), watching: Vec::new(), next_surface: 1 }),
+            inner: Mutex::new(Inner {
+                scene,
+                groups,
+                model: site.manifest.clone(),
+                seats: Vec::new(),
+                watching: Vec::new(),
+                next_surface: 1,
+            }),
             events,
             history: Arc::new(Mutex::new(History::open(&site.dir))),
             recorded: Mutex::new(Vec::new()),
@@ -847,7 +854,6 @@ impl Hub {
         hub.start_playback().map_err(|e| anyhow::anyhow!("the recording could not be opened: {e}"))?;
         Ok(hub)
     }
-
 
     // ---- History (#72) ----------------------------------------------------------
 
@@ -973,8 +979,6 @@ impl Hub {
             .clone()
             .unwrap_or_else(|| self.catalog()[instance.def].manifest["name"].as_str().map_or_else(|| instance.id.clone(), str::to_string))
     }
-
-
 
     /// The layer catalogue as it is now.
     fn catalog(&self) -> Arc<Vec<LayerDef>> {

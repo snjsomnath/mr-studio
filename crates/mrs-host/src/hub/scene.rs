@@ -17,7 +17,7 @@ mod tests {
 
     #[test]
     fn an_entity_is_picked_changed_reset_and_saved() {
-        let manifest = json!({ "api": 1, "id": "members", "name": "Members", "requires": { "data": ["buildings"] },
+        let manifest = json!({ "api": 1, "id": "members", "name": "Members", "needs": { "buildings": [] },
             "entities": [{ "id": "buildings", "dataset": "buildings", "key": "id", "group": "kind", "controls": [
                 { "id": "in", "type": "toggle", "label": "In", "default": false, "phone": true },
                 { "id": "pv", "type": "range", "label": "PV", "min": 0, "max": 80, "step": 5, "default": 0 }
@@ -171,8 +171,9 @@ mod tests {
     fn a_reveal_draws_over_its_members_and_skips_one_that_is_off() {
         let hub = scratch_hub("reveal");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("group.make", json!({ "kind": "reveal", "members": ["wind", "mobility"], "id": "glass", "settings": { "shape": "lens" } }))
+        dev("group.make", json!({ "kind": "reveal", "members": ["wind", "mobility"], "id": "glass", "settings": { "shape": "lens" }, "card": { "name": "X-ray" } }))
             .unwrap();
+        assert_eq!(layer(&hub, "glass")["button"]["name"], "X-ray", "the drawing is the reveal's button, with its card");
         let scene: Vec<String> = serde_json::from_value(hub.welcome(0)["state"]["scene"].clone()).unwrap();
         let at = |id: &str| scene.iter().position(|x| x == id).unwrap();
         assert!(at("glass") > at("wind") && at("glass") > at("mobility"), "the drawing goes over its members: {scene:?}");

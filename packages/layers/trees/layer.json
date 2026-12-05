@@ -6,7 +6,7 @@
   "about": {"purpose": "Adds swaying tree crowns, making green structure visible and the model feel alive.", "questions": ["Where are the trees, and where are they missing?"], "pairs_with": ["sunlight", "coolpaths", "building-lights"], "limits": ["Needs a trees dataset"], "seeing": "Tree crowns, swaying in a light wind.", "method": "Drawn from the table's tree data."},
   "icon": "tree",
   "category": "ambient",
-  "requires": { "data": ["trees"] },
+  "needs": { "trees": [] },
   "controls": [
     { "id": "color", "type": "color", "label": "Colour", "default": "#3fa66b", "tier": "more" },
     { "id": "size", "type": "range", "label": "Crown size", "min": 0.5, "max": 3, "step": 0.1, "default": 1.4 },

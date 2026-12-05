@@ -266,8 +266,8 @@ export default defineLayer<Params>({
       stopSlices();
     });
     draw();
-    const [buildings, roads] = await Promise.all([readSiteGeometry(ctx.site, 'buildings'), readSiteGeometry(ctx.site, 'roads')]);
-    shapes = [buildings?.polygons ?? [], roads?.lines ?? []];
+    const [buildings, streets] = await Promise.all([readSiteGeometry(ctx.site, 'buildings'), readSiteGeometry(ctx.site, 'streets')]);
+    shapes = [buildings?.polygons ?? [], streets?.lines ?? []];
     water = await readWater().catch((error) => {
       console.warn('[basemap] water not read', error);
       return null;

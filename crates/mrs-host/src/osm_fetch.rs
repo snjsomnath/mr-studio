@@ -100,17 +100,16 @@ async fn answer_within(answer: &mut watch::Receiver<Option<Value>>, limit: Durat
 
 #[derive(serde::Deserialize)]
 pub struct OsmAllQuery {
-    /// Comma-separated import targets, such as `buildings,trees,walkways,data:roads`.
+    /// Comma-separated import targets, such as `buildings,trees,streets,walkways`.
     targets: String,
     /// Seconds to wait for the answer before saying it is still coming (at most [`MAX_WAIT`]).
     wait: Option<u64>,
 }
 
-/// `POST /api/data/osm?targets=buildings,trees,walkways,data:roads[&wait=15]` (#310, #794): asks
+/// `POST /api/data/osm?targets=buildings,trees,streets,walkways[&wait=15]` (#310, #794): asks
 /// OpenStreetMap once for every target and keeps each answer for the `source=osm` import that
 /// follows, which then asks nothing more. Writes nothing. Answers `{ datasets: [{ dataset, ok,
-/// count } | { dataset, ok: false, report }] }` (`dataset` as layers know it: `roads` for
-/// `data:roads`), in the order asked; with `wait`, 202 `{ pending: true, words, seconds }` while
+/// count } | { dataset, ok: false, report }] }` (`dataset` as layers know it), in the order asked; with `wait`, 202 `{ pending: true, words, seconds }` while
 /// it is still being asked.
 pub async fn post(
     State(state): State<Arc<AppState>>,

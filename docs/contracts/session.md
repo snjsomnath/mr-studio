@@ -219,9 +219,12 @@ Reads a raster dataset of the site (`data` in site.json: a GeoTIFF, or a folder 
 ## A table's media
 
 ```
+GET /api/analyses
 GET /api/media
 GET /api/wms/layers?url=<address>[&service=wms|arcgis][&source=<id>]
 ```
+
+`/api/analyses` lists every analysis the app runs (`crates/mrs-site/analyses.json`) and whether the open table has the known data it needs (docs/authoring-model.md): `{ analyses: [{ kind, name, question, needs, uses, kernel?, ready, unmet: [{ known, column?, words, fixes }] }] }`. `needs` maps each kind of known data to the columns it must have (`{ "buildings": ["height"] }`); `uses` is the known data it reads when there is some. An unmet need names its kind, the missing column when the data itself is there (heights), the words the editor shows ("Needs building heights") and the ways to meet it. A 3D model of the site gives the buildings their heights. The New layer gallery greys out an analysis that is not ready.
 
 `/api/media` lists everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing? }] }`: the scene's `buildings`, `terrain` and `trees`, every dataset of `data` (by `name`), then the pictures and video under `data/media/`, the sounds under `data/sounds/` and the 3D model (by `path` only). `kind` is `map` (GeoJSON), `table` (CSV), `raster` (GeoTIFF or a folder of them), `drawing` (SVG), `picture`, `video`, `sound`, `model` or `data` (anything else, such as trips). `missing` is true for a file `site.json` names that is not in the folder. The editor's Media tab shows the list, and every setting with `media` in its control (layer.md) picks from it. Online sources are `GET /api/sources`.
 
@@ -246,6 +249,7 @@ POST /api/data/import?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer
 | --- | --- | --- | --- |
 | `buildings` | GeoJSON polygons | `data/buildings.geojson` | `scene.buildings` (`height_property` set to what was found) |
 | `trees` | GeoJSON points, or CSV with position columns | `data/trees.geojson` | `scene.trees` |
+| `streets` | GeoJSON lines | `data/streets.geojson` | `data.streets` |
 | `walkways` | GeoJSON lines | `data/walkways.geojson` | `data.walkways` |
 | `trips` | The mobility layer's `trips.json` | `data/trips.json` | `data.trips` |
 | `terrain` | A GeoTIFF of ground heights | `data/terrain.tif` | `scene.terrain` (`crs` only when the file does not name it) |
@@ -254,7 +258,7 @@ POST /api/data/import?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer
 | `data:<name>` | An SVG plan drawing (#193) | `data/<name>.svg` | `data.<name>` |
 | `data:<name>` | A video: MP4, QuickTime or WebM (#194) | `data/<name>.mp4`, `.mov` or `.webm` | `data.<name>` |
 
-Settings already in `scene.buildings` or `scene.trees` are kept. Coordinates that are not WGS84 are recognised when the file names its system or when SWEREF99 TM, a SWEREF99 local zone or the site's UTM zone puts them on the table, and are converted. Buildings with only `building:levels` (or `levels`, `floors`, `våningar`) get a height of 3 m a storey. A terrain GeoTIFF that only cites its grid is tried as SWEREF99 TM, the local zones, the site's UTM zone and WGS84, and the first that covers the table is kept and written as `crs`; `crs=EPSG:<code>` names it outright. Its report says how much of the table it covers and the range of ground heights. A zip of Shapefiles (with their `.dbf`, `.prj` and `.cpg`), a GeoPackage, or a zip holding either or GeoTIFFs (#600) may hold many layers: the report lists them in `layers` (`name`, `count`, `on_table`, `shape`, `chosen`), and `layer=<name>` takes one; without it, the layer of the target's shape with the most on the table is taken. `crop=1` leaves out what lies more than a tenth of the table's size outside it; `swap=1` reads the first coordinate as latitude.
+A target that is known data (buildings, trees, water, streets, walkways, terrain) re-runs the analyses that read it once it is saved, and the report names them in `reruns` (`["Sunlight", "Wind"]`, from `crates/mrs-site/analyses.json`). Settings already in `scene.buildings` or `scene.trees` are kept. Coordinates that are not WGS84 are recognised when the file names its system or when SWEREF99 TM, a SWEREF99 local zone or the site's UTM zone puts them on the table, and are converted. Buildings with only `building:levels` (or `levels`, `floors`, `våningar`) get a height of 3 m a storey. A terrain GeoTIFF that only cites its grid is tried as SWEREF99 TM, the local zones, the site's UTM zone and WGS84, and the first that covers the table is kept and written as `crs`; `crs=EPSG:<code>` names it outright. Its report says how much of the table it covers and the range of ground heights. A zip of Shapefiles (with their `.dbf`, `.prj` and `.cpg`), a GeoPackage, or a zip holding either or GeoTIFFs (#600) may hold many layers: the report lists them in `layers` (`name`, `count`, `on_table`, `shape`, `chosen`), and `layer=<name>` takes one; without it, the layer of the target's shape with the most on the table is taken. `crop=1` leaves out what lies more than a tenth of the table's size outside it; `swap=1` reads the first coordinate as latitude.
 
 An SVG (by its `.svg` name or its first element) is read as a plan drawing in `crates/mrs-site/src/plan.rs`: it covers the table's frame, its top-level groups (or the groups inside a single wrapping group) are its phases, and it is made safe to show, with scripts, embedded pages, event handlers and links to other files taken out. Each phase group is marked `data-mrs-phase` (from 0) and `data-mrs-name`. The summary names the phases; `plan.shape` warns when the drawing is another shape than the table, `plan.cleaned` lists what was taken out, and the Masterplan layer (`packages/layers/plan`) shows it.
 
@@ -299,15 +303,15 @@ Add `source=osm` and send an empty body: the host asks OpenStreetMap (Overpass) 
 | `buildings` | `building` ways and multipolygon relations; `height` or `building:levels` give the height |
 | `trees` | `natural=tree` points |
 | `walkways` | `highway` footway, path, pedestrian, steps, cycleway, track, living street, residential, service, unclassified |
-| `data:roads` | `highway` streets, motorway to service, with `kind: 'street'` for the cars layer |
+| `streets` | `highway` streets, motorway to service, with `kind: 'street'` for the cars layer |
 
 #### Everything at once (#310)
 
 ```
-POST /api/data/osm?targets=buildings,trees,walkways,data:roads[&wait=15]   asks once, writes nothing
+POST /api/data/osm?targets=buildings,trees,streets,walkways[&wait=15]   asks once, writes nothing
 ```
 
-One Overpass query for every target (the same mirrors and retries), split into one GeoJSON per dataset by tag and kept for 15 minutes, so the `source=osm` import of each that follows asks OpenStreetMap nothing more. The answer is `{ datasets: [{ dataset, ok: true, count } | { dataset, ok: false, report }] }` in the order asked; `dataset` is the name layers know (`roads` for `data:roads`) and `report` is the refusal above (`osm.offline`, `osm.empty`, `osm.unavailable`). The wizard's **Fetch everything from open data** (`packages/runtime/src/editor/fetch-all.ts`) calls it, then imports each dataset in turn and the ground with `source=elevation`, holding the editor's reload until the last one is in.
+One Overpass query for every target (the same mirrors and retries), split into one GeoJSON per dataset by tag and kept for 15 minutes, so the `source=osm` import of each that follows asks OpenStreetMap nothing more. The answer is `{ datasets: [{ dataset, ok: true, count } | { dataset, ok: false, report }] }` in the order asked; `dataset` is the name layers know and `report` is the refusal above (`osm.offline`, `osm.empty`, `osm.unavailable`). The wizard's **Fetch everything from open data** (`packages/runtime/src/editor/fetch-all.ts`) calls it, then imports each dataset in turn and the ground with `source=elevation`, holding the editor's reload until the last one is in.
 
 Every OSM tag is kept as a property, with `osm_id` (`way/123`). The saved file carries `source: { name: 'OpenStreetMap', layer, attribution: '© OpenStreetMap contributors', licence: 'ODbL-1.0', fetched: 'YYYY-MM-DD' }`, and the report has a note with code `source.osm`: the credit must be shown wherever the table is. A refusal is a 422 report with one blocker: `osm.unavailable` (trips, terrain or another dataset name), `osm.offline` (no answer; try again) or `osm.empty` (nothing mapped there). `MRS_OVERPASS_URL` points the host at another Overpass server (several, separated by commas).
 
@@ -444,7 +448,7 @@ Events:
 | Event | Payload |
 | --- | --- |
 | `state.layer` | `{ layer, state: LayerState }` after any change to a layer |
-| `state.group` | `{ id, state: GroupState }` after any change to a group (opened, stepped, a member switched) |
+| `state.group` | `{ group, state: GroupState }` after any change to a group (opened, stepped, a member switched) |
 | `state.scene` | `{ scene, layers, groups, top, base, at_rest, labels, library }` after an edit: the new arrangement and every layer's and group's state |
 | `state.participants` | `{ participants }` |
 | `layer.action` | `{ layer, action, from, participant?, words? }` |
@@ -535,7 +539,7 @@ A layer must never be silently missing from the table.
   after their own retries for a host that is restarting), the table's runtime sends
   `layer.health { status: 'retrying', reason, retry_in }` and starts the layer again after
   1 s, 2 s, 5 s, 15 s, then every minute while it is on. A dataset is pinned on the layers that
-  name it in `requires.data` or in a setting; otherwise on the one layer starting just then.
+  need it (`needs`) or name it in a setting; otherwise on the one layer starting just then.
   Once a start reads everything, it sends `running` and the trouble ends. A layer whose code is
   not in the app is `failed` and waits.
 - **Trouble the layer does not report itself (#510).** Three more cases end as `layer.health`,

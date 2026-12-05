@@ -48,9 +48,10 @@
     }
   },
   "data": {
-    "roads": {
+    "streets": {
       "source": "file",
-      "path": "data/roads.geojson"
+      "path": "data/streets.geojson",
+      "known": "streets"
     },
     "slideshow": {
       "source": "file",
@@ -70,7 +71,8 @@
     },
     "walkways": {
       "source": "file",
-      "path": "data/walkways.geojson"
+      "path": "data/walkways.geojson",
+      "known": "walkways"
     }
   },
   "basemap": {

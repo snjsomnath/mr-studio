@@ -170,9 +170,9 @@ Layer `fieldwalk`, media.
 
 ## Slideshow
 
-Images, video and map data shown on the table one after another.
+Layers, sets, reveals, pictures and web maps shown on the table one after another: a slideshow group. A layer's own steps play before Next moves on.
 
-Layer `slideshow`, media.
+Group `slideshow`, media.
 
 ![Slideshow](docs/screenshots/43-slides-editor.png)
 

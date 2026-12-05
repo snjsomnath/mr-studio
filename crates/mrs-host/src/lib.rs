@@ -608,6 +608,7 @@ fn import_words(target: &Target) -> String {
         Target::Trees => "the trees".into(),
         Target::Water => "the water".into(),
         Target::Context => "the buildings around the table".into(),
+        Target::Streets => "the streets".into(),
         Target::Walkways => "the walking paths".into(),
         Target::Trips => "the trips".into(),
         Target::Terrain => "the ground".into(),
@@ -910,6 +911,7 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/field", get(field_list))
         .route("/api/field/{file}", get(field_file))
         .route("/api/media", get(list_library))
+        .route("/api/analyses", get(list_analyses))
         .route("/api/starter", get(starter_pack))
         .route("/api/site/place", post(place_site))
         .route("/api/site/thumbnail", post(save_thumbnail))
@@ -1790,6 +1792,19 @@ async fn list_library(State(state): State<Arc<AppState>>) -> axum::response::Res
         tokio::task::spawn_blocking(move || Site::load(&dir).map(|site| mrs_site::library::list(&site)).map_err(|e| e.to_string())).await;
     match listed {
         Ok(Ok(items)) => ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "items": items }))).into_response(),
+        Ok(Err(error)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": error }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
+}
+
+/// `GET /api/analyses`: every analysis the app runs, with whether this table has the known data it
+/// needs: `{ analyses: [{ kind, name, question, needs, uses, kernel?, ready, unmet: [{ known, column?,
+/// words, fixes }] }] }`. The editor greys out an analysis that is not ready, with `unmet[].words`.
+async fn list_analyses(State(state): State<Arc<AppState>>) -> axum::response::Response {
+    let dir = state.site.dir.clone();
+    let listed = tokio::task::spawn_blocking(move || Site::load(&dir).map(|site| site.analyses()).map_err(|e| e.to_string())).await;
+    match listed {
+        Ok(Ok(analyses)) => ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "analyses": analyses }))).into_response(),
         Ok(Err(error)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": error }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
     }

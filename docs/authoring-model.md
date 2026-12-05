@@ -39,7 +39,7 @@ Layer sets and arrangements are both **groups**. A set shows its members togethe
 - An analysis is available only once the known data it needs is in. The editor offers it greyed out with what is missing ("Needs building footprints"), one click from Add data with that kind picked.
 - Changing known data re-runs every analysis that uses it, and the editor says which.
 - At rest layers depend on known data the same way: street glow, street life and traffic need streets; building lights need footprints; trees need trees.
-- Every analysis and every layer that depends on known data **declares what it needs** in its manifest (today `requires.kernels` names the engine but not the known data the engine reads).
+- Every analysis and every layer that depends on known data **declares what it needs**: an analysis in `crates/mrs-site/analyses.json`, a layer in `needs` in its `layer.json` (plus the needs of the analysis it draws, named in `analysis`). `GET /api/analyses` says what a table still lacks.
 
 ### Layer
 
@@ -277,11 +277,11 @@ Status on main at 0.86.0. Each line is a gap to close.
 | Eight ways to start a layer (New layer, Custom layer, Bring in a file, Data file, Map data, Add inside, Add a slide, a picker's Add media…) | Add data, New layer, and the right-click verbs |
 | Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data |
 | Importing data creates a layer | Importing fills the library |
-| Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal |
+| Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal. Closed by #1028: one group player; the slideshow package is gone, lens and swipe are a reveal's drawing |
 | The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |
-| Slide title, description and source in `steps.sequence` | The member's card |
-| `requires.kernels` names the engine only | Analyses declare the known data they need |
+| Slide title, description and source in `steps.sequence` | The member's card. Closed by #1028 |
 | Rail `side`, `group` and `order` on each button | Labels |
+| Five sound forms (per-layer `sound` and `soundVolume` settings, the isovist's soundscape, `table.intro_sound`) | One Sound per layer and the table's mix. Closed by #1028 except the isovist's soundscape, which stays a built-in sound |
 
 ## How to check a change
 

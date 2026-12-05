@@ -561,7 +561,7 @@
           ]
         },
         "surfaces": {
-          "description": "What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast\nor drains away. Left out, the site's `roads`, `streets` and `walkways` datasets are read\nas OpenStreetMap surfaces; `[]` reads none.",
+          "description": "What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast\nor drains away. Left out, the site's `streets` and `walkways` are read\nas OpenStreetMap surfaces; `[]` reads none.",
           "type": [
             "array",
             "null"
@@ -792,7 +792,7 @@
       "type": "object",
       "properties": {
         "data": {
-          "description": "A dataset of the site, by its name in `data` (or `roads`, `trees`… of the scene).",
+          "description": "A dataset of the site, by its name in `data` (or `buildings`, `trees`… of the scene).",
           "type": [
             "string",
             "null"
@@ -1298,14 +1298,43 @@
       ]
     },
     "KnownKind": {
-      "description": "The kinds of known data: the place itself, with one slot each in the library.",
-      "type": "string",
-      "enum": [
-        "buildings",
-        "terrain",
-        "trees",
-        "streets",
-        "walkways"
+      "description": "A kind of known data.",
+      "oneOf": [
+        {
+          "description": "Building footprints, with heights: they cast shadows, block wind and views.",
+          "type": "string",
+          "const": "buildings"
+        },
+        {
+          "description": "Ground elevation.",
+          "type": "string",
+          "const": "terrain"
+        },
+        {
+          "description": "Tree points with heights and crowns.",
+          "type": "string",
+          "const": "trees"
+        },
+        {
+          "description": "The street network (lines).",
+          "type": "string",
+          "const": "streets"
+        },
+        {
+          "description": "Paths people walk (lines).",
+          "type": "string",
+          "const": "walkways"
+        },
+        {
+          "description": "Rivers, lakes and the sea.",
+          "type": "string",
+          "const": "water"
+        },
+        {
+          "description": "The table itself: its outline and extent. Every table has it.",
+          "type": "string",
+          "const": "table"
+        }
       ]
     },
     "Analysis": {

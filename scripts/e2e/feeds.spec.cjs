@@ -192,7 +192,7 @@ test('a plain CSV of events with start and end comes up, starts, is on and winds
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-05T17:00', to: '2026-12-06T01:00', lead_min: 60, tail_min: 20 } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:evening', id: 'evening', button: { name: 'Evening', side: 'left' } });
+  await remote.request('group.move', { ref: 'evening', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'evening', active: true });
   const table = await studio.open('/table?intro=0', { width: 1200, height: 720 });
   const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
@@ -235,7 +235,7 @@ test('the controller scrubs a period on a strip of events per hour, and Next sta
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:weekend', id: 'weekend', button: { name: 'Weekend', side: 'left' } });
+  await remote.request('group.move', { ref: 'weekend', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'weekend', active: true });
   await remote.request('layer.set', { layer: 'weekend', params: { time_play: false, time_at: 0 } });
   await studio.open('/table?intro=0', { width: 1200, height: 720 });
@@ -278,7 +278,7 @@ test('events on the controller: one Show choice, the strip as the scrubber, no b
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:show', id: 'show', button: { name: 'Show', side: 'left' } });
+  await remote.request('group.move', { ref: 'show', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'show', active: true });
   await remote.request('layer.set', { layer: 'show', params: { time_play: false, time_at: 50 } });
   await studio.open('/table?intro=0', { width: 1200, height: 720 });
@@ -336,7 +336,7 @@ test("phones, the controller and the TV follow what is on as the guide scrubs (#
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:whatson', id: 'whatson', button: { name: 'Whats on', side: 'left' } });
+  await remote.request('group.move', { ref: 'whatson', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'whatson', active: true });
   // Saturday 20:15 is 51.25 h into the 55 h period: 27.3 %.
   await remote.request('layer.set', { layer: 'whatson', params: { time_play: false, time_at: 49.5 } });
@@ -390,15 +390,15 @@ test("a visitor's phone lists the next 7 days on its own, the table keeps its ti
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'next7' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:soon', id: 'soon', button: { name: 'Coming up', side: 'left' } });
-  // An item shown inside the layer, as a slideshow's web maps are: no row of its own on a phone.
-  await remote.request('scene.add', { use: 'grid', id: 'soon-grid', parent: 'soon' });
+  await remote.request('group.move', { ref: 'soon', to: { in: 'top' } });
+  // A layer that is not on the controller's list (here in Base) has no row of its own on a phone.
+  await remote.request('layer.create', { id: 'soon-grid', layer: { package: 'grid' }, at: { in: 'base' } });
   await remote.request('layer.activate', { layer: 'soon', active: true });
   // The guide holds the table at the start of the week.
   await remote.request('layer.set', { layer: 'soon', params: { time_play: false, time_at: 0 } });
   await studio.open('/table?intro=0', { width: 1200, height: 720 });
   const { phone, openApp } = await phoneJoined(studio);
-  assert.equal(await phone.getByRole('button', { name: /^Open Grid/ }).count(), 0, 'an item inside a layer has no row');
+  assert.equal(await phone.getByRole('button', { name: /^Open Grid/ }).count(), 0, 'a layer off the controller\'s list has no row');
   await openApp('Coming up');
   const card = phone.locator('.layer-card.is-open');
   // The time strip is the guide's: no Play or When on the phone.
@@ -437,7 +437,7 @@ test('scrubbing events moves Sunlight to the same moment: one table time (#836)'
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:weekend', id: 'weekend', button: { name: 'Weekend', side: 'left' } });
+  await remote.request('group.move', { ref: 'weekend', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'sunlight', active: true });
   // Sunlight playing its own midsummer day: the events take it over.
   await remote.request('layer.set', { layer: 'sunlight', params: { mode: 'instant', date: '2026-06-21', hour: 12, play: true } });
@@ -538,11 +538,11 @@ test('a weekend of Göteborg & Co events scrubbed on the Events layer: effects b
       look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true, edge_m: 500 } }],
       motion: [
         { id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } },
-        { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'roads', buildings: 'buildings' } },
+        { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'streets', buildings: 'buildings' } },
       ],
     },
   });
-  await remote.request('scene.add', { use: 'custom:gbg', id: 'gbg', button: { name: 'Events', side: 'left' } });
+  await remote.request('group.move', { ref: 'gbg', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'gbg', active: true });
   // Friday 17:00 to Monday 00:00 is 55 h: Friday 20:00 is 5.5 %, Saturday 20:30 is 50 %, Sunday 16:30 is 86.4 %.
   await remote.request('layer.set', { layer: 'gbg', params: { time_play: false, time_at: 5.5 } });
@@ -635,7 +635,7 @@ test.describe('a feed not fetched yet', () => {
       id: 'events',
       recipe: { name: 'Events', data: [{ id: 'events', dataset: 'events' }], look: [{ id: 'look', block: 'points', data: 'events' }] },
     });
-    await remote.request('scene.add', { use: 'custom:events', id: 'events', button: { name: 'Events', side: 'left' } });
+    await remote.request('group.move', { ref: 'events', to: { in: 'top' } });
     await remote.request('layer.activate', { layer: 'events', active: true });
     await studio.open('/table?intro=0', { width: 1200, height: 720 });
     const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });

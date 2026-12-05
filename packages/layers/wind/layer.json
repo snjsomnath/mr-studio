@@ -6,7 +6,7 @@
   "about": {"purpose": "Shows how wind moves between buildings and trees, so people find draughty corners and sheltered spots.", "questions": ["Where is it windy or sheltered?", "Does the proposal create a wind tunnel?"], "pairs_with": ["plan", "swipe", "coolpaths"], "limits": ["A 2D simulation at street level", "Uses the site's buildings and trees, and buildings around the table when the table has them"], "seeing": "How air moves at street level when the wind blows from the chosen direction. Ribbons and particles follow the flow and are coloured by speed; the speed map colours the ground. The key on the controller gives metres per second.", "method": "A two-dimensional lattice Boltzmann model (D2Q9, two-relaxation-time) of the air around the building footprints, with tree crowns slowing the air that passes through them. It is qualitative: it shows sheltered spots and gusty gaps, but it does not model air over roofs and is not a validated wind-comfort or safety assessment."},
   "icon": "wind",
   "attract": { "effect": "wind" },
-  "requires": { "kernels": ["wind"] },
+  "analysis": "wind",
   "controls": [
     { "id": "speed", "tab": "data", "type": "range", "label": "Wind speed", "help": "The wind speed the simulation starts from, measured well above the roofs.", "min": 1, "max": 20, "step": 0.5, "unit": "m/s", "default": 5, "phone": true, "tier": "more" },
     { "id": "direction", "tab": "data", "type": "range", "label": "Wind from", "help": "The compass direction the wind blows from: 270 is from the west.", "min": 0, "max": 355, "step": 5, "unit": "°", "default": 270, "phone": true, "tier": "more" },

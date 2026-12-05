@@ -698,7 +698,7 @@ function testRecipe(def: TestDataDef, dataset: string): CustomLayer {
       id: `${look.id}-network`,
       block: 'network',
       on: look.id,
-      props: { links: `${dataset}-links`, series: `${dataset}-series`, streets: 'roads' },
+      props: { links: `${dataset}-links`, series: `${dataset}-series`, streets: 'streets' },
     }];
   }
   return recipe;

@@ -71,7 +71,7 @@ Status (2026-11-27): the kernels `sunlight`, `wind` and `stormwater` are built. 
 | Layer | Kernel | Blocks |
 | --- | --- | --- |
 | Slideshow | none | TV panel media |
-| Guided tours | none (built: Slideshow steps with presenter notes, #98) | a script that drives other layers' params through the host |
+| Guided tours | none (built: slideshow groups with presenter notes, #98, #1028) | a script that drives other layers' params through the host |
 | Scenario compare | none | scenario switch, split view |
 | Annotations | none (built: Sketch) | phone tools, markers |
 
@@ -131,11 +131,10 @@ The core layers in `packages/layers`, with the issue that made each one:
 | Table grid | `grid` | none | glowing tile seams (#191) |
 | Map data | `mapdata` | none | a dataset revealed by category |
 | Masterplan | `plan` | none | a plan drawing revealed phase by phase (#193); traced opening, turn to colour, placement by corners (#286), pointing lights a phase (#289) |
-| Magnifier | `lens` | none | a magnifier or an X-ray glass, from the mouse, the controller and phones (#287); a hole in the table (#554), two stacks: surface and underneath (#606) |
-| Reveal line | `swipe` | none | a line that reveals the layers inside it on one side (#288); two stacks: surface and underneath (#606) |
+| Magnifier | `lens` | none | a magnifier or an X-ray glass, from the mouse, the controller and phones (#287); a hole in the table (#554), a reveal group's member on top shows inside, the other outside (#606, #1028) |
+| Reveal line | `swipe` | none | a line that reveals the layers inside it on one side (#288); a reveal group's member on top shows inside, the other outside (#606, #1028) |
 | Video walk | `walkthrough` | none | a video and its walker on the table (#194) |
 | Field walk | `fieldwalk` | none | spots with photos and sounds from visitors' phones, walk by walker; shown or played on the controller (#445) |
-| Slideshow | `slideshow` | none | a sequence of layers and media; guided tours with presenter notes (#43, #98) |
 | Picture or video | `media` | none | a picture or video over the whole table; slides with transitions (#197) |
 | Web map (WMS) | `wms` | none | WMS and ArcGIS maps (#42) |
 | Sketch | `sketch` | none | phone tools: points, routes, areas |

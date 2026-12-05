@@ -52,12 +52,10 @@ impl Hub {
                 let layer: Layer = parse(p, "layer")?;
                 if let Some(package) = &layer.package {
                     let catalog = self.catalog();
-                    let def = catalog
-                        .iter()
-                        .find(|d| &d.source == package)
-                        .ok_or_else(|| format!("there is no layer package '{package}'"))?;
-                    if let Some(name) = def.missing_data(&self.info.read().data).map_err(|e| e.to_string())? {
-                        return Err(format!("this site has no '{name}' dataset, which the layer needs"));
+                    let def =
+                        catalog.iter().find(|d| &d.source == package).ok_or_else(|| format!("there is no layer package '{package}'"))?;
+                    if let Some(known) = def.missing_known(&self.info.read().data) {
+                        return Err(format!("the layer needs {}, which this table does not have yet", known.words()));
                     }
                 }
                 let at: Option<At> = optional(p, "at")?;
