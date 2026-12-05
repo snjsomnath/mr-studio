@@ -589,12 +589,12 @@ test('a ready-made feed and its layer in one click from New custom layer (#840)'
     assert.equal(recipe.motion.find((m) => m.block === 'timeline').props.end_column, 'end');
     await until(() => (studio.saved().top ?? []).some((t) => (studio.savedLayer(t.ref)?.draws ?? []).length > 0), 'on the table');
     // Through time's fine-tuning waits behind More (#843), closed at its defaults.
-    await editor.locator('.lb-tab[data-tab="motion"]').click();
-    const more = editor.locator('.lb details.ed-more', { has: editor.locator('summary', { hasText: /^More$/ }) });
+    await editor.locator('.ed-inspector .fp-tab[data-tab="motion"]').click();
+    const more = editor.locator('.fp-blocks details.ed-more', { has: editor.locator('summary', { hasText: /^More$/ }) });
     await more.waitFor();
     assert.equal(await more.evaluate((d) => d.open), false);
-    await editor.locator('.lb').getByText('Shows').first().waitFor();
-    await studio.shot(editor.locator('.lb'), 'feeds/843-more');
+    await editor.locator('.fp-blocks').getByText('Shows').first().waitFor();
+    await studio.shot(editor.locator('.ed-inspector'), 'feeds/843-more');
     // Again: the table's feed is reused, not added twice.
     await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
     await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).waitFor();

@@ -614,3 +614,13 @@ body[data-role='edit'] .table-frame.is-zoomed .table-surface {
   field-sizing: content;
   min-height: 3lh;
 }
+
+/* An analysis the table cannot work out yet: greyed, with what it needs (#1030). */
+.lib-analysis {
+  cursor: default;
+}
+
+.lib-analysis.is-waiting,
+.lib-data.is-waiting {
+  opacity: 0.55;
+}

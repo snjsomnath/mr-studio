@@ -275,7 +275,9 @@ Status on main at 0.86.0. Each line is a gap to close.
 | Today | In this model |
 | --- | --- |
 | Eight ways to start a layer (New layer, Custom layer, Bring in a file, Data file, Map data, Add inside, Add a slide, a picker's Add media…) | Add data, New layer, and the right-click verbs |
-| Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data |
+| Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data. Panels closed by #1030: every layer has the same six Format pane tabs, the builder's Data, Look and Motion are those tabs, and its Button tab is the Card tab; the `custom` and `mapdata` words stay until #1031 |
+| Sunlight, Wind, Stormwater, Cool paths and Isovist keep their date, hour, speed and rain on the layer, in their own panel | Closed by #1030: an analysis's settings (`settings` in analyses.json) live on the computed data it makes (`data.<id>.analysis.settings`), edited in that data's Format pane (Settings · Needs · Used by); the layer that draws it is an ordinary layer and the sun study drawing is one of its Look options. Two layers drawing the same analysis share its settings |
+| A button's name, words, icon and side in a Button section, the rail side again on the layer, a More settings fold | Closed by #1030: the Card tab holds the words, the side of an unlabelled button is in its "On the controller" place strip, a labelled one takes its label's side (Label pane: Name · Side · Order). No folds: Look shows its settings, at most 12 per layer |
 | Importing data creates a layer | Importing fills the library |
 | Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal. Closed by #1028: one group player; the slideshow package is gone, lens and swipe are a reveal's drawing |
 | The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |

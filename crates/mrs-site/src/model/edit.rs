@@ -224,7 +224,8 @@ fn settings_to_data(m: &mut SiteManifest, layer: &mut Layer) {
     let Some(analysis) = layer.package.as_deref().and_then(super::analysis::get) else {
         return;
     };
-    let target = layer.draws.iter().find(|d| m.data.get(*d).and_then(|d| d.analysis.as_ref()).is_some_and(|a| a.kind == analysis.kind)).cloned();
+    let target =
+        layer.draws.iter().find(|d| m.data.get(*d).and_then(|d| d.analysis.as_ref()).is_some_and(|a| a.kind == analysis.kind)).cloned();
     match target {
         Some(id) => {
             let moved: Vec<(String, Value)> =
@@ -691,7 +692,13 @@ pub fn place_set(m: &mut SiteManifest, at: &At, patch: &Value) -> Done {
 }
 
 /// `label.update`: a label's rail, and with `rename` its name on every item that carries it.
-pub fn label_update(m: &mut SiteManifest, name: &str, side: Option<Option<ButtonSide>>, rename: Option<&str>, order: Option<usize>) -> Done {
+pub fn label_update(
+    m: &mut SiteManifest,
+    name: &str,
+    side: Option<Option<ButtonSide>>,
+    rename: Option<&str>,
+    order: Option<usize>,
+) -> Done {
     let mut at = m.labels.iter().position(|l| l.name == name).ok_or_else(|| format!("there is no label '{name}'"))?;
     if let Some(side) = side {
         m.labels[at].side = side;
@@ -817,7 +824,13 @@ mod tests {
     #[test]
     fn a_datasets_words_and_analysis_settings_change_but_not_its_source() {
         let mut m = table();
-        m.data.insert("sun".into(), Data { analysis: Some(super::super::data::Analysis { kind: "sunlight".into(), settings: Map::new() }), ..Data::empty(super::super::DataSource::Analysis) });
+        m.data.insert(
+            "sun".into(),
+            Data {
+                analysis: Some(super::super::data::Analysis { kind: "sunlight".into(), settings: Map::new() }),
+                ..Data::empty(super::super::DataSource::Analysis)
+            },
+        );
         m.data.insert("trees".into(), Data::file("data/trees.geojson"));
         data_update(&mut m, "sun", &json!({ "name": "Sun at noon", "analysis": { "settings": { "mode": "day" } } })).unwrap();
         assert_eq!(m.data["sun"].analysis.as_ref().unwrap().settings["mode"], "day");

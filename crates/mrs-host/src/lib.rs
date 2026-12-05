@@ -583,7 +583,8 @@ impl AppState {
             let site = Site::load(&dir).map_err(|e| e.to_string())?;
             // A dataset the ground is baked from changed: bake again. Others play live.
             let ground_changed = data_changed && {
-                let now: Vec<_> = site.manifest.data.iter().filter(|(_, d)| d.known.is_some()).map(|(id, d)| (id.clone(), d.clone())).collect();
+                let now: Vec<_> =
+                    site.manifest.data.iter().filter(|(_, d)| d.known.is_some()).map(|(id, d)| (id.clone(), d.clone())).collect();
                 now != ground
             };
             let rebuilt = if deep_keys || ground_changed {

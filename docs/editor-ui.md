@@ -28,7 +28,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 | Ribbon | Commands, grouped by tab. Galleries (themes, layers). Buttons that open dialogs, with a trailing … | Fields you type into, toggles that duplicate a list row, panels |
 | Left panel | Two tabs (#1029). **Table**: a tree of layers and groups. Base and At rest are pinned at the top, then the Left and Right rails under their labels, then Controller and Phones. **Library**: the table's data (known data first) and the layers and groups placed nowhere | Settings, button words |
 | Canvas | What the visitor sees: the map, the controller, or both (View tab), live. In Both, Shrink controller on the controller's header docks it as a small live thumbnail (#388). A click on the map selects the layer that drew there, topmost first; a layer that reads clicks itself (CoolPaths, Sunlight) keeps them while it is open (#425). Rehearse runs here. | Forms, galleries, file lists, hints |
-| Format pane (right) | The settings of what is selected, and the only place they are edited. Its left edge drags it wider (#639), remembered on this computer; a double click puts it back. Text settings have their name above the box | Anything about something not selected |
+| Format pane (right) | The settings of what is selected, and the only place they are edited. Its left edge drags it wider (#639), remembered on this computer; a double click puts it back. Text settings have their name above the box. Tabs by what is selected, as docs/authoring-model.md "Format pane" lists them; every layer has the same six (Data, Look, Motion, Sound, Interaction, Card), and the tab picked stays picked from layer to layer | Anything about something not selected; folds such as More settings |
 | Status bar | Saved, connection, engine, "N things to check before presenting" | Actions that change the table |
 
 ## The rules
@@ -57,7 +57,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 | View | Map / Controller / Both, Phone (#389), zoom, table outline · Media library… (a dialog) · Open in a window | View |
 | Help | Guides, features, Copy diagnostics (#88, #260) | Help |
 
-In no tab: button names and words (Format pane of the button's layer), button sides (Format pane of the button's layer) and order (Move up and Move down), map life switches (the eye on each At rest row), table name and place (the dialog). The controller theme lives only on the Design ribbon; the Controller row's Format pane shows the welcome screen and links there.
+In no tab: button names and words (the Card tab of the button's Format pane), button sides (the label's Format pane, or the button's On the controller strip) and order (Move up and Move down), map life switches (the eye on each At rest row), table name and place (the dialog). The controller theme lives only on the Design ribbon; the Controller row's Format pane shows the welcome screen and links there.
 
 ## Where every setting lives
 
@@ -70,16 +70,17 @@ In no tab: button names and words (Format pane of the button's layer), button si
 | Hand-made controller pages, their panels and page time | Design › Controller pages… (#155) | 0 (site.json only) |
 | Turn a piece of map life on or off | Eye on its At rest row | 4 |
 | Base map style | Format pane of the Base map row | 2 |
-| A layer's settings (wind speed, hour…) | Format pane of the layer | 1 |
-| A button's name, words, icon | Format pane of the layer, Button section | 4 |
-| A button's side | Format pane › Side | 2 |
+| A layer's settings | Format pane of the layer, in its tab (Data, Look, Motion, Sound, Interaction) | 1 |
+| An analysis's settings (wind speed, sun hour…) | Format pane of the analysis's data: the Data tab of a layer that draws it, or its row in the Library | 1 (on each layer, copied) |
+| A button's name, words, icon | Format pane › Card | 4 |
+| A button's side | Its label's Format pane › Side; unlabelled, Format pane › On the controller › Side | 2 |
 | A button's order | Select the row, then Move up or Move down | 2 |
 | Drawing order on the map | Select the row, then Move up or Move down | 2 |
 | Order of slides, or of the two sides of a reveal | Select the row inside the group, then Move up or Move down | 2 |
 | Make a reveal or a slideshow | Pick the rows (Shift or Ctrl), then Home › Arrange | 3 (a slideshow layer, then its slides one by one) |
 | Show one layer alone while editing | Alt-click its eye | 0 |
 | Group settings (slideshow timing, reveal shape) | Select the group's row, Format pane | 1 (inside the slideshow layer) |
-| Seconds, transition, opacity, volume in one place | Select the row inside its group, Format pane › In this group | 0 (per slide only) |
+| Seconds, transition, opacity, volume in one place | Select the row inside its group, Format pane › In this reveal / In this slideshow strip | 0 (per slide only) |
 | Add a layer | Insert › layer gallery | 4 |
 | Bring in a file | Insert (file first) | 4, two behaviours |
 | Check before presenting | Present › Ready to present? | 0 (#63) |
@@ -164,7 +165,7 @@ The Table tab is the one place the table's structure is edited (#1029, [authorin
 
 ## Still to design
 
-- **Custom layer builder**: becomes sections of the Format pane (Data, Look, Motion, Interaction); its button is handled like any layer's.
+- **Custom layer builder**: its Data, Look, Motion and Interaction are the Format pane's tabs of the same names (#1030); its button is the Card tab, like any layer's.
 - **Controller panels and widgets** (#155, #357): select a panel on the controller preview, edit it in the Format pane.
 - **The operator**: running a table at an exhibition (Present controls, a lock so visitors can't reach the editor, idle reset) is a different person from the author, and not designed yet.
 - **One place for messages**: saved state, live data sources, performance warnings (#262), layer buttons that do not fit on the controller (#614) and readiness report in the status bar; a change that can be undone shows one notice with Undo.

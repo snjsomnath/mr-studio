@@ -816,8 +816,7 @@ pub fn analysis_data(data: &mut BTreeMap<String, Data>, layer: &mut Layer) {
     if !layer.draws.is_empty() {
         return;
     }
-    let settings: Map<String, Value> =
-        analysis.settings.iter().filter_map(|k| layer.settings.remove(k).map(|v| (k.clone(), v))).collect();
+    let settings: Map<String, Value> = analysis.settings.iter().filter_map(|k| layer.settings.remove(k).map(|v| (k.clone(), v))).collect();
     let same = data.iter().find(|(_, d)| d.analysis.as_ref().is_some_and(|a| a.kind == analysis.kind && a.settings == settings));
     let id = match same {
         Some((id, _)) => id.clone(),

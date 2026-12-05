@@ -123,12 +123,6 @@ body[data-role='edit'] .table-surface {
 }
 
 /* A layer's settings heading, with its Help page beside it (#291). */
-.ed-settings-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .ed-help-link {
   all: unset;
   display: inline-flex;
@@ -337,7 +331,8 @@ body[data-role='edit'] .table-surface {
 .ed .fp-tab {
   position: relative;
   display: grid;
-  justify-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 2px;
   min-width: 0;
   padding: 8px 0 6px;
@@ -407,7 +402,7 @@ body[data-role='edit'] .table-surface {
 .fp-data {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-content: center;
   min-width: 0;
   font-size: 12px;
 }
@@ -461,4 +456,13 @@ body[data-role='edit'] .table-surface {
   flex-wrap: wrap;
   gap: 12px;
   padding: 8px 12px 12px;
+}
+
+.ed .fp-tab > svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.fp-data > * {
+  align-self: center;
 }

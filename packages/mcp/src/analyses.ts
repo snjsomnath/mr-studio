@@ -15,6 +15,8 @@ export interface Analysis {
   needs: Needs;
   uses: KnownKind[];
   kernel?: string;
+  /** Its own settings (Sunlight's date and hour), kept on the data it makes, never on a layer. */
+  settings?: string[];
 }
 
 /** What people call each kind of known data, and how the MCP brings it in. */
@@ -59,4 +61,42 @@ export function knownOfSite(m: { scene?: object; data?: object } | null | undefi
 /** The known data a site lacks for these needs, in people's words. Columns are checked by the app (GET /api/analyses). */
 export function missingKnown(needs: Needs, has: Set<KnownKind>): KnownKind[] {
   return knownNeeds({ needs }).filter((k) => !has.has(k));
+}
+
+type LayerLike = { package?: string | null; draws?: string[] | null; settings?: Record<string, unknown> | null };
+type DataLike = { source: string; analysis?: { kind: string; settings?: Record<string, unknown> | null } | null };
+
+/**
+ * Moves the settings that belong to the analysis a layer of an analysis package draws (Sunlight's
+ * date, Wind's speed) off the layer onto that computed data, as the app does on layer.create and
+ * layer.update: onto the data it already draws, or onto data with the same settings, or new data
+ * `<kind>` (`<kind>-2`…) that it then draws. Returns the data id, or undefined for other layers.
+ */
+export function settingsToData(data: Record<string, DataLike>, layer: LayerLike, analyses: Analysis[]): string | undefined {
+  const analysis = analyses.find((a) => a.kind === layer.package);
+  if (!analysis) return undefined;
+  const own = layer.settings ?? {};
+  const moved: Record<string, unknown> = {};
+  for (const k of analysis.settings ?? []) {
+    if (k in own) {
+      moved[k] = own[k];
+      delete own[k];
+    }
+  }
+  if (layer.settings && !Object.keys(layer.settings).length) delete layer.settings;
+  const drawn = (layer.draws ?? []).find((d) => data[d]?.analysis?.kind === analysis.kind);
+  if (drawn) {
+    const a = data[drawn]!.analysis!;
+    a.settings = { ...(a.settings ?? {}), ...moved };
+    return drawn;
+  }
+  const same = (x: Record<string, unknown> = {}) => JSON.stringify(Object.entries(x).sort()) === JSON.stringify(Object.entries(moved).sort());
+  let id = Object.keys(data).find((d) => data[d]?.analysis?.kind === analysis.kind && same(data[d]?.analysis?.settings ?? {}));
+  if (!id) {
+    id = analysis.kind;
+    for (let n = 2; data[id]; n++) id = `${analysis.kind}-${n}`;
+    data[id] = { source: 'analysis', analysis: { kind: analysis.kind, ...(Object.keys(moved).length ? { settings: moved } : {}) } };
+  }
+  layer.draws = [...(layer.draws ?? []), id];
+  return id;
 }

@@ -19,8 +19,11 @@ export interface LibraryHost {
   fallback(ref: string): { name: string; icon?: string };
   /** What can be done with a dataset, in a menu under its row. */
   dataMenu(anchor: HTMLElement, id: string): void;
-  /** The analyses: data the table works out, by id, with its name and what it is. */
-  analyses(): { id: string; name: string; detail: string; icon?: string }[];
+  /** The analyses: data the table works out, by id, with its name, what it is and, when the
+   * table lacks known data it needs, what is missing. */
+  analyses(): { id: string; name: string; detail: string; icon?: string; missing?: string }[];
+  /** The analyses the table works out nowhere yet: greyed while known data they need is missing. */
+  notYet(): { kind: string; name: string; icon?: string; missing?: string }[];
   /** Picks a dataset or an analysis; the Format pane shows it. */
   pick(id: string): void;
   /** The dataset or analysis picked now, if any. */
@@ -51,11 +54,26 @@ export class LibraryList {
     if (!known.length) nodes.push(el('p', 'tt-empty', 'No buildings, terrain, trees or streets yet. Data › Open data fetches them for this place.'));
     for (const row of known) nodes.push(this.dataRow(row));
     const analyses = this.host.analyses();
-    if (analyses.length) {
+    const notYet = this.host.notYet();
+    if (analyses.length || notYet.length) {
       nodes.push(el('div', 'tt-section', 'Worked out by the table'));
       for (const a of analyses) {
         const users = dataUsers(model, a.id);
-        nodes.push(this.dataRow({ id: a.id, label: a.name, detail: a.detail, icon: a.icon ?? 'sparkle', users, feed: false }, false));
+        const row = this.dataRow({ id: a.id, label: a.name, detail: a.missing ? `Waiting for ${a.missing}` : a.detail, icon: a.icon ?? 'sparkle', users, feed: false }, false);
+        if (a.missing) row.classList.add('is-waiting');
+        nodes.push(row);
+      }
+      // What the table could work out: greyed until the known data it needs is in (docs/authoring-model.md).
+      for (const a of notYet) {
+        const row = el('div', `ed-row lib-analysis${a.missing ? ' is-waiting' : ''}`);
+        row.dataset.analysis = a.kind;
+        const iconBox = el('span', 'ed-row-icon');
+        iconBox.append(icon(a.icon ?? 'sparkle'));
+        const text = el('span', 'ed-row-text');
+        text.append(el('span', 'ed-row-label', a.name), el('span', 'ed-row-detail', a.missing ? `Needs ${a.missing}` : 'Ready: New layer can draw it'));
+        row.append(iconBox, text);
+        row.title = a.missing ? `${a.name} can be worked out once the table has ${a.missing}.` : `${a.name} can be worked out for this table: add a layer of it with New layer.`;
+        nodes.push(row);
       }
     }
     const head = el('div', 'tt-section', 'Data');

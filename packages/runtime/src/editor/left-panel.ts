@@ -35,8 +35,14 @@ export class LeftPanel {
   readonly library: LibraryList;
   private tab: Tab = 'table';
   private readonly tabs = el('div', 'ed-left-tabs');
+  /** What each analysis lacks on this table (GET /api/analyses), asked again when the data changes. */
+  private readiness = new Map<string, { name: string; missing?: string }>();
+  private readinessFor: string | null = null;
+
+  private readonly ed: Editor;
 
   constructor(ed: Editor) {
+    this.ed = ed;
     const fallback = (ref: string): { name: string; icon?: string } => {
       // A group's button, as the controller shows it.
       const group = ed.store.state.groups[ref];
@@ -96,9 +102,16 @@ export class LeftPanel {
           .filter(([, d]) => d.source === 'analysis' && d.analysis)
           .map(([id, d]) => {
             const manifest = analysisPackage(ed, d.analysis!.kind);
-            return { id, name: dataName(ed, id, d), detail: `Worked out from known data${manifest ? ` · ${manifest.name}` : ''}`, icon: manifest?.icon };
+            const missing = this.readiness.get(d.analysis!.kind)?.missing;
+            return { id, name: dataName(ed, id, d), detail: `Worked out from known data${manifest ? ` · ${manifest.name}` : ''}`, icon: manifest?.icon, ...(missing ? { missing } : {}) };
           })
           .sort((a, b) => a.name.localeCompare(b.name)),
+      notYet: () => {
+        const made = new Set(Object.values(ed.store.state.library?.data ?? {}).map((d) => d.analysis?.kind));
+        return [...this.readiness.entries()]
+          .filter(([kind]) => !made.has(kind))
+          .map(([kind, r]) => ({ kind, name: r.name, icon: analysisPackage(ed, kind)?.icon, ...(r.missing ? { missing: r.missing } : {}) }));
+      },
       pick: (id) => ed.go({ kind: 'data', id }),
       picked: () => (ed.context.kind === 'data' ? ed.context.id : null),
       addData: () => addData(ed),
@@ -121,7 +134,29 @@ export class LeftPanel {
     this.tree.element.hidden = this.tab !== 'table';
     this.library.element.hidden = this.tab !== 'library';
     if (this.tab === 'table') this.tree.draw();
-    else this.library.draw();
+    else {
+      this.library.draw();
+      this.askReadiness();
+    }
+  }
+
+  /** Asks the host which analyses this table can work out, once per change of its data. */
+  private askReadiness(): void {
+    const key = JSON.stringify(Object.entries(this.ed.store.state.library?.data ?? {}).map(([id, d]) => [id, d.known ?? null]));
+    if (key === this.readinessFor) return;
+    this.readinessFor = key;
+    void fetch('/api/analyses', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((answer: { analyses?: { kind: string; name?: string; unmet?: { words: string }[] }[] } | null) => {
+        this.readiness = new Map(
+          (answer?.analyses ?? []).map((a) => {
+            const missing = (a.unmet ?? []).map((u) => u.words).join(' and ');
+            return [a.kind, { name: a.name ?? a.kind, ...(missing ? { missing } : {}) }];
+          }),
+        );
+        if (this.tab === 'library') this.library.draw();
+      })
+      .catch(() => {});
   }
 
   private drawTabs(): void {
