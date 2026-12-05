@@ -1,5 +1,5 @@
 /** The Look tab of the layer builder (#542, from builder.ts): a card per look, with its colour, size, shape and legend. */
-import { CATEGORY_SCHEMES, LOOK_DEFAULTS, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, schemeFor, paintScale, rasterSample } from '@mrstudio/sdk';
+import { CATEGORY_SCHEMES, LOOK_DEFAULTS, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, schemeFor, paintScale, rasterSample, rankColumns, namesRows } from '@mrstudio/sdk';
 import type { GeometryKind, Paint, RecipeBlock, Size } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { mediaItems } from '../media.ts';
@@ -237,7 +237,9 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
   };
 
   /** Colour: fixed, or by a column (#94: a category per value, or a ramp in classes). */
-  const paintField = (label: string, paint: Paint, onChange: (paint: Paint) => void, columns: { name: string; kind: 'number' | 'category' }[], data: readonly Record<string, unknown>[] = []): HTMLElement => {
+  const paintField = (label: string, paint: Paint, onChange: (paint: Paint) => void, given: { name: string; kind: 'number' | 'category' }[], data: readonly Record<string, unknown>[] = []): HTMLElement => {
+    // The column that tells the most comes first, and one that names each row (an id) last (P9).
+    const columns = rankColumns(given, data);
     const wrap = el('div', 'lb-group');
     const detail = el('div', 'lb-sub');
     let current: Paint = paint ?? '@accent';
@@ -251,7 +253,7 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
       }
       const by = current;
       const column = el('select');
-      for (const c of columns) column.append(Object.assign(el('option'), { value: c.name, textContent: `${c.name} (${c.kind === 'number' ? 'number' : 'category'})`, selected: c.name === by.by }));
+      for (const c of columns) column.append(Object.assign(el('option'), { value: c.name, textContent: `${c.name} (${namesRows(data, c.name) ? 'names each row' : c.kind === 'number' ? 'number' : 'category'})`, selected: c.name === by.by }));
       column.addEventListener('change', () => {
         const c = columns.find((x) => x.name === column.value)!;
         current = c.kind === 'number' ? { by: c.name, kind: 'number', ramp: 'sun', classes: 'continuous' } : { by: c.name, kind: 'category' };
@@ -344,7 +346,7 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
     const mode = segmented([['fixed', 'One colour'], ['data', 'By data']] as const, typeof current === 'string' ? 'fixed' : 'data', (v) => {
       if (v === 'fixed') current = '@accent';
       else {
-        const c = columns.find((x) => x.kind === 'category') ?? columns[0];
+        const c = columns[0];
         if (!c) return;
         current = c.kind === 'number' ? { by: c.name, kind: 'number', ramp: 'sun', classes: 'continuous' } : { by: c.name, kind: 'category' };
       }

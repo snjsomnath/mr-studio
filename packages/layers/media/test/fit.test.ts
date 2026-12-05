@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { fitSize, isVideo, parseBounds, quarterTurn } from '../src/fit.ts';
+import { autoTurn, fitSize, isVideo, parseBounds, quarterTurn } from '../src/fit.ts';
 
 test('a stretched picture takes the table, its sides swapped when turned a quarter', () => {
   assert.deepEqual(fitSize(400, 300, 1250, 750, 'stretch', 0), [1250, 750]);
@@ -31,4 +31,11 @@ test('a picture is placed by its edges typed as a bbox or read from its side fil
   assert.equal(parseBounds(''), null);
   assert.equal(parseBounds('11.98, 57.69, 11.96, 57.70'), null, 'west must be west of east');
   assert.equal(parseBounds('1, 2, 3'), null);
+});
+
+test('left to match the table, an upright picture on a lying table is turned a quarter', () => {
+  assert.equal(autoTurn(300, 800, 1250, 750), 90);
+  assert.equal(autoTurn(800, 300, 1250, 750), 0);
+  assert.equal(autoTurn(800, 300, 600, 1000), 90);
+  assert.equal(autoTurn(0, 0, 1250, 750), 0);
 });

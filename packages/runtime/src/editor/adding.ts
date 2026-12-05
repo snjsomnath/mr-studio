@@ -4,6 +4,7 @@ import type { MediaKind, TestDataDef } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { addTestData, layerFromDataset, layerFromFeed, layerFromPreset, datasetShapes, describeShapes, rasterDatasets, vectorDatasets } from './builder.ts';
 import { openNewLayer } from './new-layer.ts';
+import { oneTrip, placeWords } from './placing.ts';
 import type { NewLayerSection } from './new-layer.ts';
 import { ACCEPT, kindOf, mediaChanged, mediaItems, routeOf } from '../media.ts';
 import type { MediaItem } from '../media.ts';
@@ -265,6 +266,8 @@ export function newLayer(ed: Editor, start?: NewLayerSection): void {
       shapes: (name) => datasetShapes(ed.store, name),
       describe: describeShapes,
       extent: () => ({ width: ed.store.state.site.extent.width_m, height: ed.store.state.site.extent.height_m }),
+      placeWords: () => placeWords(ed),
+      trip: (runs) => oneTrip(runs),
     },
     start,
   );

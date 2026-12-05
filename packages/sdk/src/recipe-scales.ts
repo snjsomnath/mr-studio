@@ -5,7 +5,7 @@ import { clamp01 } from './blocks/scale.ts';
 import type { Rgba } from './blocks/scale.ts';
 import { categorySlots, paletteColour, paletteHex, rampColour } from './palette.ts';
 import type { ResolvedPalette } from './palette.ts';
-import { pickScheme, schemeColour, schemeOrder } from './schemes.ts';
+import { pickScheme, schemeColour, schemeFor, schemeOrder } from './schemes.ts';
 
 // ---- Style values ------------------------------------------------------------
 
@@ -279,3 +279,47 @@ export function sizeScale(size: Size | undefined, rows: readonly Props[], fallba
   };
 }
 
+
+// ---- The column to colour by first ---------------------------------------------
+
+const PLACE_COLUMN = /^(lat|lon|lng|long|latitude|longitude|x|y|easting|northing|geom|geometry|shape_(area|length|leng))$/i;
+
+/**
+ * Whether a column names each row rather than saying something about it: a different value on
+ * (nearly) every row, text or whole numbers counting up. Judged by the values, not the column's
+ * name, so it holds in any language: `objektidentitet`, `fid`, `uuid` and `Gebäude-ID` alike.
+ */
+export function namesRows(rows: readonly Props[], name: string): boolean {
+  const values = rows.slice(0, 500).map((r) => r?.[name]).filter((v) => v !== undefined && v !== null && v !== '');
+  if (values.length < 4) return false;
+  const distinct = new Set(values.map(String)).size;
+  if (distinct < values.length * 0.95) return false;
+  const numbers = values.map(Number);
+  if (!numbers.every(Number.isFinite)) return true;
+  // Whole numbers, each one different: a running number. Measured values repeat or have decimals.
+  return numbers.every(Number.isInteger);
+}
+
+/**
+ * The columns in the order By data offers them: the one that tells the most first. A column
+ * whose values all belong to a known scheme (energy classes A to G) leads; then kinds of a few
+ * values (2 to 12), then numbers, then kinds of many values. Columns that name each row, and
+ * coordinates, come last, so they are never the first offered.
+ */
+export function rankColumns<T extends { name: string; kind: 'number' | 'category' }>(columns: readonly T[], rows: readonly Props[]): T[] {
+  const score = (c: T): number => {
+    if (PLACE_COLUMN.test(c.name) || namesRows(rows, c.name)) return -1;
+    const distinct = columnCategories(rows, c.name).length;
+    if (c.kind === 'category') {
+      if (distinct >= 2 && schemeFor(rows.slice(0, 500).map((r) => r?.[c.name]))) return 5;
+      if (distinct >= 2 && distinct <= 12) return 4;
+      if (distinct === 1) return 0;
+      return 2;
+    }
+    return 3;
+  };
+  return columns
+    .map((c, i) => ({ c, i, s: score(c) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.c);
+}

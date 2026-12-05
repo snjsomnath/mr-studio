@@ -82,6 +82,10 @@ export interface NewLayerHost {
   describe(shapes: Shapes): string;
   /** The table's size in metres. */
   extent(): { width: number; height: number };
+  /** Where a new layer goes, in words: "After Wind, under Simulations." */
+  placeWords(): string;
+  /** Makes several in one trip, in the order given, each right after the one before. */
+  trip(runs: (() => Promise<unknown> | unknown)[]): Promise<void>;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -217,6 +221,22 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
   const navButtons = new Map<NewLayerSection, HTMLButtonElement>();
   const lists = new Map<NewLayerSection, HTMLElement>();
   const done = () => dialog.close();
+  const ticked: { node: HTMLElement; run: () => void | Promise<void> }[] = [];
+  const foot = el('footer', 'lg-foot');
+  const where = el('p', 'lg-where', host.placeWords());
+  const addTicked = el('button', 'ed-button is-primary lg-add-ticked');
+  addTicked.type = 'button';
+  addTicked.addEventListener('click', () => {
+    const runs = ticked.map((t) => t.run);
+    done();
+    void host.trip(runs);
+  });
+  foot.append(where, addTicked);
+  const showTicked = () => {
+    addTicked.hidden = ticked.length === 0;
+    addTicked.textContent = ticked.length === 1 ? 'Add 1 layer' : `Add ${ticked.length} layers`;
+  };
+  showTicked();
 
   const card = (options: CardOptions): HTMLElement => {
     const node = el('article', options.small ? 'lg-card is-small' : 'lg-card');
@@ -231,6 +251,22 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
     words.append(name, el('span', 'lg-about', options.about));
     pick.append(words);
     node.append(pick);
+    if (options.onPick && !options.keepOpen) {
+      // A tick takes it into this trip: Add N layers makes them all, in the order ticked.
+      const run = options.onPick;
+      const tick = el('input', 'lg-tick');
+      tick.type = 'checkbox';
+      tick.ariaLabel = `Add ${options.title} with the others ticked`;
+      tick.title = 'Tick several, then Add them in one go';
+      tick.addEventListener('change', () => {
+        const at = ticked.findIndex((t) => t.node === node);
+        if (tick.checked && at < 0) ticked.push({ node, run });
+        if (!tick.checked && at >= 0) ticked.splice(at, 1);
+        node.classList.toggle('is-ticked', tick.checked);
+        showTicked();
+      });
+      node.append(tick);
+    }
     if (options.onPick) {
       const run = options.onPick;
       pick.addEventListener('click', async () => {
@@ -518,7 +554,7 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
 
   const frame = el('div', 'lg-frame');
   frame.append(nav, body);
-  dialog.append(head, frame);
+  dialog.append(head, frame, foot);
   dialog.addEventListener('close', () => dialog.remove());
   host.shell.append(dialog);
   dialog.showModal();
