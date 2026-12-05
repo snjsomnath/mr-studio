@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::geotiff::GeoRaster;
+use crate::model::KnownKind;
 use crate::osm;
 use crate::{Crs, Projection, Site, SiteError};
 
@@ -38,16 +39,16 @@ pub const PREVIEW_LIMIT: usize = 5000;
 /// Features further than this share of the extent outside it are dropped by `crop`.
 const CROP_MARGIN: f64 = 0.1;
 /// Used when a building has a number of storeys but no height.
-const METRES_PER_STOREY: f64 = 3.0;
+const METRES_PER_STOREY: f64 = crate::model::STOREY_M;
 
 /// Where an imported file goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// Footprint polygons, raised into the scene: `scene.buildings`.
+    /// Footprint polygons, raised into the scene: known `buildings`.
     Buildings,
-    /// Tree points: `scene.trees`.
+    /// Tree points: known `trees`.
     Trees,
-    /// Water areas (a river, a lake, the sea): `scene.water` (#343).
+    /// Water areas (a river, a lake, the sea): known `water` (#343).
     Water,
     /// Footprints around the table that only shape the wind: `scene.context` (#488).
     Context,
@@ -57,7 +58,7 @@ pub enum Target {
     Walkways,
     /// The mobility layer's `trips.json`: the `trips` dataset.
     Trips,
-    /// Ground elevation as a GeoTIFF: `scene.terrain`.
+    /// Ground elevation as a GeoTIFF: known `terrain`.
     Terrain,
     /// Any other GeoJSON dataset, by name.
     Data(String),
@@ -316,6 +317,9 @@ pub struct Options {
     pub crs: Option<u32>,
     /// A terrain with the buildings raised in it: set the ground under the footprints back (#344).
     pub flatten: bool,
+    /// For known data: bring it in as another version of it (`2035`), beside the one in use,
+    /// which stays in use.
+    pub variant: Option<String>,
 }
 
 /// A file read and checked, ready for `apply`.
@@ -329,6 +333,8 @@ pub struct Prepared {
     terrain_crs: Option<String>,
     /// For terrain: take the buildings out of it when baking (#344).
     flatten: bool,
+    /// For known data: the version it becomes (`Options::variant`).
+    variant: Option<String>,
     /// Where it is saved, when not where the target usually goes: a table without positions is a CSV.
     file: Option<String>,
 }
@@ -336,9 +342,37 @@ pub struct Prepared {
 /// Reads and checks `bytes` (a file called `filename`) as `target` for `site`. Writes nothing.
 pub fn inspect(site: &Site, target: &Target, filename: &str, bytes: &[u8], options: Options) -> Prepared {
     let mut layers = Vec::new();
+    let variant = options.variant.clone().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let mut prepared = inspect_file(site, target, filename, bytes, options, &mut layers);
     prepared.report.layers = layers;
+    if let Some(variant) = variant {
+        let refused = match target.known() {
+            None => Some("Only known data (buildings, trees, terrain, water, streets, walkways) comes in versions.".to_string()),
+            Some(_) if variant_id(&variant).is_empty() => Some("A version's name needs a letter or a digit, such as 2035.".to_string()),
+            Some(_) => None,
+        };
+        if let Some(message) = refused {
+            prepared.report.issues.push(Issue::new("variant.refused", Severity::Blocker, message));
+            prepared.report.ok = false;
+        }
+        // Kept beside the data in use, it replaces nothing.
+        prepared.report.issues.retain(|i| i.code != "data.replaces");
+        prepared.variant = Some(variant);
+    }
     prepared
+}
+
+/// A version's name as part of a dataset id: `Plan 2035` is `plan-2035`.
+pub(crate) fn variant_id(variant: &str) -> String {
+    let mut out = String::new();
+    for c in variant.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').chars().take(30).collect()
 }
 
 /// `inspect`, noting the layers of a file that holds several in `layer_choices`.
@@ -372,6 +406,7 @@ fn inspect_file(
         content: None,
         terrain_crs: None,
         flatten: false,
+        variant: None,
         file: None,
     };
 
@@ -629,7 +664,7 @@ fn inspect_file(
             }
             let unknown = features.len() - known - estimated;
             if unknown > 0 {
-                let default = site.manifest.scene.buildings.as_ref().map_or(12.0, |b| b.default_height_m);
+                let default = site.known_height(KnownKind::Buildings).metres.unwrap_or(KnownKind::Buildings.usual_height_m());
                 issues.push(Issue::new(
                     "height.missing",
                     Severity::Note,
@@ -645,7 +680,7 @@ fn inspect_file(
             let known =
                 property.map_or(0, |p| features.iter().filter(|f| number(&f["properties"][p.as_str()]).is_some_and(|h| h > 0.0)).count());
             if known < features.len() {
-                let default = site.manifest.scene.trees.as_ref().map_or(8.0, |t| t.default_height_m);
+                let default = site.known_height(KnownKind::Trees).metres.unwrap_or(KnownKind::Trees.usual_height_m());
                 let message = format!("{} {plural} have no height and will stand {default} m tall.", features.len() - known);
                 issues.push(Issue::new("height.missing", Severity::Note, message));
             }
@@ -694,6 +729,7 @@ fn inspect_file(
         content: Some(content),
         terrain_crs: None,
         flatten: false,
+        variant: None,
         file: None,
     }
 }

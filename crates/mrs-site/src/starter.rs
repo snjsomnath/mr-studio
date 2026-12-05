@@ -293,8 +293,7 @@ pub fn sheet(site: &Site, options: &Options) -> Sheet {
         }
     }
     if wants(Feature::Buildings) {
-        let path = m.scene.buildings.as_ref().map(|b| b.path.clone());
-        match path.and_then(|p| read_geojson(site, &p)) {
+        match site.known_path(crate::model::KnownKind::Buildings).and_then(|p| read_geojson(site, p)) {
             Some(fc) => groups.push(from_geojson(Feature::Buildings, &fc, &frame, width_cm / m.extent.width_m)),
             None => notes.push("The table has no building footprints yet (Insert, Data file or Open data).".into()),
         }
@@ -413,7 +412,7 @@ fn column_name(mut col: usize) -> String {
 /// The street network: the `streets` known data, or another dataset whose name says streets or roads.
 fn streets_path(site: &Site) -> Option<String> {
     let data = site.data();
-    data.get("streets").cloned().or_else(|| {
+    site.known_path(crate::model::KnownKind::Streets).map(str::to_string).or_else(|| {
         data.iter().find(|(k, _)| ["street", "road"].iter().any(|w| k.to_ascii_lowercase().contains(w))).map(|(_, v)| v.clone())
     })
 }

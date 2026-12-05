@@ -222,6 +222,9 @@ enum DataCommand {
         /// Which layer of a zipped shapefile or GeoPackage that holds several (the report lists them).
         #[arg(long)]
         layer: Option<String>,
+        /// For known data: bring it in as another version beside the one in use, such as 2035.
+        #[arg(long)]
+        variant: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -523,7 +526,7 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
         println!("  terrain    {} cells are outside the terrain raster and took its lowest elevation", stats.terrain_missing_cells);
     }
     println!("  trees      {}", stats.trees);
-    if site.manifest.scene.water.is_some() {
+    if site.has_known(mrs_site::model::KnownKind::Water) {
         println!("  water      {:.1}% of cells", stats.water_fraction * 100.0);
     }
     if stats.surface_fraction > 0.0 || stats.soil_fraction > 0.0 {
@@ -560,7 +563,7 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
     for warning in mrs_site::field::check_rasters(&site) {
         println!("Warning: {warning}");
     }
-    if stats.buildings == 0 && site.manifest.scene.buildings.is_some() {
+    if stats.buildings == 0 && site.known_path(mrs_site::model::KnownKind::Buildings).is_some() {
         bail!("no building falls inside the extent; check origin and extent");
     }
     if site.manifest.scene.mesh.is_some() && stats.mesh_coverage == 0.0 {
@@ -675,7 +678,7 @@ async fn data(action: DataCommand) -> anyhow::Result<()> {
         std::process::exit(1);
     };
     match action {
-        DataCommand::Add { site, target, file, osm, elevation, write, crop, swap, flatten, crs, layer, json } => {
+        DataCommand::Add { site, target, file, osm, elevation, write, crop, swap, flatten, crs, layer, variant, json } => {
             let parsed = Target::parse(&target).map_err(anyhow::Error::msg)?;
             let crs = match crs.as_deref().map(|c| c.trim().trim_start_matches("EPSG:").trim_start_matches("epsg:").parse::<u32>()) {
                 None => None,
@@ -702,7 +705,14 @@ async fn data(action: DataCommand) -> anyhow::Result<()> {
             };
             let site_dir = site.clone();
             let mut report = tokio::task::spawn_blocking(move || {
-                mrs_host::data::import_file(&site_dir, &target, &filename, &bytes, Options { crop, swap, crs, flatten, layer }, write)
+                mrs_host::data::import_file(
+                    &site_dir,
+                    &target,
+                    &filename,
+                    &bytes,
+                    Options { crop, swap, crs, flatten, layer, variant },
+                    write,
+                )
             })
             .await?
             .map_err(anyhow::Error::msg)?;

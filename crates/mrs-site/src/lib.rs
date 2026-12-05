@@ -43,7 +43,7 @@ use thiserror::Error;
 
 pub use bake::BakeStats;
 pub use crs::Crs;
-pub use data_licences::{attributions, data_sources, restricted, share_of, DataLicence, DataSource, Share};
+pub use data_licences::{attributions, data_sources, restricted, share_of, stays_here, DataLicence, DataSource, Share};
 pub use manifest::*;
 pub use projection::Projection;
 
@@ -217,50 +217,11 @@ impl Site {
             Some(full) if !full.exists() => out.push(format!("{label}: '{path}' does not exist")),
             _ => {}
         };
-        if let Some(b) = &m.scene.buildings {
-            check(&mut out, "scene.buildings.path", &b.path);
-        }
-        if let Some(t) = &m.scene.trees {
-            check(&mut out, "scene.trees.path", &t.path);
-        }
-        if let Some(w) = &m.scene.water {
-            check(&mut out, "scene.water.path", &w.path);
-            if let Some(crs) = w.crs.as_deref().filter(|crs| Crs::parse(crs).is_none()) {
-                out.push(format!("scene.water.crs: '{crs}' is not supported; use one of {}", Crs::SUPPORTED));
-            }
-        }
         crate::surfaces::check(self, &mut out);
         if let Some(c) = &m.scene.context {
             check(&mut out, "scene.context.path", &c.path);
             if !(c.reach_m > 0.0 && c.reach_m <= manifest::CONTEXT_REACH_MAX_M) {
                 out.push(format!("scene.context.reach_m must be above 0 and at most {} m", manifest::CONTEXT_REACH_MAX_M));
-            }
-        }
-        if let Some(t) = &m.scene.terrain {
-            check(&mut out, "scene.terrain.path", &t.path);
-            if t.is_geotiff() {
-                if t.width.is_some() || t.height.is_some() {
-                    out.push("scene.terrain: width and height are for raw .f32 terrain; a GeoTIFF carries its own".into());
-                }
-                if let Some(crs) = t.crs.as_deref().filter(|crs| Crs::parse(crs).is_none()) {
-                    out.push(format!("scene.terrain.crs: '{crs}' is not supported; use one of {}", Crs::SUPPORTED));
-                }
-            } else {
-                match (t.width, t.height) {
-                    (Some(width), Some(height)) if width > 0 && height > 0 => {
-                        if let Some(full) = self.resolve(&t.path).filter(|p| p.exists()) {
-                            let expected = width as u64 * height as u64 * 4;
-                            let actual = std::fs::metadata(&full).map(|m| m.len()).unwrap_or(0);
-                            if actual != expected {
-                                out.push(format!("scene.terrain: {} is {actual} bytes, {width}x{height} f32 needs {expected}", t.path));
-                            }
-                        }
-                    }
-                    _ => out.push("scene.terrain: raw .f32 terrain needs a positive width and height".into()),
-                }
-                if t.crs.is_some() {
-                    out.push("scene.terrain.crs is for GeoTIFF terrain; raw .f32 terrain covers the extent".into());
-                }
             }
         }
         if let Some(mesh) = &m.scene.mesh {
@@ -447,27 +408,15 @@ impl Site {
             tv: m.tv.clone(),
             display: m.display.clone(),
             palette: m.palette.clone(),
-            mesh: m.scene.mesh.clone().map(|mesh| MeshInfo { mesh, extrude: m.scene.buildings.as_ref().is_none_or(|b| b.extrude) }),
+            mesh: m.scene.mesh.clone().map(|mesh| MeshInfo { mesh, extrude: m.scene.buildings.extrude }),
             attributions: attributions(&data_sources(self)),
         }
     }
 
-    /// The datasets layers may read: the scene's vector sources plus the manifest's `data`.
+    /// The datasets layers may read: the library's files, the wind's context, and known data by its kind.
     pub fn data(&self) -> BTreeMap<String, String> {
         let m = &self.manifest;
         let mut data = BTreeMap::new();
-        if let Some(b) = &m.scene.buildings {
-            data.insert("buildings".to_string(), b.path.clone());
-        }
-        if let Some(t) = &m.scene.trees {
-            data.insert("trees".to_string(), t.path.clone());
-        }
-        if let Some(t) = &m.scene.terrain {
-            data.insert("terrain".to_string(), t.path.clone());
-        }
-        if let Some(w) = &m.scene.water {
-            data.insert("water".to_string(), w.path.clone());
-        }
         if let Some(c) = &m.scene.context {
             data.insert("context".to_string(), c.path.clone());
         }
@@ -476,10 +425,10 @@ impl Site {
                 .iter()
                 .filter_map(|(id, d)| (d.source == model::DataSource::File).then(|| d.path.clone().map(|p| (id.clone(), p))).flatten()),
         );
-        // Known data is also found by its kind, whatever its id.
-        for (_, d) in m.data.iter().filter(|(id, d)| d.known.is_some_and(|k| k.id() != id.as_str())) {
-            if let (Some(kind), Some(path)) = (d.known, &d.path) {
-                data.entry(kind.id().to_string()).or_insert_with(|| path.clone());
+        // Known data is also found by its kind, whatever its id: the version in use.
+        for kind in model::KnownKind::ALL {
+            if let Some(path) = self.known_path(kind) {
+                data.insert(kind.id().to_string(), path.to_string());
             }
         }
         data
@@ -680,10 +629,7 @@ impl Site {
             m.scene.cell_m
         };
         let moved = moved || cell_m != m.scene.cell_m;
-        let raw_terrain = m.scene.terrain.as_ref().is_some_and(|t| {
-            let path = t.path.to_ascii_lowercase();
-            !(path.ends_with(".tif") || path.ends_with(".tiff"))
-        });
+        let raw_terrain = self.known_path(model::KnownKind::Terrain).is_some_and(|path| !is_geotiff(path));
         if moved && raw_terrain {
             return Err(invalid(
                 "the ground of this table is a height grid made for its current place and size, so the table cannot move; bring in the ground as a GeoTIFF first",

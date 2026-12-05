@@ -96,7 +96,7 @@ function cells(line: string): string[] {
   return out.map((c) => c.trim());
 }
 
-/** The site.json keys that name each path: scene.buildings, data.zones, a layer's settings. */
+/** The site.json keys that name each path: data.buildings, scene.context, a layer's settings. */
 function uses(manifest: Partial<SiteManifest> | null): Map<string, string[]> {
   const found = new Map<string, string[]>();
   const add = (path: unknown, where: string) => {

@@ -1229,7 +1229,7 @@ async fn the_ground_comes_from_free_elevation_when_asked() {
     assert!(report["issues"].as_array().unwrap().iter().any(|i| i["code"] == "source.elevation"), "{report}");
     table.event("site.changed").await;
     let site = mrs_site::Site::load(&dir).unwrap();
-    assert!(site.manifest.scene.terrain.as_ref().is_some_and(|t| t.path.ends_with(".tif")), "the ground is a GeoTIFF");
+    assert!(site.known_path(mrs_site::model::KnownKind::Terrain).is_some_and(|p| p.ends_with(".tif")), "the ground is a GeoTIFF");
     // Every tile was busy once and asked again.
     let asked = asked.lock().unwrap().clone();
     assert!(!asked.is_empty() && asked.len() % 2 == 0, "{asked:?}");
@@ -1630,7 +1630,7 @@ async fn undo_after_an_import_brings_the_earlier_data_back() {
     let mut editor = Surface::join(&host, "dev", None).await.unwrap();
     let buildings_path = |site: &std::path::Path| {
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap();
-        saved["scene"]["buildings"]["path"].as_str().unwrap().to_string()
+        saved["data"]["buildings"]["path"].as_str().unwrap().to_string()
     };
 
     let one = json!({ "type": "FeatureCollection", "features": [{ "type": "Feature", "properties": { "height": 9 }, "geometry": {

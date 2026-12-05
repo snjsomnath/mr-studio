@@ -45,3 +45,24 @@ fn roads_become_known_streets() {
     assert_eq!(doc["data"]["streets"]["known"], "streets");
     assert_eq!(doc["data"]["walkways"]["known"], "walkways");
 }
+
+#[test]
+fn scene_files_become_known_data() {
+    // Format 3 kept the files of buildings, terrain and trees in `scene`; format 4 has them in
+    // the library as known data, with their heights, and the scene keeps how it bakes them.
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = std::fs::read_to_string(repo.join("crates/mrs-host/tests/fixtures/earlier/format-2.json")).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let category = convert::categories(Some(&repo.join("packages/layers")), &repo.join("sites/sample"));
+    let report = convert::document(&mut doc, &category).unwrap().unwrap();
+    assert!(report.notes.iter().any(|n| n.contains("known data in the library")), "{:?}", report.notes);
+    let data = &doc["data"];
+    assert_eq!(data["buildings"]["known"], "buildings");
+    assert_eq!(data["buildings"]["height"]["column"], "height");
+    assert_eq!(data["terrain"]["known"], "terrain");
+    assert_eq!(data["terrain"]["cells"], serde_json::json!({ "columns": 100, "rows": 60 }));
+    assert_eq!(data["trees"]["known"], "trees");
+    let scene = &doc["scene"];
+    assert!(scene.get("buildings").is_none() && scene.get("terrain").is_none(), "{scene}");
+    assert_eq!(scene["trees"], serde_json::json!({ "crown_radius_m": 3.5 }));
+}

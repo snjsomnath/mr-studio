@@ -39,7 +39,8 @@ impl Site {
             if let Some(path) = &data.path {
                 match self.resolve(path) {
                     None => out.push(format!("{at}.path: '{path}' must be a relative path inside the site folder")),
-                    Some(full) if !full.exists() => out.push(format!("{at}.path: {path} does not exist")),
+                    // Data that stays on another computer is not here, and that is fine.
+                    Some(full) if !full.exists() && !data.local => out.push(format!("{at}.path: {path} does not exist")),
                     _ => {}
                 }
             }
@@ -53,6 +54,44 @@ impl Site {
             if let (DataSource::Feed, Some(feed)) = (data.source, &data.feed) {
                 out.extend(self.feed_problems(&at, feed));
             }
+            out.extend(self.raster_problems(&at, data));
+        }
+        for (kind, id) in &self.manifest.known {
+            match self.manifest.data.get(id) {
+                None => out.push(format!("known.{}: '{id}' is not in the library", kind.id())),
+                Some(d) if d.known != Some(*kind) => out.push(format!("known.{}: '{id}' is not known {}", kind.id(), kind.words())),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// A GeoTIFF's `crs`, and a raw `.f32` terrain's `cells`.
+    fn raster_problems(&self, at: &str, data: &super::Data) -> Vec<String> {
+        let mut out = Vec::new();
+        let path = data.path.as_deref().unwrap_or("");
+        let geotiff = crate::is_geotiff(path);
+        if let Some(crs) = data.crs.as_deref() {
+            if crate::Crs::parse(crs).is_none() {
+                out.push(format!("{at}.crs: '{crs}' is not supported; use one of {}", crate::Crs::SUPPORTED));
+            } else if !geotiff {
+                out.push(format!("{at}.crs is for a GeoTIFF that does not name its coordinate system"));
+            }
+        }
+        let raw = data.known == Some(super::KnownKind::Terrain) && !geotiff && data.path.is_some();
+        match (raw, data.cells) {
+            (false, Some(_)) => out.push(format!("{at}.cells is for raw .f32 terrain; a GeoTIFF carries its own size")),
+            (true, Some(super::Cells { columns: width, rows: height })) if width > 0 && height > 0 => {
+                if let Some(full) = self.resolve(path).filter(|p| p.exists()) {
+                    let expected = u64::from(width) * u64::from(height) * 4;
+                    let actual = std::fs::metadata(&full).map(|m| m.len()).unwrap_or(0);
+                    if actual != expected {
+                        out.push(format!("{at}: {path} is {actual} bytes, {width}x{height} f32 needs {expected}"));
+                    }
+                }
+            }
+            (true, _) => out.push(format!("{at}: raw .f32 terrain needs its size in cells: {{ \"columns\", \"rows\" }}")),
+            _ => {}
         }
         out
     }

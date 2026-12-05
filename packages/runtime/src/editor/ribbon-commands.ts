@@ -143,7 +143,7 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     'data.file': { run: () => addData(ed) },
     'data.open': { run: () => openDialog(ed, 'open-data') },
     // Data feeds live in Add data, From a web address (#841); the command stays for search and links.
-    'data.feed': { run: () => addData(ed, undefined, undefined, 'web') },
+    'data.feed': { run: () => addData(ed, [], undefined, 'web') },
     'media.picture': { run: () => void addMedia(ed, ['picture']) },
     'media.video': { run: () => void addMedia(ed, ['video']) },
     'media.sound': { run: () => void addMedia(ed, ['sound']) },

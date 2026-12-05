@@ -1,4 +1,4 @@
-import type { MediaKind } from '@mrstudio/sdk';
+import type { KnownKind, MediaKind } from '@mrstudio/sdk';
 
 /**
  * A table's media (#306): everything in its folder a layer can show, as `GET /api/media` lists
@@ -14,6 +14,14 @@ export interface MediaItem {
   bytes?: number;
   /** Named in site.json but not in the folder. */
   missing?: boolean;
+  /** The kind of known data it is (buildings, terrain…). */
+  known?: KnownKind;
+  /** Which version of its known data it is (`2035`). */
+  variant?: string;
+  /** Known data that is the version the table uses now. */
+  in_use?: boolean;
+  /** It stays on this computer. */
+  local?: boolean;
 }
 
 /** An online source as `/api/sources` lists it: never its key. */

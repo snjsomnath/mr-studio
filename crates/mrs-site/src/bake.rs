@@ -7,7 +7,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::geotiff::GeoRaster;
-use crate::{mesh, Crs, Projection, Site, SiteError};
+use crate::model::KnownKind;
+use crate::{is_geotiff, mesh, Crs, Projection, Site, SiteError};
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BakeStats {
@@ -40,9 +41,9 @@ pub fn bake(site: &Site) -> Result<(SceneData, BakeStats), SiteError> {
     let mut scene = SceneData::flat(grid);
     let mut stats = BakeStats::default();
 
-    if let Some(terrain) = &spec.terrain {
-        let path = site.resolve(&terrain.path).expect("validated");
-        if terrain.is_geotiff() {
+    if let Some((terrain, file)) = site.known_data(KnownKind::Terrain).zip(site.known_path(KnownKind::Terrain)) {
+        let path = site.resolve(file).expect("validated");
+        if is_geotiff(file) {
             let crs = terrain.crs.as_deref().and_then(Crs::parse);
             let raster = GeoRaster::read(&path, crs).map_err(|message| SiteError::Parse { path: path.clone(), message })?;
             let lowest = raster.data.iter().copied().filter(|v| v.is_finite()).fold(f32::INFINITY, f32::min);
@@ -64,14 +65,15 @@ pub fn bake(site: &Site) -> Result<(SceneData, BakeStats), SiteError> {
             if source.iter().any(|v| !v.is_finite()) {
                 return Err(SiteError::Parse { path, message: "terrain contains non-finite values".into() });
             }
-            let (width, height) = (terrain.width.expect("validated") as usize, terrain.height.expect("validated") as usize);
+            let cells = terrain.cells.expect("validated");
+            let (width, height) = (cells.columns as usize, cells.rows as usize);
             resample(&source, width, height, grid, &mut scene.dtm);
         }
     }
     // A surface model used as terrain has the buildings in it: take them out (#344).
-    if let (Some(terrain), Some(buildings)) = (&spec.terrain, &spec.buildings) {
-        if terrain.flatten_buildings {
-            let path = site.resolve(&buildings.path).expect("validated");
+    if let (Some(_), Some(buildings)) = (site.known_path(KnownKind::Terrain), site.known_path(KnownKind::Buildings)) {
+        if spec.terrain.flatten_buildings {
+            let path = site.resolve(buildings).expect("validated");
             let mut mask = vec![false; grid.len()];
             for feature in features(&path)? {
                 for polygon in polygons(&feature["geometry"]) {
@@ -92,9 +94,9 @@ pub fn bake(site: &Site) -> Result<(SceneData, BakeStats), SiteError> {
     }
     scene.dsm.copy_from_slice(&scene.dtm);
 
-    if let Some(water) = &spec.water {
-        let path = site.resolve(&water.path).expect("validated");
-        if water.is_geotiff() {
+    if let Some((water, file)) = site.known_data(KnownKind::Water).zip(site.known_path(KnownKind::Water)) {
+        let path = site.resolve(file).expect("validated");
+        if is_geotiff(file) {
             let crs = water.crs.as_deref().and_then(Crs::parse);
             let raster = GeoRaster::read(&path, crs).map_err(|message| SiteError::Parse { path: path.clone(), message })?;
             let width = grid.width as usize;
@@ -167,15 +169,17 @@ pub fn bake(site: &Site) -> Result<(SceneData, BakeStats), SiteError> {
         stats.mesh_coverage = covered as f32 / grid.len() as f32;
     }
 
-    if let Some(buildings) = &spec.buildings {
-        let path = site.resolve(&buildings.path).expect("validated");
+    if let Some(file) = site.known_path(KnownKind::Buildings) {
+        let path = site.resolve(file).expect("validated");
+        let heights = site.known_height(KnownKind::Buildings);
+        let usual = heights.metres.unwrap_or(KnownKind::Buildings.usual_height_m());
         for feature in features(&path)? {
-            let height = match number(&feature["properties"][&buildings.height_property]) {
-                _ if !buildings.extrude => 0.0,
-                Some(h) if h > 0.0 => h,
-                _ => {
-                    stats.buildings_without_height += 1;
-                    buildings.default_height_m
+            let height = match heights.read(&feature["properties"]) {
+                _ if !spec.buildings.extrude => 0.0,
+                Some(h) => h,
+                None => {
+                    stats.buildings_without_height += heights.metres.is_none() as usize;
+                    usual
                 }
             };
             let mut inside = false;
@@ -191,15 +195,16 @@ pub fn bake(site: &Site) -> Result<(SceneData, BakeStats), SiteError> {
         }
     }
 
-    if let Some(trees) = &spec.trees {
-        let path = site.resolve(&trees.path).expect("validated");
-        let radius = trees.crown_radius_m / grid.cell_m as f64;
+    if let Some(file) = site.known_path(KnownKind::Trees) {
+        let path = site.resolve(file).expect("validated");
+        let heights = site.known_height(KnownKind::Trees);
+        let radius = spec.trees.crown_radius_m / grid.cell_m as f64;
         for feature in features(&path)? {
             let Some(point) = feature["geometry"]["coordinates"].as_array().filter(|_| feature["geometry"]["type"] == "Point") else {
                 continue;
             };
             let (Some(lon), Some(lat)) = (point.first().and_then(Value::as_f64), point.get(1).and_then(Value::as_f64)) else { continue };
-            let height = number(&feature["properties"][&trees.height_property]).filter(|h| *h > 0.0).unwrap_or(trees.default_height_m);
+            let height = heights.of(&feature["properties"], KnownKind::Trees.usual_height_m());
             let (east, north) = projection.to_local(lon, lat);
             let (col, row) = grid.local_to_cell(east, north);
             if fill_disc(col, row, radius, height as f32, &mut scene) {
@@ -225,15 +230,6 @@ pub(crate) fn features(path: &Path) -> Result<Vec<Value>, SiteError> {
         Value::Array(features) => Ok(features),
         _ => Err(SiteError::Parse { path: path.to_path_buf(), message: "expected a GeoJSON FeatureCollection".into() }),
     }
-}
-
-fn number(value: &Value) -> Option<f64> {
-    match value {
-        Value::Number(n) => n.as_f64(),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
-    }
-    .filter(|v| v.is_finite())
 }
 
 /// The polygons of a Polygon or MultiPolygon geometry, each a list of rings.
