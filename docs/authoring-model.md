@@ -10,6 +10,8 @@ Agreed with Sanjay on 2026-12-05 as the direction. **It is not built yet.** Toda
 
 **Why:** to remove ambiguity. Every concept has one name, one definition, one type in the code and one inspector in the editor.
 
+**The test for every change:** fewer clicks and clearer steps, with no capability lost. Every feature built so far has a place in this model (the living copy lists each one); a change that removes a capability without a replacement is not accepted.
+
 ## The things
 
 | Thing | What it is | What it holds | Chalmers example |
@@ -118,6 +120,28 @@ A few settings belong to where an item sits, not to the item: how long a slide s
 - The ribbon has two adding buttons: **Add data** (fills the library, many files at once) and **New layer** (from data you have, or from a question such as "Where does the sun fall?", which creates the analysis and its layer together).
 - A picker inside a layer lists library data; adding from a picker adds to the library and fills the picker. It never creates a layer.
 - Building a table goes: known data, then analyses, then everything else.
+
+## Edge-case rules
+
+From the stress test of 2026-12-05 (44 cases across structure, data, the other tables and MCP):
+
+1. **No cycles.** A group can never contain itself, directly or through reuse.
+2. **Drawn once.** A layer that is already on (in Base, At rest or another member) is not drawn a second time.
+3. **Reuse asks.** Changing the structure of a reused item asks "everywhere or only here"; only here makes a separate copy first. Deleting a reused item lists its places.
+4. **Variants of known data.** "Buildings: today" and "Buildings: 2035" are two variants of one kind. An analysis picks a variant; comparing them is a reveal of two analysis layers.
+5. **Needs name columns,** such as building heights, and offer a fix (storeys, OSM levels, one height).
+6. **The table itself is known data** (outline and extent), so a grid or edge glow has something to draw.
+7. **Tools run alongside.** A layer marked "Runs alongside" (sketch, spotlight) stays on over whatever is open. Otherwise one item is open at a time, over Base and At rest.
+8. **Settings of the place** are opacity, volume, timing, transition and the table time on entry (date and hour, which are table state, not a layer's look).
+9. **At rest may hold one slideshow** as an attract loop. Base holds layers only.
+10. **Data can stay on this computer** (licensed data such as SGU): never shared, exported or committed.
+11. **Visitor data has a lifetime:** this session (cleared at idle reset) or kept.
+12. **Groups below their minimum** (a slideshow with one slide) are flagged by the readiness check, not removed.
+13. **No slideshow directly inside a slideshow** for now; a reveal or a set inside one is fine.
+14. **Plugins are top-level** unless they declare they can be nested. The TV and phones follow the member that is showing.
+15. **A layer can have its own steps** (masterplan phases). Inside a slideshow, Next plays the layer's steps first, then moves on, as PowerPoint plays a slide's animations.
+
+Out of scope or impossible: 3D extrusion or a camera (the table is 2D top-down), different views for different people on one table, branching stories (deferred with a Choice arrangement), combining items live during Present (deferred), and changing the physical model.
 
 ## Architecture
 
