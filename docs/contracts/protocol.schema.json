@@ -1468,6 +1468,14 @@
             }
           ],
           "description": "How the controller shows the layer's legend (#660). Without it, `auto`."
+        },
+        "info": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InfoBox"
+          },
+          "description": "\"How this works\", written for this table (#1024): boxes of a heading and text, such as\n\"What you are seeing\" or \"Built on\". When there are any, they replace the layer's own.",
+          "maxItems": 6
         }
       },
       "description": "The button that opens a layer on the controller: the words and icon the site's\nauthor chose for it, and where on the controller it sits."
@@ -1503,6 +1511,27 @@
         }
       ],
       "description": "How much of a layer's legend the controller shows (#660)."
+    },
+    "InfoBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        }
+      },
+      "required": [
+        "title",
+        "text"
+      ],
+      "description": "One box of a layer's \"How this works\" (#1024): a heading and plain text, where links and\nDOIs become links."
     },
     "Steps": {
       "type": "object",

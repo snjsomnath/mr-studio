@@ -56,5 +56,7 @@
   "south": "söder",
   "south-west": "sydväst",
   "west": "väster",
-  "north-west": "nordväst"
+  "north-west": "nordväst",
+  "What a person standing at the red dot can see: the yellow area is in view, the buildings and trees it reaches are lit, and the line behind shows where they walked.": "Vad en person som står vid den röda pricken kan se: det gula området syns, husen och träden som nås lyses upp, och linjen bakom visar var personen gått.",
+  "180 sight lines are cast from the viewer against the building footprints and tree crowns, within a 120° field of view or all round, up to 200 m. The visible area is the shape they enclose, an isovist.": "180 siktlinjer dras från betraktaren mot husens fotavtryck och trädkronorna, inom ett synfält på 120° eller runt om, upp till 200 m. Det synliga området är formen de omsluter, en isovist."
 }

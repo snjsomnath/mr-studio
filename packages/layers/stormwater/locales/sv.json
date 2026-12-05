@@ -34,5 +34,7 @@
   "Rain sound": "Regnljud",
   "A recording that loops while it rains, louder in heavier rain and silent when the rain stops. It fades out when the layer closes. A sound of the table's, such as rain.mp3.": "En inspelning som spelas i slinga medan det regnar, starkare i kraftigare regn och tyst när regnet upphör. Den tonar ut när lagret stängs. Ett av bordets ljud, till exempel rain.mp3.",
   "No sound": "Inget ljud",
-  "Rain sound volume": "Regnljudets volym"
+  "Rain sound volume": "Regnljudets volym",
+  "Rain running off roofs and slopes during a cloudburst. Moving drops show running water: teal where it barely moves, blue as it runs, white where it is fast. Blue on the ground is water gathering; the deeper the blue, the deeper the pool.": "Regn som rinner av tak och sluttningar under ett skyfall. Rörliga droppar visar rinnande vatten: turkos där det knappt rör sig, blått när det rinner, vitt där det går fort. Blått på marken är vatten som samlas; ju mörkare blått, desto djupare.",
+  "A real-time shallow-water model (the local inertial form used by LISFLOOD-FP) on the table's terrain and buildings, with friction by surface. Roofs drain at their nearest wall; ground soaks up rain by its surface and soil where the table has that data, and more under trees. There are no pipes or drains beyond those drawn on the table.": "En vattenmodell för grunt vatten i realtid (den lokala tröghetsformen som LISFLOOD-FP använder) på bordets terräng och hus, med friktion efter underlag. Taken avvattnas vid närmaste vägg; marken suger upp regn efter underlag och jord där bordet har de uppgifterna, och mer under träd. Det finns inga ledningar eller brunnar utöver dem som ritats på bordet."
 }

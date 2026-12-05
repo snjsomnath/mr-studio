@@ -27,6 +27,8 @@ export type Home =
   | 'dialog:palette'
   /** A gallery or toggle on the Design ribbon */
   | 'ribbon:design'
+  /** A toggle on the Present ribbon */
+  | 'ribbon:present'
   /** The Format pane of a selected layer, map life or item */
   | 'format:layer'
   /** The Button section of a layer's Format pane */
@@ -62,6 +64,7 @@ export const SETTINGS = {
   'controller.loop': { label: 'Welcome loop', owner: 'table', home: 'dialog:welcome' },
   'controller.phones': { label: 'Phones can switch layers', owner: 'table', home: 'dialog:welcome' },
   'controller.two': { label: 'Two layers at once', owner: 'table', home: 'dialog:welcome' },
+  'controller.how': { label: 'Show how each layer works when it opens', owner: 'table', home: 'ribbon:present' },
   'controller.about': { label: 'The table’s About page on the controller', owner: 'table', home: 'dialog:welcome' },
   'controller.credits': { label: 'Who made the table (credits)', owner: 'table', home: 'dialog:welcome' },
   'controller.languages': { label: 'Languages for visitors', owner: 'table', home: 'dialog:welcome' },
@@ -84,6 +87,7 @@ export const SETTINGS = {
   'button.words': { label: 'A button’s name, description and group', owner: 'button', home: 'format:button' },
   'button.icon': { label: 'A button’s icon', owner: 'button', home: 'format:button' },
   'button.credit': { label: 'A layer’s credit line on the controller', owner: 'button', home: 'format:button' },
+  'button.info': { label: 'How this works: what visitors read about a layer', owner: 'button', home: 'format:button' },
   'button.legend': { label: 'How a layer’s legend shows on the controller', owner: 'button', home: 'format:button' },
   'button.side': { label: 'A button’s side of the controller', owner: 'button', home: 'format:button' },
   'button.hidden': { label: 'A button on the controller or not', owner: 'button', home: 'list:eye' },

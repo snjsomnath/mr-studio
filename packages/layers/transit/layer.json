@@ -3,7 +3,7 @@
   "id": "transit",
   "name": "Public transport",
   "description": "Trams, buses, trains and ferries on their routes, simulated or from a live feed",
-  "about": {"purpose": "Shows trams, buses, trains and ferries on their routes, simulated or live, so people see how the site is served.", "questions": ["How well is the site served by public transport?"], "pairs_with": ["mobility", "cars", "street-life"], "limits": ["Live vehicles need a Västtrafik key in Sources and keys"]},
+  "about": {"purpose": "Shows trams, buses, trains and ferries on their routes, simulated or live, so people see how the site is served.", "questions": ["How well is the site served by public transport?"], "pairs_with": ["mobility", "cars", "street-life"], "limits": ["Live vehicles need a Västtrafik key in Sources and keys"], "seeing": "Trams, buses, trains and ferries moving along their lines, in their line colours, with stops.", "method": "Vehicles either run a made-up timetable on the table's lines or follow a live feed of real positions when the table has one."},
   "icon": "tram",
   "category": "ambient",
   "controls": [

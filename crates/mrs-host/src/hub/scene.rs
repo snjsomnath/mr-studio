@@ -133,6 +133,14 @@ pub(super) fn button_patch(mut button: LayerButton, patch: &Value) -> Result<Lay
             };
             continue;
         }
+        if key == "info" {
+            button.info = match value {
+                Value::Null => Vec::new(),
+                Value::Array(_) => serde_json::from_value(value.clone()).map_err(|e| format!("button.info: {e}"))?,
+                _ => return Err("button.info must be a list of { title, text } or null".into()),
+            };
+            continue;
+        }
         if key == "hidden" {
             button.hidden = match value {
                 Value::Null => false,
@@ -701,6 +709,14 @@ mod tests {
         assert!(dev("scene.set", json!({ "layer": "wind", "button": { "credit": "x".repeat(201) } })).is_err());
         dev("scene.set", json!({ "layer": "wind", "button": { "credit": null, "legend": null } })).unwrap();
         assert_eq!(layer(&hub, "wind")["button"]["credit"], Value::Null);
+        // How this works, written in the editor (#1024).
+        let info = json!([{ "title": "What you are seeing", "text": "Air" }, { "title": "Built on", "text": "doi:10.1/x" }]);
+        dev("scene.set", json!({ "layer": "wind", "button": { "info": info } })).unwrap();
+        assert_eq!(layer(&hub, "wind")["button"]["info"][1]["title"], "Built on");
+        assert!(dev("scene.set", json!({ "layer": "wind", "button": { "info": [{ "title": "", "text": "x" }] } })).is_err());
+        assert!(dev("scene.set", json!({ "layer": "wind", "button": { "info": [{ "text": "x" }] } })).is_err());
+        dev("scene.set", json!({ "layer": "wind", "button": { "info": null } })).unwrap();
+        assert_eq!(layer(&hub, "wind")["button"]["info"], Value::Null);
     }
 
     #[test]
