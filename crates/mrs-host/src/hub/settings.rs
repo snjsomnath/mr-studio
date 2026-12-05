@@ -748,7 +748,7 @@ mod tests {
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
         let find = |used: &Value, source: &str| used["sources"].as_array().unwrap().iter().find(|s| s["source"] == source).cloned();
         assert!(find(&dev("site.sources", json!({})).unwrap(), "mapbox").is_none());
-        dev("scene.set", json!({ "layer": "basemap", "params": { "style": "source", "source": "mapbox" } })).unwrap();
+        dev("layer.update", json!({ "layer": "basemap", "patch": { "settings": { "style": "source", "source": "mapbox" } } })).unwrap();
         let mapbox = find(&dev("site.sources", json!({})).unwrap(), "mapbox").unwrap();
         assert_eq!(mapbox["layers"][0]["id"], "basemap");
     }

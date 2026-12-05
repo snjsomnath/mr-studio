@@ -126,8 +126,17 @@ impl Hub {
             }
         }
         for run in groups.iter_mut() {
-            if let Some(old) = inner.groups.iter().find(|old| old.id == run.id && old.group == run.group && old.state.top == run.state.top) {
-                *run = old.clone();
+            // A group edited while it plays keeps playing, with its new members and settings.
+            if let Some(old) = inner.groups.iter().find(|old| old.id == run.id && old.state.kind == run.state.kind) {
+                let count = run.state.members.len();
+                run.state.active = old.state.active;
+                run.state.by = old.state.by.clone();
+                run.state.on = old.state.on.clone();
+                run.state.step = old.state.step.clone().filter(|_| count > 0).map(|mut step| {
+                    step.count = count;
+                    step.index = step.index.min(count - 1);
+                    step
+                });
             }
         }
         // Who shows a layer must still be there.

@@ -29,7 +29,7 @@ impl Hub {
                     return Err(format!("'{id}' is a layer drawn by its package; give the new layer another id"));
                 }
                 model.layers.insert(id.clone(), mrs_site::model::Layer { settings: old.settings, hide_controls: old.hide_controls, sound: old.sound, covers_map: old.covers_map, ..made });
-                self.saving_later(who, format!("Saved the layer {name}"), Site::model_keys(&model)?)?;
+                self.saving_later(who, format!("Saved the layer {name}"), Site::changed_keys(&inner.model, &model)?)?;
                 inner.model = model;
                 let manifest = def.manifest.clone();
                 let mut next = (*catalog).clone();
@@ -74,7 +74,7 @@ impl Hub {
                 }
                 let mut model = inner.model.clone();
                 let name = model.layers.remove(id).and_then(|l| l.card.name).unwrap_or_else(|| id.to_string());
-                self.saving_later(who, format!("Deleted the layer {name}"), Site::model_keys(&model)?)?;
+                self.saving_later(who, format!("Deleted the layer {name}"), Site::changed_keys(&inner.model, &model)?)?;
                 inner.model = model;
                 let mut next = (*catalog).clone();
                 next.remove(at);
@@ -127,6 +127,7 @@ impl Hub {
                 if !gone {
                     return Err(format!("this table has no dataset '{name}' of its own"));
                 }
+                inner.model.data.remove(&name);
                 let info = {
                     let mut info = self.info.write();
                     info.data.remove(&name);
@@ -173,6 +174,7 @@ impl Hub {
                     None => feeds.remove(&name),
                 };
                 let value = self.site.data_with_feeds(&feeds).map_err(|e| format!("feeds: {e}"))?;
+                inner.model.data = data_of(&value);
                 self.saving_later(who, summary, vec![("data", value)])?;
                 let info = {
                     let mut info = self.info.write();
@@ -207,6 +209,7 @@ impl Hub {
                 let path = self.site.resolve(&relative).ok_or("the venue list must be inside the table")?;
                 feed.venues = Some(relative);
                 let value = self.site.data_with_feeds(&feeds).map_err(|e| format!("feeds: {e}"))?;
+                inner.model.data = data_of(&value);
                 self.saving(who, format!("Placed the venues of the feed {name}"), || {
                     if let Some(dir) = path.parent() {
                         std::fs::create_dir_all(dir).map_err(|source| SiteError::Io { path: dir.to_path_buf(), source })?;
@@ -225,6 +228,11 @@ impl Hub {
             other => Err(format!("unknown method '{other}'")),
         }
     }
+}
+
+/// The library as a `data` key of site.json holds it.
+fn data_of(value: &Option<Value>) -> std::collections::BTreeMap<String, mrs_site::model::Data> {
+    value.clone().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -249,9 +257,10 @@ mod tests {
         assert_eq!(event["p"]["manifest"]["custom"]["look"][0]["props"]["color"], "@warm");
         assert!(hub.welcome(0)["manifests"].as_array().unwrap().iter().any(|m| m["id"] == "heat-walk"), "offered to new surfaces");
 
-        let added = dev("scene.add", json!({ "use": "custom:heat-walk" })).unwrap();
-        assert_eq!(added["id"], "heat-walk");
-        dev("scene.set", json!({ "layer": "heat-walk", "params": { "width": 6 } })).unwrap();
+        // Saved into the library; placed on the controller, it plays.
+        dev("group.move", json!({ "ref": "heat-walk", "to": { "in": "top" } })).unwrap();
+        assert_eq!(layer(&hub, "heat-walk")["top"], true);
+        dev("layer.update", json!({ "layer": "heat-walk", "patch": { "settings": { "width": 6 } } })).unwrap();
         // Restyling keeps the instance and the params its controls still take.
         dev("custom.save", json!({ "id": "heat-walk", "recipe": recipe("#ff8800") })).unwrap();
         assert_eq!(layer(&hub, "heat-walk")["params"]["width"], 6.0);
@@ -259,7 +268,7 @@ mod tests {
         assert_eq!(saved.manifest.layers["heat-walk"].look[0].props["color"], "#ff8800");
 
         assert!(dev("custom.remove", json!({ "id": "heat-walk" })).unwrap_err().contains("uses it"));
-        dev("scene.remove", json!({ "layer": "heat-walk" })).unwrap();
+        dev("place.remove", json!({ "ref": "heat-walk", "at": { "in": "top" } })).unwrap();
         dev("custom.remove", json!({ "id": "heat-walk" })).unwrap();
         assert!(!Site::load(&hub.site.dir).unwrap().manifest.layers.contains_key("heat-walk"));
         assert!(dev("custom.save", json!({ "id": "sunlight", "recipe": recipe("#ffffff") })).unwrap_err().contains("core layer"));
@@ -281,7 +290,7 @@ mod tests {
             .find(|id| id.as_str().unwrap().starts_with("coolpaths"))
             .unwrap()
             .clone();
-        dev("scene.remove", json!({ "layer": coolpaths })).unwrap();
+        dev("layer.remove", json!({ "layer": coolpaths })).unwrap();
         dev("data.remove", json!({ "name": "walkways" })).unwrap();
         assert!(!hub.site().data.contains_key("walkways"));
         assert!(!Site::load(&hub.site.dir).unwrap().manifest.data.contains_key("walkways"));

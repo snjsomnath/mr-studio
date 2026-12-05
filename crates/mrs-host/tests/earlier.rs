@@ -65,10 +65,15 @@ async fn tables_saved_by_earlier_versions_still_open() {
         // Every layer it had is in the scene, and the base map is there whichever format it came from.
         let info: Value = reqwest::get(format!("http://{}/api/info", host.addr)).await.unwrap().json().await.unwrap();
         assert_eq!(info["site"]["name"], before["name"], "{name}");
-        let plan = host.state.site.manifest.plan().unwrap();
-        let scene: Vec<String> = plan.layers.iter().map(|l| l.r#use.clone()).collect();
+        let scene: Vec<String> = host.state.site.uses().into_iter().map(|(used, _)| used).collect();
         for layer in before["layers"].as_array().unwrap() {
             let used = layer["use"].as_str().unwrap();
+            if used == "slideshow" {
+                // A slideshow is a group now, not a layer.
+                let groups = &host.state.site.manifest.groups;
+                assert!(groups.values().any(|g| g.kind == mrs_site::model::GroupKind::Slideshow), "{name}: the slideshow is gone");
+                continue;
+            }
             assert!(scene.iter().any(|s| s == used), "{name}: the layer '{used}' is gone from {scene:?}");
         }
         assert!(scene.iter().any(|s| s == "basemap"), "{name}");
@@ -86,7 +91,7 @@ async fn tables_saved_by_earlier_versions_still_open() {
         host.shutdown().await;
         let again = mrs_site::Site::load(&dir).unwrap_or_else(|e| panic!("{name} does not open after a save: {e}"));
         assert_eq!(again.manifest.name, "Opened again");
-        assert_eq!(again.manifest.plan().unwrap().layers.len(), scene.len(), "{name}");
+        assert_eq!(again.uses().len(), scene.len(), "{name}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
