@@ -60,9 +60,10 @@ export function playTap(volume: number): void {
   note(ctx, ctx.currentTime, 880, 620, 0.09, 0.25 * volume);
 }
 
-/** The opening's music the table asks for (`table.intro_sound`), else the grand reveal. */
-export function openingSoundOf(table: { intro_sound?: unknown } | null | undefined): OpeningSound {
-  return isOpeningSound(table?.intro_sound) ? table.intro_sound : DEFAULT_OPENING_SOUND;
+/** The opening's music the table's sound mix asks for (`table.sound.intro`), else the grand reveal. */
+export function openingSoundOf(table: { sound?: { intro?: unknown } } | null | undefined): OpeningSound {
+  const intro = table?.sound?.intro;
+  return isOpeningSound(intro) ? intro : DEFAULT_OPENING_SOUND;
 }
 
 /** Plays the opening's music now, for a build `buildMs` long. The editor's preview uses it too. */
@@ -84,7 +85,9 @@ export function tableSounds(store: Store): { opened(buildMs?: number): void } {
   return {
     opened(buildMs = DEFAULT_LENGTH_MS) {
       quietUntil = performance.now() + QUIET_AFTER_OPENING_MS;
-      playOpening(openingSoundOf(store.state.site.table as { intro_sound?: unknown } | null), volume(), buildMs);
+      const table = store.state.site.table as { sound?: { intro?: unknown; volume?: number } } | null;
+      if (table?.sound?.intro === 'none') return;
+      playOpening(openingSoundOf(table), volume() * (table?.sound?.volume ?? 1), buildMs);
     },
   };
 }

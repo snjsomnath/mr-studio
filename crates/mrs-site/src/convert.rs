@@ -144,6 +144,12 @@ pub fn document(doc: &mut Value, category: Category) -> Result<Option<Report>, S
             object.insert(key, value);
         }
     }
+    // The opening's music is part of the table's mix now (`table.sound.intro`).
+    if let Some(table) = object.get_mut("table").and_then(Value::as_object_mut) {
+        if let Some(intro) = table.remove("intro_sound") {
+            table.entry("sound").or_insert_with(|| Value::Object(Map::new())).as_object_mut().map(|mix| mix.insert("intro".into(), intro));
+        }
+    }
     object.insert("format".into(), FORMAT.into());
     Ok(Some(Report { from, notes }))
 }
@@ -424,6 +430,7 @@ impl Converter<'_> {
             }
             None => {
                 layer.package = Some(instance.r#use.clone());
+                layer.sound = sound_of(&instance.r#use, &mut layer.settings);
                 None
             }
         };
@@ -753,4 +760,17 @@ fn leave_out_retired(document: &mut Value) -> Vec<String> {
         }
     }
     said
+}
+
+/// The sound a layer's package played from its own settings (`sound` and `soundVolume`, #998),
+/// as its Sound tab has it now; those settings are taken out. The wind and the rain play as loud
+/// as their values say; the street life plays while it shows.
+fn sound_of(package: &str, settings: &mut Map<String, Value>) -> Option<crate::model::Sound> {
+    if !matches!(package, "wind" | "stormwater" | "street-life") {
+        return None;
+    }
+    let file = settings.remove("sound").and_then(|v| v.as_str().map(str::to_string)).filter(|f| !f.trim().is_empty());
+    let volume = settings.remove("soundVolume").and_then(|v| v.as_f64());
+    let when = (package != "street-life").then_some(crate::model::SoundWhen::Value);
+    file.map(|file| crate::model::Sound { play: crate::model::SoundPlay::File(file), when, volume, reach_m: None })
 }

@@ -544,8 +544,6 @@ struct Saved {
 #[derive(Debug, Clone)]
 struct GroupRun {
     id: String,
-    /// As site.json has it.
-    group: Group,
     state: GroupState,
 }
 

@@ -1,6 +1,6 @@
 # Presentation contract
 
-Status: **mostly built** (proposed 2026-11-23, reviewed 2026-11-27). The site.json fields are in site format 3 (#70): `button.group`, `button.order`, `steps` (with `sequence`) and `table.ribbons` are stored, validated and sent to surfaces. Each part marked built is in the app; anything not marked is still a proposal.
+Status: **mostly built** (proposed 2026-11-23, reviewed 2026-11-27). The site.json fields are in site format 4 (docs/authoring-model.md): the controller's list (`top`, `labels`), the groups and `table.ribbons` are stored, validated and sent to surfaces. Each part marked built is in the app; anything not marked is still a proposal.
 
 MR Studio has three surfaces for visitors: the **controller** beside the table, the **table** (the projected map) and the **phones**. The map is clean and mostly visual. Words and controls live on the controller and the phones. This contract is the one vocabulary they all read, so that each new feature is something every layer fills in, not a screen built by hand for one site. It comes from the Chalmers campus demo controller (`Nodal-Works/interactive_map`), reviewed in #74–#78 and #43.
 
@@ -54,32 +54,30 @@ The remaining `panels` (built) are laid out under the zones, as today.
 
 ## 3. Steps: one model for "Next"
 
-**Built (#43, 2026-11-23):** `layer.step`, `layer.play` and `layer.substeps` on the host, `state.step` and `state.shown_by`, `ctx.steps` in the SDK, and the editor's Slides list. The live position is `state.step`, because `state.steps` holds the site.json settings. Details are in [session.md](session.md), Steps. The controller's ◀ ▶ and counter come with the stage (#76).
+**Built (#43, rebuilt #1028):** a slideshow is a group (docs/authoring-model.md). Its members are layers, sets or reveals shown one at a time; each member's place holds its timing (`seconds`), how it comes in (`transition`, `transition_s`), what Next does after its own steps (`then`), the table time it sets (`time`) and its `volume`. The live position is the group's `step` (session.md, Groups play).
 
-**Built (controller, 2026-11-23):** a layer with `state.step` gets a step strip in the centre: ◀, play or pause and ▶ (`layer.step`, `layer.play`), the counter, the step's title (or the shown layer's name), its line and its source, and the sub-steps as a row of names with the current one marked. ← and → (and Page Up and Page Down, for a clicker) move the open layer's steps, and Shift+→ skips. A layer a slideshow shows (`shown_by`) is part of the slideshow: its button gets a dashed ring instead of being pressed, it is not a second open layer, Reset and opening another layer close the slideshow and the host takes the shown layer off with it, and pressing its own button takes it out of the slideshow, which closes. A slideshow made of layers hides its old slide controls and its panel.
+**Built (controller):** an open slideshow, or a layer with steps of its own, gets a step strip in the centre: ◀, play or pause and ▶ (`group.step` and `group.play`, or `layer.step` and `layer.play`), the counter, the shown member's card (its name, caption and source), and its own steps as a row of names with the current one marked. ← and → (and Page Up and Page Down, for a clicker) move the open item's steps, and Shift+→ skips. A layer the slideshow shows (`by`) is part of it: its button gets a dashed ring instead of being pressed, it is not a second open layer, and Reset or opening another item closes the slideshow. The controller, the TV pages that follow the table and the guide's phone all follow the member that is showing.
 
 Slideshow slides, category reveals and staged builds (the Campus Vision phases) are all **steps**. Every advance input sends the same host request, so all of them behave the same: the controller's ◀ ▶, phone buttons, keyboard arrows, a presentation clicker and an optional tap on the table.
 
 ```
-layer.step { layer, to: "next" | "previous" | "first" | "skip" | "all" | number }   // host request
-layer.play { layer, playing }
-state.step = { index, count, sub?: { index, count }, playing, title?, description?, source?, titles? }
+group.step { group, to: "next" | "previous" | "first" | "skip" | number }   // a slideshow
+group.play { group, playing }
+layer.step { layer, to: "next" | "previous" | "first" | "all" | number }    // a layer's own steps
+layer.steps { layer, count, titles? }                                      // the layer says how many it has (ctx.steps.define)
 ```
 
-A layer that has steps declares how it moves through them:
+A slideshow's settings say how it moves:
 
 ```jsonc
-"steps": {
-  "mode": "manual",            // manual | timed. The Chalmers slideshow is manual.
-  "loop": true,                // after the last step, back to the first
-  "reveal": "then-next"        // after a step's last sub-step, Next "stop"s or moves on ("then-next", the default)
-}
+"groups": { "tour": { "kind": "slideshow",
+  "members": [ { "ref": "today" }, { "ref": "masterplan", "place": { "then": "stop" } }, { "ref": "sun", "place": { "time": { "hour": 9 } } } ],
+  "settings": { "advance": "tap", "loop": true, "transition": "fade", "transition_s": 0.6, "then": "then-next" } } }
 ```
 
-- **Sub-steps** reveal parts of one step: the categories of an attribute, or the elements of a staged build. Next moves to the next sub-step, and its legend item is highlighted. When the sub-steps are done, `reveal` decides whether Next stops or moves on to the next step. Shift+→ or a long press always skips to the next step.
-- **Auto** plays the sub-steps at a set interval (1.4 s in the demo), or each one when its animation ends (staged builds), and stops at the end.
-- **Timed** mode moves on after each step's `duration_s`, but never while sub-steps are still to come.
-- The slideshow template (#43) stores its steps as references to other layer instances (format 3 sequences, #70), each with its transition, duration and "Next behaviour".
+- **A layer's own steps** reveal parts of one slide: the categories of an attribute, or the phases of a masterplan. They play before Next moves on. When they are done, `then` decides whether Next stops or moves on to the next member. Shift+→ or a long press always skips to the next member.
+- **Timer** (`advance: "timer"`) moves on after each place's `seconds` (default 8 s), playing own steps 1.4 s apart first.
+- A member whose place is `on: false` is passed over.
 - The step counter, legend and Retry go on the controller, never on the table.
 
 ## 4. Ribbon: the projector's blank space
@@ -113,7 +111,7 @@ A layer that has steps declares how it moves through them:
 - `"build"`, the default (also when `intro` is missing, #697): the place builds itself on a dark table from its own `roads`, `walkways`, `buildings` and `trees` datasets, so every table has it without authoring. It opens with a short quiet start (the first 0.8 s at normal, #790; trimmed in #816): the table stays dark while the music comes in and a warm light traces the table's border, two sparks running from the middle of the front edge round both ways to meet at the back. The border then breathes up with the music, flares as the dark lifts and fades as the ambient glow takes over. The build follows the music, and the dark lifts once the place is whole (4.15 s into a normal build, 75% of it), so the chord lands on a finished place and rings for about five seconds: it starts with the harp's first note and gathers speed with it (progress follows time to the power 1.6 up to the lift, starting a third of the way along that curve since #816, so the streets set off at once), each harp note landing as the build reaches its share. Over 5.5 s the streets trace in as light lines from the middle of the site outwards (the first 45%), each with a soft spark of light at its tip, the buildings fill in with a brief bright edge (30 to 70%) and the trees pop in as dots (55 to 80%); then the dark lifts, a warm wave of light runs out from the middle (from just before the lift to 1.1 s after it, #784) and the layers at rest fade in as `"fade"` does. The opening ends with the build: the sun's sweep that followed it (#775) was taken out (#816). Through a projector calibration the build is drawn into the map, so it is draped on the model and seen through the projector's camera like the layers, landing on roofs and slopes (#997); the border's light is drawn around the model's calibrated edge, where the ambient glow then takes over. Without a calibration it is a canvas over the flat map. A table without streets or buildings fades instead, as does a page in a browser set to reduce motion. In the app the computer's reduce-motion setting (Windows: Animation effects) is ignored on the table, the TV and the controller (#808): it belongs to the desktop, and a table that should stay calm sets `"fade"`.
 - `"fade"`: the table starts empty on its background and the layers at rest come in one after another, bottom first: 0.6 s of nothing, then a new layer every 0.85 s, each taking 3 s. Within a layer each part it drew (a field, a set of shapes, a canvas, a decoration) starts a little after the one before, so the base map's ground, water, streets and buildings build up in turn. Through a projector calibration the model's picture takes each layer's share. The ribbons and the ambient glow come in last, over 1.2 s. A layer opened while it plays shows at once.
 - `"zoom"` (#446): the map at rest jumps two zoom steps out over the surroundings, holds 0.9 s and eases back in over 6.5 s. Through a projector calibration the model's picture grows into place instead.
-- **Music (#784).** Whichever opening plays, the table's speakers play its music, made live with Web Audio (no file) and timed to the build so its big moment lands as the dark lifts. `table.intro_sound` picks one: `"reveal"`, the default (a long swell on the dominant and a rising harp run, then a cadence into a low, warm A flat chord, a soft low boom and falling bells at the reveal; #790 moved it down a fourth from D flat and voiced it low and open), `"bloom"` (one warm chord struck at once, mellowing while the place builds, like a computer starting) or `"sunrise"` (a hushed chord that opens into the home chord at the reveal). It plays at `display.sounds` and only while the controller's sound is on, like the other interface sounds.
+- **Music (#784).** Whichever opening plays, the table's speakers play its music, made live with Web Audio (no file) and timed to the build so its big moment lands as the dark lifts. `table.sound.intro` picks one (or `"none"` for silence): `"reveal"`, the default (a long swell on the dominant and a rising harp run, then a cadence into a low, warm A flat chord, a soft low boom and falling bells at the reveal; #790 moved it down a fourth from D flat and voiced it low and open), `"bloom"` (one warm chord struck at once, mellowing while the place builds, like a computer starting) or `"sunrise"` (a hushed chord that opens into the home chord at the reveal). It plays at `display.sounds` times `table.sound.volume`, and only while the controller's sound is on, like the other interface sounds.
 - **Length (#775).** `table.intro_length` is `"short"` (a 3.3 s build), `"normal"` (5.5 s, the default) or `"long"` (8 s). The music's quiet lead-in was trimmed by 2 s at normal, and by the same share at the others, in #816. The music keeps time with it, so its big moment still lands as the dark lifts.
 - **The other screens in step (#775).** The controller's layer buttons go out with the table's curtain and come back top to bottom, both rails together, as the dark lifts; a touch on the controller brings them back at once. When Present opens the controller it does the same with the table's first opening (once per window, not when the page reloads). A joined phone pulses once with a warm light at the same moment. They follow the table's timing (`opening-time.ts`); nothing is sent for it.
 - **The curtain (#775).** The projector never cuts to white, black or the last visitor's layer. The table starts black (the window's own background and the page's) and stays under a dark curtain until its opening starts. A replay closes the curtain first over 0.7 s: the idle reset tells every screen (host event `table.curtain { ms }`) and puts the table back only once it has closed, and after **Reset** the table closes it itself before it builds. When Present stops, every screen fades to black over 0.6 s before its window closes.

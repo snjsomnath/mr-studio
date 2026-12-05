@@ -210,6 +210,21 @@ mod tests {
     }
 
     #[test]
+    fn editing_an_open_layer_or_its_place_leaves_it_open_with_the_new_settings() {
+        let hub = scratch_hub("edit-open");
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        dev("layer.activate", json!({ "layer": "wind", "active": true })).unwrap();
+        dev("layer.update", json!({ "layer": "wind", "patch": { "card": { "name": "Breeze" } } })).unwrap();
+        assert_eq!(layer(&hub, "wind")["active"], true, "a card edit keeps it open");
+        assert_eq!(layer(&hub, "wind")["button"]["name"], "Breeze");
+        dev("group.make", json!({ "kind": "set", "members": ["wind", "mobility"], "id": "air" })).unwrap();
+        dev("group.activate", json!({ "group": "air", "active": true })).unwrap();
+        dev("place.set", json!({ "at": { "in": "air", "index": 1 }, "patch": { "opacity": 0.4 } })).unwrap();
+        assert_eq!(layer(&hub, "mobility")["active"], true);
+        assert_eq!(layer(&hub, "mobility")["place"]["opacity"], 0.4, "the place's new opacity reaches the open layer");
+    }
+
+    #[test]
     fn the_table_starts_and_resets_with_nothing_of_the_controller_open() {
         let hub = scratch_hub("rest-419");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);

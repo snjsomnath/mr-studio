@@ -20,3 +20,24 @@ fn real_tables_convert() {
         assert!(!manifest.uses().is_empty(), "{}: something to play", dir.display());
     }
 }
+
+#[test]
+fn a_layers_own_sound_settings_and_the_opening_music_move_to_the_sound_model() {
+    let mut doc = serde_json::json!({
+        "format": 3, "id": "t", "name": "t", "origin": { "lon": 11.97, "lat": 57.69 }, "extent": { "width_m": 100, "height_m": 60 },
+        "scene": { "cell_m": 1 },
+        "table": { "intro_sound": "bloom" },
+        "layers": [
+            { "use": "wind", "id": "wind", "params": { "speed": 6, "sound": "data/sounds/wind.mp3", "soundVolume": 0.4 } },
+            { "use": "street-life", "id": "street-life", "active": true, "params": { "sound": "", "soundVolume": 0.5 } }
+        ]
+    });
+    let category = |_: &str| Some("analysis".to_string());
+    convert::document(&mut doc, &category).unwrap().unwrap();
+    assert_eq!(doc["table"], serde_json::json!({ "sound": { "intro": "bloom" } }));
+    let wind = &doc["layers"]["wind"];
+    assert_eq!(wind["settings"], serde_json::json!({ "speed": 6 }));
+    assert_eq!(wind["sound"], serde_json::json!({ "play": { "file": "data/sounds/wind.mp3" }, "when": "value", "volume": 0.4 }));
+    let street = doc["layers"].as_object().unwrap().values().find(|l| l["package"] == "street-life").unwrap();
+    assert!(street.get("sound").is_none() && street.get("settings").is_none(), "{street}");
+}
