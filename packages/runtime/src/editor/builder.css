@@ -437,51 +437,6 @@
 .im-dialog.lb-palette {
   width: min(640px, calc(100vw - 32px));
 }
-
-.lb-sets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.lb-set {
-  display: grid;
-  gap: 4px;
-  padding: 10px;
-  border: 1px solid #dcdfe5;
-  border-radius: 8px;
-  background: #fff;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  color: #565d6a;
-  cursor: pointer;
-}
-
-.lb-set strong {
-  color: #1b1f27;
-}
-
-.lb-set[aria-pressed='true'] {
-  border-color: #3557d4;
-  box-shadow: 0 0 0 3px #e9eefc;
-}
-
-.lb-set-strip {
-  display: flex;
-  height: 22px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: #11151c;
-  padding: 4px;
-  gap: 3px;
-}
-
-.lb-set-strip span {
-  flex: 1;
-  border-radius: 2px;
-}
-
 .lb-slots {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
