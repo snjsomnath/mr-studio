@@ -47,7 +47,7 @@ import type { Row } from './tree/model.ts';
 import { commandHandlers, renderRibbon } from './ribbon-commands.ts';
 import { inspectorResize, statusBar, titleBar } from './chrome.ts';
 import { closeDialog, drawMedia, openDialog } from './dialogs.ts';
-import { add, listenForFile, listenForKeys, menuAction, setDrawer } from './file-keys.ts';
+import { listenForFile, listenForKeys, menuAction, setDrawer } from './file-keys.ts';
 import { fixCheck, readyChecks, showChecks } from './ready-checks.ts';
 import { addData, addMedia, addWith, gallery } from './adding.ts';
 import { closeWizard, drawGuideButton, openWizard, startTour } from './setup-guide.ts';
@@ -666,11 +666,12 @@ export class Editor {
       addData: () => addData(this),
       hold: (on) => this.hold(on),
       addLayer: async (use) => {
+        // custom.save put the layer in the library; it goes on the controller's list, as its own button.
         const id = use.replace(/^custom:/, '');
-        // The new layer reaches this surface with the host's catalogue event; wait for it briefly.
-        for (let i = 0; i < 40 && !this.store.manifest(id); i++) await new Promise((r) => setTimeout(r, 50));
-        const manifest = this.store.manifest(id);
-        if (manifest) await add(this, manifest);
+        if ((this.store.state.top ?? []).some((t) => t.ref === id)) return;
+        const placed = await this.send('group.move', { ref: id, to: { in: 'top' } });
+        if (placed !== null) this.added = id;
+        this.render();
       },
     };
   }
