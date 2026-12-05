@@ -162,7 +162,9 @@ export function placeStrip(host: GroupPaneHost, at: { in: string; index: number 
     if (!group) return null;
     kind = group.kind;
     place = group.members[at.index]?.place;
-    title = `In ${nameOf(model, { fallback: (r) => ({ name: host.name(r) }) }, at.in)} (${kindWord(group.kind).toLowerCase()})`;
+    const name = nameOf(model, { fallback: (r) => ({ name: host.name(r) }) }, at.in);
+    // "In Tour (slideshow)", but not "In Slideshow (slideshow)".
+    title = name.toLowerCase().includes(kindWord(group.kind).toLowerCase()) ? `In ${name}` : `In ${name} (${kindWord(group.kind).toLowerCase()})`;
   }
   const strip = setting('place.settings', 'format:place', el('section', 'ed-section gp-place'));
   strip.dataset.place = `${at.in}:${at.index}`;

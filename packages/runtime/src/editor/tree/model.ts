@@ -132,6 +132,13 @@ export function nameOf(model: TableModel, facts: Pick<RowFacts, 'fallback'>, ref
   return named;
 }
 
+/** A new group's name, from what it holds: "Sunlight and Building uses", "Wind and 3 more". */
+export function groupName(model: TableModel, facts: Pick<RowFacts, 'fallback'>, refs: readonly string[]): string {
+  const names = refs.map((r) => nameOf(model, facts, r));
+  const name = names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`;
+  return name.length > 40 ? `${name.slice(0, 39)}…` : name;
+}
+
 function iconOf(model: TableModel, facts: RowFacts, ref: string): string | undefined {
   const card = model.layers[ref]?.card ?? model.groups[ref]?.card;
   if (card?.icon) return card.icon;
