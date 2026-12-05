@@ -18,7 +18,7 @@ import { panelRules } from './pages-panel-rules.ts';
 import { freeId, moved, newPanel, pageBudget, resized } from './pages-model.ts';
 import type { Page } from './pages-model.ts';
 import { setting } from './settings-list.ts';
-import { siteMedia } from './slides.ts';
+import { siteMedia } from './media-files.ts';
 import { addDrawingButton } from './drawing-add.ts';
 import { mediaItems } from '../media.ts';
 import type { TableSettingsHost } from './table-settings.ts';

@@ -1,0 +1,197 @@
+// The editor's left panel (docs/authoring-model.md, "Left panel"): the Table tab (what plays) and
+// the Library tab (what it is made of). It connects the tree and the library to the editor: the
+// session's places and library, what each layer package is called, and what a pick opens.
+
+import { el, layerButton } from '../controls.ts';
+import { addData, bringIn } from './adding.ts';
+import { customFromDataset, vectorDatasets } from './builder.ts';
+import { ask } from './dialogs.ts';
+import type { Editor } from './editor.ts';
+import { button, troubleText } from './editor.ts';
+import { targetFor, TARGETS } from './importer.ts';
+import { LibraryList } from './library/panel.ts';
+import type { Row, TableModel } from './tree/model.ts';
+import { TableTree } from './tree/panel.ts';
+
+type Tab = 'table' | 'library';
+
+/** The session's places and library, as the tree reads them. */
+export function tableModel(ed: Editor): TableModel {
+  const s = ed.store.state;
+  return {
+    top: s.top ?? [],
+    base: s.base ?? [],
+    at_rest: s.at_rest ?? [],
+    labels: s.labels ?? [],
+    layers: s.library?.layers ?? {},
+    groups: s.library?.groups ?? {},
+  };
+}
+
+export class LeftPanel {
+  readonly element = el('div', 'ed-left-panel');
+  readonly tree: TableTree;
+  readonly library: LibraryList;
+  private tab: Tab = 'table';
+  private readonly tabs = el('div', 'ed-left-tabs');
+
+  constructor(private readonly ed: Editor) {
+    const fallback = (ref: string): { name: string; icon?: string } => {
+      const state = ed.store.state.layers[ref];
+      const manifest = state && ed.store.manifest(state.layer);
+      if (state && manifest) {
+        const as = layerButton(ref, manifest, state);
+        return { name: as.name, icon: as.icon };
+      }
+      const pkg = ed.store.state.library?.layers?.[ref]?.package;
+      const named = pkg ? ed.store.manifest(pkg.replace(/^\.\/layers\//, '')) : undefined;
+      return { name: named?.name ?? ref, icon: named?.icon };
+    };
+    this.tree = new TableTree(
+      {
+        model: () => tableModel(ed),
+        facts: {
+          fallback,
+          side: (ref) => (ed.store.state.groups?.[ref]?.button?.side ?? ed.store.state.layers[ref]?.button?.side ?? 'left') as 'left' | 'right',
+          problem: (ref) => {
+            const health = ed.store.state.layers[ref]?.health;
+            return health ? troubleText(health) : undefined;
+          },
+        },
+        send: async (method, params) => {
+          try {
+            return ((await ed.send(method, params)) as Record<string, unknown> | undefined) ?? {};
+          } catch (error) {
+            await ask(ed, 'That did not work', `${(error as Error).message.replace(/^./, (c) => c.toUpperCase())}.`, [{ id: 'ok', label: 'OK', primary: true }]);
+            return null;
+          }
+        },
+        picked: (rows) => ed.picked(rows),
+        view: (kind) => ed.go({ kind }),
+        viewOpen: () => (ed.context.kind === 'controller' || ed.context.kind === 'phone' ? ed.context.kind : null),
+        ask: (title, text, choices) => ask(ed, title, text, choices),
+        solo: (ref) => ed.solo(ref),
+        locked: (refs) => (ed.locked = refs),
+        root: ed.shell,
+      },
+      `mrs-locked-${ed.store.state.site.id}`,
+    );
+    this.library = new LibraryList({
+      model: () => tableModel(ed),
+      data: () => ({ files: ed.store.state.site.data ?? {}, feeds: Object.keys(ed.store.state.site.feeds ?? {}) }),
+      known: (id) => {
+        const target = targetFor(id);
+        return target && !target.target.startsWith('data:') ? { name: target.name, icon: target.icon, order: TARGETS.indexOf(target) } : undefined;
+      },
+      fallback,
+      dataMenu: (anchor, id) => dataMenu(ed, anchor, id),
+      addData: () => addData(ed),
+      offer: (ref) => this.tree.offer(ref),
+      place: (ref) => void ed.send('group.move', { ref, to: { in: 'top' } }).then(() => this.show('table')),
+    });
+    this.tabs.setAttribute('role', 'tablist');
+    this.tabs.ariaLabel = 'Left panel';
+    this.element.append(this.tabs, this.tree.element, this.library.element);
+    this.drawTabs();
+  }
+
+  show(tab: Tab): void {
+    this.tab = tab;
+    this.drawTabs();
+    this.draw();
+  }
+
+  draw(): void {
+    this.tree.element.hidden = this.tab !== 'table';
+    this.library.element.hidden = this.tab !== 'library';
+    if (this.tab === 'table') this.tree.draw();
+    else this.library.draw();
+  }
+
+  private drawTabs(): void {
+    this.tabs.replaceChildren(
+      ...(
+        [
+          ['table', 'Table', 'What plays: Base, At rest and the controller’s buttons, with their sets, reveals and slideshows'],
+          ['library', 'Library', 'What the table is made of: its data, and layers placed nowhere yet'],
+        ] as const
+      ).map(([id, label, tip]) => {
+        const tab = el('button', 'ed-left-tab', label);
+        tab.type = 'button';
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', String(this.tab === id));
+        tab.dataset.tab = id;
+        tab.title = tip;
+        tab.addEventListener('click', () => this.show(id));
+        return tab;
+      }),
+    );
+  }
+}
+
+/** What can be done with one dataset, in a menu under its row: make a layer of it, replace it, or take it out. */
+function dataMenu(ed: Editor, anchor: HTMLElement, name: string): void {
+  document.querySelector('.ed-data-menu')?.remove();
+  const menu = el('div', 'ed-file-menu ed-data-menu');
+  menu.setAttribute('role', 'menu');
+  menu.ariaLabel = name;
+  const close = (): void => {
+    menu.remove();
+    document.removeEventListener('pointerdown', outside, true);
+  };
+  const outside = (event: PointerEvent): void => {
+    if (!menu.contains(event.target as Node) && !anchor.contains(event.target as Node)) close();
+  };
+  const item = (label: string, iconName: string, run: () => void, disabled = false, tip = ''): void => {
+    const node = button('ed-file-item', label, iconName);
+    node.setAttribute('role', 'menuitem');
+    node.disabled = disabled;
+    node.title = tip;
+    node.addEventListener('click', () => {
+      close();
+      run();
+    });
+    menu.append(node);
+  };
+  const known = targetFor(name);
+  const path = ed.store.state.site.data?.[name] ?? '';
+  const vector = vectorDatasets(ed.store).some((d) => d.name === name);
+  item('Make a layer from it', 'brush', () => void customFromDataset(ed.builderHost(), name), !vector, vector ? 'A layer of this data, opened to style it' : 'Only places, shapes and tables with places can be drawn');
+  // Known data is replaced where it was brought in.
+  const yourPlace = known && !known.target.startsWith('data:');
+  item('Replace with another file…', 'reset', () => (yourPlace ? bringIn(ed, known.target) : addData(ed, undefined, name)));
+  item(
+    'Take out of the table',
+    'trash',
+    () =>
+      void ed.connection.request('data.remove', { name }).catch((error: Error) =>
+        ask(ed, `${known?.name ?? name} is still in use`, `${error.message.replace(/^./, (c) => c.toUpperCase())}.`, [{ id: 'ok', label: 'OK', primary: true }]),
+      ),
+    Boolean(yourPlace),
+    yourPlace ? 'Known data: replace it instead' : `The file ${path} stays in the table folder`,
+  );
+  const box = anchor.getBoundingClientRect();
+  menu.style.position = 'fixed';
+  menu.style.left = `${box.left + 24}px`;
+  menu.style.top = `${box.bottom + 2}px`;
+  ed.shell.append(menu);
+  if (box.bottom + 2 + menu.offsetHeight > window.innerHeight - 8) menu.style.top = `${Math.max(8, box.top - menu.offsetHeight - 2)}px`;
+  document.addEventListener('pointerdown', outside, true);
+  menu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      close();
+      anchor.focus();
+    }
+  });
+  menu.querySelector<HTMLButtonElement>('.ed-file-item:not(:disabled)')?.focus();
+}
+
+/** The place a picked row is in, in words, for the Format pane's strip: "In this slideshow". */
+export function placeWords(ed: Editor, row: Row): string | null {
+  const slot = row.at.in;
+  if (slot === 'top') return null;
+  if (slot === 'base') return 'In Base';
+  if (slot === 'at_rest') return 'In At rest';
+  const kind = ed.store.state.library?.groups?.[slot]?.kind;
+  return kind === 'slideshow' ? 'In this slideshow' : kind === 'reveal' ? 'In this reveal' : 'In this set';
+}

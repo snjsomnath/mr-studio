@@ -9,7 +9,7 @@
 import type { Store } from '../store.ts';
 import { el } from '../controls.ts';
 import { icon } from './icons.ts';
-import { addMedia, siteMedia } from './slides.ts';
+import { addMedia, siteMedia } from './media-files.ts';
 import { setting } from './settings-list.ts';
 
 export interface TableSettingsHost {

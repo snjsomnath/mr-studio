@@ -33,12 +33,16 @@ export type Home =
   | 'format:layer'
   /** The Button section of a layer's Format pane */
   | 'format:button'
+  /** The Format pane of a selected set, reveal or slideshow */
+  | 'format:group'
+  /** The strip at the top of the Format pane of something inside a group, Base or At rest */
+  | 'format:place'
   /** The eye on a row of the left list */
   | 'list:eye'
   /** A row selected in the left list, moved with Move up and Move down */
   | 'list:move';
 
-export type Owner = 'table' | 'layer' | 'button' | 'computer';
+export type Owner = 'table' | 'layer' | 'group' | 'place' | 'button' | 'computer';
 
 export interface SettingInfo {
   label: string;
@@ -80,17 +84,18 @@ export const SETTINGS = {
   'controller.theme': { label: 'Controller theme', owner: 'table', home: 'ribbon:design' },
   'controller.buttons': { label: 'Button style', owner: 'table', home: 'ribbon:design' },
   'table.palette': { label: 'Palette', owner: 'table', home: 'dialog:palette' },
-  'maplife.shown': { label: 'Map life on or off', owner: 'layer', home: 'list:eye' },
-  'item.on': { label: 'An item comes on with its layer', owner: 'layer', home: 'format:layer' },
+  'place.on': { label: 'On or off where it sits (saved)', owner: 'place', home: 'list:eye' },
+  'place.order': { label: 'Drawing, slide and button order', owner: 'place', home: 'list:move' },
+  'place.settings': { label: 'Settings of the place: a slide’s time and transition, a supporting layer’s opacity, volume', owner: 'place', home: 'format:place' },
   'layer.settings': { label: 'A layer’s own settings', owner: 'layer', home: 'format:layer' },
-  'layer.order': { label: 'Drawing order and button order', owner: 'layer', home: 'list:move' },
+  'group.settings': { label: 'A slideshow’s timing and transitions, a reveal’s line or glass', owner: 'group', home: 'format:group' },
+  'group.card': { label: 'A group’s name, description and icon', owner: 'group', home: 'format:group' },
   'button.words': { label: 'A button’s name, description and group', owner: 'button', home: 'format:button' },
   'button.icon': { label: 'A button’s icon', owner: 'button', home: 'format:button' },
   'button.credit': { label: 'A layer’s credit line on the controller', owner: 'button', home: 'format:button' },
   'button.info': { label: 'How this works: what visitors read about a layer', owner: 'button', home: 'format:button' },
   'button.legend': { label: 'How a layer’s legend shows on the controller', owner: 'button', home: 'format:button' },
   'button.side': { label: 'A button’s side of the controller', owner: 'button', home: 'format:button' },
-  'button.hidden': { label: 'A button on the controller or not', owner: 'button', home: 'list:eye' },
   'computer.screens': { label: 'Which screen shows what', owner: 'computer', home: 'app:settings' },
   'computer.calibration': { label: 'Projector calibration', owner: 'computer', home: 'dialog:screens' },
   'computer.colour': { label: 'Colour of each display', owner: 'computer', home: 'app:settings' },

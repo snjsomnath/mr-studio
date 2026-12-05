@@ -6,6 +6,7 @@
 import { el } from '../../controls.ts';
 import { icon } from '../icons.ts';
 import type { MenuItem } from '../tree-tools.ts';
+import { setting } from '../settings-list.ts';
 import { contextMenu, renameInline, typing } from '../tree-tools.ts';
 import type { Request, Verb } from './arrange.ts';
 import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, remove, separate, ungroup, useIn } from './arrange.ts';
@@ -94,6 +95,12 @@ export class TableTree {
     return this.pickedKeys.map((k) => findRow(this.sections, k)).filter((r): r is Row => Boolean(r));
   }
 
+  /** The controller's buttons in rail order, left then right, leaving out the hidden ones. */
+  railRefs(): string[] {
+    const sections = tableTree(this.host.model(), this.host.facts);
+    return sections.filter((s) => s.id === 'left' || s.id === 'right').flatMap((s) => s.rows.filter((r) => !r.off).map((r) => r.ref));
+  }
+
   /** Picks the row of `ref` (its first place, or the one at `in`), for the editor to select what it just made. */
   pick(ref: string, where?: string): void {
     const row = flatRows(this.sections).find((r) => r.ref === ref && (!where || r.at.in === where));
@@ -144,7 +151,7 @@ export class TableTree {
         head.title = section.hint;
         head.append(icon(SECTION_ICON[section.id], 12), el('span', undefined, section.title));
         nodes.push(head);
-        const group = el('div', 'tt-group');
+        const group = setting('place.order', 'list:move', el('div', 'tt-group'));
         group.setAttribute('role', 'group');
         group.ariaLabel = section.title;
         const at: HTMLElement[] = [];
@@ -237,7 +244,7 @@ export class TableTree {
       event.stopPropagation();
       this.lock([row]);
     });
-    const eyeButton = el('button', 'ed-row-eye tt-eye');
+    const eyeButton = setting('place.on', 'list:eye', el('button', 'ed-row-eye tt-eye'));
     eyeButton.type = 'button';
     eyeButton.setAttribute('role', 'switch');
     eyeButton.ariaChecked = String(!row.off);
