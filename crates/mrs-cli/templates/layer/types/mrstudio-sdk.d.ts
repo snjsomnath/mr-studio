@@ -7478,7 +7478,8 @@ declare module "@mrstudio/sdk/recipe" {
      * brings out one category more each time, in the legend's order (energy classes A to G), while
      * the ones still to come stay faint. Before the first Next, and after the last, every category
      * shows in full. The look comes back with each category's colour pinned (so no colour moves as
-     * categories come out), and the categories, which are the layer's own steps' titles.
+     * categories come out), and the categories, which are the layer's own steps' titles. Shapes in
+     * no category ("Others") stay faint until every category is out.
      */
     export function revealLook(look: RecipeBlock, rows: readonly Record<string, unknown>[], palette: ResolvedPalette, revealed: number): {
         look: RecipeBlock;

@@ -27,7 +27,8 @@
       "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
     },
     "mapdata": {
-      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)",
+      "crates/mrs-site/tests/convert_round_trip.rs": "tests that mrstudio convert reads format 3's map data layer"
     }
   },
   "forms": {
