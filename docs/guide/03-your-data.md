@@ -132,6 +132,16 @@ Four options in the builder for things you cannot see: signals, noise, light and
 
 **Test data** in New layer also offers a **Field** (a GeoTIFF of decibels), **Sources** (points with a bearing, width and reach) and **Walkers** (points with a time), to try these on your own table before you have data.
 
+### A card for the building a visitor taps
+
+Buildings with energy certificates, schools with pupil numbers, zones with a population: in the layer's **Interaction** tab, tick **A tap on one shows it on the controller**. Tapping one on the table then opens a short card on the controller, never on the map. Keep it short: a name, one value read big and two or three facts.
+
+- **Read big, in its colour** puts one column in a badge beside the name, in the colour the feature has on the table. For energy certificates that is the energy class: a big **E** in the class's own colour.
+- **Compare**, beside a number under **How each fact reads**, draws a strip from the lowest to the highest on the table, with the middle marked and the tapped one's place, and says "Higher than 72 % of the 289 others on the table".
+- The other ticked columns are listed under it as plain facts. Years read as years (1997, not 1,997).
+
+![The EPC card on the controller: a big E in its colour, kWh per m² on a strip, year built and heated area](docs/screenshots/1045-epc-card.jpg)
+
 ### Well and borehole logs (CSV or GIS file)
 
 Points for the wells, and a second dataset with a row per layer of each well: which well, from what depth, to what depth, the material, and a remark if any. In the layer of the wells, under **Interaction**, tick **A tap on one shows it on the controller**, then under **A log of layers under each one** choose the log's dataset and its columns. A tap on a well then draws its layers on the controller from the top down, coloured by material (fill, clay, sand, rock, in Swedish or English), with the depths.

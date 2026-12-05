@@ -3,8 +3,11 @@
 // entities and find the one under a point. The runtime uses them for the table's picking and the
 // controller's inspector; a layer uses `entityValues` to read what was set.
 
+import { css } from './blocks/scale.ts';
 import { formatDecimal, formatUnit } from './format.ts';
 import { glyphProperties } from './glyphs.ts';
+import type { ResolvedPalette } from './palette.ts';
+import { paintScale } from './recipe-scales.ts';
 import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from './types.ts';
 
 /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
@@ -45,6 +48,10 @@ export interface EntityFeature {
   group?: string;
   /** The set's facts for this entity, as name and value, when the set has `facts`. */
   facts?: [string, string][];
+  /** The set's headline for this entity (#1045): its words, value, and colour on the table. */
+  headline?: { label: string; value: string; colour?: string };
+  /** Its numbers compared with the rest of the set (#1045), in the set's order of facts. */
+  compared?: EntityComparison[];
   /** The properties the set's glyph reads (#678), by name. */
   values?: Record<string, unknown>;
   geometry: ToolGeometry | { type: 'MultiPolygon'; coordinates: Position[][][] } | { type: 'MultiLineString'; coordinates: Position[][] };
@@ -69,11 +76,34 @@ export function propertyAt(properties: Record<string, unknown> | null | undefine
   return value;
 }
 
+/**
+ * One number of an entity set against the others (#1045): where this one sits between the
+ * lowest and highest, the middle value, and the share of the others that are lower.
+ */
+export interface EntityComparison {
+  label: string;
+  value: string;
+  /** 0 at the lowest of the set, 1 at the highest. */
+  at: number;
+  /** The median, on the same 0 to 1 strip, and as read. */
+  middle: number;
+  middleValue: string;
+  lowest: string;
+  highest: string;
+  /** Of the others with a value, the share lower than this one (0 to 1), and how many there are. */
+  lower: number;
+  others: number;
+}
+
+type Pickable = Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph' | 'headline'>;
+
 /** The entities of a set in its dataset, in the dataset's order. Features without a key are left out. */
-export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph'>): EntityFeature[] {
+export function entityFeatures(collection: Collection, set: Pickable, palette?: ResolvedPalette): EntityFeature[] {
   const out: EntityFeature[] = [];
   const read = glyphProperties(set.glyph);
   const seen = new Set<string>();
+  const card = entityCard(collection, set, palette);
+  const shown = (fact: string | EntityFact) => factColumn(fact) !== set.label && factColumn(fact) !== set.headline?.column && !(typeof fact === 'object' && fact.compare);
   for (const [index, feature] of (collection.features ?? []).entries()) {
     const key = set.key === '#' ? index + 1 : propertyAt(feature.properties, set.key);
     if ((typeof key !== 'string' && typeof key !== 'number') || !feature.geometry) continue;
@@ -87,12 +117,84 @@ export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key
       label: typeof label === 'string' || typeof label === 'number' ? String(label) : id,
       group: typeof group === 'string' || typeof group === 'number' ? String(group) : undefined,
       // The name is on show already, so it is not repeated among the facts.
-      ...(set.facts?.length ? { facts: factsOf(feature.properties ?? {}, set.facts.filter((c) => factColumn(c) !== set.label)) } : {}),
+      ...(set.facts?.length ? { facts: factsOf(feature.properties ?? {}, set.facts.filter(shown)) } : {}),
+      ...card(feature.properties ?? {}),
       ...(read.length ? { values: Object.fromEntries(read.map((p) => [p, propertyAt(feature.properties, p)])) } : {}),
       geometry: feature.geometry as EntityFeature['geometry'],
     });
   }
   return out;
+}
+
+/** A year reads as a year, 1997 not 1,997: a whole number from 1000 to 2200 in a column named for one, with no unit. */
+function isYear(column: string, value: unknown, fact?: EntityFact): boolean {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 2200 && !fact?.unit && !fact?.scale && /year|år|_ar$|nybygg|built|byggd/i.test(column);
+}
+
+/** A number of a property, or null when it has none. */
+function numberOf(value: unknown): number | null {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** A fact's own words, or its column tidied. */
+function factLabel(fact: string | EntityFact): string {
+  const column = factColumn(fact);
+  const own = typeof fact === 'string' ? undefined : fact.label?.trim();
+  return own || (column.split('.').pop() ?? column).replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
+/**
+ * The card parts of a set (#1045) that read the whole set: the headline's colour from the look's
+ * paint, and each compared number against all the others. Worked out once per set.
+ */
+function entityCard(collection: Collection, set: Pickable, palette?: ResolvedPalette): (properties: Record<string, unknown>) => Pick<EntityFeature, 'headline' | 'compared'> {
+  const rows = (collection.features ?? []).map((f) => f.properties ?? {});
+  const headline = set.headline;
+  const paint = headline && palette && headline.colour !== undefined ? paintScale(headline.colour, rows, palette) : null;
+  const compares = (set.facts ?? [])
+    .filter((f): f is EntityFact => typeof f === 'object' && Boolean(f.compare))
+    .map((fact) => {
+      const values = rows.map((p) => numberOf(propertyAt(p, fact.column))).filter((n): n is number => n !== null).sort((a, b) => a - b);
+      return { fact, values };
+    })
+    .filter((c) => c.values.length >= 2);
+  return (properties) => {
+    const out: Pick<EntityFeature, 'headline' | 'compared'> = {};
+    if (headline) {
+      const value = readable(propertyAt(properties, headline.column), headline);
+      if (value !== null) out.headline = { label: factLabel(headline), value, ...(paint ? { colour: css(paint.colour(properties)) } : {}) };
+    }
+    const compared: EntityComparison[] = [];
+    for (const { fact, values } of compares) {
+      const n = numberOf(propertyAt(properties, fact.column));
+      if (n === null) continue;
+      const lo = values[0]!;
+      const hi = values.at(-1)!;
+      const span = hi - lo || 1;
+      const mid = values.length % 2 ? values[(values.length - 1) / 2]! : (values[values.length / 2 - 1]! + values[values.length / 2]!) / 2;
+      // Ties are neither lower nor higher; this one is left out of the others once.
+      const lower = values.filter((v) => v < n).length;
+      const others = values.length - 1;
+      // The ends and the middle read like the values: whole numbers stay whole.
+      const whole = values.every(Number.isInteger);
+      const read = (v: number) => readable(v, { ...fact, scale: undefined, decimals: fact.decimals ?? (whole || Number.isInteger(v) ? 0 : 1) }) ?? String(v);
+      compared.push({
+        label: factLabel(fact),
+        value: readable(n, fact) ?? String(n),
+        at: (n - lo) / span,
+        middle: (mid - lo) / span,
+        middleValue: read(mid * (fact.scale ?? 1)),
+        lowest: read(lo * (fact.scale ?? 1)),
+        highest: read(hi * (fact.scale ?? 1)),
+        lower: others > 0 ? lower / others : 0,
+        others,
+      });
+    }
+    if (compared.length) out.compared = compared;
+    return out;
+  };
 }
 
 /** The column a fact reads. */
@@ -128,8 +230,9 @@ export function factsOf(properties: Record<string, unknown>, facts: readonly (st
     const column = factColumn(fact);
     if (!column || column === '#') continue;
     const detail = typeof fact === 'string' ? undefined : fact;
-    const value = readable(propertyAt(properties, column), detail);
-    const label = detail?.label?.trim() || (column.split('.').pop() ?? column).replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+    const raw = propertyAt(properties, column);
+    const value = isYear(column, raw, detail) ? String(raw) : readable(raw, detail);
+    const label = factLabel(fact);
     if (value !== null) out.push([label, value]);
   }
   return out;

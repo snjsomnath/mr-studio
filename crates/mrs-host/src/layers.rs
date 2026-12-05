@@ -658,6 +658,20 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
         if let Some(name) = text("name") {
             set["name"] = name.into();
         }
+        // A headline (#1045): one fact read big on the card, coloured as the look it is tapped on
+        // colours the feature, so the badge matches the table.
+        if let Some(headline) = props.get("headline").filter(|h| h.get("column").and_then(Value::as_str).is_some_and(|c| !c.is_empty())) {
+            let mut headline = headline.clone();
+            let look = block
+                .on
+                .as_deref()
+                .and_then(|on| recipe.look.iter().find(|l| l.id == on))
+                .or_else(|| recipe.look.iter().find(|l| l.data.is_some() && l.data == block.data));
+            if let Some(colour) = look.and_then(|l| l.props.get("color")).filter(|_| headline.get("colour").is_none()) {
+                headline["colour"] = colour.clone();
+            }
+            set["headline"] = headline;
+        }
         // A log of layers from another dataset (#602): `log.data` names a recipe data entry.
         if let Some(log) = props.get("log").and_then(Value::as_object) {
             let dataset = log
@@ -1364,6 +1378,19 @@ mod tests {
         assert_eq!(set["label"], json!("name"));
         assert_eq!(set["facts"], json!(["use", "population"]));
         assert_eq!(set["name"], json!("Zone"));
+        // A headline (#1045) takes the colour of the look it is tapped on; compare rides on its fact.
+        let epc: mrs_site::CustomLayer = serde_json::from_value(json!({
+            "name": "EPC",
+            "data": [{ "id": "epc", "dataset": "epc" }],
+            "look": [{ "id": "fill", "block": "fill", "data": "epc", "props": { "color": { "by": "energy_class", "kind": "category", "scheme": "epc" } } }],
+            "interaction": [{ "id": "tap", "block": "tap-info", "data": "epc", "on": "fill", "props": {
+                "headline": { "column": "energy_class", "label": "Energy class" },
+                "facts": [{ "column": "energy_performance", "unit": "kWh/m²", "compare": true }] } }]
+        }))
+        .unwrap();
+        let set = &custom_def("epc", &epc).unwrap().manifest["entities"][0];
+        assert_eq!(set["headline"]["colour"]["scheme"], json!("epc"));
+        assert_eq!(set["facts"][0]["compare"], json!(true));
         // A log of layers from another dataset (#602) names that dataset, not the recipe's data id.
         let wells: mrs_site::CustomLayer = serde_json::from_value(json!({
             "name": "Wells",

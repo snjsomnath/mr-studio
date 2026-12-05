@@ -642,7 +642,7 @@
 
 .lb-fact-word {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) 4.5em auto;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) 4.5em auto auto;
   align-items: center;
   gap: 6px;
   font-size: 12px;

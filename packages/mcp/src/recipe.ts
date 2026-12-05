@@ -183,6 +183,13 @@ export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
     if (block?.block !== 'tap-info') return warn(`${here}.block`, `'${block?.block}' is saved but does nothing on the table; the one interaction block is tap-info (a sound motion's tap works without one)`);
     const source = (Array.isArray(recipe.data) ? recipe.data : []).find((d) => d?.id === block.data);
     if (source && !source.dataset) warn(`${here}.data`, `tap-info on '${block.data}' does nothing: only a site dataset (data { id, dataset }) can be picked, not a path, WMS or tiles`);
+    // The card (#1045): a headline names one column; compare only means something on numbers.
+    const props = (block.props ?? {}) as { headline?: unknown; facts?: unknown };
+    if (props.headline !== undefined && (typeof props.headline !== 'object' || props.headline === null || typeof (props.headline as { column?: unknown }).column !== 'string'))
+      err(`${here}.props.headline`, 'must be { column, label?, unit? }: the one column read big on the card');
+    (Array.isArray(props.facts) ? props.facts : []).forEach((fact, f) => {
+      if (fact && typeof fact === 'object' && 'compare' in fact && typeof (fact as { compare?: unknown }).compare !== 'boolean') err(`${here}.props.facts[${f}].compare`, 'must be true or false');
+    });
   });
   return issues;
 }

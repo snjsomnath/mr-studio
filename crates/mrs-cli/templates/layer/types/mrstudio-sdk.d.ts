@@ -6,6 +6,90 @@
 // Copyright (c) 2026 Nodal Works AB. These type definitions are licensed under the MIT License
 // (https://opensource.org/license/mit), unlike the rest of MR Studio.
 
+declare module "@mrstudio/sdk/colormap" {
+    /** A colour ramp: stops at positions 0..1 with RGBA 0..255. */
+    export interface Colormap {
+        stops: [position: number, r: number, g: number, b: number, a: number][];
+    }
+    export const colormaps: {
+        /** Shadow mask for projection: dark where shaded, a warm wash where lit. */
+        daylight: {
+            stops: [number, number, number, number, number][];
+        };
+        /** Sequential, dark to bright, for accumulated quantities. */
+        sun: {
+            stops: [number, number, number, number, number][];
+        };
+        /** Blue to red through green, for speeds. */
+        speed: {
+            stops: [number, number, number, number, number][];
+        };
+        /** Standing water by depth: clear on dry ground, a deepening blue in puddles, bright where it pools deep. */
+        water: {
+            stops: [number, number, number, number, number][];
+        };
+        /** Running water by speed: teal where it barely moves (pooling, as in the Chalmers demo), blue as it runs, white when fast. */
+        runoff: {
+            stops: [number, number, number, number, number][];
+        };
+    };
+    /** Renders a colormap to a 256-entry RGBA lookup table. */
+    export function lut(colormap: Colormap): Uint8Array;
+    /** A CSS gradient of the colormap, for legends. */
+    export function cssGradient(colormap: Colormap, direction?: string): string;
+    /**
+     * The same ramp reaching its top colour at `fraction` of the range instead of at the end.
+     * Use it to show a field quantised over 0..max on a legend that ends at `fraction * max`.
+     */
+    export function stretch(colormap: Colormap, fraction: number): Colormap;
+}
+declare module "@mrstudio/sdk/blocks/scale" {
+    import type { Colormap } from "@mrstudio/sdk/colormap";
+    /** Red, green, blue 0..255 and alpha 0..1. */
+    export type Rgba = readonly [r: number, g: number, b: number, a: number];
+    /** Parses `#rgb`, `#rrggbb`, `#rrggbbaa` and `rgb()/rgba()`. Unknown input is mid grey. */
+    export function colour(input: string | Rgba): Rgba;
+    /** A CSS colour, optionally with its alpha multiplied. */
+    export function css(c: Rgba, alpha?: number): string;
+    export function mix(a: Rgba, b: Rgba, t: number): Rgba;
+    export function clamp01(value: number): number;
+    /** Smooth start and stop, for reveals and fades. */
+    export function ease(t: number): number;
+    /** The smallest and largest finite value. */
+    export function extent(values: Iterable<number>): [number, number];
+    export interface LevelOptions {
+        /** Data values that map to 0 and 1. */
+        domain: readonly [number, number];
+        /** `sqrt` and `log` keep small values visible beside one very large one. */
+        curve?: 'linear' | 'sqrt' | 'log';
+        /**
+         * The level a present-but-tiny value still gets, 0..1. A member of a community that
+         * draws almost nothing must still read as a member on a projection table.
+         */
+        floor?: number;
+    }
+    /** A data value to a 0..1 level. */
+    export function levelScale(options: LevelOptions): (value: number) => number;
+    /** A 0..1 level to a colour along a colormap. */
+    export function rampScale(colormap: Colormap): (level: number) => Rgba;
+    /** Two colours as a ramp, e.g. an unlit building to its full demand colour. */
+    export function twoColourScale(from: string | Rgba, to: string | Rgba): (level: number) => Rgba;
+    /**
+     * Stepped classes: `bins` are the lower edges, in rising order, and each has a colour.
+     * A value below the first edge takes the first colour.
+     */
+    export function binScale(bins: readonly number[], colours: readonly (string | Rgba)[]): (value: number) => Rgba;
+    /** Named classes, e.g. an energy class or a kind of place, with a colour for anything unlisted. */
+    export function categoryScale(colours: Record<string, string | Rgba>, fallback?: string | Rgba): (key: unknown) => Rgba;
+    export interface LegendEntry {
+        label: string;
+        colour: string;
+    }
+    /** Legend rows for stepped classes: "0–5 min", "5–10 min", "30+ min". */
+    export function binLegend(bins: readonly number[], colours: readonly (string | Rgba)[], unit?: string): LegendEntry[];
+    /** Legend rows for named classes, in the order given. */
+    export function categoryLegend(colours: Record<string, string | Rgba>, labels?: Record<string, string>): LegendEntry[];
+}
 declare module "@mrstudio/sdk/format" {
     /**
      * One formatter for numbers, units, times and dates (#397), used by the Format pane, dialogs, the
@@ -43,7 +127,163 @@ declare module "@mrstudio/sdk/format" {
     /** A typed number, with a decimal point or comma and any spaces between thousands: null when it is none. */
     export function parseNumber(text: string): number | null;
 }
+declare module "@mrstudio/sdk/palette" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    /** The slots every set fills. */
+    export const PALETTE_SLOTS: readonly ["accent", "focus", "warm", "cool", "green", "warning", "neutral", "cat1", "cat2", "cat3", "cat4", "cat5", "cat6", "cat7", "cat8"];
+    export type PaletteSlot = (typeof PALETTE_SLOTS)[number];
+    /** What each slot is for, in the editor's words. */
+    export const SLOT_ROLES: Record<PaletteSlot, string>;
+    /** A ramp is a list of colours from low to high, spread evenly. */
+    export type Ramp = readonly string[];
+    export interface PaletteSet {
+        id: string;
+        name: string;
+        description: string;
+        slots: Record<PaletteSlot, string>;
+        /** Sequential ramps rise in lightness (C2); `diverging` has a lit middle (C6). */
+        ramps: Record<string, Ramp>;
+    }
+    /** The built-in sets. `night` is the default. */
+    export const PALETTE_SETS: readonly PaletteSet[];
+    /** The palette as site.json has it: a set and the slots this table changes. */
+    export interface SitePalette {
+        set?: string;
+        slots?: Record<string, string>;
+    }
+    export interface ResolvedPalette {
+        set: PaletteSet;
+        slots: Record<PaletteSlot, string>;
+        ramps: Record<string, Ramp>;
+    }
+    /** The site's palette with its overrides applied over its set (or `night`). */
+    export function resolvePalette(palette?: SitePalette | null): ResolvedPalette;
+    /**
+     * The palette a core layer draws with, from its site (`ctx.site`, which follows the table's
+     * palette as it changes). Cheap to call every frame: it resolves again only when the palette
+     * changed. Compare `.set` or the result itself to notice a change and redraw.
+     */
+    export function tablePalette(site: {
+        palette?: SitePalette | null;
+    }): ResolvedPalette;
+    /** The categorical slots, in order. */
+    export function categorySlots(palette: ResolvedPalette): string[];
+    /** A colour as written in a recipe: `@slot` from the palette, or `#rrggbb`. Unknown slots fall back to neutral. */
+    export function paletteColour(value: string | undefined, palette: ResolvedPalette, fallback?: PaletteSlot): Rgba;
+    /** The hex of a recipe colour, for swatches and legends. */
+    export function paletteHex(value: string | undefined, palette: ResolvedPalette): string;
+    /** A colour along a ramp, `t` from 0 to 1. */
+    export function rampColour(ramp: Ramp, t: number): Rgba;
+    /** CIE lightness, 0 (black) to 100 (white). */
+    export function lightness(hex: string): number;
+    /**
+     * Whether a colour shows on the projected table. A projector cannot draw darker than the
+     * room makes the model, so a dark colour shows as almost nothing (§1, C1). Returns a
+     * warning for the picker, or null.
+     */
+    export function projectionWarning(hex: string): string | null;
+}
+declare module "@mrstudio/sdk/schemes" {
+    export interface CategoryScheme {
+        id: string;
+        label: string;
+        /** The categories in order, with their colours. */
+        classes: {
+            value: string;
+            color: string;
+        }[];
+        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
+        normalise(value: unknown): string | null;
+    }
+    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
+    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
+    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
+    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
+    /** A value's colour in a scheme, or null when the value is not one of its classes. */
+    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
+    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
+    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
+    /**
+     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
+     * `auto` (or nothing) picks the one every value belongs to.
+     */
+    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
+}
+declare module "@mrstudio/sdk/recipe-scales" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
+    export type Paint = string | PaintBy;
+    export interface PaintBy {
+        by: string;
+        /** `category`: one palette colour per value (C5: six shown, the rest grouped). `number`: a ramp. */
+        kind: 'category' | 'number';
+        /** For categories: the colour of each value, when the author picked one. */
+        colors?: Record<string, string>;
+        /** For categories: a scheme of their own (`epc`), `palette` for the table's category colours, or `auto` (the default): a scheme when every value belongs to one (#207). */
+        scheme?: string;
+        /** For numbers: the ramp's name in the palette. Default `sun`. */
+        ramp?: string;
+        /**
+         * For numbers: a smooth ramp, or classes of equal width, equal count, natural breaks (Jenks),
+         * or the author's own edges (`custom`, in `stops`). Default `continuous`.
+         */
+        classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
+        /** How many classes, 2 to 7. Default 5. */
+        count?: number;
+        /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
+        stops?: number[];
+        /**
+         * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
+         * middle, such as 0 or an average, and the two ends spread from it. Default: halfway.
+         */
+        mid?: number;
+    }
+    /** The class edges a numeric paint draws with: the author's own, or worked out from the values. */
+    export function paintBreaks(paint: Pick<PaintBy, 'classes' | 'count' | 'stops'>, values: readonly number[]): number[];
+    /**
+     * Where a value sits on the ramp, 0 to 1. With a middle the two halves stretch apart, so the
+     * middle colour lands on `mid` however lopsided the data is.
+     */
+    export function rampShare(n: number, lo: number, hi: number, mid?: number): number;
+    /** A size in table millimetres: fixed, or spread over a range by a numeric column. */
+    export type Size = number | {
+        by: string;
+        range: [number, number];
+    };
+    type Props = Record<string, any>;
+    /** The numeric values of a column, skipping blanks. */
+    export function columnNumbers(rows: readonly Props[], column: string): number[];
+    /** The distinct values of a column, most common first. */
+    export function columnCategories(rows: readonly Props[], column: string): string[];
+    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
+    export function profileColumns(rows: readonly Props[]): {
+        name: string;
+        kind: 'number' | 'category';
+        distinct: number;
+    }[];
+    /** Class breaks for numbers: the upper bound of each class but the last. */
+    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
+    /**
+     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
+     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
+     * `n - 1` breaks, each the lowest value of the class above it.
+     */
+    export function naturalBreaks(sorted: readonly number[], n: number): number[];
+    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
+    export interface PaintScale {
+        colour(properties: Props): Rgba;
+        legend: {
+            label: string;
+            color: string;
+        }[];
+    }
+    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
+    /** A size scale over the rows, in table mm. */
+    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
+}
 declare module "@mrstudio/sdk/entities" {
+    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
     import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from "@mrstudio/sdk/types";
     /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
     export type EntityOverrides = Record<string, Record<string, Record<string, unknown>>>;
@@ -60,6 +300,14 @@ declare module "@mrstudio/sdk/entities" {
         group?: string;
         /** The set's facts for this entity, as name and value, when the set has `facts`. */
         facts?: [string, string][];
+        /** The set's headline for this entity (#1045): its words, value, and colour on the table. */
+        headline?: {
+            label: string;
+            value: string;
+            colour?: string;
+        };
+        /** Its numbers compared with the rest of the set (#1045), in the set's order of facts. */
+        compared?: EntityComparison[];
         /** The properties the set's glyph reads (#678), by name. */
         values?: Record<string, unknown>;
         geometry: ToolGeometry | {
@@ -84,8 +332,27 @@ declare module "@mrstudio/sdk/entities" {
      * reads `properties.ecom.name`. A property whose own name has a dot (`"ecom.name"`) wins.
      */
     export function propertyAt(properties: Record<string, unknown> | null | undefined, path: string): unknown;
+    /**
+     * One number of an entity set against the others (#1045): where this one sits between the
+     * lowest and highest, the middle value, and the share of the others that are lower.
+     */
+    export interface EntityComparison {
+        label: string;
+        value: string;
+        /** 0 at the lowest of the set, 1 at the highest. */
+        at: number;
+        /** The median, on the same 0 to 1 strip, and as read. */
+        middle: number;
+        middleValue: string;
+        lowest: string;
+        highest: string;
+        /** Of the others with a value, the share lower than this one (0 to 1), and how many there are. */
+        lower: number;
+        others: number;
+    }
+    type Pickable = Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph' | 'headline'>;
     /** The entities of a set in its dataset, in the dataset's order. Features without a key are left out. */
-    export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph'>): EntityFeature[];
+    export function entityFeatures(collection: Collection, set: Pickable, palette?: ResolvedPalette): EntityFeature[];
     /** The column a fact reads. */
     export function factColumn(fact: string | EntityFact): string;
     /**
@@ -1476,6 +1743,7 @@ declare module "@mrstudio/sdk/feed-map" {
 declare module "@mrstudio/sdk/types" {
     import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
     import type { PeriodUnit } from "@mrstudio/sdk/period";
+    import type { Paint } from "@mrstudio/sdk/recipe-scales";
     import type * as SiteModel from "@mrstudio/sdk/site-types";
     export const PROTOCOL = 1;
     export const LAYER_API = 1;
@@ -1649,6 +1917,13 @@ declare module "@mrstudio/sdk/types" {
          */
         facts?: (string | EntityFact)[];
         /**
+         * One fact read big at the top of the picked one's card (#1045), such as an energy class: a
+         * badge in the colour the entity has on the table (`colour`, the look's paint), beside its name.
+         */
+        headline?: EntityFact & {
+            colour?: Paint;
+        };
+        /**
          * A log of layers read from another dataset (#602): a well's or a borehole's soil and rock from
          * the top down, drawn as a column on the controller for the picked entity.
          */
@@ -1672,6 +1947,11 @@ declare module "@mrstudio/sdk/types" {
         scale?: number;
         /** Decimals for a number. Default: none for whole numbers, else up to two. */
         decimals?: number;
+        /**
+         * A number compared with every other entity of the set (#1045): the card draws a strip with
+         * the range, the middle value and this one, and says how many are lower.
+         */
+        compare?: boolean;
     }
     /**
      * Where an entity's log is (#602): rows of another dataset, one per layer, found by the entity's
@@ -2871,43 +3151,6 @@ declare module "@mrstudio/sdk/blocks/interaction" {
         /** Works out which regions are held, and says which began and ended. */
         private refresh;
     }
-}
-declare module "@mrstudio/sdk/colormap" {
-    /** A colour ramp: stops at positions 0..1 with RGBA 0..255. */
-    export interface Colormap {
-        stops: [position: number, r: number, g: number, b: number, a: number][];
-    }
-    export const colormaps: {
-        /** Shadow mask for projection: dark where shaded, a warm wash where lit. */
-        daylight: {
-            stops: [number, number, number, number, number][];
-        };
-        /** Sequential, dark to bright, for accumulated quantities. */
-        sun: {
-            stops: [number, number, number, number, number][];
-        };
-        /** Blue to red through green, for speeds. */
-        speed: {
-            stops: [number, number, number, number, number][];
-        };
-        /** Standing water by depth: clear on dry ground, a deepening blue in puddles, bright where it pools deep. */
-        water: {
-            stops: [number, number, number, number, number][];
-        };
-        /** Running water by speed: teal where it barely moves (pooling, as in the Chalmers demo), blue as it runs, white when fast. */
-        runoff: {
-            stops: [number, number, number, number, number][];
-        };
-    };
-    /** Renders a colormap to a 256-entry RGBA lookup table. */
-    export function lut(colormap: Colormap): Uint8Array;
-    /** A CSS gradient of the colormap, for legends. */
-    export function cssGradient(colormap: Colormap, direction?: string): string;
-    /**
-     * The same ramp reaching its top colour at `fraction` of the range instead of at the end.
-     * Use it to show a field quantised over 0..max on a legend that ends at `fraction * max`.
-     */
-    export function stretch(colormap: Colormap, fraction: number): Colormap;
 }
 declare module "@mrstudio/sdk/frame" {
     import type { FieldFrame } from "@mrstudio/sdk/types";
@@ -4917,53 +5160,6 @@ declare module "@mrstudio/sdk/projector" {
         projection: number[];
     };
 }
-declare module "@mrstudio/sdk/blocks/scale" {
-    import type { Colormap } from "@mrstudio/sdk/colormap";
-    /** Red, green, blue 0..255 and alpha 0..1. */
-    export type Rgba = readonly [r: number, g: number, b: number, a: number];
-    /** Parses `#rgb`, `#rrggbb`, `#rrggbbaa` and `rgb()/rgba()`. Unknown input is mid grey. */
-    export function colour(input: string | Rgba): Rgba;
-    /** A CSS colour, optionally with its alpha multiplied. */
-    export function css(c: Rgba, alpha?: number): string;
-    export function mix(a: Rgba, b: Rgba, t: number): Rgba;
-    export function clamp01(value: number): number;
-    /** Smooth start and stop, for reveals and fades. */
-    export function ease(t: number): number;
-    /** The smallest and largest finite value. */
-    export function extent(values: Iterable<number>): [number, number];
-    export interface LevelOptions {
-        /** Data values that map to 0 and 1. */
-        domain: readonly [number, number];
-        /** `sqrt` and `log` keep small values visible beside one very large one. */
-        curve?: 'linear' | 'sqrt' | 'log';
-        /**
-         * The level a present-but-tiny value still gets, 0..1. A member of a community that
-         * draws almost nothing must still read as a member on a projection table.
-         */
-        floor?: number;
-    }
-    /** A data value to a 0..1 level. */
-    export function levelScale(options: LevelOptions): (value: number) => number;
-    /** A 0..1 level to a colour along a colormap. */
-    export function rampScale(colormap: Colormap): (level: number) => Rgba;
-    /** Two colours as a ramp, e.g. an unlit building to its full demand colour. */
-    export function twoColourScale(from: string | Rgba, to: string | Rgba): (level: number) => Rgba;
-    /**
-     * Stepped classes: `bins` are the lower edges, in rising order, and each has a colour.
-     * A value below the first edge takes the first colour.
-     */
-    export function binScale(bins: readonly number[], colours: readonly (string | Rgba)[]): (value: number) => Rgba;
-    /** Named classes, e.g. an energy class or a kind of place, with a colour for anything unlisted. */
-    export function categoryScale(colours: Record<string, string | Rgba>, fallback?: string | Rgba): (key: unknown) => Rgba;
-    export interface LegendEntry {
-        label: string;
-        colour: string;
-    }
-    /** Legend rows for stepped classes: "0–5 min", "5–10 min", "30+ min". */
-    export function binLegend(bins: readonly number[], colours: readonly (string | Rgba)[], unit?: string): LegendEntry[];
-    /** Legend rows for named classes, in the order given. */
-    export function categoryLegend(colours: Record<string, string | Rgba>, labels?: Record<string, string>): LegendEntry[];
-}
 declare module "@mrstudio/sdk/blocks/series" {
     /** The value of a series at a decimal position. */
     export function sampleSeries(values: readonly number[], position: number, options?: {
@@ -5501,62 +5697,6 @@ declare module "@mrstudio/sdk/blocks/index" {
     export * from "@mrstudio/sdk/blocks/interaction";
     export * from "@mrstudio/sdk/blocks/network";
 }
-declare module "@mrstudio/sdk/palette" {
-    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    /** The slots every set fills. */
-    export const PALETTE_SLOTS: readonly ["accent", "focus", "warm", "cool", "green", "warning", "neutral", "cat1", "cat2", "cat3", "cat4", "cat5", "cat6", "cat7", "cat8"];
-    export type PaletteSlot = (typeof PALETTE_SLOTS)[number];
-    /** What each slot is for, in the editor's words. */
-    export const SLOT_ROLES: Record<PaletteSlot, string>;
-    /** A ramp is a list of colours from low to high, spread evenly. */
-    export type Ramp = readonly string[];
-    export interface PaletteSet {
-        id: string;
-        name: string;
-        description: string;
-        slots: Record<PaletteSlot, string>;
-        /** Sequential ramps rise in lightness (C2); `diverging` has a lit middle (C6). */
-        ramps: Record<string, Ramp>;
-    }
-    /** The built-in sets. `night` is the default. */
-    export const PALETTE_SETS: readonly PaletteSet[];
-    /** The palette as site.json has it: a set and the slots this table changes. */
-    export interface SitePalette {
-        set?: string;
-        slots?: Record<string, string>;
-    }
-    export interface ResolvedPalette {
-        set: PaletteSet;
-        slots: Record<PaletteSlot, string>;
-        ramps: Record<string, Ramp>;
-    }
-    /** The site's palette with its overrides applied over its set (or `night`). */
-    export function resolvePalette(palette?: SitePalette | null): ResolvedPalette;
-    /**
-     * The palette a core layer draws with, from its site (`ctx.site`, which follows the table's
-     * palette as it changes). Cheap to call every frame: it resolves again only when the palette
-     * changed. Compare `.set` or the result itself to notice a change and redraw.
-     */
-    export function tablePalette(site: {
-        palette?: SitePalette | null;
-    }): ResolvedPalette;
-    /** The categorical slots, in order. */
-    export function categorySlots(palette: ResolvedPalette): string[];
-    /** A colour as written in a recipe: `@slot` from the palette, or `#rrggbb`. Unknown slots fall back to neutral. */
-    export function paletteColour(value: string | undefined, palette: ResolvedPalette, fallback?: PaletteSlot): Rgba;
-    /** The hex of a recipe colour, for swatches and legends. */
-    export function paletteHex(value: string | undefined, palette: ResolvedPalette): string;
-    /** A colour along a ramp, `t` from 0 to 1. */
-    export function rampColour(ramp: Ramp, t: number): Rgba;
-    /** CIE lightness, 0 (black) to 100 (white). */
-    export function lightness(hex: string): number;
-    /**
-     * Whether a colour shows on the projected table. A projector cannot draw darker than the
-     * room makes the model, so a dark colour shows as almost nothing (§1, C1). Returns a
-     * warning for the picker, or null.
-     */
-    export function projectionWarning(hex: string): string | null;
-}
 declare module "@mrstudio/sdk/isovist" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { XY } from "@mrstudio/sdk/table-space";
@@ -6032,105 +6172,6 @@ declare module "@mrstudio/sdk/area-sound" {
         share: number;
         colour: Rgba;
     }[], alpha: number): void;
-}
-declare module "@mrstudio/sdk/schemes" {
-    export interface CategoryScheme {
-        id: string;
-        label: string;
-        /** The categories in order, with their colours. */
-        classes: {
-            value: string;
-            color: string;
-        }[];
-        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
-        normalise(value: unknown): string | null;
-    }
-    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
-    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
-    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
-    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
-    /** A value's colour in a scheme, or null when the value is not one of its classes. */
-    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
-    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
-    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
-    /**
-     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
-     * `auto` (or nothing) picks the one every value belongs to.
-     */
-    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
-}
-declare module "@mrstudio/sdk/recipe-scales" {
-    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
-    /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
-    export type Paint = string | PaintBy;
-    export interface PaintBy {
-        by: string;
-        /** `category`: one palette colour per value (C5: six shown, the rest grouped). `number`: a ramp. */
-        kind: 'category' | 'number';
-        /** For categories: the colour of each value, when the author picked one. */
-        colors?: Record<string, string>;
-        /** For categories: a scheme of their own (`epc`), `palette` for the table's category colours, or `auto` (the default): a scheme when every value belongs to one (#207). */
-        scheme?: string;
-        /** For numbers: the ramp's name in the palette. Default `sun`. */
-        ramp?: string;
-        /**
-         * For numbers: a smooth ramp, or classes of equal width, equal count, natural breaks (Jenks),
-         * or the author's own edges (`custom`, in `stops`). Default `continuous`.
-         */
-        classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
-        /** How many classes, 2 to 7. Default 5. */
-        count?: number;
-        /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
-        stops?: number[];
-        /**
-         * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
-         * middle, such as 0 or an average, and the two ends spread from it. Default: halfway.
-         */
-        mid?: number;
-    }
-    /** The class edges a numeric paint draws with: the author's own, or worked out from the values. */
-    export function paintBreaks(paint: Pick<PaintBy, 'classes' | 'count' | 'stops'>, values: readonly number[]): number[];
-    /**
-     * Where a value sits on the ramp, 0 to 1. With a middle the two halves stretch apart, so the
-     * middle colour lands on `mid` however lopsided the data is.
-     */
-    export function rampShare(n: number, lo: number, hi: number, mid?: number): number;
-    /** A size in table millimetres: fixed, or spread over a range by a numeric column. */
-    export type Size = number | {
-        by: string;
-        range: [number, number];
-    };
-    type Props = Record<string, any>;
-    /** The numeric values of a column, skipping blanks. */
-    export function columnNumbers(rows: readonly Props[], column: string): number[];
-    /** The distinct values of a column, most common first. */
-    export function columnCategories(rows: readonly Props[], column: string): string[];
-    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
-    export function profileColumns(rows: readonly Props[]): {
-        name: string;
-        kind: 'number' | 'category';
-        distinct: number;
-    }[];
-    /** Class breaks for numbers: the upper bound of each class but the last. */
-    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
-    /**
-     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
-     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
-     * `n - 1` breaks, each the lowest value of the class above it.
-     */
-    export function naturalBreaks(sorted: readonly number[], n: number): number[];
-    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
-    export interface PaintScale {
-        colour(properties: Props): Rgba;
-        legend: {
-            label: string;
-            color: string;
-        }[];
-    }
-    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
-    /** A size scale over the rows, in table mm. */
-    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
 }
 declare module "@mrstudio/sdk/recipe-waves" {
     import type { Area, Spot } from "@mrstudio/sdk/blocks/sources";

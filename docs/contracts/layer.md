@@ -149,7 +149,14 @@ picking on the table and the controls on the controller, so the layer writes no 
   tidied (`floor_area` reads "Floor area"), or an object `{ column, label?, unit?, scale?,
   decimals? }` (#410): `label` is its own name, `unit` is written after the number (`dB`, `%`),
   `scale` multiplies it first (100 turns a 0 to 1 share into a percentage) and `decimals` fixes
-  how many show (default: up to two). Numbers follow the visitors' language.
+  how many show (default: up to two). Numbers follow the visitors' language; a whole number from
+  1000 to 2200 in a column named for a year (`construction_year`) reads as a year.
+- The picked one's **card** (#1045) is short, not a data sheet. `headline` is one fact read big
+  (`{ column, label?, unit?, colour? }`): a badge beside the name, in `colour` (a look's paint,
+  so the badge has the colour the entity has on the table). A fact with `compare: true` on a
+  number is drawn as a strip from the lowest to the highest of the set, with the middle value
+  marked and "Higher than 72 % of the 289 others on the table" under it. Neither repeats among
+  the plain facts. A new pick slides the card in.
 - **On the table**, a tap on an entity picks it for every surface; the picked one is outlined
   and breathes, and entities with changed values get a dashed outline.
 - **On the controller**, the layer's stage shows the picked entity's name and controls above the
