@@ -10,6 +10,8 @@ import { buildCapabilities, closestIds, didYouMeanLine, parsePatterns, rank, wit
 import { assessExperience, buildExperience, type BuildResult, type ExperiencePlan } from './experience.ts';
 import { DEV_KINDS, DUPLICATE_AT, KIND_ALIASES, searchIssues, submitDevDraft, writeDevDraft, type DevKind, type DevRequest, type SubmitOutcome } from './devrequests.ts';
 import { checkLayerPackage, searchSdk } from './devlayer.ts';
+import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
+import { knownNeeds } from '../../sdk/src/types.ts';
 import { describeDataFile, listSiteFiles } from './files.ts';
 import { FEATURE_CARDS, layerCards, readSignals, suggest } from './suggest.ts';
 import { RECIPE_VOCABULARY, asRecipe, legendFor } from './recipe.ts';
@@ -235,7 +237,7 @@ function blocksFromRecipe(recipe: import('../../sdk/src/types.ts').CustomLayer):
   return layer;
 }
 
-function layerSummary(l: LayerEntry) {
+function layerSummary(l: LayerEntry, catalog: Catalog) {
   const m = l.manifest;
   return {
     use: l.use,
@@ -243,8 +245,8 @@ function layerSummary(l: LayerEntry) {
     description: m.description,
     origin: l.origin,
     category: m.category,
-    kernels: m.requires?.kernels ?? [],
-    data: m.requires?.data ?? [],
+    analysis: m.analysis,
+    needs: layerNeeds(m, catalog.analyses),
     controls: (m.controls ?? []).map((c) => c.id),
     tools: (m.tools ?? []).map((t) => t.id ?? t.type),
     panels: (m.panels ?? []).map((p) => p.id),
@@ -285,7 +287,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const m = readSite(dir);
       return readSignals(m, (use) => {
         const l = findLayer(catalog, dir, use, m)?.manifest;
-        return { data: l?.requires?.data ?? [], category: l?.category };
+        return { data: l ? knownNeeds({ needs: layerNeeds(l, catalog.analyses) }) : [], category: l?.category };
       });
     } catch {
       return null;
@@ -407,16 +409,18 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'list_layers',
     {
       title: 'List layers',
-      description: 'Layers that can go into a scene: the core layers of this MR Studio version (plus a site\'s own, if a site is given), and the planned layers on the roadmap with what each reuses.',
+      description: 'Layers that can go into a scene: the core layers of this MR Studio version (plus a site\'s own, if a site is given), each with the known data it needs; the analyses the app runs (sunlight, wind, stormwater, cool paths, isovist) with the known data each needs and, with a site, what that site still lacks (an analysis is offered only once its needs are met); and the planned layers on the roadmap with what each reuses.',
       inputSchema: {
         site: z.string().optional().describe('Site folder, to include its own layers'),
         include_roadmap: z.boolean().optional().describe('Include planned roadmap layers (default true)'),
       },
     },
     async ({ site, include_roadmap }) => {
-      const layers = availableLayers(catalog, site ? at(site) : null).map(layerSummary);
+      const layers = availableLayers(catalog, site ? at(site) : null).map((l) => layerSummary(l, catalog));
+      const has = site ? knownOfSite(readSite(at(site))) : null;
+      const analyses = catalog.analyses.map((a) => ({ ...a, ...(has ? { missing: missingKnown(a.needs, has).map((k) => ({ known: k, words: KNOWN[k].words, how: KNOWN[k].how })) } : {}) }));
       const roadmap = include_roadmap === false ? undefined : catalog.roadmap.filter((r) => !r.built).map((r) => ({ section: r.section, layer: r.layer, kernel: r.kernel, blocks: r.blocks }));
-      return reply(`${layers.length} layer${layers.length === 1 ? '' : 's'} available now${roadmap ? `, ${roadmap.length} planned` : ''}. Use edit_layer (action describe) for controls before setting params.`, { available: layers, planned: roadmap });
+      return reply(`${layers.length} layer${layers.length === 1 ? '' : 's'} available now${roadmap ? `, ${roadmap.length} planned` : ''}. Use edit_layer (action describe) for controls before setting params.`, { available: layers, analyses, planned: roadmap });
     },
   );
 
@@ -424,7 +428,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'describe_layer',
     {
       title: 'Describe a layer',
-      description: 'The full manifest of a layer: controls (with types, ranges, options and defaults), tools, required kernels and data, TV panels. Use it before choosing params.',
+      description: 'The full manifest of a layer: controls (with types, ranges, options and defaults), tools, the known data it needs (needs, and the analysis it draws), TV panels. Use it before choosing params.',
       inputSchema: {
         layer: z.string().describe('Core layer id, or ./layers/<name> for a site layer'),
         site: z.string().optional().describe('Site folder, needed for site layers'),
@@ -1124,13 +1128,13 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       code: 'no_cli',
       next: ['Install or update the MR Studio app (it ships the command line inside it), then in the app use Displays and settings, Command line, Install command line tool so terminals find mrstudio; or set MRSTUDIO_CLI to an mrstudio program.', "Or add the data in the editor's Your place or Add data, then call get_table (part files)."],
     });
-  const TARGETS = 'buildings, trees, water, context (buildings around the table, felt only by the wind), walkways, trips, terrain, or data:<name> for any other dataset (data:roads, data:zones)';
+  const TARGETS = 'buildings, trees, water, context (buildings around the table, felt only by the wind), streets, walkways, trips, terrain, or data:<name> for any other dataset (data:zones)';
 
   tool(
     'import_data',
     {
       title: 'Bring data into a site',
-      description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, walkways, data:roads), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, the columns and their values, issues, blockers), so a file can be looked at before anything changes; with write it saves the file into data/ and points site.json at it (scene.* or data.<name>). Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
+      description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, streets, walkways), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, the columns and their values, issues, blockers), so a file can be looked at before anything changes; with write it saves the file into data/ and points site.json at it (scene.* or data.<name>). Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
       inputSchema: {
         site: SITE,
         target: z.string().describe(TARGETS),
@@ -1321,7 +1325,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     } catch {
       manifest = null;
     }
-    return { site: manifest, ...checkLayerPackage(layerDir(site, id), { manifest, kernels: catalog.kernels }) };
+    return { site: manifest, ...checkLayerPackage(layerDir(site, id), { manifest, kernels: catalog.kernels, analyses: catalog.analyses }) };
   };
 
   tool(
@@ -1801,7 +1805,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         timezone: z.string().describe('IANA time zone, e.g. Europe/Stockholm'),
         table_width_cm: z.number().positive().optional().describe('Physical table width; height follows the aspect ratio'),
         layers: z.array(z.object({ use: z.string(), active: z.boolean().optional(), params: z.record(z.string(), z.unknown()).optional() })).optional().describe('First layers, bottom to top. Default: a sun study'),
-        fetch: z.array(z.enum(['buildings', 'trees', 'walkways', 'roads', 'terrain'])).optional().describe('Bring these in for the area: OpenStreetMap, or free elevation for terrain'),
+        fetch: z.array(z.enum(['buildings', 'trees', 'streets', 'walkways', 'terrain'])).optional().describe('Bring these in for the area: OpenStreetMap, or free elevation for terrain'),
       },
     },
     async ({ fetch, ...args }, extra) => {
@@ -1809,7 +1813,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (made.isError || !fetch?.length) return made;
       const fetched: { what: string; ok: boolean; summary: string }[] = [];
       for (const what of fetch) {
-        const out = await inner('import_data', { site: args.dir, target: what === 'roads' ? 'data:roads' : what, source: what === 'terrain' ? 'elevation' : 'osm', write: true, crop: true }, extra);
+        const out = await inner('import_data', { site: args.dir, target: what, source: what === 'terrain' ? 'elevation' : 'osm', write: true, crop: true }, extra);
         fetched.push({ what, ok: !out.isError, summary: sc(out).summary ?? firstText(out) });
       }
       const failed = fetched.filter((f) => !f.ok);
@@ -1945,7 +1949,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'add_files',
     {
       title: 'Bring files into a table',
-      description: `Bring a file into a table, with the editor's own checks. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, walkways, data:roads) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ and points site.json at it. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
+      description: `Bring a file into a table, with the editor's own checks. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, streets, walkways) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ and points site.json at it. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
       inputSchema: {
         site: SITE,
         kind: z.enum(['data', 'picture', 'video', 'sound']).optional(),

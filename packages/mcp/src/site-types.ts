@@ -123,7 +123,7 @@ export interface SceneSpec {
    * table's edge. Nothing draws them. */
   context?: WindContext | null;
   /** What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast
-   * or drains away. Left out, the site's `roads`, `streets` and `walkways` datasets are read
+   * or drains away. Left out, the site's `streets` and `walkways` are read
    * as OpenStreetMap surfaces; `[]` reads none. */
   surfaces?: SurfaceSource[] | null;
 }
@@ -203,7 +203,7 @@ export interface WindContext {
 
 /** One source of ground surfaces or soils (#624). Exactly one of `data` and `path`. */
 export interface SurfaceSource {
-  /** A dataset of the site, by its name in `data` (or `roads`, `trees`… of the scene). */
+  /** A dataset of the site, by its name in `data` (or `buildings`, `trees`… of the scene). */
   data?: string | null;
   /** Or a file in the site folder: GeoJSON, or a GeoTIFF of class codes. */
   path?: string | null;
@@ -342,8 +342,8 @@ export interface Wms {
   source?: string | null;
 }
 
-/** The kinds of known data: the place itself, with one slot each in the library. */
-export type KnownKind = 'buildings' | 'terrain' | 'trees' | 'streets' | 'walkways';
+/** A kind of known data. */
+export type KnownKind = 'buildings' | 'terrain' | 'trees' | 'streets' | 'walkways' | 'water' | 'table';
 
 /** A calculation the engine runs on known data (sunlight, wind, stormwater). */
 export interface Analysis {

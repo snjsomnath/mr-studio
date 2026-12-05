@@ -149,7 +149,7 @@ export const hasShape = (opening: Opening): boolean => opening.streets.length + 
 /** Loads the table's streets, buildings and trees. A missing file is just left out. */
 export async function loadOpening(site: SiteInfo): Promise<Opening> {
   const load = async (names: string[]): Promise<Geometry[]> => {
-    // Two names can share a file (Universeum's roads are its walkways): load it once (#874).
+    // Two names can share a file (Universeum's streets are its walkways): load it once (#874).
     const paths = [...new Set(names.map((name) => site.data?.[name]).filter((path): path is string => typeof path === 'string'))];
     const all = await Promise.all(
       paths.map((path) => {
@@ -161,7 +161,7 @@ export async function loadOpening(site: SiteInfo): Promise<Opening> {
     );
     return all.flat();
   };
-  const [streets, buildings, trees] = await Promise.all([load(['roads', 'walkways']), load(['buildings']), load(['trees'])]);
+  const [streets, buildings, trees] = await Promise.all([load(['streets', 'walkways']), load(['buildings']), load(['trees'])]);
   const [a, , b] = site.corners;
   const centre: Position = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   return planOpening(centre, { streets, buildings, trees }, site.corners.map(([x, y]) => [x, y] as Position));

@@ -47,7 +47,7 @@ export interface ReadyLayer {
   /** Hidden from the controller. */
   hidden?: boolean;
   side?: 'left' | 'right';
-  /** Site data it reads (`requires.data`). */
+  /** Known data it needs (layer.json `needs`, with its analysis's). */
   needs?: string[];
   /** Visitors see no words about it: it holds the author's own data and none were written (#586). */
   noWords?: boolean;
@@ -73,7 +73,7 @@ const DATA_WORDS: Record<string, string> = {
   buildings: 'buildings',
   terrain: 'ground heights',
   trees: 'trees',
-  roads: 'streets',
+  streets: 'streets',
   walkways: 'walking paths',
   trips: 'trips',
 };

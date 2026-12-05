@@ -31,3 +31,17 @@ fn real_tables_round_trip() {
         assert_eq!(parts.labels, manifest.labels);
     }
 }
+
+#[test]
+fn roads_become_known_streets() {
+    // A table saved before #1027 calls its streets `roads`; format 4 has them as known data `streets`.
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = std::fs::read_to_string(repo.join("crates/mrs-host/tests/fixtures/earlier/format-2.json")).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(doc["data"]["roads"].is_string());
+    let category = convert::categories(Some(&repo.join("packages/layers")), &repo.join("sites/sample"));
+    convert::document(&mut doc, &category).unwrap().unwrap();
+    assert!(doc["data"].get("roads").is_none(), "{}", doc["data"]);
+    assert_eq!(doc["data"]["streets"]["known"], "streets");
+    assert_eq!(doc["data"]["walkways"]["known"], "walkways");
+}

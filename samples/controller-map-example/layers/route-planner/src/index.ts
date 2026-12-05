@@ -80,7 +80,7 @@ export default defineLayer<Params>({
 
     const map = controllerMap(mapBox, ctx, {
       data: [
-        { name: 'roads', stroke: 'rgba(160, 170, 190, 0.55)', width: 2 },
+        { name: 'streets', stroke: 'rgba(160, 170, 190, 0.55)', width: 2 },
         { name: 'buildings', fill: 'rgba(160, 170, 190, 0.22)' },
       ],
       mode: 'line',

@@ -3,10 +3,10 @@
   "id": "street-life",
   "name": "Street life",
   "description": "Walkers on the footways and paths, cyclists on the cycleways and warm streetlights along the main streets",
-  "about": {"purpose": "Fills the site with walkers, cyclists and streetlights, an ambient sense of public life.", "questions": ["Where do people walk and cycle?", "How lively does the place feel?"], "pairs_with": ["cars", "building-lights", "trees"], "limits": ["Needs a roads dataset", "People are simulated, not counted"], "seeing": "Walkers, cyclists and street lights along the streets.", "method": "People are simulated along the table's streets and paths; they are not counted."},
+  "about": {"purpose": "Fills the site with walkers, cyclists and streetlights, an ambient sense of public life.", "questions": ["Where do people walk and cycle?", "How lively does the place feel?"], "pairs_with": ["cars", "building-lights", "trees"], "limits": ["Needs streets", "People are simulated, not counted"], "seeing": "Walkers, cyclists and street lights along the streets.", "method": "People are simulated along the table's streets and paths; they are not counted."},
   "icon": "footprints",
   "category": "ambient",
-  "requires": { "data": ["roads"] },
+  "needs": { "streets": [] },
   "controls": [
     { "id": "walkers", "type": "range", "label": "Walkers per kilometre of path", "min": 0, "max": 30, "step": 1, "default": 6, "phone": true },
     { "id": "bikes", "type": "range", "label": "Cyclists per kilometre of cycleway", "min": 0, "max": 20, "step": 1, "default": 3 },

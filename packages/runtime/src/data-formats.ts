@@ -105,7 +105,7 @@ export const DATA_FORMATS: DataFormat[] = [
     sample: (o) => geojson('example-context.geojson', [-1, 1].flatMap((side) => [-120, -40, 40, 120].map((n) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: block(o, side * 260 - 20, n, 40, 30) } })))),
   },
   {
-    dataset: 'roads',
+    dataset: 'streets',
     name: 'Streets',
     files: 'GeoJSON',
     example:

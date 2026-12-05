@@ -142,7 +142,7 @@ export interface ToolSpec {
 export interface EntitySet {
   /** The set's id, unique in the layer: `params.entities[id]`. */
   id: string;
-  /** A dataset from site.json `data` (also `buildings`, the scene's footprints). Name it in `requires.data`. */
+  /** A dataset from site.json `data`, or known data by its kind (`buildings`, `streets`…). Name known data the layer cannot do without in `needs`. */
   dataset: string;
   /** The feature property that names each entity: unique, a string or a number. `#` is the feature's place in the dataset. */
   key: string;
@@ -192,7 +192,7 @@ export interface EntityFact {
  * "BRUNNS_ID", from: "FRANDJUP", to: "TILLDJUP", material: "JORD_BERG" }`.
  */
 export interface EntityLog {
-  /** A dataset from site.json `data`. Name it in `requires.data`. */
+  /** A dataset from site.json `data`, or known data by its kind. Name known data the layer cannot do without in `needs`. */
   dataset: string;
   /** The column of the log that holds the entity's key. */
   key: string;
@@ -239,6 +239,45 @@ export interface LayerDialog {
   preview?: 'phone-spot';
 }
 
+/** A kind of known data (docs/authoring-model.md): data that describes the place itself, one slot each. */
+export type KnownKind = 'buildings' | 'terrain' | 'trees' | 'streets' | 'walkways' | 'water' | 'table';
+
+/** What an analysis or a layer needs: each kind of known data, with the columns it must have, such as `{ buildings: ['height'] }`. */
+export type Needs = Partial<Record<KnownKind, string[]>>;
+
+/** The kinds of known data a layer needs, the table's outline left out (every table has it). */
+export function knownNeeds(manifest: { needs?: Needs }): KnownKind[] {
+  return (Object.keys(manifest.needs ?? {}) as KnownKind[]).filter((k) => k !== 'table');
+}
+
+/** The analyses the app runs (crates/mrs-site/src/analysis.rs). */
+export type AnalysisKind = 'sunlight' | 'wind' | 'stormwater' | 'coolpaths' | 'isovist';
+
+/** One need a table does not meet yet, as `GET /api/analyses` names it. */
+export interface Unmet {
+  known: KnownKind;
+  /** The missing column, when the data itself is there. */
+  column?: string;
+  /** "Needs building footprints". */
+  words: string;
+  /** Ways to meet it, in the editor's words. */
+  fixes: string[];
+}
+
+/** An analysis as one table sees it (`GET /api/analyses`). */
+export interface AnalysisReadiness {
+  kind: AnalysisKind;
+  name: string;
+  /** The question it answers, for New layer's "from a question". */
+  question: string;
+  needs: Needs;
+  /** Known data it reads when the table has it. */
+  uses: KnownKind[];
+  kernel?: string;
+  ready: boolean;
+  unmet: Unmet[];
+}
+
 /** A publication or project a layer is built on (#1021). */
 export interface LayerReference {
   /** As they are cited: "Deepank Verma, Olaf Mumm and Vanessa Miriam Carlow". */
@@ -269,8 +308,12 @@ export interface LayerManifest {
   phone_switch?: boolean;
   /** The layer may share the table with a second open layer (#473). Default true; false for one that fills the table, such as the slideshow. */
   combine?: boolean;
-  /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. */
-  requires?: { kernels?: string[]; data?: string[]; services?: string[]; app?: string };
+  /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. `services`: outside services it calls with `ctx.service(id)`. */
+  requires?: { services?: string[]; app?: string };
+  /** The known data the layer needs, each kind with the columns it must have: `{ "streets": [] }`. The host refuses to add the layer to a table that lacks one. */
+  needs?: Needs;
+  /** The analysis the layer draws (`sunlight`, `wind`, `stormwater`, `coolpaths`, `isovist`): the layer needs what the analysis needs. */
+  analysis?: AnalysisKind;
   /** For people choosing layers, read by the MCP server's find_capabilities: what it is for, the questions it answers, what it goes well with and its limits. */
   about?: {
     purpose?: string;

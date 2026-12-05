@@ -25,7 +25,7 @@ Every file below then lands on the table (the sample site `sites/sample` uses th
 | `trees.geojson` | 243 trees, `species`, `height`, `crown_m` | Your place → Trees | Trees layer, tree shade in sun studies |
 | `trees.csv` | The same trees as `lat,lon,species,height` | Your place → Trees | Same, from a CSV |
 | `walkways.geojson` | 137 paths, `highway=footway|path|pedestrian`, `surface` | Your place → Walking paths | Cool paths |
-| `streets.geojson` | 40 streets, `highway`, `maxspeed`, `name`, `width` | No Streets row yet (#33). Today: Add data as dataset `roads` | Traffic, base map streets |
+| `streets.geojson` | 40 streets, `highway`, `maxspeed`, `name`, `width` | Add data, **Streets** (known data `streets`) | Traffic, base map streets |
 | `transit.geojson` | Tram and bus lines with `line`, `mode`, `colour` | Add data as dataset `transit` | Public transport (simulated) |
 | `trips.json` | Journeys to the square, walk and walk+tram | Your place → Trips | Mobility |
 | `zones.geojson` | 8 polygons with `population`, `green_share`, `noise_db` | Add data | Choropleth / "based on" colours, slideshow slide |

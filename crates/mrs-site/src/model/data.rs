@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::KnownKind;
 use crate::{Feed, Wms};
 
 /// One dataset of the library, `data.<id>` in site.json.
@@ -51,17 +52,6 @@ pub enum DataSource {
     Analysis,
 }
 
-/// The kinds of known data: the place itself, with one slot each in the library.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum KnownKind {
-    Buildings,
-    Terrain,
-    Trees,
-    Streets,
-    Walkways,
-}
-
 /// A calculation the engine runs on known data (sunlight, wind, stormwater).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +92,9 @@ impl Data {
                 Some("a service dataset needs one of wms and tiles")
             }
             DataSource::Analysis if self.analysis.is_none() => Some("an analysis dataset needs an analysis"),
+            _ if self.analysis.as_ref().is_some_and(|a| super::analysis::get(&a.kind).is_none()) => {
+                Some("its analysis is not one this app runs (sunlight, wind, stormwater, coolpaths, isovist)")
+            }
             _ => None,
         }
     }

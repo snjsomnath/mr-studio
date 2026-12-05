@@ -213,8 +213,8 @@ impl Hub {
                 if parent.is_some() && !p["button"].is_null() {
                     return Err("an item has no button: it comes on with its layer".into());
                 }
-                if let Some(name) = self.catalog()[def].missing_data(&self.info.read().data).map_err(|e| e.to_string())? {
-                    return Err(format!("this site has no '{name}' dataset, which the layer needs"));
+                if let Some(known) = self.catalog()[def].missing_known(&self.info.read().data) {
+                    return Err(format!("the layer needs {}, which this table does not have yet", known.words()));
                 }
                 let base = &self.catalog()[def].id;
                 let id = match p["id"].as_str() {
@@ -552,7 +552,7 @@ mod tests {
         // A site layer with buildings to pick, added to the scene.
         let package = dir.join("layers/members");
         std::fs::create_dir_all(&package).unwrap();
-        let manifest = json!({ "api": 1, "id": "members", "name": "Members", "requires": { "data": ["buildings"] },
+        let manifest = json!({ "api": 1, "id": "members", "name": "Members", "needs": { "buildings": [] },
             "entities": [{ "id": "buildings", "dataset": "buildings", "key": "id", "group": "kind", "controls": [
                 { "id": "in", "type": "toggle", "label": "In", "default": false, "phone": true },
                 { "id": "pv", "type": "range", "label": "PV", "min": 0, "max": 80, "step": 5, "default": 0 }

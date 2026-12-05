@@ -1,0 +1,10 @@
+{
+  "//": "The analyses MR Studio runs, and the known data each needs (docs/authoring-model.md). Read by mrs-site (analysis.rs), the host (GET /api/analyses) and the MCP server. needs: known data it cannot run without, with the columns each must have. uses: known data it reads when the table has it.",
+  "analyses": [
+    { "kind": "sunlight", "name": "Sunlight", "question": "Where does the sun fall?", "needs": { "buildings": ["height"] }, "uses": ["terrain", "trees"], "kernel": "sunlight" },
+    { "kind": "wind", "name": "Wind", "question": "How does the wind move between the buildings?", "needs": { "buildings": [] }, "uses": ["trees"], "kernel": "wind" },
+    { "kind": "stormwater", "name": "Stormwater", "question": "Where does the rain run and pool?", "needs": { "terrain": [] }, "uses": ["buildings", "trees", "water", "streets", "walkways"], "kernel": "stormwater" },
+    { "kind": "coolpaths", "name": "Cool paths", "question": "Which walk stays coolest on a hot day?", "needs": { "buildings": ["height"], "walkways": [] }, "uses": ["trees", "terrain"], "kernel": "sunlight" },
+    { "kind": "isovist", "name": "Isovist", "question": "What can a person standing here see?", "needs": { "buildings": [] }, "uses": ["trees"] }
+  ]
+}

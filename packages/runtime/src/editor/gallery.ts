@@ -3,8 +3,8 @@
 // from your data, analysis, story, your own, and map life. The ribbon's New layer, the tree's +
 // and an empty layer list all open it.
 
-import { paletteHex, resolvePalette } from '@mrstudio/sdk';
-import type { LayerManifest, Shapes } from '@mrstudio/sdk';
+import { knownNeeds, paletteHex, resolvePalette } from '@mrstudio/sdk';
+import type { AnalysisReadiness, LayerManifest, Shapes } from '@mrstudio/sdk';
 
 import { el, isAmbient } from '../controls.ts';
 import type { Store } from '../store.ts';
@@ -53,7 +53,7 @@ export function sectionOf(manifest: LayerManifest): GallerySection {
 /** The data a layer needs that this table does not have yet, with the row of Your place that brings it in. */
 export function missingData(store: Store, manifest: LayerManifest): { names: string[]; target?: string; label?: string } {
   const data = store.state.site.data ?? {};
-  const names = (manifest.requires?.data ?? []).filter((name) => !(name in data));
+  const names = knownNeeds(manifest).filter((name) => !(name in data));
   const found = names.map((name) => targetFor(name)).find(Boolean);
   return { names, target: found?.target, label: found?.name };
 }
@@ -424,6 +424,26 @@ export function openGallery(host: GalleryHost, start?: GallerySection): void {
       );
     }
   }
+  // An analysis is offered only once the table has the known data it needs, columns included
+  // (building heights): the host reads the files and says what is missing (GET /api/analyses).
+  void fetch('/api/analyses', { cache: 'no-store' })
+    .then((answer) => (answer.ok ? (answer.json() as Promise<{ analyses: AnalysisReadiness[] }>) : null))
+    .then((answer) => {
+      for (const analysis of answer?.analyses ?? []) {
+        if (analysis.ready) continue;
+        for (const manifest of offered.filter((m) => m.analysis === analysis.kind)) {
+          const node = body.querySelector<HTMLElement>(`.lg-card[data-layer="${manifest.id}"]`);
+          if (!node || node.classList.contains('is-needs')) continue;
+          const need = el('p', 'lg-need');
+          need.append(icon('alert', 13), el('span', undefined, `${analysis.unmet.map((u) => u.words).join('. ')}.`));
+          node.classList.add('is-needs');
+          node.append(need);
+          const pick = node.querySelector<HTMLButtonElement>('.lg-pick');
+          if (pick) pick.disabled = true;
+        }
+      }
+    })
+    .catch(() => undefined);
   sectionNodes.get('life')!.querySelector('.lg-section-about')!.textContent = `Always on, with no button. These go into ${into?.name ?? life.name}.`;
 
   const empty = el('p', 'ed-empty lg-none', 'No layer matches. Try another word, or make your own.');

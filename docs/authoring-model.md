@@ -39,7 +39,7 @@ Layer sets and arrangements are both **groups**. A set shows its members togethe
 - An analysis is available only once the known data it needs is in. The editor offers it greyed out with what is missing ("Needs building footprints"), one click from Add data with that kind picked.
 - Changing known data re-runs every analysis that uses it, and the editor says which.
 - At rest layers depend on known data the same way: street glow, street life and traffic need streets; building lights need footprints; trees need trees.
-- Every analysis and every layer that depends on known data **declares what it needs** in its manifest (today `requires.kernels` names the engine but not the known data the engine reads).
+- Every analysis and every layer that depends on known data **declares what it needs**: an analysis in `crates/mrs-site/analyses.json`, a layer in `needs` in its `layer.json` (plus the needs of the analysis it draws, named in `analysis`). `GET /api/analyses` says what a table still lacks.
 
 ### Layer
 
@@ -280,7 +280,6 @@ Status on main at 0.86.0. Each line is a gap to close.
 | Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal |
 | The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |
 | Slide title, description and source in `steps.sequence` | The member's card |
-| `requires.kernels` names the engine only | Analyses declare the known data they need |
 | Rail `side`, `group` and `order` on each button | Labels |
 
 ## How to check a change

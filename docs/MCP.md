@@ -58,7 +58,7 @@ The tools listed above replaced the 42 of earlier versions in 0.76 (#863).
 ```sh
 mrstudio data add <site> --target buildings --file buildings.geojson            # check only
 mrstudio data add <site> --target buildings --file buildings.geojson --write    # save and wire site.json
-mrstudio data add <site> --target data:roads --osm --write                       # OpenStreetMap for the table's area
+mrstudio data add <site> --target streets --osm --write                       # OpenStreetMap for the table's area
 mrstudio data add <site> --target terrain --elevation --write                    # free elevation
 mrstudio data media <site> overlay.png                                           # data/media/overlay.png
 mrstudio data sound <site> birds.mp3                                             # data/sounds/birds.mp3
@@ -316,7 +316,7 @@ What it wrote, in short:
 
 ```jsonc
 "data": {
-  "roads": { "source": "file", "path": "data/roads.geojson" },
+  "streets": { "source": "file", "path": "data/streets.geojson", "known": "streets" },
   "spots": { "source": "file", "path": "data/spots.csv" }
 },
 "layers": {

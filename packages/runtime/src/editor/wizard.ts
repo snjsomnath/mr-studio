@@ -1,5 +1,6 @@
 import { setting } from './settings-list.ts';
 import { THEMES } from '@mrstudio/dashboard';
+import { knownNeeds } from '@mrstudio/sdk';
 import type { LayerManifest, LayerState } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import type { Store } from '../store.ts';
@@ -610,7 +611,7 @@ export class Wizard {
       if (life.length) parts.append(el('li', undefined, `At rest: ${life.join(', ')}`));
       parts.append(el('li', undefined, `Theme: ${theme.name}`));
       // A layer without its data shows little or nothing; the card says so before it is picked.
-      const lacking = [...starter.rest, ...starter.layers].flatMap((id) => host.store.manifest(id)?.requires?.data ?? []).filter((d, i, all) => !(d in data) && all.indexOf(d) === i);
+      const lacking = [...starter.rest, ...starter.layers].flatMap((id) => knownNeeds(host.store.manifest(id) ?? {})).filter((d, i, all) => !(d in data) && all.indexOf(d) === i);
       if (lacking.length) parts.append(el('li', 'wz-starter-lacking', `Needs ${lacking.map(dataName).join(', ')} to show everything`));
       card.append(head, el('p', undefined, starter.about), parts, themeSwatch(theme));
       card.addEventListener('click', () => void this.start(starter));
@@ -652,7 +653,7 @@ export class Wizard {
         if (!manifest || have.has(pkg)) continue;
         const id = await host.add(manifest);
         if (id) this.addedByStarter.push(id);
-        else this.leftOut.push({ name: manifest.name, needs: (manifest.requires?.data ?? []).filter((d) => !(d in data)) });
+        else this.leftOut.push({ name: manifest.name, needs: knownNeeds(manifest).filter((d) => !(d in data)) });
       }
       const index = THEMES.findIndex((t) => t.id === starter.theme);
       await host.send('site.tv', themeChoice(Math.max(0, index)));

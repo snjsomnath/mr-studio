@@ -6,7 +6,7 @@
   "about": {"purpose": "Makes the model feel inhabited at dusk and night, and sets a mood between analyses.", "questions": ["How does the place feel after dark?"], "pairs_with": ["street-life", "trees", "sunlight"], "limits": ["Needs building footprints", "Windows are suggested, not real occupancy data"], "seeing": "Lit windows in the buildings as the evening falls.", "method": "Windows are suggested from the building footprints. They are not real occupancy data."},
   "icon": "lightbulb",
   "category": "ambient",
-  "requires": { "data": ["buildings"] },
+  "needs": { "buildings": [] },
   "controls": [
     { "id": "lit", "type": "range", "label": "Windows lit", "min": 0, "max": 1, "step": 0.05, "default": 0.45, "phone": true },
     { "id": "color", "type": "color", "label": "Light colour", "default": "#ffd08a", "tier": "more" },

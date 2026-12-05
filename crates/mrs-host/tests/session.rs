@@ -181,7 +181,7 @@ async fn welcome_carries_site_state_and_manifests() {
         ]
     );
     assert_eq!(state["layers"]["basemap"]["active"], true);
-    assert_eq!(state["site"]["data"]["roads"], "data/roads.geojson");
+    assert_eq!(state["site"]["data"]["streets"], "data/streets.geojson");
     assert_eq!(state["site"]["data"]["buildings"], "data/buildings.geojson");
     // The manifests are the whole catalogue, each with a palette category.
     let manifests = tv.welcome["manifests"].as_array().unwrap();
@@ -972,7 +972,12 @@ async fn a_new_table_takes_its_buildings_without_a_restart() {
     let mut table = Surface::join(&host, "table", None).await.unwrap();
     let twin_before = http_get(&host, "/api/model").await.len();
     let refused = dev.request("scene.add", json!({ "use": "building-lights" })).await.unwrap_err();
-    assert!(refused.contains("no 'buildings' dataset"), "{refused}");
+    assert!(refused.contains("needs building footprints"), "{refused}");
+    // Sunlight is not ready: it needs building footprints with heights.
+    let analyses: Value = serde_json::from_slice(&http_get(&host, "/api/analyses").await).unwrap();
+    let sunlight = analyses["analyses"].as_array().unwrap().iter().find(|a| a["kind"] == "sunlight").unwrap().clone();
+    assert_eq!(sunlight["ready"], false);
+    assert_eq!(sunlight["unmet"][0]["words"], "Needs building footprints");
 
     // Two footprints in SWEREF99 TM, as a municipal export would have them, one with storeys only.
     let square = |e: f64, n: f64| json!([[[e, n], [e + 20.0, n], [e + 20.0, n + 20.0], [e, n + 20.0], [e, n]]]);
@@ -993,10 +998,16 @@ async fn a_new_table_takes_its_buildings_without_a_restart() {
     let (status, report) = http_post(&host, "/api/data/import?target=buildings", "buildings.geojson", &file).await;
     assert_eq!(status, 200, "{report}");
     assert_eq!(report["path"], "data/buildings.geojson");
+    assert!(report["reruns"].as_array().unwrap().iter().any(|r| r == "Sunlight"), "{report}");
     let changed = table.event("site.changed").await;
     assert_eq!(changed["site"]["data"]["buildings"], "data/buildings.geojson");
     assert!(http_get(&host, "/api/model").await.len() > twin_before, "the twin has the new buildings");
     dev.request("scene.add", json!({ "use": "building-lights" })).await.unwrap();
+    // Both footprints now have a height (storeys count three metres each): Sunlight is ready, Stormwater still needs terrain.
+    let analyses: Value = serde_json::from_slice(&http_get(&host, "/api/analyses").await).unwrap();
+    let ready = |kind: &str| analyses["analyses"].as_array().unwrap().iter().find(|a| a["kind"] == kind).unwrap()["ready"].clone();
+    assert_eq!(ready("sunlight"), true, "{analyses}");
+    assert_eq!(ready("stormwater"), false);
     let info: Value = serde_json::from_slice(&http_get(&host, "/api/info").await).unwrap();
     assert_eq!(info["site"]["data"]["buildings"], "data/buildings.geojson");
 
@@ -1112,13 +1123,13 @@ async fn buildings_come_from_openstreetmap_when_asked() {
     assert_eq!(asked.lock().unwrap().len(), 2, "the import brings in what the preview fetched, without asking again");
 
     // Everything at once (#310): one query for trees, streets and walkways, each kept for its import.
-    let (status, answer) = http_post(&host, "/api/data/osm?targets=trees,data:roads,walkways,trips", "", b"").await;
+    let (status, answer) = http_post(&host, "/api/data/osm?targets=trees,streets,walkways,trips", "", b"").await;
     assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.lock().unwrap().len(), 3, "one query for every dataset");
     let query = asked.lock().unwrap()[2].clone();
     assert!(query.contains("tree") && query.contains("highway"), "{query}");
     let datasets = answer["datasets"].as_array().unwrap();
-    assert_eq!(datasets.iter().map(|d| d["dataset"].as_str().unwrap()).collect::<Vec<_>>(), ["trees", "roads", "walkways", "trips"]);
+    assert_eq!(datasets.iter().map(|d| d["dataset"].as_str().unwrap()).collect::<Vec<_>>(), ["trees", "streets", "walkways", "trips"]);
     assert_eq!((datasets[0]["ok"].as_bool(), datasets[0]["count"].as_u64()), (Some(true), Some(1)));
     assert_eq!((datasets[1]["ok"].as_bool(), datasets[1]["count"].as_u64()), (Some(true), Some(1)));
     assert_eq!(datasets[2]["report"]["issues"][0]["code"], "osm.empty", "{answer}");
@@ -1126,7 +1137,7 @@ async fn buildings_come_from_openstreetmap_when_asked() {
     let (status, report) = http_post(&host, "/api/data/import?target=trees&source=osm", "", b"").await;
     assert_eq!(status, 200, "{report}");
     table.event("site.changed").await;
-    let (status, report) = http_post(&host, "/api/data/import?target=data:roads&source=osm", "", b"").await;
+    let (status, report) = http_post(&host, "/api/data/import?target=streets&source=osm", "", b"").await;
     assert_eq!(status, 200, "{report}");
     table.event("site.changed").await;
     assert_eq!(asked.lock().unwrap().len(), 3, "the imports bring in what the fetch got");

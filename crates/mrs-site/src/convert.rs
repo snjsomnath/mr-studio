@@ -15,7 +15,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::model::{Card, Data, DataSource, Group, GroupKind, Label, Layer, Member, Place, TopItem};
+use crate::model::{Card, Data, DataSource, Group, GroupKind, KnownKind, Label, Layer, Member, Place, TopItem};
 use crate::{
     CustomLayer, LayerButton, LayerItem, LayerRef, RecipeBlock, RecipeData, SequenceStep, SiteError, StepMode, CUSTOM_PREFIX, FORMAT,
 };
@@ -99,11 +99,17 @@ pub fn document(doc: &mut Value, category: Category) -> Result<Option<Report>, S
     notes.extend(leave_out_retired(doc));
     let object = doc.as_object_mut().ok_or("site.json must be an object")?;
 
-    // The library: files by name, then web feeds.
+    // Streets are known data called `streets` (#1027); format 3 called them `roads`.
+    streets_not_roads(object);
+
+    // The library: files by name, then web feeds. Streets and walkways are known data.
     let mut data: BTreeMap<String, Data> = BTreeMap::new();
     if let Some(files) = object.remove("data") {
         let files: BTreeMap<String, String> = serde_json::from_value(files).map_err(|e| format!("data: {e}"))?;
-        data.extend(files.into_iter().map(|(name, path)| (name, Data::file(path))));
+        data.extend(files.into_iter().map(|(name, path)| {
+            let known = KnownKind::parse(&name).filter(|k| matches!(k, KnownKind::Streets | KnownKind::Walkways));
+            (name, Data { known, ..Data::file(path) })
+        }));
     }
     if let Some(feeds) = object.remove("feeds") {
         let feeds: BTreeMap<String, crate::Feed> = serde_json::from_value(feeds).map_err(|e| format!("feeds: {e}"))?;
@@ -146,6 +152,43 @@ pub fn document(doc: &mut Value, category: Category) -> Result<Option<Report>, S
     }
     object.insert("format".into(), FORMAT.into());
     Ok(Some(Report { from, notes }))
+}
+
+/// Renames format 3's `roads` dataset to `streets`, with every place that names it as a dataset:
+/// `dataset`, `network` and `streets` values in the scene and recipes, and the scene's surface
+/// sources. (A recipe's own `data` ids are its own and stay.) A table that already has `streets` keeps both as they are.
+fn streets_not_roads(object: &mut Map<String, Value>) {
+    let Some(data) = object.get_mut("data").and_then(Value::as_object_mut) else { return };
+    if data.contains_key("streets") {
+        return;
+    }
+    let Some(path) = data.remove("roads") else { return };
+    data.insert("streets".into(), path);
+    fn rename(value: &mut Value) {
+        match value {
+            Value::Object(map) => {
+                for (key, v) in map.iter_mut() {
+                    if matches!(key.as_str(), "dataset" | "network" | "streets") && v.as_str() == Some("roads") {
+                        *v = Value::String("streets".into());
+                    } else {
+                        rename(v);
+                    }
+                }
+            }
+            Value::Array(list) => list.iter_mut().for_each(rename),
+            _ => {}
+        }
+    }
+    for key in ["layers", "custom"] {
+        if let Some(v) = object.get_mut(key) {
+            rename(v);
+        }
+    }
+    if let Some(surfaces) = object.get_mut("scene").and_then(|s| s.get_mut("surfaces")).and_then(Value::as_array_mut) {
+        for source in surfaces.iter_mut().filter(|s| s["data"] == "roads") {
+            source["data"] = Value::String("streets".into());
+        }
+    }
 }
 
 /// The format 4 scene made from a format 3 one.
