@@ -154,23 +154,6 @@
   padding: 4px 18px 18px;
 }
 
-/* Table size and place: the guide's place form and its map, then the table in the room. */
-.ed-dialog.is-place {
-  /* Room for the map and the fields side by side (#470). */
-  width: min(1000px, calc(100vw - 32px));
-  min-height: min(640px, calc(100vh - 48px));
-}
-
-.ed-dialog.is-place .wz.is-panel {
-  width: auto;
-  border: 0;
-  order: initial;
-}
-
-.ed-dialog.is-place .wz-body {
-  padding: 0;
-}
-
 /* Screens and calibration: a dialog of the usual size (#457); colour is set in File › Settings (#393). */
 .ed-dialog.is-screens {
   min-height: 0;
@@ -208,12 +191,6 @@
 /* The media library: tools, the list and the selected file. */
 
 .ed-actions .ed-button[hidden] {
-  display: none;
-}
-
-/* The dialog names itself: the guide step's own heading and lead are left out. */
-.ed-dialog.is-place .wz-body > h2,
-.ed-dialog.is-place .wz-body > h2 + .wz-lead {
   display: none;
 }
 

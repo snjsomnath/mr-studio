@@ -40,6 +40,8 @@ import { Rehearsal } from './rehearse.ts';
 import { Wizard } from './wizard.ts';
 import './editor.css';
 import { renderInspector } from './format/pane.ts';
+import { TABLE_TABS, tableTab } from './format/table.ts';
+import type { TableTab } from './format/table.ts';
 import { clickToSelect, drawPhone, follow, renderCanvas, show, shrinkControls, soloOnCanvas } from './canvas.ts';
 import { LeftPanel } from './left-panel.ts';
 import type { Row } from './tree/model.ts';
@@ -59,11 +61,12 @@ import { closeWizard, drawGuideButton, openWizard, startTour } from './setup-gui
  */
 /**
  * What the inspector shows (docs/authoring-model.md, "Selection decides the inspector"): nothing
- * picked (the map at rest), a layer or a group picked in the Table tree (in the place `at` it was
+ * picked (the map at rest), the table itself (its row at the top of the tree, at one of its tabs), a layer or a group picked in the Table tree (in the place `at` it was
  * picked, when it sits in more than one), or one of the surfaces around the table.
  */
 export type Context =
   | { kind: 'home' }
+  | { kind: 'table'; tab?: TableTab }
   | { kind: 'layer'; id: string; at?: { in: string; index: number } }
   | { kind: 'group'; id: string; at?: { in: string; index: number } }
   | { kind: 'data'; id: string }
@@ -157,7 +160,7 @@ export function markTrouble(row: HTMLElement, state: LayerState | undefined): vo
 /** A tab of the ribbon, as layout.ts names it. Not part of what is being edited: opening one changes the ribbon only (#385). */
 type RibbonTab = string;
 /** The dialogs of whole-table and this-computer settings (docs/editor-ui.md, rule 5). */
-export type DialogId = 'place' | 'welcome' | 'pages' | 'screens' | 'open-data' | 'model' | 'record' | 'phones' | 'guide';
+export type DialogId = 'welcome' | 'pages' | 'screens' | 'open-data' | 'model' | 'record' | 'phones' | 'guide';
 /** A window too narrow for the list, the map and the settings side by side (#66); the CSS uses the same width. */
 export const NARROW = matchMedia('(max-width: 1099px)');
 /** The ribbon tab to come back to after the page reloads, as after moving the table. */
@@ -217,7 +220,7 @@ export class Editor {
   readonly handlers: CommandHandlers;
   /** The open dialog of whole-table or this-computer settings, if any. */
   dialog: { id: DialogId; element: HTMLDialogElement } | null = null;
-  /** Table size and place (#382, was the Name and place tab): the guide's first step, made once so a half-typed place survives. */
+  /** The table's Place tab: the guide's first step, made once so a half-typed place survives (format/table.ts). */
   placePanel: Wizard | null = null;
   modelImporter: ModelImporter | null = null;
   /** Open data, made once so a fetch under way survives closing its dialog (#310). */
@@ -300,7 +303,6 @@ export class Editor {
   readonly drawerToggle = el('button', 'ed-button ed-drawer-toggle');
 
   static readonly DIALOGS: Record<DialogId, { title: string; lead: string; modal: boolean }> = {
-    place: { title: 'Table size and place', lead: 'What the table is called, where it is, how much ground it covers and how it stands in the room.', modal: true },
     welcome: { title: 'Welcome and languages', lead: 'What the controller says when nobody is using the table, and the languages visitors read.', modal: true },
     pages: { title: 'Controller pages', lead: 'Pages of panels made by hand: numbers, charts, keys and maps that read what layers publish. Without pages, the controller shows the open layers’ own panels.', modal: true },
     screens: { title: 'Screens and calibration', lead: 'This computer’s screens, projector, colour and quality. They are the same for every table on this computer.', modal: true },
@@ -346,13 +348,13 @@ export class Editor {
     const { shell, body } = this;
     const left = el('aside', 'ed-left');
     const name = el('header', 'ed-left-head');
-    // The table's name opens Table size and place (#62, #382), as Design does.
+    // The table's name picks the table, as its row at the top of the tree does.
     const tableName = el('button', 'ed-table-name');
     tableName.type = 'button';
-    tableName.title = 'Table size and place: its name, where it is, its size and time zone';
+    tableName.title = 'The table’s settings: where it is, how it stands in the room, how it opens and its sound';
     const drawName = (): void => tableName.replaceChildren(el('strong', undefined, store.state.site.name), icon('settings', 14));
     drawName();
-    tableName.addEventListener('click', () => openDialog(this, 'place'));
+    tableName.addEventListener('click', () => this.openTable());
     store.onSettings(() => {
       drawName();
       this.titleName.textContent = store.state.site.name;
@@ -530,7 +532,7 @@ export class Editor {
       if (tab && RIBBON.some((t) => t.id === tab)) this.setRibbonTab(tab);
       // A reload comes back to what was being edited.
       if (location.hash) this.goTo(location.hash);
-      if (dialog === 'place' || dialog === 'model') openDialog(this, dialog);
+      if (dialog === 'model') openDialog(this, dialog);
     }
     // The 2.0 calibration lives under `projector` in calibration.json, kept by the host (#657):
     // asked once and followed on every save, so the readiness warning clears without a reload.
@@ -685,8 +687,17 @@ export class Editor {
     soloOnCanvas(this);
   }
 
+  /** Picks the table itself, its row at the top of the Table tree, at `tab` or the tab it was last on. */
+  openTable(tab?: TableTab): void {
+    if (this.wizard) closeWizard(this);
+    this.panel.show('table');
+    this.go({ kind: 'table', tab: tableTab(tab) });
+  }
+
   go(context: Context, remember = true): void {
     if (context.kind !== 'layer' && context.kind !== 'group') this.panel.tree.clear();
+    // The place form keeps what was typed, but draws only while the Place tab is open.
+    if (context.kind !== 'table') this.placePanel?.setShown(false);
     this.context = context;
     if (remember) this.remember();
     // Choosing something in a narrow window brings its settings out; At rest and the surfaces open the same way.
@@ -715,6 +726,7 @@ export class Editor {
     const c = this.context;
     if (c.kind === 'layer' || c.kind === 'group' || c.kind === 'data') return `#${c.kind}=${c.id}`;
     if (c.kind === 'label') return `#label=${encodeURIComponent(c.name)}`;
+    if (c.kind === 'table') return `#table=${c.tab ?? tableTab()}`;
     if (c.kind === 'home') return '#rest';
     return `#${c.kind}`;
   }
@@ -728,7 +740,7 @@ export class Editor {
     else if (kind === 'label' && id) this.go({ kind: 'label', name: decodeURIComponent(id) }, false);
     else if (kind === 'rest') this.go({ kind: 'home' }, false);
     else if (kind === 'controller' || kind === 'phone') this.go({ kind }, false);
-    else if (kind === 'table') openDialog(this, 'place');
+    else if (kind === 'table') this.go({ kind: 'table', tab: tableTab(TABLE_TABS.some(([t]) => t === id) ? (id as TableTab) : undefined) }, false);
     else return false;
     return true;
   }

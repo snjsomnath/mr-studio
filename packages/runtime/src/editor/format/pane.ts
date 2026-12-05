@@ -1,7 +1,8 @@
 // The editor's Format pane (#540, part 3; docs/authoring-model.md, "Format pane"): the right-hand
 // inspector of what is picked. What is picked decides what it shows, and each setting has one home:
-// a layer its six tabs (layer.ts), a set, reveal or slideshow its Settings, Members and Card
-// (group/pane.ts), data or an analysis from the Library (data.ts), a label from a rail (label.ts).
+// the table itself its Place, Room, Opening and Sound tabs (table.ts), a layer its six tabs
+// (layer.ts), a set, reveal or slideshow its Settings, Members and Card (group/pane.ts), data or an
+// analysis from the Library (data.ts), a label from a rail (label.ts).
 // Anything placed shows the settings of its place in a strip at the top.
 import type { LayerManifest, LayerState } from '@mrstudio/sdk';
 import { el, layerButton, visibleControls } from '../../controls.ts';
@@ -16,6 +17,7 @@ import { kindWord } from '../tree/model.ts';
 import { layerPane } from './layer.ts';
 import { dataPane } from './data.ts';
 import { labelPane } from './label.ts';
+import { tablePane } from './table.ts';
 
 /** Whether a part of the inspector that folds is open, remembered on this computer (#64). */
 export function opened(ed: Editor, key: string, open?: boolean): boolean {
@@ -95,6 +97,8 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
       section.append(go);
     }
     nodes.push(section);
+  } else if (context.kind === 'table') {
+    nodes.push(...tablePane(ed, context.tab));
   } else if (context.kind === 'home') {
     nodes.push(head('moon', AT_REST, 'When nothing is open'), ...restPane(ed));
   } else if (context.kind === 'data') {

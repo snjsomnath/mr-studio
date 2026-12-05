@@ -50,8 +50,8 @@ fn file_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         .item(&item("starter-pack", "Export starter pack…", None)?)
         .item(&item("reveal", reveal, None)?)
         .separator()
-        // The same command as Design › Table size and place… (#382), by the same name; app settings are Settings… (#393).
-        .item(&item("table-settings", "Table size and place…", None)?)
+        // Selects the table's own row at its Place tab, as Design › Place does; app settings are Settings… (#393).
+        .item(&item("table-settings", "Table settings", None)?)
         .separator()
         .item(&item("close", "Close table", Some("CmdOrCtrl+W"))?);
     if cfg!(target_os = "macos") {

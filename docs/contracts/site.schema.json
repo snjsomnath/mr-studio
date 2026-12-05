@@ -431,7 +431,7 @@
           "maximum": 1.0
         },
         "intro": {
-          "description": "The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,\nor a sunrise of two chords. Its volume is `display.sounds`.",
+          "description": "The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,\nor a sunrise of two chords, or none. Its volume is `display.sounds`.",
           "anyOf": [
             {
               "$ref": "#/$defs/IntroSound"
@@ -475,6 +475,11 @@
           "description": "A hushed chord breathes in under the build and opens into the home chord as the dark lifts.",
           "type": "string",
           "const": "sunrise"
+        },
+        {
+          "description": "No music: the table opens in silence.",
+          "type": "string",
+          "const": "none"
         }
       ]
     },

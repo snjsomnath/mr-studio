@@ -239,6 +239,11 @@ export function renderCanvas(ed: Editor, instances: { id: string; manifest: Laye
     iconName = context.kind === 'label' ? 'bookmark' : data?.analysis ? 'sun' : 'table';
     title = context.kind === 'label' ? context.name : data ? dataName(ed, context.id, data) : context.id;
     detail = context.kind === 'label' ? 'A label on the controller' : data?.analysis ? 'Worked out by the table' : 'Data';
+  } else if (context.kind === 'table') {
+    // The table itself: the map stays as it is, under the table's name.
+    iconName = 'table';
+    title = ed.store.state.site.name;
+    detail = 'The table: where it is, how it stands in the room, how it opens and its sound';
   } else if (context.kind === 'phone') {
     iconName = 'phone';
     title = 'Phones';

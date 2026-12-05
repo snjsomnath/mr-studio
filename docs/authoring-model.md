@@ -89,6 +89,7 @@ What is selected is what is edited. Each setting has exactly one home.
 
 | Selected | The inspector shows | It never shows |
 | --- | --- | --- |
+| The table | Place (name, where, size, scale, time zone), Room (visitors' side, ribbons, glow), Opening (style, music, length), Sound (the table's mix) | Any layer's settings |
 | Data | Source, refresh, columns and units, time range, credit and licence, analysis settings, where it is used | Colours, motion, buttons |
 | Layer | Data, Look, Motion, Interaction, Legend, Controls | Slideshow timing, reveal shape |
 | Layer set | Main layer, which supporting layers start on, which visitors may switch | Any layer's look |
@@ -154,7 +155,7 @@ The window keeps the PowerPoint layout of [editor-ui.md](editor-ui.md). What cha
 | Home | **Selection:** Duplicate, Delete, Rename, Move up, Move down, Reset · **Arrange:** Make set, Make reveal, Make slideshow, Ungroup, Change to…, Use in… · **Organise:** Label…, Lock, Turn off · Find |
 | Insert | **New layer** (from data you have, or from a question; analyses whose known data is missing are greyed out with what they need) · Starter pack |
 | Data (built in #1031) | **Add:** Add data (files of every kind at once: data, pictures, video, sound), From a web address (a feed), Open data, 3D model… · **Known data:** Buildings, Ground, Trees, Streets, Walking paths, each pressed when filled · **Keep up to date:** Refresh feeds, Kept for offline… · **Sources and keys…** (web maps are set up there and listed in New layer). Replace is on the Library row; analyses re-run by themselves when known data changes, so they have no button |
-| Design | As today, plus **Labels…**; the base map style lives on the base map layer |
+| Design | As today, plus **Labels…**; the base map style lives on the base map layer. **Table:** Place, Room, Opening and Table sound pick the table's row at that tab |
 | Present | As today; Quality and sounds becomes **Sound and quality…** |
 | View | As today, without the media library (it is the Library tab). Closed by #1031 |
 
@@ -162,7 +163,8 @@ The window keeps the PowerPoint layout of [editor-ui.md](editor-ui.md). What cha
 
 Two tabs: **Table** (what plays) and **Library** (what it is made of).
 
-- The Table tree shows Base and At rest pinned at the top, then top-level items in rail order under Left and Right with their labels, then Controller and Phones. Items used only inside a group appear only there.
+- The Table tree's first row is **the table itself** (redesign change 6). Picking it shows the table's own settings in the Format pane; there is no dialog for them. The Design ribbon's Place, Room, Opening and Table sound only pick this row at that tab, and so does the table's name above the tree.
+- Under it, Base and At rest are pinned, then top-level items in rail order under Left and Right with their labels, then Controller and Phones. Items used only inside a group appear only there.
 - A row shows its kind (Set, Reveal, Slideshow; a plain row is a layer), "used 3×" when reused, ♪ when it sounds, a dot when something needs attention, and a chevron for groups.
 - Order means one thing per place: drawing order in a set, slide order in a slideshow, top and bottom in a reveal, button order at the top level.
 - **The eye really turns an item off,** as in every layers tool: an item that is off does not play, and that is saved. Alt-click the eye to preview one item alone. **Lock** stops canvas clicks from picking an item.
@@ -173,6 +175,7 @@ Two tabs: **Table** (what plays) and **Library** (what it is made of).
 
 | Selected | Tabs |
 | --- | --- |
+| The table | Place · Room · Opening · Sound |
 | Data | Source · Columns · Credit · Used by |
 | Analysis | Settings · Needs · Used by |
 | Layer | Data · Look (with legend) · Motion · Sound · Interaction (tap info, visitor controls) · Card |
@@ -193,7 +196,7 @@ Sound gets one home at each level, replacing today's five forms (Sound and Sound
 4. The place sets volume.
 5. A slideshow plays its current member's sound, a set plays its members at their place volumes, a reveal plays the member on top.
 6. At rest sounds duck to a set level when anything opens.
-7. The table's mix (master volume, opening music, quiet when idle) is in Present › Sound and quality…. Sound plays from the table's speakers; phones stay silent.
+7. The table's mix (master volume, how far At rest ducks, quiet when idle) is the table row's **Sound** tab, and the opening music its **Opening** tab. Sound plays from the table's speakers; phones stay silent.
 8. Items with sound show ♪ on the controller and phone grid, with one mute for the table.
 
 ## Architecture

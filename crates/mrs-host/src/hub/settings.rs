@@ -329,7 +329,7 @@ impl Hub {
                                 }
                             }
                             let sound: mrs_site::TableSound = serde_json::from_value(merged).map_err(|_| {
-                                "sound is { volume: 0 to 1, intro: reveal, bloom or sunrise, quiet_when_idle: true or false, duck: 0 to 1 }"
+                                "sound is { volume: 0 to 1, intro: reveal, bloom, sunrise or none, quiet_when_idle: true or false, duck: 0 to 1 }"
                                     .to_string()
                             })?;
                             if let Some(problem) = sound.problem() {

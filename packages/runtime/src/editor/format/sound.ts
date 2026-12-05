@@ -1,7 +1,7 @@
 // The Sound tab of a layer's Format pane (docs/authoring-model.md, "Sound"): the same for every
 // layer. What plays (a sound file from the library, a column of the data it draws naming a file
 // per feature, or a built-in of its package), when, how loud and, for point sounds, how far it
-// reaches. How loud it plays where it sits is the place's volume; the table's mix is in Present.
+// reaches. How loud it plays where it sits is the place's volume; the table's mix is the table's own Sound tab.
 
 import { SOUND_VOLUME } from '@mrstudio/sdk';
 import type { SiteModel } from '@mrstudio/sdk';

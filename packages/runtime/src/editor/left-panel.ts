@@ -78,6 +78,8 @@ export class LeftPanel {
         },
         picked: (rows) => ed.picked(rows),
         view: (kind) => ed.go({ kind }),
+        table: () => ed.openTable(),
+        tableRow: () => ({ name: ed.store.state.site.name, open: ed.context.kind === 'table' }),
         pickLabel: (name) => ed.go({ kind: 'label', name }),
         labelOpen: () => (ed.context.kind === 'label' ? ed.context.name : null),
         viewOpen: () => (ed.context.kind === 'controller' || ed.context.kind === 'phone' ? ed.context.kind : null),

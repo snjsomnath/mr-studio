@@ -73,12 +73,12 @@ export const RIBBON: LayoutTab[] = [
   {
     id: 'design',
     label: 'Design',
-    tip: 'How the controller looks, the map’s colours, and the table’s size, place and welcome',
+    tip: 'How the controller looks, the map’s colours, and the table’s place, room, opening, sound and welcome',
     groups: [
       { name: 'Controller theme', items: [{ widget: 'themes' }] },
       { name: 'Controller', items: ['buttons.icons', 'buttons.labelled', 'dialog.pages'] },
       { name: 'Map', items: [large('map.basemap'), large('map.palette')] },
-      { name: 'Table', items: ['dialog.place', 'dialog.welcome', 'dialog.starters'], keep: true },
+      { name: 'Table', items: ['table.place', 'table.room', 'table.opening', 'table.sound', 'dialog.welcome', 'dialog.starters'], keep: true },
     ],
   },
   {

@@ -119,7 +119,7 @@ body[data-role='tv'] .layer-button-card.is-second .layer-button[aria-pressed='tr
   opacity: 0;
 }
 
-/* Table size and place › Ambient glow (#476): switch, strength, colours on one row. */
+/* The table's Room tab › Ambient glow (#476): switch, strength, colours on one row. */
 .ed-glow {
   display: flex;
   align-items: center;
