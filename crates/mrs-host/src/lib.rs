@@ -393,7 +393,8 @@ impl AppState {
 }
 
 /// The keys of site.json a running table takes without re-baking its ground or reloading its surfaces.
-const LIVE_KEYS: [&str; 8] = ["layers", "custom", "palette", "tv", "display", "name", "timezone", "branding"];
+const LIVE_KEYS: [&str; 12] =
+    ["layers", "groups", "base", "at_rest", "top", "labels", "palette", "tv", "display", "name", "timezone", "branding"];
 
 impl AppState {
     /// `history.list`, `history.get { revision }` (#395), `history.undo`, `history.redo` and `history.restore { revision }` (#72).

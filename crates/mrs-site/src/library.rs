@@ -72,8 +72,8 @@ pub fn list(site: &Site) -> Vec<Item> {
     if let Some(c) = &scene.context {
         named.push(("context".into(), c.path.clone()));
     }
-    for (name, path) in &site.manifest.data {
-        if !named.iter().any(|(n, _)| n == name) {
+    for (name, data) in &site.manifest.data {
+        if let Some(path) = data.path.as_ref().filter(|_| !named.iter().any(|(n, _)| n == name)) {
             named.push((name.clone(), path.clone()));
         }
     }

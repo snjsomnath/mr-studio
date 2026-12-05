@@ -957,8 +957,6 @@ async function openTableFile(file) {
   );
   $('import-problems').hidden = imported.problems.length === 0;
   $('import-problem-list').replaceChildren(...imported.problems.map((p) => el('li', { textContent: p })));
-  $('import-upgraded').hidden = !imported.upgraded;
-  $('import-upgraded').textContent = imported.upgraded ?? '';
   $('import-sources-button').hidden = imported.missing.length === 0;
   $('import-sources-button').onclick = () => invoke('open_sources').catch(showError);
   $('import-open').onclick = async () => {

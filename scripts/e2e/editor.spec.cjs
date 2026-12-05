@@ -110,7 +110,7 @@ test.describe('editor', () => {
     const field = page.locator('.ed-row input');
     await field.fill('Viewshed');
     await field.press('Enter');
-    await until(() => studio.savedLayer(copy)?.button?.name === 'Viewshed', 'the new name in site.json');
+    await until(() => studio.savedLayer(copy)?.card?.name === 'Viewshed', 'the new name in site.json');
   });
 
   test('a button changes side in its Format pane, the one place for it; rows are not dragged (#58)', async ({ studio }) => {
@@ -118,7 +118,7 @@ test.describe('editor', () => {
     await row('wind').waitFor();
     assert.equal(await page.locator('.ed-tree [draggable="true"]').count(), 0, 'no row in the list can be dragged');
     await page.locator('[data-setting="button.side"] [role="radio"]', { hasText: 'Right' }).click();
-    await until(() => studio.savedLayer('wind')?.button?.side === 'right', 'Wind on the right in site.json');
+    await until(() => studio.saved().top?.find((t) => t.ref === 'wind')?.side === 'right', 'Wind on the right in site.json');
     await page.locator('.ed-rail[data-side="right"] .ed-row[data-layer="wind"]').waitFor();
     await studio.shot(page, 'editor/58-side-format');
   });
@@ -126,16 +126,16 @@ test.describe('editor', () => {
   test('a time is typed as a clock and kept apart from the saved start (#64, #61)', async ({ studio }) => {
     const { page } = await editorAt(studio, '#layer=sunlight');
     await page.locator('.ed-time').waitFor();
-    const start = studio.savedLayer('sunlight')?.params?.hour;
+    const start = studio.savedLayer('sunlight')?.settings?.hour;
     assert.notEqual(start, 13.5);
     await typeControl(page, 'Time of day', '13:30');
     await page.locator('.ed-inspector .control-value', { hasText: '13:30' }).waitFor();
-    await until(() => studio.savedLayer('sunlight')?.params?.hour === 13.5, 'the typed time saved as 13.5');
+    await until(() => studio.savedLayer('sunlight')?.settings?.hour === 13.5, 'the typed time saved as 13.5');
     // The time bar previews another hour without changing the saved start.
     await page.locator('.ed-time-track').focus();
     for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(500);
-    assert.equal(studio.savedLayer('sunlight')?.params?.hour, 13.5, 'previewing a time does not change what is saved');
+    assert.equal(studio.savedLayer('sunlight')?.settings?.hour, 13.5, 'previewing a time does not change what is saved');
   });
 
   test('Table size and place saves where visitors stand and the ribbons (#62, #382)', async ({ studio }) => {
@@ -287,11 +287,11 @@ test.describe('editor', () => {
     const gallery = page.locator('dialog.lg-gallery[data-into="wind"]');
     await gallery.locator('h2', { hasText: 'Add inside Wind' }).waitFor();
     await gallery.locator('.lg-card[data-layer="trees"] .lg-pick').click();
-    await until(async () => (studio.savedLayer('wind')?.items ?? []).some((i) => i.use === 'trees'), 'trees inside wind');
+    await until(async () => (studio.saved().groups?.wind?.members ?? []).some((m) => studio.savedLayer(m.ref)?.package === 'trees'), 'trees inside wind');
     // The gallery offers the Magnifier's X-ray by name; picked, it opens empty, with the way in.
     await page.locator('.ed-ribbon [data-command="layer.new"]').click();
     await page.locator('dialog.lg-gallery .lg-card[data-layer="lens:xray"] .lg-pick').click();
-    await until(async () => studio.savedLayers().some((l) => l.use === 'lens' && l.params?.show === 'under'), 'an X-ray glass');
+    await until(async () => studio.savedLayers().some((l) => l.package === 'lens' && l.settings?.show === 'under'), 'an X-ray glass');
     await page.locator('section[data-items] [data-command="dialog.inside"]').waitFor();
     await studio.shot(page, 'editor/453-xray-empty');
   });
@@ -300,9 +300,9 @@ test.describe('editor', () => {
     const { page, row } = await editorAt(studio, '#layer=wind');
     await row('wind').waitFor();
     // A change to remember: the wind's speed.
-    const speed = studio.savedLayer('wind')?.params?.speed ?? 5;
+    const speed = studio.savedLayer('wind')?.settings?.speed ?? 5;
     await typeControl(page, 'Wind speed', String(speed + 3));
-    await until(async () => studio.savedLayer('wind')?.params?.speed === speed + 3, 'the new speed saved');
+    await until(async () => studio.savedLayer('wind')?.settings?.speed === speed + 3, 'the new speed saved');
     await page.locator('.ed-file-button, [data-file-menu]').first().click();
     await page.getByRole('menuitem', { name: 'Version history…' }).click();
     const panel = page.locator('.ed-history[aria-label="Version history"]');
@@ -332,7 +332,7 @@ test.describe('editor', () => {
     assert.equal(await fields(page).getByLabel('Name').inputValue(), 'Our wind');
     await studio.shot(page, 'editor/396-two-authors');
     await fields(page).getByLabel('Name').press('Tab');
-    await until(async () => studio.savedLayer('wind')?.button?.name === 'Our wind', 'the name being typed winning when it is finished');
+    await until(async () => studio.savedLayer('wind')?.card?.name === 'Our wind', 'the name being typed winning when it is finished');
   });
 
   test('the controller docks small and enlarges again (#388)', async ({ studio }) => {
@@ -381,7 +381,7 @@ test.describe('editor', () => {
     await page.locator('dialog.lg-gallery .lg-card[data-layer="plan"] .lg-pick').click();
     const body = page.locator('.ed-drawing-frame .ed-df-body');
     await body.waitFor();
-    const plan = () => studio.savedLayers().find((l) => l.use === 'plan');
+    const plan = () => studio.savedLayers().find((l) => l.package === 'plan');
     await until(async () => Boolean(plan()), 'a Masterplan');
     // Mid-drag the drawing itself is shown in the frame.
     const box = await body.boundingBox();
@@ -395,11 +395,11 @@ test.describe('editor', () => {
     await page.waitForTimeout(300);
     await studio.shot(page, 'editor/405-drawing-drag');
     await page.mouse.up();
-    await until(async () => Boolean(plan()?.params?.corners), 'the dragged frame saved');
-    const dragged = JSON.stringify(plan().params.corners);
+    await until(async () => Boolean(plan()?.settings?.corners), 'the dragged frame saved');
+    const dragged = JSON.stringify(plan().settings.corners);
     await body.focus();
     for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
-    await until(async () => JSON.stringify(plan()?.params?.corners) !== dragged, 'the nudged frame saved');
+    await until(async () => JSON.stringify(plan()?.settings?.corners) !== dragged, 'the nudged frame saved');
   });
 
   test('a click on the map selects the layer that drew there, a drag does not, and Sunlight keeps its clicks (#425)', async ({ studio }) => {
@@ -531,7 +531,7 @@ test.describe('editor', () => {
     const chooser = page.waitForEvent('filechooser');
     await page.locator('.ed-ribbon [data-command="media.picture"]').click();
     await (await chooser).setFiles([path.join(kit, 'overlay.png'), path.join(kit, 'overlay.json')]);
-    await until(() => studio.savedLayers().some((l) => l.use === 'media' && /^11\.96/.test(String(l.params?.bounds ?? ''))), 'a placed Picture layer', 15000);
+    await until(() => studio.savedLayers().some((l) => l.package === 'media' && /^11\.96/.test(String(l.settings?.bounds ?? ''))), 'a placed Picture layer', 15000);
     await page.waitForTimeout(1500);
     await studio.shot(page, 'editor/52-placed-picture');
   });
@@ -651,10 +651,10 @@ test.describe('editor', () => {
     await until(async () => (await pill.getAttribute('aria-checked')) === 'false', 'AutoSave off');
     await page.locator('.ed-save-button').waitFor();
     // A change: the table follows it, and the status says it is not saved.
-    const speed = studio.savedLayer('wind')?.params?.speed ?? 5;
+    const speed = studio.savedLayer('wind')?.settings?.speed ?? 5;
     await row('wind').click();
     await typeControl(page, 'Wind speed', String(speed + 3));
-    await until(async () => studio.savedLayer('wind')?.params?.speed === speed + 3, 'the change on the table');
+    await until(async () => studio.savedLayer('wind')?.settings?.speed === speed + 3, 'the change on the table');
     await until(async () => (await status.innerText()).includes('Not saved'), 'Not saved');
     assert.ok(await page.locator('.ed-save-button').isEnabled());
     await studio.shot(page.locator('header.ed-title'), 'editor/931-autosave-off');
@@ -662,11 +662,11 @@ test.describe('editor', () => {
     await page.locator('.ed-file-button').click();
     await page.getByRole('menuitem', { name: 'Discard unsaved changes…' }).click();
     await page.getByRole('button', { name: 'Discard changes' }).click();
-    await until(async () => (studio.savedLayer('wind')?.params?.speed ?? 5) === speed, 'the saved speed back');
+    await until(async () => (studio.savedLayer('wind')?.settings?.speed ?? 5) === speed, 'the saved speed back');
     await until(async () => /^Saved \d\d:\d\d$/.test((await status.innerText()).trim()), 'Saved again');
     // Undo brings the change back, and Save keeps it.
     await page.keyboard.press(`${mod}+z`);
-    await until(async () => studio.savedLayer('wind')?.params?.speed === speed + 3, 'Undo brings the change back');
+    await until(async () => studio.savedLayer('wind')?.settings?.speed === speed + 3, 'Undo brings the change back');
     await until(async () => (await status.innerText()).includes('Not saved'), 'Not saved after Undo');
     await page.keyboard.press(`${mod}+s`);
     await until(async () => !(await status.innerText()).includes('Not saved'), 'Saved with Ctrl+S');

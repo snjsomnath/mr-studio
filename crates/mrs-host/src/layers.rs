@@ -870,7 +870,8 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
         }
     }
     // The site's custom layers: recipes that the runtime draws from the blocks they list.
-    for (id, recipe) in &site.manifest.custom {
+    let plan = site.manifest.plan().map_err(|e| anyhow::anyhow!(e))?;
+    for (id, recipe) in &plan.custom {
         if defs.iter().any(|d| &d.id == id) {
             bail!("the custom layer '{id}' has the id of a core layer; give it another id");
         }
@@ -1066,7 +1067,7 @@ mod tests {
     fn a_table_missing_a_layers_data_still_opens() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut site = Site::load(repo.join("sites/sample")).unwrap();
-        assert!(site.manifest.layers.iter().any(|l| l.r#use == "cars"));
+        assert!(site.manifest.layers.values().any(|l| l.package.as_deref() == Some("cars")));
         let catalog = load_catalog(&site, &repo.join("packages/layers"), true).unwrap();
         // Traffic needs streets; without them the table opens, and Traffic says what it lacks.
         site.manifest.data.remove("roads");
@@ -1127,11 +1128,14 @@ mod tests {
         assert!(LayerDef::parse(json!({ "api": 1, "id": "t", "requires": { "app": "soon" } })).is_err());
         assert!(LayerDef::parse(json!({ "api": 1, "id": "t", "requires": { "app": ">=0.1" } })).is_ok());
         // In the scene, named either way, it is the same layer, listed once.
-        site.manifest.layers.push(serde_json::from_value(json!({ "use": "./layers/rings", "id": "rings" })).unwrap());
+        let package_layer = |path: &str| mrs_site::model::Layer { package: Some(path.into()), ..Default::default() };
+        site.manifest.layers.insert("rings".into(), package_layer("./layers/rings"));
+        site.manifest.top.push(mrs_site::model::TopItem::new("rings"));
         let catalog = load_catalog(&site, &repo.join("packages/layers"), true).unwrap();
         assert_eq!(catalog.iter().filter(|d| d.id == "rings").count(), 1);
         // A broken layer the scene uses stops the table, with the reason.
-        site.manifest.layers.push(serde_json::from_value(json!({ "use": "./layers/broken", "id": "broken" })).unwrap());
+        site.manifest.layers.insert("broken".into(), package_layer("./layers/broken"));
+        site.manifest.top.push(mrs_site::model::TopItem::new("broken"));
         assert!(load_catalog(&site, &repo.join("packages/layers"), true).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }

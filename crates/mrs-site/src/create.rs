@@ -34,7 +34,9 @@ pub fn manifest(id: &str, name: &str, lon: f64, lat: f64, width_m: f64, height_m
         "scene": { "cell_m": cell_m },
         "basemap": { "background": "#0b0e14", "style": null },
         // The table rests on its base map; sunlight is there to open, as a first layer to try.
-        "layers": [{ "use": "basemap", "id": "basemap", "active": true }, { "use": "sunlight", "id": "sunlight", "active": false }],
+        "layers": { "basemap": { "package": "basemap" }, "sunlight": { "package": "sunlight" } },
+        "base": [{ "ref": "basemap" }],
+        "top": [{ "ref": "sunlight" }],
         "branding": { "title": "MR Studio" }
     })
 }

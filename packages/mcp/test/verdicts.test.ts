@@ -38,7 +38,8 @@ test('a shape error says where and what it should be', () => {
   const site = {
     ...file.base,
     extent: { width_m: '1000', height_m: 600 },
-    layers: [{ use: 'sunlight', id: 'sun', button: { colour: 'red' } }],
+    layers: { sun: { package: 'sunlight', card: { colour: 'red' } } },
+    top: [{ ref: 'sun' }],
   };
   const errors = validateManifest(site, null, catalog).filter((i) => i.level === 'error');
   assert.ok(
@@ -46,7 +47,7 @@ test('a shape error says where and what it should be', () => {
     JSON.stringify(errors),
   );
   assert.ok(
-    errors.some((i) => i.path === 'layers[0].button.colour' && /not allowed here/.test(i.message)),
+    errors.some((i) => i.path === 'layers.sun.card.colour' && /not allowed here/.test(i.message)),
     JSON.stringify(errors),
   );
 });

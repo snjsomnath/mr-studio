@@ -63,8 +63,8 @@ test('a data feed is added from Sources, its fields matched with pickers, and fe
     await map.scrollIntoViewIfNeeded();
     await studio.shot(dialog, 'feeds/822-match-fields');
     await dialog.getByRole('button', { name: 'Add the feed' }).click();
-    await until(() => studio.saved().feeds?.events?.mapping?.title === 'title.rendered', 'the feed saved in site.json');
-    const feed = studio.saved().feeds.events;
+    await until(() => studio.saved().data?.events?.feed?.mapping?.title === 'title.rendered', 'the feed saved in site.json');
+    const feed = studio.saved().data.events.feed;
     assert.deepEqual([feed.list, feed.pages.by, feed.pages.size], ['events', 'page', 2]);
     // The host fetched every page and keeps the joined answer.
     await until(async () => (await fetch(`${studio.base}/api/feeds/events`)).ok, 'the feed fetched');
@@ -103,7 +103,7 @@ test('places a feed only names are placed once by pasting a position (#825)', as
     await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
     await dialog.locator('.ed-hint', { hasText: '0 of 3 have a place on the map' }).waitFor();
     await dialog.getByRole('button', { name: 'Add the feed' }).click();
-    await until(() => Boolean(studio.saved().feeds?.matches), 'the feed saved');
+    await until(() => Boolean(studio.saved().data?.matches?.feed), 'the feed saved');
     const places = dialog.locator('table.ed-feed-places');
     const row = (place) => places.locator('tr', { has: editor.locator('th', { hasText: place }) });
     await row('Ullevi').locator('td', { hasText: '2' }).first().waitFor();
@@ -115,7 +115,7 @@ test('places a feed only names are placed once by pasting a position (#825)', as
     await dialog.getByRole('button', { name: 'Save the places' }).click();
     await dialog.locator('.ed-hint', { hasText: 'Every place is on the map' }).waitFor();
     await dialog.locator('.ed-hint', { hasText: '3 of 3 have a place on the map' }).waitFor();
-    assert.equal(studio.saved().feeds.matches.venues, 'data/matches-venues.csv');
+    assert.equal(studio.saved().data.matches.feed.venues, 'data/matches-venues.csv');
   } finally {
     server.close();
   }
@@ -162,8 +162,8 @@ test("a feed's categories fold into coloured groups, a seasonal one first (#826)
     await groups.scrollIntoViewIfNeeded();
     await studio.shot(dialog, 'feeds/826-groups');
     await dialog.getByRole('button', { name: 'Add the feed' }).click();
-    await until(() => studio.saved().feeds?.events?.groups?.length === 3, 'the groups saved');
-    const saved = studio.saved().feeds.events.groups;
+    await until(() => studio.saved().data?.events?.feed?.groups?.length === 3, 'the groups saved');
+    const saved = studio.saved().data.events.feed.groups;
     assert.deepEqual(saved.map((g) => [g.name, g.match, g.season ?? null]), [['Christmas', ['Jul'], '11-15/01-06'], ['Music & stage', ['Konsert'], null], ['Sport & outdoors', ['Sport'], null]]);
   } finally {
     server.close();
@@ -492,8 +492,8 @@ test('Göteborg & Co events: the source, the ready-made feed, then its layer fro
     await dialog.locator('table.ed-feed-map').first().waitFor();
     await studio.shot(dialog, 'feeds/833-ready-made');
     await dialog.getByRole('button', { name: 'Add the feed' }).click();
-    await until(() => studio.saved().feeds?.['goteborg-events']?.preset === 'goteborg-co', 'the feed saved');
-    assert.ok(studio.saved().feeds['goteborg-events'].groups.some((g) => g.name === 'Christmas'));
+    await until(() => studio.saved().data?.['goteborg-events']?.feed?.preset === 'goteborg-co', 'the feed saved');
+    assert.ok(studio.saved().data['goteborg-events'].feed.groups.some((g) => g.name === 'Christmas'));
     await until(async () => (await fetch(`${studio.base}/api/feeds/goteborg-events`)).ok, 'the feed fetched');
     await editor.keyboard.press('Escape');
     // Step two: New custom layer, From a data feed.
@@ -501,11 +501,11 @@ test('Göteborg & Co events: the source, the ready-made feed, then its layer fro
     await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
     const pick = editor.locator('dialog.lb-new');
     await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).click();
-    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'goteborg-events'), 'the Events layer saved');
-    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'goteborg-events');
+    await until(() => studio.savedLayers().some((l) => (l.draws ?? []).includes('goteborg-events')), 'the Events layer saved');
+    const recipe = studio.savedLayers().find((l) => (l.draws ?? []).includes('goteborg-events'));
     const place = recipe.motion.find((m) => m.block === 'place');
     assert.deepEqual([place.props.motion, place.props.effects['Markets & festivals']], ['event-mix', 'festoon']);
-    await until(() => studio.savedLayers().some((l) => String(l.use).startsWith('custom:')), 'on the table');
+    await until(() => (studio.saved().top ?? []).some((t) => (studio.savedLayer(t.ref)?.draws ?? []).length > 0), 'on the table');
   } finally {
     server.close();
   }
@@ -573,7 +573,7 @@ test('a ready-made feed and its layer in one click from New custom layer (#840)'
     // The ready-made source, at a stand-in server so the test stays offline.
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'goteborg-co', kind: 'feed', name: 'Göteborg & Co events', url: `http://127.0.0.1:${server.address().port}` }) });
     assert.ok(added.ok, await added.text());
-    assert.equal(studio.saved().feeds, undefined, 'no feed on the table yet');
+    assert.ok(!Object.values(studio.saved().data ?? {}).some((d) => d.source === 'feed'), 'no feed on the table yet');
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
     await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
@@ -582,12 +582,12 @@ test('a ready-made feed and its layer in one click from New custom layer (#840)'
     await card.waitFor();
     await studio.shot(pick, 'feeds/840-one-click');
     await card.click();
-    await until(() => studio.saved().feeds?.['goteborg-events']?.preset === 'goteborg-co', 'the feed added');
-    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'goteborg-events'), 'the Events layer saved');
-    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'goteborg-events');
+    await until(() => studio.saved().data?.['goteborg-events']?.feed?.preset === 'goteborg-co', 'the feed added');
+    await until(() => studio.savedLayers().some((l) => (l.draws ?? []).includes('goteborg-events')), 'the Events layer saved');
+    const recipe = studio.savedLayers().find((l) => (l.draws ?? []).includes('goteborg-events'));
     assert.equal(recipe.motion.find((m) => m.block === 'place').props.motion, 'event-mix');
     assert.equal(recipe.motion.find((m) => m.block === 'timeline').props.end_column, 'end');
-    await until(() => studio.savedLayers().some((l) => String(l.use).startsWith('custom:')), 'on the table');
+    await until(() => (studio.saved().top ?? []).some((t) => (studio.savedLayer(t.ref)?.draws ?? []).length > 0), 'on the table');
     // Through time's fine-tuning waits behind More (#843), closed at its defaults.
     await editor.locator('.lb-tab[data-tab="motion"]').click();
     const more = editor.locator('.lb details.ed-more', { has: editor.locator('summary', { hasText: /^More$/ }) });
@@ -616,8 +616,8 @@ test.describe('a feed without times', () => {
     await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
     const pick = editor.locator('dialog.lb-new');
     await pick.locator('.lb-data-card', { hasText: 'Air sensors' }).filter({ hasText: 'styled like a file of points' }).click();
-    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'sensors'), 'the layer saved');
-    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'sensors');
+    await until(() => studio.savedLayers().some((l) => (l.draws ?? []).includes('sensors')), 'the layer saved');
+    const recipe = studio.savedLayers().find((l) => (l.draws ?? []).includes('sensors'));
     assert.equal(recipe.look[0].block, 'points');
     assert.ok(!(recipe.motion ?? []).some((m) => m.block === 'timeline' || m.block === 'place'), 'no event time or effects');
     remote.close();
