@@ -359,7 +359,7 @@ an honest cost in reads. A widget with problems is skipped and reported in the w
 that throws breaks only its own panel. The model-runs sample (`samples/service-example`) has one,
 `grid-link`.
 
-The module is loaded on every surface. `table` runs only on the table surface and `panel` only on the TV, once for each `custom` panel in the manifest. Phones need no code.
+The module is loaded on every surface. `table` runs only on the table surface and `panel` only on the TV, once for each `custom` panel in the manifest. Phones need no code, unless the layer has a phone panel (below).
 State lives in the closure, so a layer has no module-level variables and no explicit teardown:
 overlays and streams opened through `ctx` are released when the layer is turned off.
 `prefetch(site, params)` runs on the table when a sequence (the slideshow) that shows the layer opens, once per step, with the params that step will use. A layer that loads something slow, such as a map picture from a service, fetches it there, so stepping to it does not wait. What the host fetches it also keeps, for venues without a connection. Errors are ignored. The Web map layer (`packages/layers/wms`) is the example.
@@ -756,6 +756,50 @@ The rules for layers above apply to site layers too. Anything a site layer needs
 not offer is a development request (MCP `draft_development_request`, kind `sdk-runtime`), not a copy of core code.
 
 The MCP server walks a developer through this: `create_layer`, `sdk_reference` (the SDK's exports read from its source), `check_layer` (the rules in this document), `build_layer`, `preview_layer` and `add_service`, and the prompts `build_code_layer` and `build_controller_app` (docs/MCP.md).
+
+### Plugins: one file to install (#946)
+
+A plugin is a site layer package (built or plain) zipped into one `.mrsplugin` file, so a layer that is not
+part of the core can be handed around and installed on a table without git, a build or a copy into folders.
+The core stays as it is: a plugin is only a package in the table's `layers/` folder.
+
+- `mrstudio plugin pack <folder> [-o <dir or file>]` writes `<id>-<version>.mrsplugin` (the package without
+  `node_modules`, tests and earlier `.mrsplugin` files).
+- The editor installs one from Insert › Layers › **Plugin**: the file goes into `<table>/layers/<id>/`, the
+  layer joins the palette at once (`catalog.changed`), and it is added to the table. Installing a plugin whose
+  id is already there asks whether to replace it. `mrstudio plugin install <file> --site <dir> [--replace]` and
+  `mrstudio plugin list --site <dir>` do the same from a terminal.
+- Host: `GET /api/plugins` lists the packages in `layers/`, `POST /api/plugins[?replace=true]` (the file as the
+  body) installs one, `DELETE /api/plugins/<id>` removes one that nothing on the table uses. Only the operator's
+  computer may install (the host's rule for every write). A plugin may not take a core layer's id.
+- The file is checked before anything is written: `layer.json` at its root (or in one top folder), at most
+  50 MB and 2,000 files, no path that leaves the folder. It is unpacked beside the old one and swapped in.
+- A plugin's code is the table's own program, so the desktop app asks before it runs, as for any site layer
+  (#506). `requires.app` in its layer.json names the oldest MR Studio it runs on.
+- It travels with the table: `.mrstable` exports and git tables carry `layers/` as they are.
+
+### A phone panel (#947)
+
+A layer with `"phone_panel": true` in layer.json also draws on the phones: `phone(ctx, el)` runs on each phone
+that opens the layer's card, above the generated controls and map, while the layer is on. Phones load only
+the modules of layers that have one.
+
+```js
+export default {
+  table(ctx) { … },
+  phone(ctx, el) {
+    // ctx is a panel context (params, shared, t) plus:
+    //   ctx.me                the phone's own participant (slot, colour, name, avatar), or null
+    //   ctx.action(id, words) presses one of the layer's action controls as this phone
+    const line = document.createElement('p');
+    el.append(line);
+    return { update() { line.textContent = `${ctx.shared.score ?? 0} points`; } };
+  },
+};
+```
+
+`samples/plugins/weather-the-city` is a whole game made this way: the table draws it, the controller's hero is
+the scoreboard, and each phone holds the player's coins and cards.
 
 ## Dev mode
 

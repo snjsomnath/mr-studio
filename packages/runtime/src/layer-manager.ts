@@ -9,7 +9,7 @@ import { meter } from './perf.ts';
 import { entitiesOnTable } from './entities.ts';
 import { language, say } from './i18n.ts';
 import { recipeModule } from './recipe-player.ts';
-import { layerModule, siteModuleProblem } from './registry.ts';
+import { layerModule, siteModuleLoading, siteModuleProblem } from './registry.ts';
 import { changedKeys } from './store.ts';
 import type { Store } from './store.ts';
 import type { TableView } from './table.ts';
@@ -559,6 +559,12 @@ export class LayerManager {
     const clip = revealer !== null ? this.clipOf(id, revealer) : undefined;
     if (clip !== undefined) this.view.setClip(id, clip);
     // A custom layer has no code: the recipe player draws it from its manifest, and restyles as it is saved again.
+    // A plugin installed a moment ago (#946) may still be on its way in.
+    const arriving = layerModule(layer) ? undefined : siteModuleLoading(layer);
+    if (arriving) {
+      await arriving;
+      if (!this.store.state.scene.includes(id)) return;
+    }
     const manifest = this.store.manifest(layer);
     const module = (layerModule(layer) as LayerModule | undefined) ??
       (manifest?.custom

@@ -845,6 +845,30 @@ pub fn custom_def(id: &str, recipe: &mrs_site::CustomLayer) -> anyhow::Result<La
     Ok(def)
 }
 
+/// The definition of the site layer package at `used` (`./layers/<id>`), with its code's address
+/// when it has code and `code` lets it run. `others` are the layers already known: an id one of
+/// them has is refused.
+pub fn site_layer_def(site: &Site, used: &str, code: bool, others: &[LayerDef]) -> anyhow::Result<LayerDef> {
+    let dir = site.resolve(used).ok_or_else(|| anyhow!("layer path '{used}' leaves the site folder"))?;
+    let mut def = read_manifest(&dir)?;
+    if others.iter().any(|d| d.id == def.id && !same_path(&d.source, used)) {
+        bail!("{} declares id '{}', which another layer already uses", dir.display(), def.id);
+    }
+    def.source = used.to_string();
+    if let Some(needs) = def.manifest["requires"]["app"].as_str().filter(|v| mrs_site::version::is_newer(v)) {
+        // Built for a newer MR Studio (#509): listed without its code, and it says so.
+        def.manifest["needs_app"] = Value::String(mrs_site::version::short(needs));
+        def.manifest["this_app"] = Value::String(mrs_site::version::short(mrs_site::version::THIS));
+    } else if let Some(module) = module_url(used, &dir) {
+        if code {
+            def.manifest["module"] = Value::String(module);
+        } else {
+            def.manifest["held"] = Value::Bool(true);
+        }
+    }
+    Ok(def)
+}
+
 /// With `code` false the site's own layers are offered without their code (#506): each
 /// manifest says `held`, and the table reports the layer as not running.
 pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Result<Vec<LayerDef>> {
@@ -898,25 +922,7 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
         if defs.iter().any(|d| same_path(&d.source, used)) {
             continue;
         }
-        let def = site.resolve(used).ok_or_else(|| anyhow!("layer path '{used}' leaves the site folder")).and_then(|dir| {
-            let mut def = read_manifest(&dir)?;
-            if defs.iter().any(|d| d.id == def.id) {
-                bail!("{} declares id '{}', which another layer already uses", dir.display(), def.id);
-            }
-            def.source = used.to_string();
-            if let Some(needs) = def.manifest["requires"]["app"].as_str().filter(|v| mrs_site::version::is_newer(v)) {
-                // Built for a newer MR Studio (#509): listed without its code, and it says so.
-                def.manifest["needs_app"] = Value::String(mrs_site::version::short(needs));
-                def.manifest["this_app"] = Value::String(mrs_site::version::short(mrs_site::version::THIS));
-            } else if let Some(module) = module_url(used, &dir) {
-                if code {
-                    def.manifest["module"] = Value::String(module);
-                } else {
-                    def.manifest["held"] = Value::Bool(true);
-                }
-            }
-            Ok(def)
-        });
+        let def = site_layer_def(site, used, code, &defs);
         match def {
             Ok(def) => defs.push(def),
             Err(e) if *in_scene => return Err(e),

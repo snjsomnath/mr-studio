@@ -154,11 +154,11 @@ async function main() {
     window.setTimeout(() => void import('./bridge.ts').then(({ startBridge }) => startBridge()), role === 'tv' ? 0 : 5000);
   }
   const site = store.state.site;
-  // The site's own code layers (#277) load before anything asks for a layer's code. Phones need none.
-  if (!phone) {
-    await loadSiteModules(store.manifests);
-    store.onCatalog(() => void loadSiteModules(store.manifests));
-  }
+  // The site's own code layers (#277) load before anything asks for a layer's code. Phones load
+  // only the layers that draw their own part of the phone page (#947).
+  const codeFor = (): typeof store.manifests => (phone ? store.manifests.filter((m) => m.phone_panel) : store.manifests);
+  await loadSiteModules(codeFor());
+  store.onCatalog(() => void loadSiteModules(codeFor()));
   if (guiding) {
     document.title = `Guide · ${site.name}`;
     app.append(guideScreen(store, connection));
