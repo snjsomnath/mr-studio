@@ -7,7 +7,7 @@ import { FEED_PRESETS, TEST_DATA, knownNeeds } from '@mrstudio/sdk';
 import type { AnalysisReadiness, KnownKind, LayerManifest, Shapes, SiteFeed, TestDataDef } from '@mrstudio/sdk';
 
 import { el, isAmbient } from '../controls.ts';
-import { MEDIA_KINDS, SOURCE_KINDS, mediaItems, onlineSources, titleOf, valueOf } from '../media.ts';
+import { MEDIA_KINDS, SOURCE_KINDS, fileTitle, mediaItems, onlineSources, titleOf, valueOf } from '../media.ts';
 import type { MediaItem, SourceItem } from '../media.ts';
 import type { Store } from '../store.ts';
 import { icon } from './icons.ts';
@@ -59,8 +59,8 @@ function needWords(names: readonly string[]): string {
 export interface NewLayerHost {
   store: Store;
   shell: HTMLElement;
-  /** Adds a core layer, set to these settings, selects it and opens it. Without settings it asks first when the table has one already. */
-  add(manifest: LayerManifest, into?: string, settings?: Record<string, unknown>): Promise<void>;
+  /** Adds a core layer, set to these settings and named, selects it and opens it. Without settings it asks first when the table has one already. */
+  add(manifest: LayerManifest, into?: string, settings?: Record<string, unknown>, name?: string): Promise<void>;
   /** Where map life goes: the group being worked inside, or the map at rest (undefined). */
   lifeInto(): { id?: string; name: string };
   /** Opens Add data, for one kind of known data when given. */
@@ -352,9 +352,9 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
   data.after(later);
   void Promise.all([mediaItems().catch(() => [] as MediaItem[]), onlineSources().catch(() => [] as SourceItem[])]).then(([items, sources]) => {
     const manifest = (id: string) => store.manifests.find((m) => m.id === id);
-    const add = (id: string, settings: Record<string, unknown>) => {
+    const add = (id: string, settings: Record<string, unknown>, name?: string) => {
       const m = manifest(id);
-      return m ? host.add(m, undefined, settings) : undefined;
+      return m ? host.add(m, undefined, settings, name) : undefined;
     };
     for (const item of items) {
       const kind = MEDIA_KINDS[item.kind];
@@ -372,15 +372,33 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
             about: video ? 'A video over the whole table' : 'A picture over the whole table',
             image: video ? undefined : `/site/${item.path}`,
             iconName: kind.icon,
-            onPick: () => add('media', { file: item.path }),
+            onPick: () => add('media', { file: item.path }, fileTitle(item.path)),
             also: video
               ? manifest('walkthrough')
-                ? { label: 'Play it as a video walk instead', run: () => add('walkthrough', { video: valueOf(item) }) }
+                ? { label: 'Play it as a video walk instead', run: () => add('walkthrough', { video: valueOf(item) }, fileTitle(item.path)) }
                 : undefined
               : { label: 'Place it by its side file (.json)…', run: () => host.placeBySideFile(item.path) },
           }),
         );
       }
+    }
+    // The web maps that come with MR Studio (open, no key), each a layer in one pick, named for its map.
+    const wms = manifest('wms');
+    const map = wms?.controls?.find((c) => c.id === 'map');
+    const builtIn = map && 'options' in map ? map.options.filter((o) => o.value !== 'custom') : [];
+    for (const option of builtIn) {
+      later.append(
+        card({
+          section: 'data',
+          small: true,
+          data: `map:${option.value}`,
+          title: option.label,
+          about: 'A web map that comes with MR Studio: Lantmäteriet’s, through SLU, open with no key, credited on the table',
+          iconName: 'globe',
+          tag: 'Ready-made',
+          onPick: () => add('wms', { map: option.value }, option.label),
+        }),
+      );
     }
     for (const source of sources.filter((s) => s.kind === 'wms' || s.kind === 'arcgis')) {
       if (!manifest('wms')) break;

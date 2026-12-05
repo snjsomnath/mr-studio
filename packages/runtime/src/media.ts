@@ -102,6 +102,12 @@ export function titleOf(item: MediaItem): string {
   return item.name ?? item.path.split('/').pop() ?? item.path;
 }
 
+/** A layer's first name from its file: words, not the file name (satellite_current.png → Satellite current). */
+export function fileTitle(path: string): string {
+  const words = (path.split('/').pop() ?? path).replace(/\.[a-z0-9]+$/i, '').replace(/[-_\s]+/g, ' ').trim();
+  return words.replace(/^./, (c) => c.toUpperCase());
+}
+
 export function sizeOf(bytes: number | undefined): string {
   if (bytes === undefined) return '';
   if (bytes < 1024) return `${bytes} B`;

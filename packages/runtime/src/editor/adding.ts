@@ -244,8 +244,8 @@ export function newLayer(ed: Editor, start?: NewLayerSection): void {
     {
       store: ed.store,
       shell: ed.shell,
-      add: async (manifest, into, settings) => {
-        if (settings) await add(ed, manifest, into, settings);
+      add: async (manifest, into, settings, name) => {
+        if (settings) await add(ed, manifest, into, settings, name);
         else await addChecked(ed, manifest, into);
       },
       lifeInto: () => {
