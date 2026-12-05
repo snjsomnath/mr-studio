@@ -4,6 +4,8 @@ The rulebook for the MR Studio editor: the window where an author builds a table
 
 Agreed with Sanjay on 2026-11-24. Living copy with comments: [UI design logic](https://claude.ai/artifact/5J5nYAajHJxsu6KKKwUVf2). Background and screenshots: [docs/design/journey](design/journey/).
 
+What the things in the list are (data, layers, layer sets, arrangements, labels) and which settings belong to each is decided by [authoring-model.md](authoring-model.md) (agreed 2026-12-05). This rulebook decides where they go in the window; where the two disagree, the authoring model wins and this page is updated.
+
 **In one line:** a PowerPoint shell around a GIS-style layers list, with a Unity-style Rehearse. Every setting has exactly one place where it is edited.
 
 The first test is the user flow: an author should never wonder which of two places is the real one.
@@ -37,7 +39,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 4. **Select, then format.** Select something (in the list or on the canvas) and edit it in the Format pane. The ribbon acts on the selection; it never carries its own copy of the selection's settings.
 5. **Table-wide settings are dialogs.** Settings of the whole table open as a dialog from the ribbon (like Slide Size): Table size and place, Welcome and languages, Controller pages, Quality and sounds (Screens and calibration in a browser). A dialog closes back to where you were.
 6. **This computer is not the table.** Screens, calibration, colour and phones joining on this network belong to the computer (#73): they live in File › Settings › This computer (#393), never in the table's settings.
-7. **Sides in the Format pane, order by Move up and Move down.** A button's side of the controller is set in one place: the Side switch in its layer's Format pane. Nothing in the editor is dragged (Sanjay, 2026-11-25: almost nothing else in the UI is draggable, so dragging is not found). The left list shows the Left and Right groups as they are, and Move up and Move down (Home › Selection, the right-click menu) change the order.
+7. **Every move is a command; dragging is a shortcut.** A button's side of the controller is set in one place: the Side switch in its layer's Format pane (with the authoring model, its label). Order is set with Move up and Move down (Home › Selection, the right-click menu). In the layers list, dragging reorders items and moves them into and out of groups, as in Photoshop, Illustrator and QGIS (Sanjay, 2026-12-05), but nothing is drag-only: every drag has a command that does the same. The earlier no-drag rule (2026-11-25) was about a hidden drag between the Left and Right groups, which stays removed.
 8. **Rehearse in place.** Trying the table as a visitor happens on the canvas, one key away, and stops back where you were. Windows are for real displays (Present).
 9. **The wizard only starts a table.** Like PowerPoint's start screen. Once the table exists, it is edited in the editor.
 10. **Add things from Insert.** Layers, data, pictures, video, sound and models enter through Insert, file first: pick or drop a file and MR Studio works out what it is.
