@@ -143,6 +143,59 @@ From the stress test of 2026-12-05 (44 cases across structure, data, the other t
 
 Out of scope or impossible: 3D extrusion or a camera (the table is 2D top-down), different views for different people on one table, branching stories (deferred with a Choice arrangement), combining items live during Present (deferred), and changing the physical model.
 
+## The editor
+
+The window keeps the PowerPoint layout of [editor-ui.md](editor-ui.md). What changes:
+
+### Ribbon
+
+| Tab | On this model |
+| --- | --- |
+| Home | **Selection:** Duplicate, Delete, Rename, Move up, Move down, Reset · **Arrange:** Make set, Make reveal, Make slideshow, Ungroup, Change to…, Use in… · **Organise:** Label…, Lock, Turn off · Find |
+| Insert | **New layer** (from data you have, or from a question; analyses whose known data is missing are greyed out with what they need) · Starter pack |
+| Data (new) | **Add:** Add data ▾ (file, feed, web map, picture, video, sound, 3D model), Open data · **Known data:** Buildings, Terrain, Trees, Streets, Walkways, each showing whether it is filled · **Keep up to date:** Refresh feeds, Replace…, Re-run analyses · **Sources and keys…** |
+| Design | As today, plus **Labels…**; the base map style lives on the base map layer |
+| Present | As today; Quality and sounds becomes **Sound and quality…** |
+| View | As today, without the media library (it is the Library tab) |
+
+### Left panel
+
+Two tabs: **Table** (what plays) and **Library** (what it is made of).
+
+- The Table tree shows Base and At rest pinned at the top, then top-level items in rail order under Left and Right with their labels, then Controller and Phones. Items used only inside a group appear only there.
+- A row shows its kind (Set, Reveal, Slideshow; a plain row is a layer), "used 3×" when reused, ♪ when it sounds, a dot when something needs attention, and a chevron for groups.
+- Order means one thing per place: drawing order in a set, slide order in a slideshow, top and bottom in a reveal, button order at the top level.
+- **The eye really turns an item off,** as in every layers tool: an item that is off does not play, and that is saved. Alt-click the eye to preview one item alone. **Lock** stops canvas clicks from picking an item.
+- Shift-click and Ctrl/Cmd-click select; dragging reorders and moves into and out of groups, always with a command behind it. Double-click a group on the canvas to edit inside it, with the rest dimmed. The tree can be filtered by label, kind, sound or needs attention.
+- The Library lists known data first (with variants), then analyses with their status, then other data by source; each row says how many layers use it, and data that stays on this computer has a lock.
+
+### Format pane
+
+| Selected | Tabs |
+| --- | --- |
+| Data | Source · Columns · Credit · Used by |
+| Analysis | Settings · Needs · Used by |
+| Layer | Data · Look (with legend) · Motion · Sound · Interaction (tap info, visitor controls) · Card |
+| Set, slideshow, reveal | Settings · Members (order and place settings) · Card |
+| Base, At rest | Members · how At rest steps aside (fade, sound ducking) |
+| Label | Name · Side · Order |
+| Several items | What they share, and the Arrange commands that fit the count |
+
+An item inside a group shows its place strip ("In this reveal") above its own tabs.
+
+## Sound
+
+Sound gets one home at each level, replacing today's five forms (Sound and Sound volume on wind and stormwater, Street sound, the isovist Soundscape, the points Sound motion, and the opening music):
+
+1. Sound files are data in the library; a dataset can name a sound per feature in a column.
+2. A layer sounds through its **Sound tab**, the same for every layer: what plays (a file, a column of files, a built-in), when (loops while showing, follows a value such as wind speed or rain, on a motion event, on tap), volume, and reach for point sounds.
+3. A layer can be sound only (a city ambience).
+4. The place sets volume.
+5. A slideshow plays its current member's sound, a set plays its members at their place volumes, a reveal plays the member on top.
+6. At rest sounds duck to a set level when anything opens.
+7. The table's mix (master volume, opening music, quiet when idle) is in Present › Sound and quality…. Sound plays from the table's speakers; phones stay silent.
+8. Items with sound show ♪ on the controller and phone grid, with one mute for the table.
+
 ## Architecture
 
 The code says the same thing as the editor. One concept, one word, one type.
