@@ -10,7 +10,7 @@ import { buildCapabilities, closestIds, didYouMeanLine, parsePatterns, rank, wit
 import { assessExperience, buildExperience, type BuildResult, type ExperiencePlan } from './experience.ts';
 import { DEV_KINDS, DUPLICATE_AT, KIND_ALIASES, searchIssues, submitDevDraft, writeDevDraft, type DevKind, type DevRequest, type SubmitOutcome } from './devrequests.ts';
 import { checkLayerPackage, searchSdk } from './devlayer.ts';
-import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
+import { KNOWN, knownOfSite, layerNeeds, missingKnown, settingsToData } from './analyses.ts';
 import { knownNeeds } from '../../sdk/src/types.ts';
 import { describeDataFile, listSiteFiles } from './files.ts';
 import { FEATURE_CARDS, layerCards, readSignals, suggest } from './suggest.ts';
@@ -43,7 +43,7 @@ import {
   type SiteManifest,
 } from './site.ts';
 import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from './site-types.ts';
-import { duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
+import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
 import { readRows } from '../../sdk/src/readers.ts';
@@ -177,6 +177,7 @@ const ANNOTATIONS: Record<string, ToolAnnotations> = {
   restore_version: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   add_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   set_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  set_data: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   move_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   remove_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   copy_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -889,13 +890,16 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           if (typeof merged === 'string') return merged;
           entry.card = merged;
         }
+        // An analysis's own settings (Sunlight's date) go on the data it works out, never the layer.
+        const drawn = settingsToData((m.data ??= {}) as Record<string, Data>, entry, catalog.analyses);
         m.layers![name] = entry;
         const category = layer.manifest.category;
         const spot: Where = parent !== undefined ? { group: parent } : (where ?? (category === 'base' ? 'base' : category === 'ambient' ? 'at_rest' : 'top'));
         const extra = spot === 'top' ? (labels?.length ? { labels } : {}) : on === false ? { place: { on: false } } : {};
         const refused = place(m, name, spot, position, extra);
         if (refused) return refused;
-        return { message: `Added ${layer.manifest.name} as '${name}' in ${whereText(spot)}.`, issues: checked.issues };
+        const draws = drawn ? ` It draws the data '${drawn}', which holds its ${layer.manifest.name} settings (change them with edit_layer action data).` : '';
+        return { message: `Added ${layer.manifest.name} as '${name}' in ${whereText(spot)}.${draws}`, issues: checked.issues };
       }),
   );
 
@@ -940,6 +944,8 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           } else Object.assign(merged, given);
           if (Object.keys(merged).length) item.settings = merged;
           else delete item.settings;
+          // Settings of the analysis it draws go to that data, shared by every layer drawing it.
+          if (layer) settingsToData((m.data ??= {}) as Record<string, Data>, layer, catalog.analyses);
         }
         if (card) {
           const merged = mergeCard(item.card, card);
@@ -982,6 +988,54 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           }
         }
         return { message: `Updated '${id}'${spotsOf(m, id).length > 1 ? ` (used in ${placesText(m, id)})` : ''}.`, issues };
+      }),
+  );
+
+  tool(
+    'set_data',
+    {
+      title: 'Change a dataset',
+      description:
+        "Change a dataset of the library by id: its name, credit and licence, and for data an analysis works out (Sunlight, Wind, Stormwater, Cool paths, Isovist) its settings, which every layer drawing it shares (Sunlight's date and hour, Wind's speed). settings merge (null removes one) and are checked against the analysis's controls. Where data comes from is changed by bringing it in again (add_files).",
+      inputSchema: {
+        site: SITE,
+        id: z.string().describe('Data id, from get_table'),
+        name: z.string().nullable().optional(),
+        credit: z.string().nullable().optional(),
+        licence: z.string().nullable().optional(),
+        settings: z.record(z.string(), z.unknown()).optional(),
+      },
+    },
+    async ({ site, id, name, credit, licence, settings }) =>
+      editScene(site, (m) => {
+        const data = (m.data ?? {})[id];
+        if (!data) return `No data '${id}'.${didYouMeanLine(Object.keys(m.data ?? {}), id)}`;
+        for (const [k, v] of [['name', name], ['credit', credit], ['licence', licence]] as const) {
+          if (v === null || v === '') delete data[k];
+          else if (v !== undefined) data[k] = v.trim();
+        }
+        let issues: Issue[] = [];
+        if (settings) {
+          const analysis = data.analysis;
+          if (!analysis) return `'${id}' is not worked out by an analysis, so it has no settings.`;
+          const def = catalog.analyses.find((a) => a.kind === analysis.kind);
+          const own = new Set(def?.settings ?? []);
+          const other = Object.keys(settings).find((k) => !own.has(k));
+          if (other) return `'${other}' is not a setting of ${def?.name ?? analysis.kind} (${[...own].join(', ')}); a layer's own settings are changed with edit_layer action set.`;
+          const merged: Record<string, unknown> = { ...(analysis.settings ?? {}) };
+          for (const [k, v] of Object.entries(settings)) if (v === null) delete merged[k];
+          const given = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== null));
+          const entry = catalog.layers.find((l) => l.id === analysis.kind);
+          if (entry) {
+            const checked = checkParams(entry, given, `data.${id}.analysis.settings`);
+            issues = checked.issues;
+            Object.assign(merged, checked.cleaned);
+          } else Object.assign(merged, given);
+          if (Object.keys(merged).length) analysis.settings = merged;
+          else delete analysis.settings;
+        }
+        const users = dataUsers(m, id);
+        return { message: `Updated the data '${id}'${users.length ? `, drawn by ${users.join(', ')}` : ''}.`, issues };
       }),
   );
 
@@ -1924,10 +1978,10 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     {
       title: 'Add, change, place or remove a layer or group',
       description:
-        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. duplicate: a deep copy named \"<name> copy\" just after it (in from, or its first place). separate: the item in from becomes a copy of its own, so it can change there alone. describe: a layer's controls, ranges, options and defaults; read it before setting settings.",
+        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. duplicate: a deep copy named \"<name> copy\" just after it (in from, or its first place). separate: the item in from becomes a copy of its own, so it can change there alone. describe: a layer's controls, ranges, options and defaults; read it before setting settings. data: layer is a data id; settings change what an analysis works out, shared by every layer drawing it (Sunlight's date and hour, Wind's speed; set on a layer they move there too), and card { name, credit, licence } its words.",
       inputSchema: {
         site: z.string().optional().describe('Table folder; needed for every action but describe'),
-        action: z.enum(['add', 'set', 'move', 'remove', 'group', 'duplicate', 'separate', 'describe']),
+        action: z.enum(['add', 'set', 'move', 'remove', 'group', 'duplicate', 'separate', 'describe', 'data']),
         layer: z.string(),
         id: z.string().optional().describe('For add: its id in the library'),
         settings: z.record(z.string(), z.unknown()).optional(),
@@ -1954,6 +2008,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (!site) return fail('Give site: the table folder.', undefined, { code: 'invalid_params', next: [] });
       if (action === 'add') return inner('add_layer', { site, use: layer, id, where, parent, position, settings, card, labels: labels ?? undefined, on }, extra);
       if (action === 'set') return inner('set_layer', { site, id: layer, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }, extra);
+      if (action === 'data') return inner('set_data', { site, id: layer, settings, name: card?.name as string | null | undefined, credit: card?.credit as string | null | undefined, licence: card?.licence as string | null | undefined }, extra);
       if (action === 'move') return to === undefined ? fail('Give to: top, at_rest, base or a group id.', undefined, { code: 'invalid_params', next: [] }) : inner('move_layer', { site, id: layer, to, from, position, also }, extra);
       if (action === 'group') return group === undefined ? fail('Give group: { kind, members, settings, card }, or null to remove it.', undefined, { code: 'invalid_params', next: [] }) : inner('set_group', { site, id: layer, group, where }, extra);
       if (action === 'duplicate' || action === 'separate') return inner('copy_layer', { site, id: layer, copy: action, from }, extra);

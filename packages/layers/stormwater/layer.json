@@ -9,8 +9,8 @@
   "attract": { "effect": "rain" },
   "analysis": "stormwater",
   "controls": [
-    { "id": "rain", "type": "range", "label": "Rain", "min": 0, "max": 150, "step": 5, "unit": "mm/h", "default": 40, "phone": true, "tier": "primary" },
-    { "id": "again", "type": "action", "label": "Start the storm again", "phone": true, "tier": "primary" },
+    { "id": "rain", "tab": "data", "type": "range", "label": "Rain", "min": 0, "max": 150, "step": 5, "unit": "mm/h", "default": 40, "phone": true, "tier": "primary" },
+    { "id": "again", "tab": "motion", "type": "action", "label": "Start the storm again", "phone": true, "tier": "primary" },
     {
       "id": "show", "type": "select", "label": "Show", "default": "both", "tier": "secondary",
       "options": [
@@ -19,13 +19,13 @@
         { "value": "pools", "label": "Pools" }
       ]
     },
-    { "id": "pace", "type": "range", "label": "Storm speed", "min": 10, "max": 300, "step": 10, "unit": "×", "default": 60, "tier": "more" },
-    { "id": "surfaces", "type": "toggle", "label": "Each surface soaks up its own way", "default": true, "tier": "more", "help": "Asphalt sheds the rain, grass and sandy soil soak it up, rain gardens hold it and drains take it away. The surfaces come from the table's roads, paths, land cover and soil data." },
-    { "id": "infiltration", "type": "range", "label": "Unmapped ground soaks up", "min": 0, "max": 50, "step": 1, "unit": "mm/h", "default": 5, "tier": "more", "help": "Open ground the table's data says nothing about. With surfaces off, all open ground." },
-    { "id": "roofs", "type": "toggle", "label": "Roofs drain to the ground", "default": true, "tier": "more" },
-    { "id": "trees", "type": "toggle", "label": "Ground under trees soaks up more", "default": true, "tier": "more" },
+    { "id": "pace", "tab": "motion", "type": "range", "label": "Storm speed", "min": 10, "max": 300, "step": 10, "unit": "×", "default": 60, "tier": "more" },
+    { "id": "surfaces", "tab": "data", "type": "toggle", "label": "Each surface soaks up its own way", "default": true, "tier": "more", "help": "Asphalt sheds the rain, grass and sandy soil soak it up, rain gardens hold it and drains take it away. The surfaces come from the table's roads, paths, land cover and soil data." },
+    { "id": "infiltration", "tab": "data", "type": "range", "label": "Unmapped ground soaks up", "min": 0, "max": 50, "step": 1, "unit": "mm/h", "default": 5, "tier": "more", "help": "Open ground the table's data says nothing about. With surfaces off, all open ground." },
+    { "id": "roofs", "tab": "data", "type": "toggle", "label": "Roofs drain to the ground", "default": true, "tier": "more" },
+    { "id": "trees", "tab": "data", "type": "toggle", "label": "Ground under trees soaks up more", "default": true, "tier": "more" },
     {
-      "id": "detail", "type": "select", "label": "Detail", "default": "384", "tier": "more",
+      "id": "detail", "tab": "data", "type": "select", "label": "Detail", "default": "384", "tier": "more",
       "options": [
         { "value": "192", "label": "Coarse" },
         { "value": "384", "label": "Normal" },

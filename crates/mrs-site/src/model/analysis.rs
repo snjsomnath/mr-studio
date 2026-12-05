@@ -27,6 +27,10 @@ pub struct AnalysisDef {
     /// The engine kernel that runs it, when it runs in the engine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel: Option<String>,
+    /// The settings that make its result, by its package's control ids (Sunlight's `mode` and
+    /// `date`). They are kept on the computed data (`data.<id>.analysis.settings`), never on a layer.
+    #[serde(default)]
+    pub settings: Vec<String>,
 }
 
 #[derive(Deserialize)]

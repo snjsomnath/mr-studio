@@ -37,10 +37,12 @@ const SETUPS = {
   // The controller, the phones and the layers.
   controller(json) {
     // The slideshow shows two layers, one after the other (#43): a morning sun study of its own, then
-    // the Wind, which is also on the controller (one layer, reused).
+    // the Wind, which is also on the controller (one layer, reused). The morning is Sunlight worked
+    // out for nine o'clock: data of its own, as `mrstudio convert` writes a second sun time.
+    json.data['sunlight-2'] = { source: 'analysis', analysis: { kind: 'sunlight', settings: { ...json.data.sunlight.analysis.settings, hour: 9 } } };
     json.layers['morning-sun'] = {
       package: 'sunlight',
-      settings: { ...json.layers.sunlight.settings, hour: 9 },
+      draws: ['sunlight-2'],
       card: { name: 'Morning shadows', description: 'The square at nine on midsummer morning.', source: 'Sun position: NOAA' },
     };
     json.groups.slideshow = { kind: 'slideshow', members: [{ ref: 'morning-sun' }, { ref: 'wind' }], settings: { advance: 'tap', loop: true } };

@@ -12,14 +12,12 @@ async function editorAt(studio, hash = '') {
   const inspector = () => page.locator('.ed-inspector-head strong').first().innerText();
   // A row of the Table tree: the item's place on the controller's list, else its first place.
   const row = (id) => page.locator(`.tt-row[data-ref="${id}"]`).first();
-  await page.locator('.tt-row').first().waitFor();
+  await page.locator('.tt-row:visible, .lib-data:visible').first().waitFor();
   return { page, inspector, row };
 }
 
-/** Types into the control `label` of the inspector, under More settings, as a number or a clock. */
+/** Types into the control `label` of the Format pane as it shows now, as a number or a clock. */
 async function typeControl(page, label, text) {
-  const more = page.locator('.ed-inspector details.ed-more');
-  if (!(await more.evaluate((d) => d.open))) await more.locator('summary').click();
   await page.locator('.ed-inspector .control', { hasText: label }).locator('.control-value').click();
   await page.keyboard.press(`${mod}+a`);
   await page.keyboard.type(text);
@@ -56,8 +54,7 @@ test.describe('editor', () => {
 
   test('a share reads as a percentage, typed as one too, and labels keep to one line (#710)', async ({ studio }) => {
     const { page } = await editorAt(studio, '#layer=wind');
-    const more = page.locator('.ed-inspector details.ed-more');
-    if (!(await more.evaluate((d) => d.open))) await more.locator('summary').click();
+    await page.locator('.ed-inspector .fp-tab[data-tab="look"]').click();
     const opacity = page.locator('.ed-inspector .control').filter({ has: page.getByRole('slider', { name: 'Opacity', exact: true }) }).locator('.control-value');
     await opacity.filter({ hasText: /^\d+\s%$/ }).waitFor();
     await opacity.click();
@@ -116,25 +113,28 @@ test.describe('editor', () => {
   test('a button changes side in its Format pane, the one place for it (#58)', async ({ studio }) => {
     const { page, row } = await editorAt(studio, '#layer=wind');
     await row('wind').waitFor();
-    await page.locator('[data-setting="button.side"] [role="radio"]', { hasText: 'Right' }).click();
+    await page.locator('[data-setting="place.top"] [data-field="side"] select').selectOption('right');
     await until(() => studio.saved().top?.find((t) => t.ref === 'wind')?.side === 'right', 'Wind on the right in site.json');
     await page.locator('.tt-group[data-section="right"] .tt-row[data-ref="wind"]').waitFor();
     await studio.shot(page, 'editor/58-side-format');
   });
 
   test('a time is typed as a clock and kept apart from the saved start (#64, #61)', async ({ studio }) => {
-    const { page } = await editorAt(studio, '#layer=sunlight');
-    await page.locator('.ed-time').waitFor();
-    const start = studio.savedLayer('sunlight')?.settings?.hour;
-    assert.notEqual(start, 13.5);
+    // Sunlight's hour is its analysis's, kept on the data it draws (#1030): its Settings tab in the Library.
+    const { page, row } = await editorAt(studio, '#data=sunlight');
+    const hour = () => studio.saved().data?.sunlight?.analysis?.settings?.hour;
+    assert.notEqual(hour(), 13.5);
+    await page.locator('.ed-inspector .fp-tab[data-tab="settings"][aria-selected="true"]').waitFor();
     await typeControl(page, 'Time of day', '13:30');
     await page.locator('.ed-inspector .control-value', { hasText: '13:30' }).waitFor();
-    await until(() => studio.savedLayer('sunlight')?.settings?.hour === 13.5, 'the typed time saved as 13.5');
+    await until(() => hour() === 13.5, 'the typed time saved as 13.5');
     // The time bar previews another hour without changing the saved start.
+    await page.locator('.ed-left-tab[data-tab="table"]').click();
+    await row('sunlight').click();
     await page.locator('.ed-time-track').focus();
     for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(500);
-    assert.equal(studio.savedLayer('sunlight')?.settings?.hour, 13.5, 'previewing a time does not change what is saved');
+    assert.equal(hour(), 13.5, 'previewing a time does not change what is saved');
   });
 
   test('Table size and place saves where visitors stand and the ribbons (#62, #382)', async ({ studio }) => {
@@ -303,12 +303,12 @@ test.describe('editor', () => {
   });
 
   test('File › Version history… says what a version changed (#395)', async ({ studio }) => {
-    const { page, row } = await editorAt(studio, '#layer=wind');
-    await row('wind').waitFor();
-    // A change to remember: the wind's speed.
-    const speed = studio.savedLayer('wind')?.settings?.speed ?? 5;
+    const { page } = await editorAt(studio, '#data=wind');
+    // A change to remember: the wind's speed, a setting of the Wind analysis (#1030).
+    const saved = () => studio.saved().data?.wind?.analysis?.settings?.speed ?? 5;
+    const speed = saved();
     await typeControl(page, 'Wind speed', String(speed + 3));
-    await until(async () => studio.savedLayer('wind')?.settings?.speed === speed + 3, 'the new speed saved');
+    await until(async () => saved() === speed + 3, 'the new speed saved');
     await page.locator('.ed-file-button, [data-file-menu]').first().click();
     await page.getByRole('menuitem', { name: 'Version history…' }).click();
     const panel = page.locator('.ed-history[aria-label="Version history"]');
@@ -325,6 +325,7 @@ test.describe('editor', () => {
     // The other author has a window of their own, so this one keeps its focus.
     const other = await studio.open('/edit#layer=wind', { width: 1280, height: 800 });
     const fields = (p) => p.locator('.ed-inspector');
+    for (const p of [page, other]) await p.locator('.ed-inspector .fp-tab[data-tab="card"]').click();
     await fields(other).getByLabel('Description').waitFor();
     // The other editor changes the description: here it updates in place.
     await fields(other).getByLabel('Description').fill('Air between the houses');
@@ -668,11 +669,14 @@ test.describe('editor', () => {
     await pill.click();
     await until(async () => (await pill.getAttribute('aria-checked')) === 'false', 'AutoSave off');
     await page.locator('.ed-save-button').waitFor();
-    // A change: the table follows it, and the status says it is not saved.
-    const speed = studio.savedLayer('wind')?.settings?.speed ?? 5;
+    // A change: the table follows it, and the status says it is not saved. The speed is the Wind analysis's.
+    const saved = () => studio.saved().data?.wind?.analysis?.settings?.speed ?? 5;
+    const speed = saved();
     await row('wind').click();
+    await page.locator('.ed-inspector .fp-tab[data-tab="data"]').click();
+    await page.locator('.ed-inspector .fp-data[data-data="wind"] .ed-button').click();
     await typeControl(page, 'Wind speed', String(speed + 3));
-    await until(async () => studio.savedLayer('wind')?.settings?.speed === speed + 3, 'the change on the table');
+    await until(async () => saved() === speed + 3, 'the change on the table');
     await until(async () => (await status.innerText()).includes('Not saved'), 'Not saved');
     assert.ok(await page.locator('.ed-save-button').isEnabled());
     await studio.shot(page.locator('header.ed-title'), 'editor/931-autosave-off');
@@ -680,11 +684,11 @@ test.describe('editor', () => {
     await page.locator('.ed-file-button').click();
     await page.getByRole('menuitem', { name: 'Discard unsaved changes…' }).click();
     await page.getByRole('button', { name: 'Discard changes' }).click();
-    await until(async () => (studio.savedLayer('wind')?.settings?.speed ?? 5) === speed, 'the saved speed back');
+    await until(async () => saved() === speed, 'the saved speed back');
     await until(async () => /^Saved \d\d:\d\d$/.test((await status.innerText()).trim()), 'Saved again');
     // Undo brings the change back, and Save keeps it.
     await page.keyboard.press(`${mod}+z`);
-    await until(async () => studio.savedLayer('wind')?.settings?.speed === speed + 3, 'Undo brings the change back');
+    await until(async () => saved() === speed + 3, 'Undo brings the change back');
     await until(async () => (await status.innerText()).includes('Not saved'), 'Not saved after Undo');
     await page.keyboard.press(`${mod}+s`);
     await until(async () => !(await status.innerText()).includes('Not saved'), 'Saved with Ctrl+S');

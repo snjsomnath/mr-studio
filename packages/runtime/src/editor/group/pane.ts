@@ -10,6 +10,9 @@ import { icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
 import type { GroupDef, Place, TableModel } from '../tree/model.ts';
 import { kindWord, nameOf } from '../tree/model.ts';
+import { cardTab, cardUse } from '../format/card.ts';
+import { tabBar } from '../format/tabs.ts';
+import type { Editor } from '../editor.ts';
 
 export interface GroupPaneHost {
   model(): TableModel;
@@ -107,20 +110,32 @@ export function membersList(host: GroupPaneHost, id: string, group: GroupDef): H
   return section;
 }
 
-/** The group's card: its name, description and icon, as its button, its slide or its switch shows them. */
-export function groupCard(host: GroupPaneHost, id: string, group: GroupDef): HTMLElement {
-  const section = setting('group.card', 'format:group', el('section', 'ed-section'));
-  const set = (key: string) => (value: string) => void host.send('group.update', { group: id, card: { [key]: value.trim() || null } });
-  const text = (key: 'name' | 'description', label: string, max: number) => {
-    const row = el('label', 'ed-field');
-    const input = key === 'description' ? el('textarea') : el('input');
-    Object.assign(input, { value: group.card?.[key] ?? '', maxLength: max, placeholder: key === 'name' ? `${kindWord(group.kind)} ${id}` : 'One line about it' });
-    input.addEventListener('change', () => set(key)(input.value));
-    row.append(el('span', undefined, label), input);
-    return row;
-  };
-  section.append(el('h3', undefined, 'Card'), text('name', 'Name', 80), text('description', 'Description', 200));
-  return section;
+type GroupTab = 'settings' | 'members' | 'card';
+const GROUP_TABS: readonly [GroupTab, string, string][] = [
+  ['settings', 'Settings', 'settings'],
+  ['members', 'Members', 'layers'],
+  ['card', 'Card', 'tv'],
+];
+let openTab: GroupTab = 'settings';
+
+/** A set, reveal or slideshow's pane: its Settings, its Members and its Card, as tabs. */
+export function groupPane(ed: Editor, host: GroupPaneHost, id: string, group: GroupDef): HTMLElement[] {
+  // A set has no settings of its own: it opens on its members.
+  const tab = group.kind === 'set' && openTab === 'settings' ? 'members' : openTab;
+  const bar = tabBar(GROUP_TABS, tab, (next) => {
+    openTab = next;
+    ed.renderPane();
+  });
+  bar.dataset.for = 'group';
+  const body = el('div', 'fp-body');
+  body.dataset.tab = tab;
+  if (tab === 'settings') body.append(groupSettings(host, id, group));
+  else if (tab === 'members') body.append(membersList(host, id, group));
+  else {
+    const fallback = { name: host.name(id), description: '', icon: { set: 'layers', reveal: 'contrast', slideshow: 'play' }[group.kind] };
+    body.append(...cardTab(ed, { kind: 'group', id, card: group.card ?? {}, fallback, use: cardUse(ed, ed.context.kind === 'group' ? ed.context.at : undefined) }));
+  }
+  return [bar, body];
 }
 
 /** The fields of one place, by the list it is in. */
@@ -152,7 +167,7 @@ export function placeStrip(host: GroupPaneHost, at: { in: string; index: number 
   let kind: 'slideshow' | 'reveal' | 'set' | 'base' | 'at_rest';
   let place: Place | undefined;
   let title: string;
-  if (at.in === 'top') return null;
+  if (at.in === 'top') return topStrip(host, at);
   if (at.in === 'base' || at.in === 'at_rest') {
     kind = at.in;
     place = model[at.in][at.index]?.place;
@@ -174,5 +189,42 @@ export function placeStrip(host: GroupPaneHost, at: { in: string; index: number 
   const fields = placeFields(kind, (place ?? {}) as Place & Record<string, unknown>, sounds, (patch) => void host.send('place.set', { at, patch }));
   if (!fields.length) strip.append(el('p', 'ed-hint', kind === 'reveal' ? 'Which member is on top is set on the reveal. The eye turns this one off.' : 'Nothing to set here.'));
   strip.append(...fields);
+  return strip;
+}
+
+/**
+ * "On the controller": the place of a top-level item is its button. Its label groups it on a
+ * rail; an item without a label says its side itself; and it can be kept off the controller and
+ * phones without leaving the table (#58).
+ */
+function topStrip(host: GroupPaneHost, at: { in: string; index: number }): HTMLElement {
+  const model = host.model();
+  const item = model.top[at.index];
+  const strip = setting('place.top', 'format:place', el('section', 'ed-section gp-place'));
+  strip.dataset.place = `top:${at.index}`;
+  const head = el('h3');
+  head.append(icon('tv', 14), el('span', undefined, 'On the controller'));
+  strip.append(head);
+  if (!item) return strip;
+  const send = (patch: Record<string, unknown>) => void host.send('place.set', { at, patch });
+  const label = item.labels?.[0] ?? '';
+  const NEW = '\u0000new';
+  const labels: Choice[] = [['', 'None'], ...model.labels.map((l): Choice => [l.name, l.name])];
+  if (label && !model.labels.some((l) => l.name === label)) labels.push([label, label]);
+  labels.push([NEW, 'New label…']);
+  // A new label is typed in place of the list, and the list comes back once it is named.
+  const fresh = el('input');
+  Object.assign(fresh, { type: 'text', maxLength: 40, placeholder: 'Name it, such as Simulations', hidden: true });
+  fresh.addEventListener('change', () => fresh.value.trim() && send({ labels: [fresh.value.trim()] }));
+  const pick = field('labels', 'Label', label, labels, (value) => {
+    if (value !== NEW) return send({ labels: value ? [value] : [] });
+    fresh.hidden = false;
+    fresh.focus();
+  });
+  strip.append(pick, fresh);
+  const own = model.labels.find((l) => l.name === label);
+  if (label) strip.append(el('p', 'ed-hint', own?.side ? `On the ${own.side} rail with its label. Click the label in the list to move them all.` : 'The controller shares its label’s buttons between the rails.'));
+  else strip.append(field('side', 'Side', item.side ?? 'left', [['left', 'Left rail'], ['right', 'Right rail']], (value) => send({ side: value })));
+  strip.append(field('shown', 'Shown to visitors', !item.hidden, 'bool', (value) => send({ hidden: value ? null : true })));
   return strip;
 }

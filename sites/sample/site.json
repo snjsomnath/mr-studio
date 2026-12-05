@@ -86,6 +86,34 @@
       "source": "file",
       "path": "data/walkways.geojson",
       "known": "walkways"
+    },
+    "coolpaths": {
+      "source": "analysis",
+      "analysis": {
+        "kind": "coolpaths"
+      }
+    },
+    "isovist": {
+      "source": "analysis",
+      "analysis": {
+        "kind": "isovist"
+      }
+    },
+    "sunlight": {
+      "source": "analysis",
+      "analysis": {
+        "kind": "sunlight",
+        "settings": {
+          "date": "2026-06-21",
+          "hour": 15
+        }
+      }
+    },
+    "wind": {
+      "source": "analysis",
+      "analysis": {
+        "kind": "wind"
+      }
     }
   },
   "basemap": {
@@ -103,10 +131,16 @@
       "package": "cars"
     },
     "coolpaths": {
-      "package": "coolpaths"
+      "package": "coolpaths",
+      "draws": [
+        "coolpaths"
+      ]
     },
     "isovist": {
-      "package": "isovist"
+      "package": "isovist",
+      "draws": [
+        "isovist"
+      ]
     },
     "mobility": {
       "package": "mobility"
@@ -117,10 +151,11 @@
     "sunlight": {
       "package": "sunlight",
       "settings": {
-        "date": "2026-06-21",
-        "hour": 15,
         "relight": true
-      }
+      },
+      "draws": [
+        "sunlight"
+      ]
     },
     "transit": {
       "package": "transit"
@@ -129,7 +164,10 @@
       "package": "trees"
     },
     "wind": {
-      "package": "wind"
+      "package": "wind",
+      "draws": [
+        "wind"
+      ]
     }
   },
   "groups": {

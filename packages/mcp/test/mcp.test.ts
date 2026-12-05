@@ -428,7 +428,15 @@ describe('server over stdio', () => {
     site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
     assert.deepEqual(site.top.map((t: any) => t.ref), ['wind', 'sunlight']);
     assert.deepEqual(site.top[0].labels, ['Climate'], 'a move within the list keeps its labels');
-    assert.equal(site.layers.sunlight.settings.hour, 9);
+    // Sunlight's hour is the analysis's: it lives on the data the layer draws, shared by every layer drawing it (#1030).
+    assert.equal(site.layers.sunlight.settings?.hour, undefined);
+    const sunData = site.layers.sunlight.draws.find((d: string) => site.data[d]?.analysis?.kind === 'sunlight');
+    assert.equal(site.data[sunData].analysis.settings.hour, 9);
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'data', layer: sunData, settings: { hour: 15 }, card: { credit: 'SMHI' } }); assert.equal(r.isError, false, r.text); }
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.equal(site.data[sunData].analysis.settings.hour, 15);
+    assert.equal(site.data[sunData].credit, 'SMHI');
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'data', layer: sunData, settings: { opacity: 1 } })).isError, true, 'a layer setting is not the analysis\'s');
     // A layer's sound is one Sound, the same for every layer (#1028).
     { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'wind', sound: { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 } }); assert.equal(r.isError, false, r.text); }
     assert.deepEqual(JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8')).layers.wind.sound, { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 });
@@ -579,7 +587,10 @@ describe('server over stdio', () => {
     assert.deepEqual(Object.keys(manifest.layers), ['basemap', 'sunlight']);
     assert.deepEqual(manifest.base, [{ ref: 'basemap' }]);
     assert.deepEqual(manifest.top, [{ ref: 'sunlight' }]);
-    assert.equal(manifest.layers.sunlight.settings.hour, 17.05);
+    // The hour is Sunlight's, kept on the data the layer draws (#1030).
+    assert.deepEqual(manifest.layers.sunlight.draws, ['sunlight']);
+    assert.equal(manifest.data.sunlight.analysis.settings.hour, 17.05);
+    assert.equal(manifest.layers.sunlight.settings, undefined);
 
     // A second sunlight gets its own id; then it is moved and removed by that id.
     assert.equal((await call(client, 'add_layer', { site: 'harbour', use: 'sunlight', settings: { mode: 'day' }, position: 0 })).isError, false);

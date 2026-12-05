@@ -267,6 +267,7 @@ pub fn protocol_schema() -> Value {
     let top = generator.subschema_for::<Vec<mrs_site::model::TopItem>>();
     let members = generator.subschema_for::<Vec<mrs_site::model::Member>>();
     let labels = generator.subschema_for::<Vec<mrs_site::model::Label>>();
+    let library_data = generator.subschema_for::<mrs_site::model::Data>();
     let library_layer = generator.subschema_for::<mrs_site::model::Layer>();
     let library_group = generator.subschema_for::<Group>();
     let defs: Map<String, Value> = generator.take_definitions(true).into_iter().collect();
@@ -290,10 +291,11 @@ pub fn protocol_schema() -> Value {
             "library": {
                 "type": "object",
                 "properties": {
+                    "data": { "type": "object", "additionalProperties": library_data },
                     "layers": { "type": "object", "additionalProperties": library_layer },
                     "groups": { "type": "object", "additionalProperties": library_group },
                 },
-                "required": ["layers", "groups"],
+                "required": ["data", "layers", "groups"],
             },
             "participants": { "type": "array", "items": participant },
         },
@@ -587,7 +589,7 @@ impl Inner {
             "base": self.model.base,
             "at_rest": self.model.at_rest,
             "labels": self.model.labels,
-            "library": { "layers": self.model.layers, "groups": self.model.groups },
+            "library": { "data": self.model.data, "layers": self.model.layers, "groups": self.model.groups },
         })
     }
 
@@ -999,6 +1001,13 @@ impl Hub {
 
     pub fn site(&self) -> SiteInfo {
         self.info.read().clone()
+    }
+
+    /// The known data the ground is baked from (buildings, terrain, trees, water). Any other
+    /// dataset, an analysis's settings or a name, changes live without baking the ground again.
+    pub fn ground_data(&self) -> Vec<(String, mrs_site::model::Data)> {
+        let inner = self.inner.lock();
+        inner.model.data.iter().filter(|(_, d)| d.known.is_some()).map(|(id, d)| (id.clone(), d.clone())).collect()
     }
 
     /// Every layer instance with whether it is on and how it is doing (#259), for diagnostics.

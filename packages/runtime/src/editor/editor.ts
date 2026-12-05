@@ -1,7 +1,7 @@
 // The editor (#540): one editor state, wired together around the parts that draw and act on it.
 // Each part is a module of functions that take this state: save-state.ts (Saved, Saving…),
-// layer-list.ts (the list's rules) and layer-rows.ts (the list as drawn), format-pane.ts (the
-// right-hand pane), canvas.ts (the map, controller and phone previews), dialogs.ts, chrome.ts (title
+// left-panel.ts (the Table tree and the Library), format/ (the right-hand Format pane, one per
+// thing picked), canvas.ts (the map, controller and phone previews), dialogs.ts, chrome.ts (title
 // and status bars), ribbon-commands.ts, file-keys.ts (File menu, keys, commands), adding.ts,
 // setup-guide.ts and ready-checks.ts. Fields the parts share are not private.
 import type { Connection, LayerManifest, LayerState, MediaKind } from '@mrstudio/sdk';
@@ -39,7 +39,7 @@ import { TimeBar } from './time-bar.ts';
 import { Rehearsal } from './rehearse.ts';
 import { Wizard } from './wizard.ts';
 import './editor.css';
-import { renderInspector } from './format-pane.ts';
+import { renderInspector } from './format/pane.ts';
 import { clickToSelect, drawPhone, follow, renderCanvas, show, shrinkControls, soloOnCanvas } from './canvas.ts';
 import { LeftPanel } from './left-panel.ts';
 import type { Row } from './tree/model.ts';
@@ -66,6 +66,8 @@ export type Context =
   | { kind: 'home' }
   | { kind: 'layer'; id: string; at?: { in: string; index: number } }
   | { kind: 'group'; id: string; at?: { in: string; index: number } }
+  | { kind: 'data'; id: string }
+  | { kind: 'label'; name: string }
   | { kind: 'controller' }
   | { kind: 'phone' };
 
@@ -688,7 +690,7 @@ export class Editor {
   }
 
   go(context: Context, remember = true): void {
-    if (context.kind === 'controller' || context.kind === 'phone' || context.kind === 'home') this.panel.tree.clear();
+    if (context.kind !== 'layer' && context.kind !== 'group') this.panel.tree.clear();
     this.context = context;
     if (remember) this.remember();
     // Choosing something in a narrow window brings its settings out; At rest and the surfaces open the same way.
@@ -715,7 +717,8 @@ export class Editor {
   /** The address of what is being edited: #layer=wind, #group=tour, #controller... */
   private where(): string {
     const c = this.context;
-    if (c.kind === 'layer' || c.kind === 'group') return `#${c.kind}=${c.id}`;
+    if (c.kind === 'layer' || c.kind === 'group' || c.kind === 'data') return `#${c.kind}=${c.id}`;
+    if (c.kind === 'label') return `#label=${encodeURIComponent(c.name)}`;
     if (c.kind === 'home') return '#rest';
     return `#${c.kind}`;
   }
@@ -725,11 +728,27 @@ export class Editor {
     const [kind, id] = hash.replace(/^#/, '').split('=');
     const library = this.store.state.library;
     if ((kind === 'layer' && id && library?.layers?.[id]) || (kind === 'group' && id && library?.groups?.[id])) this.panel.tree.pick(id);
+    else if (kind === 'data' && id && library?.data?.[id]) this.pickData(id, false);
+    else if (kind === 'label' && id) this.go({ kind: 'label', name: decodeURIComponent(id) }, false);
     else if (kind === 'rest') this.go({ kind: 'home' }, false);
     else if (kind === 'controller' || kind === 'phone') this.go({ kind }, false);
     else if (kind === 'table') openDialog(this, 'place');
     else return false;
     return true;
+  }
+
+  /** Picks a dataset or an analysis: the Library tab comes up with its row, and the Format pane shows it. */
+  pickData(id: string, remember = true): void {
+    this.panel.show('library');
+    this.go({ kind: 'data', id }, remember);
+  }
+
+  /** Draws the Format pane again (a tab picked), leaving the rest of the window as it is. */
+  renderPane(): void {
+    const instances = this.instances();
+    this.sync.clear();
+    renderInspector(this, instances);
+    for (const { id, state } of instances) this.sync.get(id)?.(state);
   }
 
   // ---- Render ---------------------------------------------------------------
@@ -739,7 +758,7 @@ export class Editor {
     const library = this.store.state.library;
     // The picked item may have been removed, here or by someone else.
     const c = this.context;
-    if ((c.kind === 'layer' && !library?.layers?.[c.id]) || (c.kind === 'group' && !library?.groups?.[c.id])) this.context = { kind: 'home' };
+    if ((c.kind === 'layer' && !library?.layers?.[c.id]) || (c.kind === 'group' && !library?.groups?.[c.id]) || (c.kind === 'data' && !library?.data?.[c.id])) this.context = { kind: 'home' };
     this.sync.clear();
     renderRibbon(this, instances);
     this.panel.draw();

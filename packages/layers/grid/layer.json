@@ -9,7 +9,7 @@
   "attract": { "effect": "grid" },
   "controls": [
     { "id": "color", "type": "color", "label": "Colour", "default": "#00e5ff", "tier": "primary" },
-    { "id": "pulse", "type": "toggle", "label": "Pulse", "default": true },
+    { "id": "pulse", "tab": "motion", "type": "toggle", "label": "Pulse", "default": true },
     { "id": "nodes", "type": "toggle", "label": "Corner nodes", "default": true },
     { "id": "width", "type": "range", "label": "Line width", "help": "Each step is half a millimetre on the table, whatever its size.", "min": 1, "max": 8, "step": 0.5, "default": 2.5 },
     { "id": "glow", "type": "range", "label": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.7 },

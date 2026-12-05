@@ -10,6 +10,7 @@ import { icon } from './icons.ts';
 import type { RailFit } from '../rail-fit.ts';
 import type { PanelFit } from '../dashboard.ts';
 import { AT_REST } from './wizard.ts';
+import { dataName } from './format/data.ts';
 import type { Editor, LegendFit } from './editor.ts';
 import { checkRails } from './chrome.ts';
 
@@ -232,6 +233,12 @@ export function renderCanvas(ed: Editor, instances: { id: string; manifest: Laye
     iconName = as?.icon ?? (group ? { set: 'layers', reveal: 'contrast', slideshow: 'play' }[group.kind] : 'layers');
     title = ed.panel.tree.nameOf(context.id);
     detail = as?.description || (group ? kindWord(group.kind) : 'Layer');
+  } else if (context.kind === 'data' || context.kind === 'label') {
+    // Data and labels draw nothing of their own: the map stays as it is, under its name.
+    const data = context.kind === 'data' ? ed.store.state.library?.data?.[context.id] : undefined;
+    iconName = context.kind === 'label' ? 'bookmark' : data?.analysis ? 'sun' : 'table';
+    title = context.kind === 'label' ? context.name : data ? dataName(ed, context.id, data) : context.id;
+    detail = context.kind === 'label' ? 'A label on the controller' : data?.analysis ? 'Worked out by the table' : 'Data';
   } else if (context.kind === 'phone') {
     iconName = 'phone';
     title = 'Phones';

@@ -28,7 +28,10 @@
       "package": "basemap"
     },
     "sunlight": {
-      "package": "sunlight"
+      "package": "sunlight",
+      "draws": [
+        "sunlight"
+      ]
     }
   },
   "base": [
@@ -43,5 +46,13 @@
   ],
   "branding": {
     "title": "Our table"
+  },
+  "data": {
+    "sunlight": {
+      "source": "analysis",
+      "analysis": {
+        "kind": "sunlight"
+      }
+    }
   }
 }

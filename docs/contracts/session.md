@@ -145,7 +145,7 @@ interface SessionState {
   base: Member[];                          // Base: always under everything
   at_rest: Member[];                       // At rest: plays while the table is idle, steps aside when anything opens
   labels: Label[];                         // the labels that put the controller's buttons on rails
-  library: { layers: Record<string, Layer>; groups: Record<string, Group> };  // everything site.json holds, placed or not: what the editor edits
+  library: { data: Record<string, Data>; layers: Record<string, Layer>; groups: Record<string, Group> };  // everything site.json holds, placed or not: what the editor edits
   participants: Participant[];
 }
 interface Participant {
@@ -400,7 +400,7 @@ Requests:
 | `calibration.state` | `{ open, index, count, label, status, problem, placed, needed, done, solved, showModel, preview, planKey, plan? }` | table, tv, dev | The table's calibration tool says where it is, broadcast for the controllers' panel (#594, model.md) |
 | `calibration.command` | `{ action, dx?, dy?, index?, u?, v? }` | table, tv, dev | A press on a controller's calibration panel, broadcast for the table's tool. `action` is `sync`, `back`, `next`, `skip`, `select`, `nudge`, `model`, `save`, `flat` or `pick` (a tap on the plan, `u` and `v` its fractions, #934) |
 | `layer.create` | `{ layer, id?, at?, place? }` | tv, dev | Adds a layer to the library (`layer` as site.json has one: `package`, `data`, `settings`, `card`, `sound`...) and places it at `at` (a place, below; left out, the controller's list). Refused when the package is not in the catalogue or the site lacks a dataset it needs. Returns `{ id }` |
-| `layer.update` | `{ layer, patch }` | tv, dev | Merges `patch` into the layer (`null` removes a key). It changes everywhere the layer is used |
+| `layer.update` | `{ layer, patch }` | tv, dev | Merges `patch` into the layer (`null` removes a key). It changes everywhere the layer is used. A setting that belongs to the analysis the layer draws (`settings` in analyses.json) goes to that data's `analysis.settings` instead (made when the layer draws none yet), as it does on `layer.create` |
 | `layer.remove` | `{ layer, everywhere? }` | tv, dev | Takes a layer out of the library and every place. Refused while it is in two or more places unless `everywhere` |
 | `layer.duplicate` | `{ layer, at? }` | tv, dev | A separate copy named "<name> copy", placed right after the original (or at `at`). Returns `{ id }` |
 | `group.make` | `{ kind, members, id?, at?, card?, settings? }` | tv, dev | Makes a set, reveal or slideshow of the named layers or groups, in the place of the first one. Returns `{ id }` |
@@ -413,7 +413,8 @@ Requests:
 | `group.duplicate` | `{ group, at? }` | tv, dev | A deep copy (its members copied too), placed right after the original. Returns `{ id }` |
 | `place.set` | `{ at, patch }` | tv, dev | The settings of one place: a member's `on`, `opacity`, `volume`, `seconds`, `transition`, `transition_s`, `then`, `time` and `switchable`; a controller entry's `labels`, `side` and `hidden` |
 | `place.remove` | `{ ref, at }` | tv, dev | Takes the item out of that place only; it stays in the library |
-| `label.update` | `{ name, side?, rename? }` | tv, dev | Adds a label or changes its side (`null` clears it) or name |
+| `label.update` | `{ name, side?, rename?, order? }` | tv, dev | Adds a label or changes its side (`null` clears it), name or `order` (its place among the labels, from 0) |
+| `data.update` | `{ data, patch }` | tv, dev | Merges `patch` into a dataset: `name`, `credit`, `licence`, and `analysis.settings` for an analysis (`null` removes a key). Refused for any other key and when the result is not a valid dataset. Every layer drawing it follows at once |
 | `custom.save` | `{ id, recipe }` | tv, dev | Saves a custom layer (site.md, Custom layers) under `custom` in site.json, new or replacing the one with that id, and offers it at once: every surface gets `catalog.changed { manifest }`. Instances of it on the table restyle in place and keep the params its controls still take. Refused for the id of a core layer. Returns `{ id, use }` (`use` is `custom:<id>`) |
 | `data.remove` | `{ name }` | tv, dev | Takes a dataset out of the table (#52): removes it from site.json `data`, the file stays in the site folder. Refused while any layer reads it, naming those layers. Surfaces get `site.changed` |
 | `custom.remove` | `{ id }` | tv, dev | Removes a custom layer from site.json, refused while the table uses it. Surfaces get `catalog.removed { id }` |

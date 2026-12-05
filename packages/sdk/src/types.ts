@@ -34,7 +34,15 @@ interface ControlBase {
    * shares it, such as where a video is (#194).
    */
   tier?: 'primary' | 'secondary' | 'more' | 'state';
+  /**
+   * Which tab of the layer's Format pane it sits in (docs/authoring-model.md, "Format pane"):
+   * `data` what it draws or reads, `look` (the default) how it is drawn, `motion` what moves,
+   * `sound` what it plays, `interaction` what a visitor or the guide does with it. A setting an
+   * analysis lists (crates/mrs-site/analyses.json `settings`) belongs to the computed data instead.
+   */
+  tab?: ControlTab;
 }
+export type ControlTab = 'data' | 'look' | 'motion' | 'sound' | 'interaction';
 export interface RangeControl extends ControlBase {
   type: 'range';
   min: number;
@@ -907,7 +915,7 @@ export interface SessionState {
   /** The labels that put the controller's buttons on rails. */
   labels: SiteModel.Label[];
   /** Everything site.json holds, placed or not, as it has them: what the editor edits. */
-  library: { layers: Record<string, SiteModel.Layer>; groups: Record<string, SiteModel.Group> };
+  library: { data: Record<string, SiteModel.Data>; layers: Record<string, SiteModel.Layer>; groups: Record<string, SiteModel.Group> };
   participants: Participant[];
 }
 

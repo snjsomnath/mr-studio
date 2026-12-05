@@ -13,7 +13,7 @@ import { setting } from './settings-list.ts';
 import { runTour } from './tour.ts';
 import { START, chosenTheme, themeChoice, themeSwatch } from './wizard.ts';
 import { THEMES } from '@mrstudio/dashboard';
-import { resetLayer } from './format-pane.ts';
+import { resetLayer } from './format/layer.ts';
 import { eye } from './tree/arrange.ts';
 import type { MenuItem } from './tree-tools.ts';
 import { contextMenu } from './tree-tools.ts';

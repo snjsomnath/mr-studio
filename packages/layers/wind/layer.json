@@ -8,8 +8,8 @@
   "attract": { "effect": "wind" },
   "analysis": "wind",
   "controls": [
-    { "id": "speed", "type": "range", "label": "Wind speed", "help": "The wind speed the simulation starts from, measured well above the roofs.", "min": 1, "max": 20, "step": 0.5, "unit": "m/s", "default": 5, "phone": true, "tier": "more" },
-    { "id": "direction", "type": "range", "label": "Wind from", "help": "The compass direction the wind blows from: 270 is from the west.", "min": 0, "max": 355, "step": 5, "unit": "°", "default": 270, "phone": true, "tier": "more" },
+    { "id": "speed", "tab": "data", "type": "range", "label": "Wind speed", "help": "The wind speed the simulation starts from, measured well above the roofs.", "min": 1, "max": 20, "step": 0.5, "unit": "m/s", "default": 5, "phone": true, "tier": "more" },
+    { "id": "direction", "tab": "data", "type": "range", "label": "Wind from", "help": "The compass direction the wind blows from: 270 is from the west.", "min": 0, "max": 355, "step": 5, "unit": "°", "default": 270, "phone": true, "tier": "more" },
     {
       "id": "style", "type": "select", "label": "Show", "help": "Ribbons that flow with the wind, particles, or a coloured map of its speed.", "default": "ribbons", "tier": "primary",
       "options": [
@@ -29,16 +29,16 @@
     },
     { "id": "backdrop", "type": "range", "label": "Speed map underneath", "help": "How much of the speed map shows under the ribbons or particles.", "min": 0, "max": 1, "step": 0.05, "default": 0.1, "tier": "more" },
     { "id": "facades", "type": "toggle", "label": "Light the walls the wind hits", "help": "Walls facing into the wind light up.", "default": true, "tier": "more" },
-    { "id": "trees", "type": "toggle", "label": "Trees slow the wind", "help": "Trees in the table's data slow the wind as it passes, and their crowns show faintly over the air.", "default": true, "tier": "more" },
+    { "id": "trees", "tab": "data", "type": "toggle", "label": "Trees slow the wind", "help": "Trees in the table's data slow the wind as it passes, and their crowns show faintly over the air.", "default": true, "tier": "more" },
     {
-      "id": "detail", "type": "select", "label": "Detail", "help": "Finer detail is sharper and needs more of the computer.", "default": "256", "tier": "more",
+      "id": "detail", "tab": "data", "type": "select", "label": "Detail", "help": "Finer detail is sharper and needs more of the computer.", "default": "256", "tier": "more",
       "options": [
         { "value": "128", "label": "Coarse" },
         { "value": "256", "label": "Normal" },
         { "value": "512", "label": "Fine" }
       ]
     },
-    { "id": "playback", "type": "range", "label": "Animation speed", "help": "How fast the ribbons and particles move.", "min": 0.25, "max": 3, "step": 0.25, "unit": "×", "default": 1, "tier": "more" },
+    { "id": "playback", "tab": "motion", "type": "range", "label": "Animation speed", "help": "How fast the ribbons and particles move.", "min": 0.25, "max": 3, "step": 0.25, "unit": "×", "default": 1, "tier": "more" },
     { "id": "opacity", "type": "range", "label": "Opacity", "help": "How strongly the layer draws over the map.", "min": 0.1, "max": 1, "step": 0.05, "default": 1, "tier": "more" }
   ],
   "tools": []

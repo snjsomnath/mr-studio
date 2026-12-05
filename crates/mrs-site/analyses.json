@@ -1,10 +1,10 @@
 {
-  "//": "The analyses MR Studio runs, and the known data each needs (docs/authoring-model.md). Read by mrs-site (analysis.rs), the host (GET /api/analyses) and the MCP server. needs: known data it cannot run without, with the columns each must have. uses: known data it reads when the table has it.",
+  "//": "The analyses MR Studio runs, and the known data each needs (docs/authoring-model.md). Read by mrs-site (analysis.rs), the host (GET /api/analyses) and the MCP server. needs: known data it cannot run without, with the columns each must have. uses: known data it reads when the table has it. settings: the settings that make its result, by its package's control ids; they are kept on the computed data (data.<id>.analysis.settings), never on a layer, and the package's layer.json gives each the tab \"data\".",
   "analyses": [
-    { "kind": "sunlight", "name": "Sunlight", "question": "Where does the sun fall?", "needs": { "buildings": ["height"] }, "uses": ["terrain", "trees"], "kernel": "sunlight" },
-    { "kind": "wind", "name": "Wind", "question": "How does the wind move between the buildings?", "needs": { "buildings": [] }, "uses": ["trees"], "kernel": "wind" },
-    { "kind": "stormwater", "name": "Stormwater", "question": "Where does the rain run and pool?", "needs": { "terrain": [] }, "uses": ["buildings", "trees", "water", "streets", "walkways"], "kernel": "stormwater" },
-    { "kind": "coolpaths", "name": "Cool paths", "question": "Which walk stays coolest on a hot day?", "needs": { "buildings": ["height"], "walkways": [] }, "uses": ["trees", "terrain"], "kernel": "sunlight" },
-    { "kind": "isovist", "name": "Isovist", "question": "What can a person standing here see?", "needs": { "buildings": [] }, "uses": ["trees"] }
+    { "kind": "sunlight", "name": "Sunlight", "question": "Where does the sun fall?", "needs": { "buildings": ["height"] }, "uses": ["terrain", "trees"], "kernel": "sunlight", "settings": ["mode", "rule", "ruleHours", "ruleShare", "golden", "date", "hour", "window", "season", "trees"] },
+    { "kind": "wind", "name": "Wind", "question": "How does the wind move between the buildings?", "needs": { "buildings": [] }, "uses": ["trees"], "kernel": "wind", "settings": ["speed", "direction", "trees", "detail"] },
+    { "kind": "stormwater", "name": "Stormwater", "question": "Where does the rain run and pool?", "needs": { "terrain": [] }, "uses": ["buildings", "trees", "water", "streets", "walkways"], "kernel": "stormwater", "settings": ["rain", "surfaces", "infiltration", "roofs", "trees", "detail"] },
+    { "kind": "coolpaths", "name": "Cool paths", "question": "Which walk stays coolest on a hot day?", "needs": { "buildings": ["height"], "walkways": [] }, "uses": ["trees", "terrain"], "kernel": "sunlight", "settings": ["date", "hour", "air", "humidity", "wind", "detour"] },
+    { "kind": "isovist", "name": "Isovist", "question": "What can a person standing here see?", "needs": { "buildings": [] }, "uses": ["trees"], "settings": ["fov", "radius", "trees"] }
   ]
 }

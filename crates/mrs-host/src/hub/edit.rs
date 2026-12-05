@@ -8,9 +8,10 @@ use mrs_site::model::{Card, GroupKind, Layer, Place};
 use super::*;
 
 /// The requests that edit the table's things.
-pub(super) const EDITING: [&str; 15] = [
+pub(super) const EDITING: [&str; 16] = [
     "layer.create",
     "layer.update",
+    "data.update",
     "layer.remove",
     "layer.duplicate",
     "group.make",
@@ -64,6 +65,7 @@ impl Hub {
                 summary
             }
             "layer.update" => edit::layer_update(&mut model, text(p, "layer")?, &p["patch"])?,
+            "data.update" => edit::data_update(&mut model, text(p, "data")?, &p["patch"])?,
             "layer.remove" => edit::layer_remove(&mut model, text(p, "layer")?, p["everywhere"].as_bool() == Some(true))?,
             "group.make" => {
                 let kind: GroupKind = parse(p, "kind")?;
@@ -109,7 +111,8 @@ impl Hub {
                     Some(Value::Null) => Some(None),
                     Some(v) => Some(Some(serde_json::from_value(v.clone()).map_err(|e| format!("side: {e}"))?)),
                 };
-                edit::label_update(&mut model, text(p, "name")?, side, p["rename"].as_str())?
+                let order = p["order"].as_u64().map(|o| o as usize);
+                edit::label_update(&mut model, text(p, "name")?, side, p["rename"].as_str(), order)?
             }
             other => return Err(format!("unknown method '{other}'")),
         };

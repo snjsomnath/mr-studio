@@ -15,10 +15,10 @@
   "category": "media",
   "phone_switch": false,
   "controls": [
-    { "id": "kinds", "type": "text", "label": "What visitors mark", "default": "", "tier": "more", "help": "The kinds of spot visitors choose from on their phones, separated by commas, such as: Drain, Rain garden. Empty, every spot is just a spot. Kinds that say rain garden or drain reach the Stormwater layer when the walk is saved as data." },
-    { "id": "feeling", "type": "toggle", "label": "Ask how they feel about each spot", "default": false, "tier": "more", "help": "Visitors give each spot a smiley from 1 (don't like it) to 5 (love it)." },
+    { "id": "kinds", "tab": "interaction", "type": "text", "label": "What visitors mark", "default": "", "tier": "more", "help": "The kinds of spot visitors choose from on their phones, separated by commas, such as: Drain, Rain garden. Empty, every spot is just a spot. Kinds that say rain garden or drain reach the Stormwater layer when the walk is saved as data." },
+    { "id": "feeling", "tab": "interaction", "type": "toggle", "label": "Ask how they feel about each spot", "default": false, "tier": "more", "help": "Visitors give each spot a smiley from 1 (don't like it) to 5 (love it)." },
     {
-      "id": "media", "type": "select", "label": "Each spot takes", "default": "both", "tier": "more",
+      "id": "media", "tab": "interaction", "type": "select", "label": "Each spot takes", "default": "both", "tier": "more",
       "options": [
         { "value": "both", "label": "A photo or a sound" },
         { "value": "photo", "label": "A photo" },

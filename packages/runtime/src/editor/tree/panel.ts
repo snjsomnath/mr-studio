@@ -25,6 +25,10 @@ export interface TreeHost {
   picked(rows: Row[]): void;
   /** A row that is not an item: the controller or the phones. */
   view(kind: 'controller' | 'phone'): void;
+  /** A label on a rail was picked: its name, side and order show in the Format pane. */
+  pickLabel(name: string): void;
+  /** The label picked now, if any. */
+  labelOpen(): string | null;
   /** The view open in the inspector, when it is not a row. */
   viewOpen(): 'controller' | 'phone' | null;
   /** Asks a question with buttons; resolves to the id pressed, or null. */
@@ -182,9 +186,12 @@ export class TableTree {
         for (const row of section.rows) {
           const label = row.labels[0];
           if (label && label !== heading) {
-            const name = el('div', 'tt-label', label);
+            const name = el('button', 'tt-label', label);
+            name.type = 'button';
             name.dataset.label = label;
-            name.title = `Buttons under the label ${label}. Home › Label changes it.`;
+            name.setAttribute('aria-selected', String(this.host.labelOpen() === label));
+            name.title = `Buttons under the label ${label}. Click to rename it, move it to the other rail or change its order.`;
+            name.addEventListener('click', () => this.host.pickLabel(label));
             at.push(name);
           }
           heading = label;
