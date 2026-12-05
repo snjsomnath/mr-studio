@@ -7,6 +7,9 @@ import { fits } from './arrange.ts';
 import type { At, Row, TableModel } from './model.ts';
 import { holds, refsIn } from './model.ts';
 
+/** What is being dragged: a row of the tree, or a layer or group from the Library, which sits nowhere yet. */
+export type Dragged = Pick<Row, 'ref' | 'key' | 'kind'> & { at: At | null };
+
 /** Where a drop lands on a row: above it, below it, or into it (a group). */
 export type Drop = 'before' | 'after' | 'into';
 
@@ -26,7 +29,7 @@ export function dropPlace(target: Row, drop: Drop, model: TableModel): At {
 }
 
 /** The request a drop sends, or why it cannot land there. */
-export function dropRequest(model: TableModel, dragged: Row, target: Row, drop: Drop, reuse: boolean, sideOf: (index: number) => 'left' | 'right'): Request | string {
+export function dropRequest(model: TableModel, dragged: Dragged, target: Row, drop: Drop, reuse: boolean, sideOf: (index: number) => 'left' | 'right'): Request | string {
   if (dragged.key === target.key) return 'It is there already';
   const to = dropPlace(target, drop, model);
   const slot = to.in;
@@ -34,15 +37,16 @@ export function dropRequest(model: TableModel, dragged: Row, target: Row, drop: 
   if ((slot === 'base' || slot === 'at_rest') && model.groups[dragged.ref]) return `${slot === 'base' ? 'Base' : 'At rest'} holds layers only`;
   if (slot === 'top') {
     // The rails are set by labels and the Side switch, never by a drag between them (rule 7).
-    if (dragged.at.in === 'top' && sideOf(dragged.at.index) !== sideOf(target.at.index)) return 'Set its side with its label or the Side switch';
-    if (dragged.at.in !== 'top' && refsIn(model, 'top').includes(dragged.ref)) return 'It is on the controller already';
+    if (dragged.at?.in === 'top' && sideOf(dragged.at.index) !== sideOf(target.at.index)) return 'Set its side with its label or the Side switch';
+    if (dragged.at?.in !== 'top' && refsIn(model, 'top').includes(dragged.ref)) return 'It is on the controller already';
   }
   const group = model.groups[slot];
-  if (group && dragged.at.in !== slot) {
+  if (group && dragged.at?.in !== slot) {
     const why = fits(model, group.kind, [...group.members.map((m) => m.ref), dragged.ref]);
     if (why) return why;
   }
   // Dropped just above or below itself: nowhere to go.
+  if (!dragged.at) return { method: 'group.move', params: { ref: dragged.ref, to } };
   if (!reuse && dragged.at.in === slot && (to.index === dragged.at.index || to.index === dragged.at.index + 1)) return 'It is there already';
   return { method: 'group.move', params: { ref: dragged.ref, from: dragged.at, to, ...(reuse ? { reuse: true } : {}) } };
 }

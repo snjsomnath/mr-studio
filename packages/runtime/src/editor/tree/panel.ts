@@ -9,6 +9,7 @@ import type { MenuItem } from '../tree-tools.ts';
 import { contextMenu, renameInline, typing } from '../tree-tools.ts';
 import type { Request, Verb } from './arrange.ts';
 import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, remove, separate, ungroup, useIn } from './arrange.ts';
+import type { Dragged } from './drag.ts';
 import { dropAt, dropRequest } from './drag.ts';
 import type { Kind, Row, RowFacts, Section, TableModel, TreeFilter } from './model.ts';
 import { filterOn, filterTree, findRow, flatRows, kindWord, labelNames, tableTree } from './model.ts';
@@ -54,7 +55,7 @@ export class TableTree {
   private insideKey: string | null = null;
   private readonly lockedRefs = new Set<string>();
   private soloRef: string | null = null;
-  private dragged: Row | null = null;
+  private dragged: Dragged | null = null;
   /** A rename under way: redraws wait for it. */
   private renaming = false;
   private waiting = false;
@@ -420,7 +421,7 @@ export class TableTree {
   }
 
   /** The group a row sits in, as a row, when there is one. */
-  parentOf(row: Row): Row | null {
+  parentOf(row: Pick<Row, 'key'>): Row | null {
     const at = row.key.lastIndexOf('/');
     return at < 0 ? null : (findRow(this.sections, row.key.slice(0, at)) ?? null);
   }
@@ -585,7 +586,7 @@ export class TableTree {
       if (typeof answer === 'string') return;
       // Taking a member out of a reused group, or putting one in, changes the group everywhere.
       const into = drop === 'into' ? row : this.parentOf(row);
-      const from = this.parentOf(dragged);
+      const from = dragged.at ? this.parentOf(dragged) : null;
       const structural = [into, event.altKey ? null : from].find((g) => g && g.uses > 1) ?? null;
       void this.run(answer, structural).then((done) => done && queueMicrotask(() => this.pick(dragged.ref, (answer.params.to as { in: string }).in)));
     });
@@ -606,8 +607,15 @@ export class TableTree {
       const dragged = this.dragged;
       if (!dragged) return;
       const length = list === 'top' ? this.host.model().top.length : this.host.model()[list].length;
-      void this.run({ method: 'group.move', params: { ref: dragged.ref, from: dragged.at, to: { in: list, index: length }, ...(event.altKey ? { reuse: true } : {}) } });
+      const to = { in: list, index: length };
+      void this.run({ method: 'group.move', params: dragged.at ? { ref: dragged.ref, from: dragged.at, to, ...(event.altKey ? { reuse: true } : {}) } : { ref: dragged.ref, to } });
     });
+  }
+
+  /** A layer or group dragged in from the Library: it is placed where it is dropped. */
+  offer(ref: string | null): void {
+    this.dragged = ref ? { ref, key: `library:${ref}`, kind: this.host.model().groups[ref]?.kind ?? 'layer', at: null } : null;
+    if (!ref) this.clearDrop();
   }
 
   private clearDrop(): void {

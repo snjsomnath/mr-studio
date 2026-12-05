@@ -138,7 +138,7 @@ Name the parts of each phase by what they are (Boundary, Main axis, Routes, Arro
 
 ## Magnifier
 
-A glass people move over the table with the mouse, from the controller or from a phone. It shows what is under it larger, or, set to *X-ray: the layers inside it*, an X-ray of the layers placed inside it in the editor (Insert › Add inside…, or **X-ray glass** in the layer gallery) (pipes under the street, an old map, a plan), only inside the glass. Set **The X-ray looks like** to *A hole in the table* and the glass becomes an opening into the ground, with dark walls and a lit far edge. Layers inside go in two stacks: the surface, shown around the glass, and what lies underneath, shown through it.
+A glass people move over the table with the mouse, from the controller or from a phone. It shows what is under it larger, or, set to *X-ray: the layers inside it*, an X-ray of a layer (select it with the surface, right-click, **Make a reveal**, and set the reveal's shape to Glass) (pipes under the street, an old map, a plan), only inside the glass. Set **The X-ray looks like** to *A hole in the table* and the glass becomes an opening into the ground, with dark walls and a lit far edge. The reveal's two members are the surface, shown around the glass, and what lies underneath, shown through it.
 
 Layer `lens`, analysis.
 

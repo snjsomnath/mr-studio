@@ -19,7 +19,7 @@
 - Most layers need data from the place: Traffic and Street life need **streets**, Building lights and Sunlight need **buildings**, Cool paths needs **walking paths**, Trees needs **trees**. The editor says what is missing beside the layer and takes you to **Add data**.
 - In **Add data**, **From OpenStreetMap** fetches buildings, streets, walking paths and trees around the table. **Ground** fetches free ground heights.
 - Live layers (live public transport, web maps, map styles from your sources) need the internet and, for some, a key under **Settings, Sources and keys**.
-- A layer with a **red dot** in the editor's layer list is on but not running: its settings start with why ("couldn't read trees.geojson") and a **Retry** button. It also tries again by itself, sooner at first and then every minute, so putting a missing file back is enough. On the controller its button is dimmed and says "Not available right now" until it runs again.
+- A layer with a **red dot** in the editor's Table tab is on but not running: its settings start with why ("couldn't read trees.geojson") and a **Retry** button. It also tries again by itself, sooner at first and then every minute, so putting a missing file back is enough. On the controller its button is dimmed and says "Not available right now" until it runs again.
 
 ## OpenStreetMap takes a long time or fails
 
