@@ -6,16 +6,18 @@ const path = require('node:path');
 test.describe('import and new tables', () => {
   test('Add data draws what was read against the table before anything is written', async ({ studio }) => {
     const adder = await studio.open('/edit', { width: 1440, height: 900 });
-    await adder.locator('.ed-tab[data-tab="insert"]').click();
-    await adder.locator('.ed-ribbon [data-command="data.file"]').click();
+    await adder.locator('.ed-tab[data-tab="data"]').click();
+    await adder.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = adder.locator('dialog.im-dialog');
-    // Each kind explains what its file should look like,
-    // folded away behind "Show the file format" (#712).
+    // Each file's kind is worked out from its name until one is picked (#1031); each kind explains
+    // what its file should look like, folded away behind "Show the file format" (#712).
+    await dialog.getByRole('combobox', { name: 'What the file holds' }).click();
+    await studio.shot(dialog, 'import/712-picker');
+    await dialog.getByRole('option', { name: 'Buildings', exact: true }).click();
     await studio.shot(dialog, 'import/712-format-folded');
     await dialog.locator('.im-format summary', { hasText: 'Show the file format' }).click();
     await dialog.locator('.im-example', { hasText: 'GeoJSON polygons' }).waitFor();
     await dialog.getByRole('combobox', { name: 'What the file holds' }).click();
-    await studio.shot(dialog, 'import/712-picker');
     await dialog.getByRole('option', { name: /^Something else/ }).click();
     await dialog.getByLabel('Name of the dataset').fill('Places');
     await dialog.getByLabel('File for the dataset').setInputFiles(path.join(kit, 'places.geojson'));

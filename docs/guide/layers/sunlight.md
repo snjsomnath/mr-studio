@@ -12,7 +12,7 @@ Showing where a courtyard gets sun, how a new building shades its neighbours, an
 
 ## Set it up
 
-1. Make sure the table has buildings (and ground heights and trees if you have them): Insert tab, **Data file**.
+1. Make sure the table has buildings (and ground heights and trees if you have them): Data tab, **Add data**.
 2. Add **Sunlight** from **Insert › New layer**. It gets a button on the controller.
 3. Under **Show**, pick **Shadows**, **Golden hour**, **Sun hours**, **Seasons** or **Daylight rule**.
 4. Set the **Day** and the **Time of day**. **Animate the day** plays the sun from morning to evening.

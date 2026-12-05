@@ -51,12 +51,23 @@ export const RIBBON: LayoutTab[] = [
   {
     id: 'insert',
     label: 'Insert',
-    tip: 'Add layers, data, pictures, video, sound and 3D models',
+    tip: 'Make a layer: from data in the library, or from a question such as where the sun falls',
     groups: [
-      { name: 'Layers', items: [large('layer.new'), large('layer.custom')] },
-      { name: 'Your data', items: [large('data.file'), large('data.open')] },
-      { name: 'Media', items: ['media.picture', 'media.video', 'media.sound', 'media.model'] },
+      // The one way to make a layer (docs/authoring-model.md, "The verbs"); data comes in on the Data tab.
+      { name: 'Layers', items: [large('layer.new')], keep: true },
       { name: 'Draw elsewhere', items: [large('dialog.starter')] },
+    ],
+  },
+  {
+    id: 'data',
+    label: 'Data',
+    tip: 'The table’s library: bring data in, see which known data the table has, keep it up to date, and the sources and keys',
+    groups: [
+      // Bringing data in fills the library and never makes a layer (#1027).
+      { name: 'Add', items: [large('data.add'), 'data.feed', 'data.open', 'dialog.model'], keep: true },
+      { name: 'Known data', items: ['known.buildings', 'known.terrain', 'known.trees', 'known.streets', 'known.walkways'] },
+      { name: 'Keep up to date', items: ['data.refresh', 'dialog.kept'] },
+      { name: 'Sources', items: [large('dialog.sources')] },
     ],
   },
   {
@@ -86,11 +97,10 @@ export const RIBBON: LayoutTab[] = [
   {
     id: 'view',
     label: 'View',
-    tip: 'Map, controller or both in the middle, the zoom, the media library and windows',
+    tip: 'Map, controller or both in the middle, the zoom and windows',
     groups: [
       { name: 'Show', items: ['view.map', 'view.controller', 'view.both', 'view.phone'] },
       { name: 'Zoom', items: ['zoom.fit', 'zoom.100', 'view.outline'] },
-      { name: 'Library', items: [large('dialog.media')] },
       { name: 'Open in a window', items: ['window.table', 'window.tv', 'window.dev'] },
     ],
   },

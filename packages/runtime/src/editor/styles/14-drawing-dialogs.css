@@ -206,38 +206,6 @@
 }
 
 /* The media library: tools, the list and the selected file. */
-.ed-dialog.is-media {
-  width: min(1200px, calc(100vw - 32px));
-  height: calc(100vh - 64px);
-}
-
-.ed-dialog.is-media .ed-dialog-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 0 12px;
-  overflow: hidden;
-  padding: 0;
-}
-
-.ed-dialog.is-media .ed-dialog-ribbon {
-  grid-column: 1 / -1;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--ed-line);
-}
-
-.ed-dialog.is-media .ed-media {
-  display: block;
-  overflow-y: auto;
-  padding: 4px 16px 24px;
-}
-
-.ed-dialog.is-media .ed-media-inspector {
-  display: block;
-  width: auto;
-  overflow-y: auto;
-  border-left: 1px solid var(--ed-line);
-}
 
 .ed-actions .ed-button[hidden] {
   display: none;
@@ -1065,43 +1033,6 @@
 }
 
 /* Kept for offline use (#516): a quiet line under the media library. */
-.ed-media-kept {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-  margin-top: 24px;
-  padding: 12px 14px;
-  border: 1px solid var(--ed-line, #d5d9e0);
-  border-radius: 8px;
-  color: var(--ed-text-2);
-}
-
-.ed-media-kept p {
-  flex: 1 1 320px;
-  margin: 0;
-}
-
-.ed-media-kept strong {
-  color: var(--ed-text, inherit);
-}
-
-.ed-media-kept-ask {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.ed-media-kept-ask span {
-  flex: 1 1 280px;
-}
-
-.ed-media-kept .is-danger {
-  border-color: currentColor;
-  color: var(--ed-danger, #b3261e);
-}
 
 /* The calibration's panel in the guide's third step (#594) takes the step's whole width. */
 .dt-step-actions > .calibration-remote {

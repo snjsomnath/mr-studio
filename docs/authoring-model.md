@@ -153,10 +153,10 @@ The window keeps the PowerPoint layout of [editor-ui.md](editor-ui.md). What cha
 | --- | --- |
 | Home | **Selection:** Duplicate, Delete, Rename, Move up, Move down, Reset · **Arrange:** Make set, Make reveal, Make slideshow, Ungroup, Change to…, Use in… · **Organise:** Label…, Lock, Turn off · Find |
 | Insert | **New layer** (from data you have, or from a question; analyses whose known data is missing are greyed out with what they need) · Starter pack |
-| Data (new) | **Add:** Add data ▾ (file, feed, web map, picture, video, sound, 3D model), Open data · **Known data:** Buildings, Terrain, Trees, Streets, Walkways, each showing whether it is filled · **Keep up to date:** Refresh feeds, Replace…, Re-run analyses · **Sources and keys…** |
+| Data (built in #1031) | **Add:** Add data (files of every kind at once: data, pictures, video, sound), From a web address (a feed), Open data, 3D model… · **Known data:** Buildings, Ground, Trees, Streets, Walking paths, each pressed when filled · **Keep up to date:** Refresh feeds, Kept for offline… · **Sources and keys…** (web maps are set up there and listed in New layer). Replace is on the Library row; analyses re-run by themselves when known data changes, so they have no button |
 | Design | As today, plus **Labels…**; the base map style lives on the base map layer |
 | Present | As today; Quality and sounds becomes **Sound and quality…** |
-| View | As today, without the media library (it is the Library tab) |
+| View | As today, without the media library (it is the Library tab). Closed by #1031 |
 
 ### Left panel
 
@@ -275,7 +275,7 @@ Status on main at 0.86.0. Each line is a gap to close.
 
 | Today | In this model |
 | --- | --- |
-| Eight ways to start a layer (New layer, Custom layer, Bring in a file, Data file, Map data, Add inside, Add a slide, a picker's Add media…) | Add data, New layer, and the right-click verbs |
+| Eight ways to start a layer (New layer, Custom layer, Bring in a file, Data file, Map data, Add inside, Add a slide, a picker's Add media…) | Add data, New layer, and the right-click verbs. Closed by #1031: Data › Add data fills the library, Insert › New layer (from data or a question) is the one way to make a layer |
 | Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data |
 | Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal. Closed by #1028: one group player; the slideshow package is gone, lens and swipe are a reveal's drawing |
 | The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |

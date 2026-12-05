@@ -192,7 +192,7 @@ The table draws Base first, then At rest, then the controller's list in order. A
 
 **Labels** (`labels`) are the names that sort the controller's buttons: `{ "name", "side" }` (up to 40 characters; `side` puts its buttons on that rail, else the controller shares the rails out). A label never changes how anything plays.
 
-A template in the New layer gallery (#59) is not a definition. Adding one writes an ordinary layer with the template's settings and card, and nothing refers back to the template.
+A template in New layer (#59, #1031) is not a definition. Adding one writes an ordinary layer with the template's settings and card, and nothing refers back to the template.
 
 ## Layers drawn by blocks
 
@@ -394,7 +394,7 @@ When a table starts, and once a day while it runs, each folder is brought within
 
 A table scene is the layer library and where each item sits: Base is drawn first, then At rest, then the controller's list in order, and a group's members as the group says.
 Everything a person sees on the table, from the dark base map to moving cars, building lights, public transport, trees and analysis layers such as sunlight or isovist, is a layer in the library, placed.
-This is what the editor at `/edit` edits. It reads each layer's `layer.json` to offer it in the layer gallery and to generate its settings form, and the host writes `site.json` after every change, so a scene made in the editor and one written by hand are the same file.
+This is what the editor at `/edit` edits. It reads each layer's `layer.json` to offer it in New layer and to generate its settings form, and the host writes `site.json` after every change, so a scene made in the editor and one written by hand are the same file.
 The host replaces only `layers`, `groups`, `base`, `at_rest`, `top` and `labels`, and leaves every other key as written. The file is reformatted (two-space indent) the first time it is saved.
 
 What the composer needs, and where it stands:

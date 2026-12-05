@@ -59,7 +59,7 @@ export const SOURCE_KINDS: Record<string, string> = {
   streetview: 'Street View',
 };
 
-/** The file types Add media takes, and where each goes. */
+/** The file types Add data takes, and where each goes. */
 export const ACCEPT = {
   /** Through the shared importer, as a dataset (#71); zipped shapefiles and GeoPackages pick a layer there (#600, #620). */
   dataset: ['.geojson', '.json', '.csv', '.svg', '.tif', '.tiff', '.zip', '.gpkg'],
@@ -71,7 +71,7 @@ export const ACCEPT = {
   model: ['.glb', '.obj', '.stl'],
 };
 
-/** Where Add media sends a file, by its name. */
+/** Where Add data sends a file, by its name. */
 export function routeOf(file: string): keyof typeof ACCEPT | null {
   const extension = /\.[^.]+$/.exec(file.toLowerCase())?.[0] ?? '';
   for (const [route, list] of Object.entries(ACCEPT) as [keyof typeof ACCEPT, string[]][]) if (list.includes(extension)) return route;
@@ -147,7 +147,7 @@ export function onMediaChanged(listener: () => void): () => void {
 if (typeof window !== 'undefined') window.addEventListener('focus', () => mediaChanged());
 
 /**
- * Asks the window around a list to add media of these kinds (the editor's Add media), and
+ * Asks the window around a list to add media of these kinds (the editor's Add to the library), and
  * answers what was added, or null. A page without the editor has no way to add, and answers null.
  */
 export function requestAddMedia(kinds: readonly MediaKind[]): Promise<MediaItem | null> {

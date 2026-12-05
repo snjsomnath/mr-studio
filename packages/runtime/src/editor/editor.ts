@@ -9,9 +9,8 @@ import type { Connection, LayerManifest, LayerState, MediaKind } from '@mrstudio
 import { el, layerButton } from '../controls.ts';
 import { uiVolume } from '../ui-sounds.ts';
 import type { Store } from '../store.ts';
-import './gallery.css';
+import './new-layer.css';
 import { DisplayTab } from './display-tab.ts';
-import { MediaTab } from './media-tab.ts';
 import { ModelImporter } from './model-import.ts';
 import { DrawingFrame } from './drawing-frame.ts';
 import type { MediaItem } from '../media.ts';
@@ -46,10 +45,10 @@ import { LeftPanel } from './left-panel.ts';
 import type { Row } from './tree/model.ts';
 import { commandHandlers, renderRibbon } from './ribbon-commands.ts';
 import { inspectorResize, statusBar, titleBar } from './chrome.ts';
-import { closeDialog, drawMedia, openDialog } from './dialogs.ts';
+import { openDialog } from './dialogs.ts';
 import { listenForFile, listenForKeys, menuAction, setDrawer } from './file-keys.ts';
 import { fixCheck, readyChecks, showChecks } from './ready-checks.ts';
-import { addData, addMedia, addWith, gallery } from './adding.ts';
+import { addData, addMedia, newLayer } from './adding.ts';
 import { closeWizard, drawGuideButton, openWizard, startTour } from './setup-guide.ts';
 
 /**
@@ -156,7 +155,7 @@ export function markTrouble(row: HTMLElement, state: LayerState | undefined): vo
 /** A tab of the ribbon, as layout.ts names it. Not part of what is being edited: opening one changes the ribbon only (#385). */
 type RibbonTab = string;
 /** The dialogs of whole-table and this-computer settings (docs/editor-ui.md, rule 5). */
-export type DialogId = 'place' | 'welcome' | 'pages' | 'screens' | 'media' | 'open-data' | 'model' | 'record' | 'phones' | 'guide';
+export type DialogId = 'place' | 'welcome' | 'pages' | 'screens' | 'open-data' | 'model' | 'record' | 'phones' | 'guide';
 /** A window too narrow for the list, the map and the settings side by side (#66); the CSS uses the same width. */
 export const NARROW = matchMedia('(max-width: 1099px)');
 /** The ribbon tab to come back to after the page reloads, as after moving the table. */
@@ -225,8 +224,6 @@ export class Editor {
   helpPages: { id: string; kind: string; title: string; summary: string }[] | null = null;
   /** Screens and calibration (#382, was the Display tab): this computer's displays, in a dialog. */
   readonly displayTab: DisplayTab;
-  /** The media library (#306, #382): everything the table has, in a dialog from View. */
-  readonly mediaTab: MediaTab;
   /** A Masterplan's frame on the map, to place its drawing by hand (#301). */
   readonly drawingFrame = new DrawingFrame({
     site: () => this.store.state.site,
@@ -305,7 +302,6 @@ export class Editor {
     welcome: { title: 'Welcome and languages', lead: 'What the controller says when nobody is using the table, and the languages visitors read.', modal: true },
     pages: { title: 'Controller pages', lead: 'Pages of panels made by hand: numbers, charts, keys and maps that read what layers publish. Without pages, the controller shows the open layers’ own panels.', modal: true },
     screens: { title: 'Screens and calibration', lead: 'This computer’s screens, projector, colour and quality. They are the same for every table on this computer.', modal: true },
-    media: { title: 'Media library', lead: 'Every file and online source of this table, where each is used, and the files it still needs.', modal: true },
     model: { title: '3D model', lead: 'A model of the buildings, from Rhino, SketchUp or a scan. It is set on the ground and fitted to the buildings, and gives them their heights.', modal: true },
     record: { title: 'Record this session', lead: 'Keeps what happens at the table, the controller and the phones, to review afterwards. Only the controller shows that it is on.', modal: false },
     phones: { title: 'Phones', lead: 'The visitors’ phones at the table now. Pause them, let one go, end the round, or keep a log of what they did.', modal: false },
@@ -381,7 +377,7 @@ export class Editor {
     // An empty table (#399): the one hint the canvas carries, and the way to its first layer.
     const go = button('ed-button is-primary', 'Insert a layer', 'plus');
     go.dataset.command = 'layer.new';
-    go.addEventListener('click', () => gallery(this));
+    go.addEventListener('click', () => newLayer(this));
     this.emptyCanvas.append(el('strong', undefined, 'No layers yet'), el('span', undefined, 'Each layer becomes a button on the controller.'), go);
     mapBox.append(this.emptyCanvas);
     this.surfaces.append(mapBox, controllerBox);
@@ -404,21 +400,6 @@ export class Editor {
       canvas: this.canvas,
     });
     clickToSelect(this);
-    this.mediaTab = new MediaTab({
-      store,
-      addMedia: (kinds) => addMedia(this, kinds),
-      addLayer: (use, params) => addWith(this, use, params),
-      openLayer: (id) => {
-        closeDialog(this);
-        this.panel.tree.pick(id);
-      },
-      openSources: desktop() ? () => void desktop()?.('open_sources') : undefined,
-      hold: (on) => this.hold(on),
-      changed: () => {
-        if (this.dialog?.id === 'media') drawMedia(this);
-      },
-    });
-    centre.append(this.mediaTab.view);
     this.rehearsal = new Rehearsal({
       store,
       connection,
@@ -460,7 +441,7 @@ export class Editor {
     this.drawTabs();
     root.append(shell);
     listenForFile(this);
-    // A list of media in a layer's settings asks for Add media (#306).
+    // A picker of files in a layer's settings adds to the library (#306, #1031); it never makes a layer.
     (window as { mrsAddsMedia?: boolean }).mrsAddsMedia = true;
     window.addEventListener('mrs-media-add', (event) => {
       const { kinds, done } = (event as CustomEvent<{ kinds: MediaKind[]; done: (item: MediaItem | null) => void }>).detail;
@@ -547,7 +528,7 @@ export class Editor {
       if (tab && RIBBON.some((t) => t.id === tab)) this.setRibbonTab(tab);
       // A reload comes back to what was being edited.
       if (location.hash) this.goTo(location.hash);
-      if (dialog === 'place' || dialog === 'media' || dialog === 'model') openDialog(this, dialog);
+      if (dialog === 'place' || dialog === 'model') openDialog(this, dialog);
     }
     // The 2.0 calibration lives under `projector` in calibration.json, kept by the host (#657):
     // asked once and followed on every save, so the readiness warning clears without a reload.

@@ -16,7 +16,7 @@ Looking closely at one part of a detailed drawing, and revealing what lies under
 
 ## Set it up
 
-1. Add **Magnifier** from **Insert › New layer**.
+1. Pick the layer to look at on the Table tab (or nothing, for the table as it is), right-click and choose **Make a reveal**, then set the reveal's shape to **Glass**.
 2. For a magnifier, leave **The glass shows** on *The table, larger* and set **Magnification**.
 3. For an X-ray, Shift-click the layer to show through the glass (and the surface, if it has one) in the Table tab, right-click and choose **Make a reveal**, then select the reveal and set its shape to **Glass**. For example a Masterplan with an underground drawing.
 4. On the table the circle follows the mouse; a click keeps it where it is. On the controller, drag the circle on the small table picture beside the glass. Phones get a Move the glass tool.

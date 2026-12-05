@@ -279,13 +279,6 @@
   }
 }
 
-.lg-sub {
-  margin: 18px 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ed-text-2, #565d6a);
-}
-
 .lg-cards.is-small {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
@@ -325,4 +318,31 @@
 
 .lg-shapes .is-dot {
   fill: currentColor;
+}
+
+/* New layer (#1031): Add data beside Show your data, a second way to show a file, and map life that stays open. */
+.lg-add-data {
+  margin-left: 6px;
+  vertical-align: baseline;
+}
+.lg-also {
+  align-self: flex-start;
+  margin: 0 10px 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ed-accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lg-also:hover {
+  text-decoration: underline;
+}
+.lg-card.is-added .lg-pick {
+  opacity: 0.7;
+}
+.lg-tag.is-added {
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
 }

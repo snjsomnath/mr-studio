@@ -1,6 +1,6 @@
 // Adding a drawing where it is used (#763): the "+" beside the point marks adds a pictogram, the
 // "+" in a Drawing panel's file choice adds a drawing. The file is checked against the drawings'
-// safe list before it is copied, and a refused file says why. Plans keep Add media's importer.
+// safe list before it is copied, and a refused file says why. Plans keep Add data's importer.
 import { svgProblems } from '@mrstudio/sdk';
 
 import { el } from '../controls.ts';
