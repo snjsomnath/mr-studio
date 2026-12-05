@@ -14,3 +14,5 @@ The editor's left panel has two tabs. **Table** is a tree of everything on the t
 - The MCP server's `edit_layer` gains `duplicate` and `separate`.
 
 Removed: the old layers list with its items, the slides list, Insert › Add inside…, and Hide from the controller (the eye replaces it).
+
+![Two picked rows arranged as a reveal, with its settings](https://raw.githubusercontent.com/snjsomnath/mr-studio/59a7c8daef0e2142498c4fc2f6c9143985a4a07f/1029-reveal.jpg)
