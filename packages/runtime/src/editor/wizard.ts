@@ -7,11 +7,14 @@ import type { Store } from '../store.ts';
 import { icon } from './icons.ts';
 import { FetchAll } from './fetch-all.ts';
 import { Importer, TARGETS, targetFor } from './importer.ts';
-import { ModelImporter } from './model-import.ts';
+import { MODEL_ROW, ModelImporter } from './model-import.ts';
+import { DropAll } from './drop-all.ts';
 import { type Detail, detailOf, ScaleFields } from './place-scale.ts';
 import { PlaceMap } from './place-map.ts';
 import type { Placement } from './place-map.ts';
 import { parsePlace } from './place.ts';
+import { placeField } from './place-search.ts';
+import { tableSizes } from './table-sizes.ts';
 import { STARTERS } from './starters.ts';
 import type { Starter } from './starters.ts';
 
@@ -126,6 +129,8 @@ export class Wizard {
   /** One importer per row of "Your place", kept across redraws so a file being checked stays. */
   private importers = new Map<string, Importer>();
   private model: ModelImporter | null = null;
+  /** Every file in one drop (change 1 of the editor redesign), made once so a drop under way stays. */
+  private drop: DropAll | null = null;
   /** "Fetch everything from open data" (#310), made once so a fetch under way stays. */
   private fetchAll: FetchAll | null = null;
   private readonly host: WizardHost;
@@ -242,10 +247,23 @@ export class Wizard {
       if (this.panel) body.append(this.moveNotes());
     } else if (this.step === PLACE) {
       host.show(null);
-      title('Data', 'What the table is made of. Fetch the open data for the whole place in one go, or bring in your own files: they are copied into the table and stay on this computer. Buildings matter most; the rest can come later.');
+      title('Data', 'What the table is made of. Fetch the open data for the whole place in one go, or drop all your own files at once: each is sorted into its row below, copied into the table, and stays on this computer. Buildings matter most; the rest can come later.');
       if (!this.fetchAll) this.fetchAll = new FetchAll({ site: () => this.host.store.state.site, hold: (on) => this.host.hold(on) });
       else this.fetchAll.render();
       body.append(this.fetchAll.element);
+      // Every file in one drop, sorted into the rows below (change 1 of the editor redesign).
+      if (!this.drop) {
+        this.drop = new DropAll({
+          site: () => this.host.store.state.site,
+          hold: (on) => this.host.hold(on),
+          model: (file) => {
+            this.modelRow().take(file);
+            this.bringIn(MODEL_ROW);
+          },
+          show: (target) => this.bringIn(target),
+        });
+      } else this.drop.render();
+      body.append(this.drop.element);
       for (const item of TARGETS) {
         body.append(this.importer(item.target).element);
         // The 3D model sits under the buildings: it gives them their heights.
@@ -434,10 +452,6 @@ export class Wizard {
       },
       (ground) => {
         this.where = { ...this.placeValues(), width: String(ground.width_m), height: String(ground.height_m), table: String(ground.table_cm), tile: ground.tile_cm ? String(ground.tile_cm) : '', detail: ground.detail ?? this.placeValues().detail };
-        for (const key of ['width', 'height'] as const) {
-          const field = this.element.querySelector<HTMLInputElement>(`.wz-form input[name="${key}"]`);
-          if (field) field.value = this.where[key];
-        }
         this.problem = '';
         this.placeMap?.set(this.placement());
         this.nextWords();
@@ -446,21 +460,20 @@ export class Wizard {
         this.tileM = tile_m;
         this.placeMap?.tiles(tile_m);
       },
+      { used: () => tableSizes() },
     );
     // The map comes right after the centre, so the place is seen before it is fine-tuned.
     const mapSlot = el('div', 'wz-map-slot');
-    const size = el('div', 'wz-pair');
-    size.append(
-      field('Width, metres', input('width', { type: 'number', min: '100', max: '20000', step: '50' })),
-      field('Height, metres', input('height', { type: 'number', min: '100', max: '20000', step: '50' })),
-    );
-    // The same form is the guide's first step and the table's Place tab (rule 9): one home for these settings.
+    // The same form is the guide's first step and the table's Place tab (rule 9): one home for
+    // these settings. The table first, then the place and the scale (change 1 of the editor
+    // redesign): the ground is said, not typed, so the table never changes as a side effect.
     form.append(
       field('Name', setting('table.name', 'format:table', input('name', { type: 'text', maxLength: 60 }))),
-      field('Centre of the table', setting('table.place', 'format:table', input('centre', { type: 'text', placeholder: '57.6898, 11.9742' })), 'Paste coordinates, or a link copied from Google Maps or OpenStreetMap.'),
+      setting('table.size', 'format:table', this.scaleFields.tablePart),
+      placeField('Place', setting('table.place', 'format:table', input('centre', { type: 'text', placeholder: 'Järntorget, Göteborg or 57.6898, 11.9742' })), 'An address or a place, or paste coordinates or a link copied from Google Maps or OpenStreetMap.'),
       setting('table.place', 'format:table', mapSlot),
-      setting('table.size', 'format:table', this.scaleFields.element),
-      setting('table.place', 'format:table', size),
+      setting('table.size', 'format:table', this.scaleFields.scalePart),
+      setting('table.size', 'format:table', this.scaleFields.morePart),
       field('Turned', setting('table.place', 'format:table', input('rotation', { type: 'number', min: '-180', max: '360', step: '1' })), 'Turns the map under the table, in degrees clockwise from north. 0 puts north at the top. The table itself stays as it stands.'),
     );
     // The table on a map: click or drag to move it, drag the corner to scale it, the top handle to turn it.
@@ -476,7 +489,7 @@ export class Wizard {
           rotation: String(place.rotation_deg),
         };
         this.scaleFields?.refresh();
-        for (const key of ['centre', 'width', 'height', 'rotation'] as const) {
+        for (const key of ['centre', 'rotation'] as const) {
           const field = this.element.querySelector<HTMLInputElement>(`.wz-form input[name="${key}"]`);
           if (field) field.value = this.where[key];
         }
@@ -547,8 +560,8 @@ export class Wizard {
       this.render();
     };
     if (!values.name.trim()) return say('Give the table a name.');
-    if (!at) return say('Paste the coordinates of the centre of the table, for example 57.6898, 11.9742.');
-    if (!(width_m >= 100 && height_m >= 100 && width_m <= 20000 && height_m <= 20000)) return say('The width and the height must each be between 100 and 20 000 metres.');
+    if (!at) return say('Find the place by its name, or paste the coordinates of the centre of the table, for example 57.6898, 11.9742.');
+    if (!(width_m >= 100 && height_m >= 100 && width_m <= 20000 && height_m <= 20000)) return say('The table must show between 100 and 20 000 metres of ground each way. Pick another scale.');
     if (!Number.isFinite(rotation_deg)) return say('Turned is a number of degrees, such as 0 or 30.');
     const tiles = this.scaleFields?.problem();
     if (tiles) return say(tiles);

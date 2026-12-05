@@ -22,6 +22,7 @@
     "allow-job-finished",
     "allow-open-view",
     "allow-create-site",
+    "allow-table-sizes",
     "allow-open-site",
     "allow-file-action",
     "allow-starter-pack",

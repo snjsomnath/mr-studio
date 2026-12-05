@@ -408,6 +408,13 @@ describe('server over stdio', () => {
     }
   });
 
+  test('start_table takes the physical table first and the scale; the ground follows (redesign change 1)', async () => {
+    const made = await call(client, 'start_table', { dir: 'table-first', name: 'Square', lat: 57.7, lon: 11.97, table_width_cm: 80, table_height_cm: 80, scale: 1250, timezone: 'Europe/Stockholm' });
+    assert.equal(made.isError, false, made.text);
+    const site = JSON.parse(readFileSync(join(work, 'table-first', 'site.json'), 'utf8'));
+    assert.deepEqual([site.extent.width_m, site.extent.height_m, site.table.width_cm, site.table.height_cm], [1000, 1000, 80, 80]);
+  });
+
   test('the task tools do what the tools behind them do (#863)', async () => {
     const made = await call(client, 'start_table', { dir: 'tasks-863', name: 'Tasks', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' });
     assert.equal(made.isError, false, made.text);

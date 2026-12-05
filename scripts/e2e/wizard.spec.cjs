@@ -30,16 +30,43 @@ test.describe('setup guide', () => {
     await guide.locator('.wz-step button', { hasText: 'Name and place' }).click();
     await guide.getByLabel('Name').fill('Sample square');
     // The sample's ground is a raw height grid made for its extent, so it cannot move; the guide says why and stays.
-    await guide.getByLabel('Width, metres').fill('800');
+    // A new scale changes the ground, never the table (change 1 of the editor redesign).
+    await guide.getByRole('button', { name: '1 : 2 000' }).click();
+    await guide.locator('.wz-scale-words', { hasText: 'Shows 2 000 × 1 200 m' }).waitFor();
     await guide.getByRole('button', { name: 'Move the table' }).click();
     await guide.getByRole('alert').getByText(/GeoTIFF/).waitFor();
     assert.equal(studio.saved().name, 'Sample district', 'a refused move writes nothing');
-    await guide.getByLabel('Width, metres').fill('1000');
+    await guide.getByRole('button', { name: '1 : 1 000' }).click();
     await guide.getByRole('button', { name: 'Move the table' }).click();
     await guide.waitForFunction(() => document.querySelector('.wz h2')?.textContent === 'Data' && document.querySelector('.ed-name strong')?.textContent === 'Sample square');
     assert.equal(studio.saved().name, 'Sample square');
     // Every surface starts again. The controller has no header in its rails; it carries the name in its title.
     await tv.waitForFunction(() => document.title.endsWith('· Sample square'));
+  });
+
+  test('Data takes every file in one drop and sorts each by what it holds (redesign change 1)', async ({ studio }) => {
+    const guide = await guidePage(studio);
+    const kit = path.join(root, 'samples', 'kit');
+    await guide.getByLabel('Files for the table').setInputFiles(['buildings.geojson', 'trees.csv', 'streets.geojson', 'zones.geojson', 'overlay.png', 'sounds/robin.wav'].map((f) => path.join(kit, f)));
+    const row = (file) => guide.locator(`.wz-sort tr[data-file="${file}"]`);
+    await guide.getByRole('button', { name: 'Bring in 6 files' }).waitFor();
+    const kind = (file) => row(file).getByRole('combobox').inputValue();
+    // Areas with heights, points with a species column, lines by their road type; the rest by name.
+    assert.deepEqual(await Promise.all(['buildings.geojson', 'trees.csv', 'zones.geojson', 'overlay.png', 'robin.wav'].map(kind)), ['Buildings', 'Trees', 'Other data', 'Picture or video', 'Sound']);
+    assert.match(await row('buildings.geojson').locator('.wz-sort-words').innerText(), /heights in height/);
+    assert.match(await kind('streets.geojson'), /^Streets/);
+    await studio.shot(guide.locator('.wz-drop'), 'wizard-drop-sorted');
+    // A wrong guess is one pick away: the zones are left out.
+    await row('zones.geojson').getByRole('combobox').click();
+    await guide.getByRole('option', { name: 'Leave it out' }).click();
+    await guide.getByRole('button', { name: 'Bring in 5 files' }).click();
+    // One reload after the last file; the guide comes back at Data and says what came in.
+    await guide.locator('.wz-drop-done', { hasText: 'Brought in 5 files' }).waitFor({ timeout: 60_000 });
+    await guide.locator('.wz-place[data-target="trees"] .wz-state', { hasText: 'On the table' }).waitFor();
+    const saved = studio.saved();
+    assert.ok(!JSON.stringify(saved.data).includes('zones'), 'a file left out is not brought in');
+    assert.ok(fs.existsSync(path.join(studio.site, 'data', 'media', 'overlay.png')), 'the picture is in the library');
+    assert.ok(fs.existsSync(path.join(studio.site, 'data', 'sounds', 'robin.wav')), 'the sound is in the library');
   });
 
   test('Data adds a file beside the earlier one, so Undo can bring it back (#512)', async ({ studio }) => {
