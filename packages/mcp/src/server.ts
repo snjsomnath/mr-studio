@@ -18,6 +18,7 @@ import { RECIPE_VOCABULARY, asRecipe, legendFor } from './recipe.ts';
 import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, buildFromDataPrompt, compareScenariosPrompt, designExperiencePrompt, planWorkshopPrompt, dashboardPrompt, newProjectPrompt, requestPrompt, serverInstructions } from './prompts.ts';
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../runtime/src/data-formats.ts';
+import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../runtime/src/editor/sort-files.ts';
 import {
   availableLayers,
   checkParams,
@@ -1878,22 +1879,30 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     {
       title: 'Start a new table',
       description:
-        'Make a new table: a folder with a valid site.json for a place, a width_m by height_m area centred on lat/lon (match the physical table\'s proportions, often 5:3), rotated by rotation_deg, in a time zone. fetch brings OpenStreetMap buildings, trees, walking paths or streets and free elevation for the area in the same call (each reported on its own; one that fails leaves the table as it is). Without buildings, sun, wind and rain studies show nothing: fetch them or bring a file in with add_files.',
+        'Make a new table: a folder with site.json for a place centred on lat/lon, in a time zone. Give table_width_cm, table_height_cm (cm) and scale, or width_m, height_m with no table yet. fetch brings OpenStreetMap buildings, trees, walking paths or streets and free elevation for the area in the same call (each reported on its own; one that fails leaves the table as it is). Without buildings, sun, wind and rain studies show nothing: fetch them or bring a file in with add_files.',
       inputSchema: {
         dir: z.string().describe('Folder to make the table in, e.g. "haga"'),
         name: z.string().describe('Name, e.g. "Haga courtyards"'),
         lat: z.number().describe('Centre latitude, WGS84'),
         lon: z.number().describe('Centre longitude, WGS84'),
-        width_m: z.number().positive(),
-        height_m: z.number().positive(),
+        table_width_cm: z.number().positive().optional(),
+        table_height_cm: z.number().positive().optional(),
+        scale: z.number().positive().optional(),
+        width_m: z.number().positive().optional(),
+        height_m: z.number().positive().optional(),
         rotation_deg: z.number().optional().describe("Bearing of the table's top edge, clockwise from north"),
         timezone: z.string().describe('IANA time zone, e.g. Europe/Stockholm'),
-        table_width_cm: z.number().positive().optional().describe('Physical table width; height follows the aspect ratio'),
         layers: z.array(z.object({ use: z.string(), active: z.boolean().optional(), params: z.record(z.string(), z.unknown()).optional() })).optional().describe('First layers, bottom to top. Default: a sun study'),
         fetch: z.array(z.enum(['buildings', 'trees', 'streets', 'walkways', 'terrain'])).optional().describe('Bring these in for the area: OpenStreetMap, or free elevation for terrain'),
       },
     },
-    async ({ fetch, ...args }, extra) => {
+    async ({ fetch, table_height_cm, scale, ...given }, extra) => {
+      // The table first, then the scale; the ground follows (change 1 of the editor redesign).
+      const table = { width: given.table_width_cm ?? 100, height: table_height_cm ?? 60 };
+      const ground = given.width_m && given.height_m && !scale
+        ? { width_m: given.width_m, height_m: given.height_m, table_width_cm: given.table_width_cm ?? 100 }
+        : { width_m: Math.round((table.width * (scale ?? 1000)) / 100), height_m: Math.round((table.height * (scale ?? 1000)) / 100), table_width_cm: table.width };
+      const args = { ...given, ...ground };
       const made = await inner('create_site', args, extra);
       if (made.isError || !fetch?.length) return made;
       const fetched: { what: string; ok: boolean; summary: string }[] = [];
@@ -2033,15 +2042,60 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     },
   );
 
+  /**
+   * add_files with several files (change 1 of the editor redesign): each read once as data of its
+   * own and sorted by what it holds, the same guess as the setup guide's one drop. With write,
+   * each is brought in as sorted, one target per slot it fills.
+   */
+  const addSorted = async (site: string, files: string[], kinds: Record<string, string>, write: boolean, extra: unknown): Promise<Content> => {
+    const cli = findCli(catalog);
+    if (!cli) return noCli();
+    const name = (f: string) => f.split(/[\\/]/).pop() ?? f;
+    const looks = await Promise.all(
+      files.map(async (f) => {
+        if (!/\.(geojson|json|csv|zip|gpkg|tiff?)$/i.test(f)) return null;
+        const run = await runCliJson<ImportReport>(cli, ['data', 'add', at(site), '--target', targetsOf('own', name(f))[0]!, '--file', at(f)]);
+        return run.json && !run.json.error ? lookOf(run.json as Parameters<typeof lookOf>[0], name(f)) : null;
+      }),
+    );
+    const guesses = sortFiles(files.map((f, i) => ({ name: name(f), look: looks[i] ?? null })));
+    const sorted = files.map((f, i) => {
+      const chosen = (kinds[name(f)] ?? guesses[i]!.kind) as keyof typeof SLOT_WORDS;
+      return { file: f, kind: chosen in SLOT_WORDS ? chosen : guesses[i]!.kind, guessed: guesses[i]!.kind, why: guesses[i]!.why };
+    });
+    if (!write) {
+      const lines = sorted.map((r) => `${name(r.file)}: ${SLOT_WORDS[r.kind]} (${r.why})`);
+      return reply(`Sorted ${files.length} files. Nothing written; call again with write true to bring them in, with kinds to change a guess.\n${lines.join('\n')}`, { written: false, files: sorted });
+    }
+    const results: { file: string; kind: string; ok: boolean; text: string }[] = [];
+    for (const r of sorted) {
+      if (r.kind === 'skip') continue;
+      if (r.kind === 'model') {
+        results.push({ file: r.file, kind: r.kind, ok: false, text: 'A 3D model is placed in the MR Studio editor (Data, 3D model), which sizes it and fits it to the buildings.' });
+        continue;
+      }
+      const outs = r.kind === 'media' || r.kind === 'sound'
+        ? [await inner(r.kind === 'media' ? 'add_media' : 'add_sound', { site, file: r.file }, extra)]
+        : await Promise.all(targetsOf(r.kind, name(r.file)).map((target) => inner('import_data', { site, file: r.file, target, write: true, crop: target !== 'context' }, extra)));
+      const failed = outs.find((o) => o.isError);
+      results.push({ file: r.file, kind: r.kind, ok: !failed, text: firstText(failed ?? outs[0]!) });
+    }
+    const bad = results.filter((r) => !r.ok);
+    const text = `Brought in ${results.length - bad.length} of ${results.length} files.${bad.length ? `\n${bad.map((b) => `${name(b.file)}: ${b.text}`).join('\n')}` : ''}`;
+    return reply(text, { written: true, files: results });
+  };
+
   task(
     'add_files',
     {
       title: 'Bring files into a table',
-      description: `Bring a file into a table, with the editor's own checks. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, streets, walkways) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ as a dataset of the table's library; it never makes a layer (edit_layer does). variant brings known data in as another version (Buildings 2035) beside the one in use. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
+      description: `Bring a file into a table, with the editor's own checks. files: several, each sorted by kind (kinds: { name: kind } to change one). kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, streets, walkways) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ as a dataset of the table's library; it never makes a layer (edit_layer does). variant brings known data in as another version (Buildings 2035) beside the one in use. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
       inputSchema: {
         site: SITE,
         kind: z.enum(['data', 'picture', 'video', 'sound']).optional(),
         file: z.string().optional().describe('Path of the file on this computer'),
+        files: z.array(z.string()).optional(),
+        kinds: z.record(z.string(), z.string()).optional(),
         target: z.string().optional().describe('For data: buildings, trees, walkways, trips, terrain or data:<name>'),
         source: z.enum(['file', 'osm', 'elevation']).optional(),
         write: z.boolean().optional(),
@@ -2052,7 +2106,8 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         variant: z.string().optional().describe('Known data only: bring it in as another version, such as "2035"'),
       },
     },
-    async ({ site, kind, file, ...rest }, extra) => {
+    async ({ site, kind, file, files, kinds, ...rest }, extra) => {
+      if (files?.length) return addSorted(site, files, kinds ?? {}, Boolean(rest.write), extra);
       if (kind === 'picture' || kind === 'video') return inner('add_media', { site, file }, extra);
       if (kind === 'sound') return inner('add_sound', { site, file }, extra);
       if (!rest.target) return fail('Give target: buildings, trees, walkways, trips, terrain or data:<name>.', undefined, { code: 'invalid_params', next: [] });

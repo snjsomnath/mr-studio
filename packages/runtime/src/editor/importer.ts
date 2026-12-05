@@ -23,7 +23,7 @@ let pickers = 0;
  * The editor's own list to pick from (#712), in place of the browser's dropdown: the same look
  * as every other choice in the editor, with type-ahead.
  */
-function choose(label: string, choices: Choice[], value: string, pick: (value: string) => void, none?: string): HTMLElement {
+export function choose(label: string, choices: Choice[], value: string, pick: (value: string) => void, none?: string): HTMLElement {
   // The dialog draws itself again on a pick, which takes the focus out of this list: picking after
   // the list has closed keeps that blur from settling on the old words and picking them back.
   const picker = new Picker({ id: `im-pick-${++pickers}`, label, none, load: async () => choices, pick: (value) => queueMicrotask(() => pick(value)) });
