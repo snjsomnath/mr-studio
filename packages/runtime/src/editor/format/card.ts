@@ -51,11 +51,10 @@ export function cardTab(ed: Editor, target: CardTarget): HTMLElement[] {
   const { id, card, fallback, use } = target;
   const send = (patch: Partial<Record<keyof Card, unknown>>) =>
     void ed.send(target.kind === 'layer' ? 'layer.update' : 'group.update', target.kind === 'layer' ? { layer: id, patch: { card: patch } } : { group: id, card: patch });
-  const text = (key: 'name' | 'description' | 'credit' | 'source' | 'notes', settingId: 'card.words' | 'card.credit' | 'card.notes', long: boolean, max: number, placeholder: string) => {
-    const input = setting(settingId, 'format:card', long ? el('textarea') : el('input'));
+  const text = (key: 'name' | 'description' | 'credit' | 'source' | 'notes', input: HTMLInputElement | HTMLTextAreaElement, max: number, placeholder: string) => {
     Object.assign(input, { value: card[key] ?? '', maxLength: max, placeholder });
-    if (long) (input as HTMLTextAreaElement).rows = 3;
-    else (input as HTMLInputElement).type = 'text';
+    if (input instanceof HTMLTextAreaElement) input.rows = 3;
+    else input.type = 'text';
     input.dataset.card = key;
     input.dataset.synced = card[key] ?? '';
     input.addEventListener('change', () => send({ [key]: input.value.trim() || null }));
@@ -95,13 +94,13 @@ export function cardTab(ed: Editor, target: CardTarget): HTMLElement[] {
   section.append(
     el('p', 'ed-hint', LEADS[use]),
     preview,
-    field(use === 'slide' ? 'Title' : 'Name', text('name', 'card.words', false, 80, fallback.name)),
-    field(use === 'slide' ? 'Caption' : 'Description', text('description', 'card.words', true, 200, fallback.description || 'One line about what it shows')),
-    field('Credit line', text('credit', 'card.credit', false, 200, 'None, for example Artwork by …')),
+    field(use === 'slide' ? 'Title' : 'Name', text('name', setting('card.words', 'format:card', el('input')), 80, fallback.name)),
+    field(use === 'slide' ? 'Caption' : 'Description', text('description', setting('card.words', 'format:card', el('textarea')), 200, fallback.description || 'One line about what it shows')),
+    field('Credit line', text('credit', setting('card.credit', 'format:card', el('input')), 200, 'None, for example Artwork by …')),
   );
   // A slide names where what it shows comes from under its caption.
-  if (use === 'slide' || card.source) section.append(field('Source', text('source', 'card.credit', false, 200, 'None, for example Lantmäteriet 2024')));
-  section.append(iconRow, field('Notes for the guide', text('notes', 'card.notes', true, 2000, 'What the guide says about it. Only the guide’s phone shows these.')));
+  if (use === 'slide' || card.source) section.append(field('Source', text('source', setting('card.credit', 'format:card', el('input')), 200, 'None, for example Lantmäteriet 2024')));
+  section.append(iconRow, field('Notes for the guide', text('notes', setting('card.notes', 'format:card', el('textarea')), 2000, 'What the guide says about it. Only the guide’s phone shows these.')));
   const nodes: HTMLElement[] = [section];
   // How this works (#1024): what visitors read about a layer.
   if (target.kind === 'layer' && target.manifest) nodes.push(infoSection(ed, id, target.manifest));

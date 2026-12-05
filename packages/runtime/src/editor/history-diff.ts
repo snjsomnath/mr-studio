@@ -1,6 +1,7 @@
 /**
  * What one version of the table changed (#395), in plain lines for the History panel:
- * "Wind: wind speed 5 → 8", "Added Sun study", "Name: Old → New". Pure, so it is tested alone.
+ * "Wind: wind speed 5 → 8" (a layer's setting, or an analysis's on its data), "Added Sun study",
+ * "Name: Old → New". Pure, so it is tested alone.
  * It reads site format 4: a layer library, groups, and the places items sit (docs/contracts/site.md).
  */
 
@@ -79,6 +80,25 @@ export function describeChange(before: Json | null, after: Json, names: DiffName
     const rest = (l: Layer) => ({ ...l, package: undefined, settings: undefined, card: undefined });
     if (!same(rest(old), rest(layer))) lines.push(`Changed ${label}`);
   }
+  // An analysis's settings are its data's (Sunlight's hour, Wind's speed): named as its package names them.
+  type Data = { name?: string; analysis?: { kind: string; settings?: Json } };
+  const wasData = (before.data ?? {}) as Record<string, Data>;
+  const nowData = (after.data ?? {}) as Record<string, Data>;
+  for (const [id, data] of Object.entries(nowData)) {
+    const old = wasData[id]?.analysis;
+    const kind = data.analysis?.kind;
+    if (!old || !kind || old.kind !== kind) continue;
+    const label = data.name ?? names.layer(kind) ?? id;
+    for (const key of new Set([...Object.keys(old.settings ?? {}), ...Object.keys(data.analysis?.settings ?? {})])) {
+      const control = names.control(kind, key);
+      const [a, b] = [old.settings?.[key] ?? control?.default, data.analysis?.settings?.[key] ?? control?.default];
+      if (same(a, b)) continue;
+      const unit = control?.unit && typeof b === 'number' ? ` ${control.unit}` : '';
+      lines.push(`${label}: ${control?.label.toLowerCase() ?? key} ${short(a)} → ${short(b)}${unit}`);
+    }
+  }
+  const withoutSettings = (data: unknown) =>
+    Object.fromEntries(Object.entries((data ?? {}) as Record<string, Data>).map(([id, d]) => [id, d.analysis ? { ...d, analysis: { kind: d.analysis.kind } } : d]));
   for (const [id, group] of Object.entries(nowGroups)) {
     const old = wasGroups[id];
     if (old && !same({ ...old, members: undefined }, { ...group, members: undefined })) lines.push(`Changed ${groupName(group, id)}`);
@@ -86,6 +106,7 @@ export function describeChange(before: Json | null, after: Json, names: DiffName
   if (lines.length === 0 && PLACES.some((key) => !same(before[key], after[key]))) lines.push('Where the layers sit, or their order');
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (key === 'layers' || PLACES.includes(key) || same(before[key], after[key])) continue;
+    if (key === 'data' && same(withoutSettings(before.data), withoutSettings(after.data))) continue;
     const label = TOP[key] ?? key;
     const [a, b] = [before[key], after[key]];
     lines.push(typeof a === 'object' || typeof b === 'object' ? `Changed ${label}` : `${label}: ${short(a)} → ${short(b)}`);

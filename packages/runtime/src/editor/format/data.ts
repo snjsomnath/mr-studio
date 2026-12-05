@@ -21,8 +21,13 @@ export function isAnalysis(data: Data): boolean {
   return data.source === 'analysis' && Boolean(data.analysis);
 }
 
-export function dataName(id: string, data: Data | undefined): string {
-  return data?.name || id;
+/** A dataset's name for people: its own, else its analysis's ("Sunlight", "Sunlight 2"), else its id. */
+export function dataName(ed: Editor, id: string, data: Data | undefined): string {
+  if (data?.name) return data.name;
+  const kind = data?.analysis?.kind;
+  const manifest = kind ? analysisPackage(ed, kind) : undefined;
+  if (kind && manifest) return id === kind ? manifest.name : `${manifest.name} ${id.replace(`${kind}-`, '')}`;
+  return id;
 }
 
 /** The package that works an analysis out: the core layer that declares it. */
@@ -37,7 +42,7 @@ export function analysisControls(manifest: LayerManifest | undefined): Control[]
 
 /** The settings that differ from the package's own, in words: "Sun hours · Midwinter". */
 export function settingsWords(ed: Editor, data: Data): string {
-  const manifest = data.analysis && analysisPackage(ed, data.analysis.kind);
+  const manifest = data.analysis ? analysisPackage(ed, data.analysis.kind) : undefined;
   const settings = data.analysis?.settings ?? {};
   return analysisControls(manifest)
     .filter((c) => c.id in settings && c.type !== 'action')
@@ -125,7 +130,7 @@ function columnsTab(data: Data): HTMLElement {
   void fetch(`/site/${data.path}`)
     .then((r) => r.text())
     .then((text) => {
-      const { rows } = readRows(text, { name: data.path });
+      const { rows } = readRows(text, { name: data.path ?? '' });
       const columns = new Map<string, { numbers: number; texts: number; min: number; max: number; example: string }>();
       for (const r of rows.slice(0, 2000)) {
         for (const [key, value] of Object.entries(r)) {
@@ -189,7 +194,7 @@ function settingsTab(ed: Editor, id: string, data: Data, manifest: LayerManifest
     section.append(el('p', 'ed-empty', manifest ? `${manifest.name} has no settings.` : `The table does not know the analysis “${data.analysis?.kind}”.`));
     return section;
   }
-  section.append(el('p', 'ed-hint', `Every layer that draws ${dataName(id, data)} follows these. Visitors can still change the ones its layers offer on the controller, for as long as the layer is open.`));
+  section.append(el('p', 'ed-hint', `Every layer that draws ${dataName(ed, id, data)} follows these. Visitors can still change the ones its layers offer on the controller, for as long as the layer is open.`));
   let pending: Record<string, unknown> | null = null;
   const send = (patch: Record<string, unknown>) => {
     if (pending) return void Object.assign(pending, patch);
@@ -242,19 +247,21 @@ function needsTab(data: Data, manifest: LayerManifest | undefined): HTMLElement 
   section.append(el('p', 'ed-hint', `${manifest?.name ?? kind} is worked out from the table’s known data. When that data changes, it is worked out again.`), list);
   void fetch('/api/analyses')
     .then((r) => (r.ok ? r.json() : null))
-    .then((answer: { analyses?: { kind: string; needs?: Record<string, string[]>; uses?: string[]; ready?: boolean; unmet?: { kind: string; why?: string }[] }[] } | null) => {
-      const entry = answer?.analyses?.find((a) => a.kind === kind);
+    .then((answer: { analyses?: { kind: string; needs?: Record<string, string[]>; uses?: string[]; unmet?: { known: string; words: string; fixes?: string[] }[] }[] } | null) => {
+      const entries = answer?.analyses ?? [];
+      const entry = entries.find((a) => a.kind === kind);
       if (!entry) {
         list.append(el('li', 'ed-hint', 'Its needs are not known.'));
         return;
       }
-      const unmet = new Set((entry.unmet ?? []).map((u) => u.kind));
+      const unmet = new Map((entry.unmet ?? []).map((u) => [u.known, u]));
       for (const [known, columns] of Object.entries(entry.needs ?? {})) {
-        const li = el('li', `fp-data${unmet.has(known) ? ' is-missing' : ''}`);
-        li.append(icon(unmet.has(known) ? 'alert' : 'check', 14), el('span', undefined, `${known}${columns.length ? ` with ${columns.join(', ')}` : ''}${unmet.has(known) ? ': missing' : ''}`));
+        const missing = unmet.get(known);
+        const li = el('li', `fp-data${missing ? ' is-missing' : ''}`);
+        li.append(icon(missing ? 'alert' : 'check', 14), el('span', undefined, missing ? `${missing.words}${missing.fixes?.length ? `. ${missing.fixes.join(', or ')}.` : ''}` : `The table’s ${known}${columns.length ? ` with ${columns.join(', ')}` : ''}`));
         list.append(li);
       }
-      for (const known of entry.uses ?? []) list.append(Object.assign(el('li', 'fp-data is-optional'), { textContent: `${known}, when the table has it` }));
+      for (const known of entry.uses ?? []) list.append(Object.assign(el('li', 'fp-data is-optional'), { textContent: `Its ${known}, when the table has it` }));
     })
     .catch(() => list.append(el('li', 'ed-hint', 'Its needs could not be read.')));
   return section;
@@ -270,7 +277,7 @@ export function dataPane(ed: Editor, id: string): HTMLElement[] {
   }
   if (isAnalysis(data)) {
     const manifest = analysisPackage(ed, data.analysis!.kind);
-    head.append(icon(manifest?.icon ?? 'sparkle'), el('strong', undefined, dataName(id, data)), el('span', undefined, `Analysis · ${manifest?.name ?? data.analysis!.kind}`));
+    head.append(icon(manifest?.icon ?? 'sparkle'), el('strong', undefined, dataName(ed, id, data)), el('span', undefined, `Analysis · ${manifest?.name ?? data.analysis!.kind}`));
     const bar = tabBar(ANALYSIS_TABS, openAnalysis, (tab) => {
       openAnalysis = tab;
       ed.renderPane();
@@ -281,7 +288,7 @@ export function dataPane(ed: Editor, id: string): HTMLElement[] {
     body.append(openAnalysis === 'settings' ? settingsTab(ed, id, data, manifest) : openAnalysis === 'needs' ? needsTab(data, manifest) : usedBy(ed, id));
     return [head, bar, body];
   }
-  head.append(icon(data.path ? fileKind(data.path).icon : data.feed ? 'globe' : 'layers'), el('strong', undefined, dataName(id, data)), el('span', undefined, data.known ? `Known data · ${data.known}` : 'Data'));
+  head.append(icon(data.path ? fileKind(data.path).icon : data.feed ? 'globe' : 'layers'), el('strong', undefined, dataName(ed, id, data)), el('span', undefined, data.known ? `Known data · ${data.known}` : 'Data'));
   const bar = tabBar(DATA_TABS, openData, (tab) => {
     openData = tab;
     ed.renderPane();

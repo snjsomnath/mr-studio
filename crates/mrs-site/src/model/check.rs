@@ -174,6 +174,12 @@ impl Site {
             if let Some(problem) = layer.sound.as_ref().and_then(|s| s.problem()) {
                 out.push(format!("{at}: {problem}"));
             }
+            // An analysis's settings are its data's, so every layer drawing it shows the same result.
+            if let Some(analysis) = layer.package.as_deref().and_then(super::analysis::get) {
+                for key in layer.settings.keys().filter(|k| analysis.settings.contains(k)) {
+                    out.push(format!("{at}: '{key}' is a setting of the {} data it draws (data.<id>.analysis.settings), not of the layer", analysis.name));
+                }
+            }
             out.extend(block_problems(&at, layer));
         }
         out

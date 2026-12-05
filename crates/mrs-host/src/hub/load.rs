@@ -249,7 +249,7 @@ impl Builder<'_> {
         let layer = self.model.layers.get(id).ok_or_else(|| anyhow::anyhow!("'{id}' is neither a layer nor a group"))?;
         let def = self.def(&used(id, layer), id)?;
         let (button, top) = top_button(self.model, id, &layer.card);
-        let saved = Saved { params: layer.settings.clone(), hide: layer.hide_controls.clone(), button, on: false };
+        let saved = Saved { params: mrs_site::model::Layer::params(layer, &self.model.data), hide: layer.hide_controls.clone(), button, on: false };
         let mut instance = Hub::instance(self.catalog, def, id, saved);
         instance.state.top = top;
         instance.state.covers_map = layer.covers_map;

@@ -8,6 +8,7 @@ import { customFromDataset, vectorDatasets } from './builder.ts';
 import { ask } from './dialogs.ts';
 import type { Editor } from './editor.ts';
 import { button, troubleText } from './editor.ts';
+import { analysisPackage, dataName } from './format/data.ts';
 import { targetFor, TARGETS } from './importer.ts';
 import { LibraryList } from './library/panel.ts';
 import type { Row, TableModel } from './tree/model.ts';
@@ -94,8 +95,8 @@ export class LeftPanel {
         Object.entries(ed.store.state.library?.data ?? {})
           .filter(([, d]) => d.source === 'analysis' && d.analysis)
           .map(([id, d]) => {
-            const manifest = ed.store.manifests.find((m) => m.analysis === d.analysis!.kind && !m.custom);
-            return { id, name: d.name || manifest?.name || id, detail: `Analysis · ${manifest?.name ?? d.analysis!.kind}`, icon: manifest?.icon };
+            const manifest = analysisPackage(ed, d.analysis!.kind);
+            return { id, name: dataName(ed, id, d), detail: `Worked out from known data${manifest ? ` · ${manifest.name}` : ''}`, icon: manifest?.icon };
           })
           .sort((a, b) => a.name.localeCompare(b.name)),
       pick: (id) => ed.go({ kind: 'data', id }),

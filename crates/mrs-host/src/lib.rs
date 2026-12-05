@@ -576,10 +576,17 @@ impl AppState {
     /// Makes the running table match site.json after a change the hub did not make itself.
     async fn apply_change(&self, change: &Change) -> Result<(), String> {
         let dir = self.site.dir.clone();
-        let deep = change.keys.iter().any(|k| !LIVE_KEYS.contains(&k.as_str()));
+        let deep_keys = change.keys.iter().any(|k| k != "data" && !LIVE_KEYS.contains(&k.as_str()));
+        let data_changed = change.keys.iter().any(|k| k == "data" || k == "*");
+        let ground = self.hub.ground_data();
         let loaded = tokio::task::spawn_blocking(move || -> Result<_, String> {
             let site = Site::load(&dir).map_err(|e| e.to_string())?;
-            let rebuilt = if deep {
+            // A dataset the ground is baked from changed: bake again. Others play live.
+            let ground_changed = data_changed && {
+                let now: Vec<_> = site.manifest.data.iter().filter(|(_, d)| d.known.is_some()).map(|(id, d)| (id.clone(), d.clone())).collect();
+                now != ground
+            };
+            let rebuilt = if deep_keys || ground_changed {
                 let (scene, _) = site.bake().map_err(|e| format!("the ground could not be rebuilt: {e}"))?;
                 let twin = Bytes::from(site.twin(&scene).map_err(|e| e.to_string())?.encode());
                 Some((scene, twin))

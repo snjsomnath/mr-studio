@@ -16,6 +16,12 @@ test('a changed setting reads with its label, before and after', () => {
   assert.deepEqual(describeChange({ name: 'A', layers: { wind: { package: 'wind' } } }, after, names), ['Wind: wind speed 5 → 8 m/s']);
 });
 
+test('an analysis’s setting, kept on its data, reads as its package names it', () => {
+  const layers = { wind: { package: 'wind', draws: ['wind'] } };
+  const data = (speed?: number) => ({ wind: { source: 'analysis', analysis: { kind: 'wind', ...(speed ? { settings: { speed } } : {}) } } });
+  assert.deepEqual(describeChange({ name: 'A', layers, data: data() }, { name: 'A', layers, data: data(8) }, names), ['Wind: wind speed 5 → 8 m/s']);
+});
+
 test('added and removed layers and groups, a card, and the name', () => {
   const before = { name: 'A', layers: { wind: { package: 'wind' }, trees: { package: 'trees' } } };
   const after = {

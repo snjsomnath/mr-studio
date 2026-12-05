@@ -1003,6 +1003,13 @@ impl Hub {
         self.info.read().clone()
     }
 
+    /// The known data the ground is baked from (buildings, terrain, trees, water). Any other
+    /// dataset, an analysis's settings or a name, changes live without baking the ground again.
+    pub fn ground_data(&self) -> Vec<(String, mrs_site::model::Data)> {
+        let inner = self.inner.lock();
+        inner.model.data.iter().filter(|(_, d)| d.known.is_some()).map(|(id, d)| (id.clone(), d.clone())).collect()
+    }
+
     /// Every layer instance with whether it is on and how it is doing (#259), for diagnostics.
     pub fn layer_health(&self) -> Vec<Value> {
         let inner = self.inner.lock();

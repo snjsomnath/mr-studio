@@ -60,6 +60,12 @@
     "library": {
       "type": "object",
       "properties": {
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Data"
+          }
+        },
         "layers": {
           "type": "object",
           "additionalProperties": {
@@ -74,6 +80,7 @@
         }
       },
       "required": [
+        "data",
         "layers",
         "groups"
       ]
@@ -2246,6 +2253,200 @@
         "name"
       ],
       "description": "One entry of `labels` in site.json."
+    },
+    "Data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its name for people. Default: its id."
+        },
+        "source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `file`: the path in the site folder (GeoJSON, GeoTIFF, CSV, SVG, a picture, a video, a sound)."
+        },
+        "feed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Feed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For `feed`: the web feed the host fetches on a timer (#820)."
+        },
+        "wms": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Wms"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For `service`: a WMS map."
+        },
+        "tiles": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `service`: an XYZ tile URL template with `{z}`, `{x}` and `{y}`."
+        },
+        "known": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KnownKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which kind of known data it is, when the table knows what its content means."
+        },
+        "analysis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Analysis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For `analysis`: the calculation that makes it and its settings."
+        },
+        "credit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Who made it, shown by every layer that draws it."
+        },
+        "licence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "description": "One dataset of the library, `data.<id>` in site.json."
+    },
+    "DataSource": {
+      "type": "string",
+      "enum": [
+        "file",
+        "feed",
+        "service",
+        "visitors",
+        "analysis"
+      ],
+      "description": "Where a dataset comes from."
+    },
+    "Wms": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "layers": {
+          "type": "string"
+        },
+        "styles": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "format": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "layers"
+      ],
+      "description": "A WMS map. Sign-in, when the service needs it, comes from the app's Sources manager by\n`source`; nothing secret is in the site."
+    },
+    "KnownKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "buildings",
+          "description": "Building footprints, with heights: they cast shadows, block wind and views."
+        },
+        {
+          "type": "string",
+          "const": "terrain",
+          "description": "Ground elevation."
+        },
+        {
+          "type": "string",
+          "const": "trees",
+          "description": "Tree points with heights and crowns."
+        },
+        {
+          "type": "string",
+          "const": "streets",
+          "description": "The street network (lines)."
+        },
+        {
+          "type": "string",
+          "const": "walkways",
+          "description": "Paths people walk (lines)."
+        },
+        {
+          "type": "string",
+          "const": "water",
+          "description": "Rivers, lakes and the sea."
+        },
+        {
+          "type": "string",
+          "const": "table",
+          "description": "The table itself: its outline and extent. Every table has it."
+        }
+      ],
+      "description": "A kind of known data."
+    },
+    "Analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "description": "A calculation the engine runs on known data (sunlight, wind, stormwater)."
     },
     "Layer": {
       "type": "object",

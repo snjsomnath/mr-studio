@@ -59,6 +59,21 @@ pub struct Layer {
     pub card: Card,
 }
 
+impl Layer {
+    /// The values its package starts from: the settings of the analyses it draws (kept on that
+    /// data, so every layer drawing it follows them), then its own settings.
+    pub fn params(&self, data: &std::collections::BTreeMap<String, super::Data>) -> Map<String, Value> {
+        let mut params = Map::new();
+        for id in &self.draws {
+            if let Some(analysis) = data.get(id).and_then(|d| d.analysis.as_ref()) {
+                params.extend(analysis.settings.clone());
+            }
+        }
+        params.extend(self.settings.clone());
+        params
+    }
+}
+
 /// A layer's sound. The table plays a file itself; a column or built-in is played by the layer's code.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

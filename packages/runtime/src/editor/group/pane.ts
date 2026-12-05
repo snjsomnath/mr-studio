@@ -208,17 +208,23 @@ function topStrip(host: GroupPaneHost, at: { in: string; index: number }): HTMLE
   if (!item) return strip;
   const send = (patch: Record<string, unknown>) => void host.send('place.set', { at, patch });
   const label = item.labels?.[0] ?? '';
-  const labels: Choice[] = [['', 'No label'], ...model.labels.map((l): Choice => [l.name, l.name])];
+  const NEW = '\u0000new';
+  const labels: Choice[] = [['', 'None'], ...model.labels.map((l): Choice => [l.name, l.name])];
   if (label && !model.labels.some((l) => l.name === label)) labels.push([label, label]);
-  const pick = field('labels', 'Label', label, labels, (value) => send({ labels: value ? [value] : [] }));
-  // A new label is typed: the list offers the ones in use.
+  labels.push([NEW, 'New label…']);
+  // A new label is typed in place of the list, and the list comes back once it is named.
   const fresh = el('input');
-  Object.assign(fresh, { type: 'text', maxLength: 40, placeholder: 'Or a new label, such as Simulations' });
+  Object.assign(fresh, { type: 'text', maxLength: 40, placeholder: 'Name it, such as Simulations', hidden: true });
   fresh.addEventListener('change', () => fresh.value.trim() && send({ labels: [fresh.value.trim()] }));
+  const pick = field('labels', 'Label', label, labels, (value) => {
+    if (value !== NEW) return send({ labels: value ? [value] : [] });
+    fresh.hidden = false;
+    fresh.focus();
+  });
   strip.append(pick, fresh);
   const own = model.labels.find((l) => l.name === label);
-  if (label) strip.append(el('p', 'ed-hint', own?.side ? `On the ${own.side} rail, as its label says. Pick the label on the rail to move them all.` : 'The controller shares its label’s buttons out between the rails.'));
-  else strip.append(field('side', 'Side', item.side ?? 'left', [['left', 'Left'], ['right', 'Right']], (value) => send({ side: value })));
-  strip.append(field('shown', 'On the controller and phones', !item.hidden, 'bool', (value) => send({ hidden: value ? null : true })));
+  if (label) strip.append(el('p', 'ed-hint', own?.side ? `On the ${own.side} rail with its label. Click the label in the list to move them all.` : 'The controller shares its label’s buttons between the rails.'));
+  else strip.append(field('side', 'Side', item.side ?? 'left', [['left', 'Left rail'], ['right', 'Right rail']], (value) => send({ side: value })));
+  strip.append(field('shown', 'Shown to visitors', !item.hidden, 'bool', (value) => send({ hidden: value ? null : true })));
   return strip;
 }

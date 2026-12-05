@@ -140,7 +140,7 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
 function restPane(ed: Editor): HTMLElement[] {
   const nodes: HTMLElement[] = [];
   for (const [slot, title, empty] of [
-    ['at_rest', 'At rest: plays while nobody uses the table, and steps aside when anything opens', 'Nothing plays at rest. Insert › New layer › Map life adds street life, lights and trees.'],
+    ['at_rest', 'At rest: plays while nobody uses the table, and stands aside when anything opens', 'Nothing plays at rest. Insert › New layer › Map life adds street life, lights and trees.'],
     ['base', 'Base: stays under everything', 'Nothing is under the layers. A base map goes here.'],
   ] as const) {
     const section = el('section', 'ed-section');

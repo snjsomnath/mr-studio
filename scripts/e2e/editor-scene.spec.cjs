@@ -156,12 +156,13 @@ test.describe('editor scene', () => {
     const { editor } = await editorPage(studio);
     const { tv, press } = await controller(studio);
     await rowOf(editor, 'mobility').click();
+    await editor.locator('.ed-inspector .fp-tab[data-tab="card"]').click();
     await editor.getByLabel('Name').fill('Getting here');
     await editor.getByLabel('Name').blur();
     await rowOf(editor, 'mobility').locator('.ed-row-label', { hasText: 'Getting here' }).waitFor();
     await editor.getByLabel('Description').fill('How people reach the square');
     await editor.getByLabel('Description').blur();
-    await editor.getByRole('radiogroup', { name: 'Side of the controller' }).getByText('Right').click();
+    await editor.locator('[data-setting="place.top"] [data-field="side"] select').selectOption('right');
     await editor.getByRole('radiogroup', { name: 'Icon' }).getByLabel('tram').click();
     await editor.locator('.tt-group[data-section="right"] .tt-row[data-ref="mobility"]').waitFor();
     await editor.locator('.ed-canvas-head strong', { hasText: 'Getting here' }).waitFor();
@@ -171,8 +172,9 @@ test.describe('editor scene', () => {
     // The controller goes by the same words.
     await tv.locator('.controller-right .layer-button', { hasText: 'Getting here' }).waitFor();
     // A label puts the button under the label's name on its rail, in the tree as on the controller.
-    await editor.getByLabel('Label').fill('Movement');
-    await editor.getByLabel('Label').blur();
+    await editor.locator('[data-setting="place.top"] [data-field="labels"] select').selectOption({ label: 'New label…' });
+    await editor.getByPlaceholder('Name it, such as Simulations').fill('Movement');
+    await editor.getByPlaceholder('Name it, such as Simulations').blur();
     await editor.locator('.tt-group[data-section="right"] .tt-label', { hasText: 'Movement' }).waitFor();
     await tv.locator('.controller-right .rail-group', { hasText: 'Movement' }).waitFor();
     assert.deepEqual(studio.saved().top.find((t) => t.ref === 'mobility').labels, ['Movement']);
@@ -191,7 +193,7 @@ test.describe('editor scene', () => {
     await clear('Name');
     await editor.waitForFunction(() => document.querySelector('.ed-inspector-head strong')?.textContent === 'Mobility');
     await clear('Description');
-    await clear('Label');
+    await editor.locator('[data-setting="place.top"] [data-field="labels"] select').selectOption('');
     // The operator's own rail headings (Map controls, About) stay; the layer group heading goes.
     await tv.locator('.rail-group', { hasNotText: /^(Map controls|About)$/ }).first().waitFor({ state: 'detached' });
     await rowOf(editor, 'mobility').locator('.ed-row-label', { hasText: 'Mobility' }).waitFor();

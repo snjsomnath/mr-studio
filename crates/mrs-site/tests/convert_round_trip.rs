@@ -36,7 +36,9 @@ fn a_layers_own_sound_settings_and_the_opening_music_move_to_the_sound_model() {
     convert::document(&mut doc, &category).unwrap().unwrap();
     assert_eq!(doc["table"], serde_json::json!({ "sound": { "intro": "bloom" } }));
     let wind = &doc["layers"]["wind"];
-    assert_eq!(wind["settings"], serde_json::json!({ "speed": 6 }));
+    assert!(wind.get("settings").is_none(), "the wind speed is the analysis's: {wind}");
+    assert_eq!(wind["draws"], serde_json::json!(["wind"]));
+    assert_eq!(doc["data"]["wind"], serde_json::json!({ "source": "analysis", "analysis": { "kind": "wind", "settings": { "speed": 6 } } }));
     assert_eq!(wind["sound"], serde_json::json!({ "play": { "file": "data/sounds/wind.mp3" }, "when": "value", "volume": 0.4 }));
     let street = doc["layers"].as_object().unwrap().values().find(|l| l["package"] == "street-life").unwrap();
     assert!(street.get("sound").is_none() && street.get("settings").is_none(), "{street}");

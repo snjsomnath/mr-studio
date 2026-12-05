@@ -45,17 +45,6 @@
   font-weight: 600;
 }
 
-.lb-body {
-  display: grid;
-  gap: 8px;
-}
-
-.lb-body > .ed-section {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 .lb-lead,
 .lb-hint {
   margin: 0 0 4px;

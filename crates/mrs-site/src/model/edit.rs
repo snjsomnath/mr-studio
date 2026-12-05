@@ -209,11 +209,32 @@ pub fn layer_create(
     }
     let id = free_id(m, &wanted.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-').collect::<String>());
     let name = layer.card.name.clone().unwrap_or_else(|| id.clone());
+    let mut layer = layer;
+    settings_to_data(m, &mut layer);
     m.layers.insert(id.clone(), layer);
     if let Some(at) = at {
         put(m, &at.slot, at.index, Entry::Member(Member { r#ref: id.clone(), place }))?;
     }
     Ok((id, format!("Added {name}")))
+}
+
+/// A layer drawn by an analysis's package keeps none of the analysis's settings: they go to the
+/// analysis data it draws (made when it draws none yet), so every layer drawing it follows them.
+fn settings_to_data(m: &mut SiteManifest, layer: &mut Layer) {
+    let Some(analysis) = layer.package.as_deref().and_then(super::analysis::get) else {
+        return;
+    };
+    let target = layer.draws.iter().find(|d| m.data.get(*d).and_then(|d| d.analysis.as_ref()).is_some_and(|a| a.kind == analysis.kind)).cloned();
+    match target {
+        Some(id) => {
+            let moved: Vec<(String, Value)> =
+                analysis.settings.iter().filter_map(|k| layer.settings.remove(k).map(|v| (k.clone(), v))).collect();
+            if let Some(a) = m.data.get_mut(&id).and_then(|d| d.analysis.as_mut()) {
+                a.settings.extend(moved);
+            }
+        }
+        None => crate::convert::analysis_data(&mut m.data, layer),
+    }
 }
 
 /// `layer.update`: merges a partial layer into it.
@@ -222,8 +243,9 @@ pub fn layer_update(m: &mut SiteManifest, id: &str, patch: &Value) -> Done {
     if !patch.is_object() {
         return Err("patch is part of a layer, such as { \"settings\": { \"hour\": 9 } }".into());
     }
-    let next: Layer = patched(layer, patch, &format!("layer '{id}'"))?;
+    let mut next: Layer = patched(layer, patch, &format!("layer '{id}'"))?;
     let keys: Vec<&str> = patch.as_object().map(|o| o.keys().map(String::as_str).collect()).unwrap_or_default();
+    settings_to_data(m, &mut next);
     m.layers.insert(id.to_string(), next);
     Ok(format!("Changed {} of {}", keys.join(", "), name_of(m, id)))
 }
@@ -820,13 +842,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!((id.as_str(), m.top[0].r#ref.as_str()), ("stormwater", "stormwater"));
+        assert_eq!(m.layers[&id].draws, ["stormwater"], "an analysis's layer draws its computed data, made with it");
         layer_update(
             &mut m,
             &id,
             &json!({ "settings": { "rain": 40 }, "sound": { "play": { "file": "data/sounds/rain.mp3" }, "when": "value" } }),
         )
         .unwrap();
-        assert_eq!(m.layers[&id].settings["rain"], 40);
+        assert!(!m.layers[&id].settings.contains_key("rain"), "the rain is the analysis's, not the layer's");
+        assert_eq!(m.data["stormwater"].analysis.as_ref().unwrap().settings["rain"], 40);
+        assert_eq!(m.layers[&id].params(&m.data)["rain"], 40, "the layer plays with its data's settings");
         assert!(m.layers[&id].sound.is_some());
         layer_update(&mut m, &id, &json!({ "sound": null })).unwrap();
         assert!(m.layers[&id].sound.is_none(), "null takes it away");

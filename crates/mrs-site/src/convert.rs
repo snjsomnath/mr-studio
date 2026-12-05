@@ -474,6 +474,7 @@ impl Converter<'_> {
             None => {
                 layer.package = Some(instance.r#use.clone());
                 layer.sound = sound_of(&instance.r#use, &mut layer.settings);
+                analysis_data(self.data, &mut layer);
                 None
             }
         };
@@ -803,6 +804,36 @@ fn leave_out_retired(document: &mut Value) -> Vec<String> {
         }
     }
     said
+}
+
+/// A layer drawn by an analysis's package (Sunlight, Wind…) draws that analysis's computed data:
+/// the settings that make the result move from the layer to the data, so every layer drawing it
+/// follows them. Layers with the same analysis settings draw the same data.
+pub fn analysis_data(data: &mut BTreeMap<String, Data>, layer: &mut Layer) {
+    let Some(analysis) = layer.package.as_deref().and_then(crate::model::analysis::get) else {
+        return;
+    };
+    if !layer.draws.is_empty() {
+        return;
+    }
+    let settings: Map<String, Value> =
+        analysis.settings.iter().filter_map(|k| layer.settings.remove(k).map(|v| (k.clone(), v))).collect();
+    let same = data.iter().find(|(_, d)| d.analysis.as_ref().is_some_and(|a| a.kind == analysis.kind && a.settings == settings));
+    let id = match same {
+        Some((id, _)) => id.clone(),
+        None => {
+            let mut id = analysis.kind.clone();
+            let mut n = 2;
+            while data.contains_key(&id) {
+                id = format!("{}-{n}", analysis.kind);
+                n += 1;
+            }
+            let made = crate::model::data::Analysis { kind: analysis.kind.clone(), settings };
+            data.insert(id.clone(), Data { analysis: Some(made), ..Data::empty(crate::model::DataSource::Analysis) });
+            id
+        }
+    };
+    layer.draws.push(id);
 }
 
 /// The sound a layer's package played from its own settings (`sound` and `soundVolume`, #998),

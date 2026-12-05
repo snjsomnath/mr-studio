@@ -4,7 +4,7 @@
 // settings of an analysis it draws are the computed data's, edited in that data's pane.
 
 import { isVisible } from '@mrstudio/sdk';
-import type { Control, LayerManifest, LayerState } from '@mrstudio/sdk';
+import type { Control, LayerManifest } from '@mrstudio/sdk';
 import { clock, el, isAmbient, layerButton, visibleControls, widget } from '../../controls.ts';
 import type { Widget } from '../../controls.ts';
 import { builderTabs } from '../builder.ts';
@@ -289,7 +289,7 @@ function drawsSection(ed: Editor, def: LayerDef, manifest: LayerManifest): HTMLE
     li.dataset.data = dataId;
     const words = el('span', 'fp-data-words');
     const detail = !data ? 'Not in the library' : isAnalysis(data) ? `Worked out by the table${settingsWords(ed, data) ? ` · ${settingsWords(ed, data)}` : ''}` : role;
-    words.append(el('strong', undefined, data ? dataName(dataId, data) : dataId), el('span', 'ed-hint', detail));
+    words.append(el('strong', undefined, data ? dataName(ed, dataId, data) : dataId), el('span', 'ed-hint', detail));
     const go = button('ed-button', data && isAnalysis(data) ? 'Settings' : 'Open', data && isAnalysis(data) ? 'settings' : 'layers');
     go.title = data && isAnalysis(data) ? 'Its settings are the data’s: every layer that draws it follows them' : 'Its source, columns, credit and the layers that use it';
     go.disabled = !data;
@@ -309,7 +309,7 @@ function drawsSection(ed: Editor, def: LayerDef, manifest: LayerManifest): HTMLE
 }
 
 /** The layer pane: the place strip and trouble box come first (pane.ts), then these tabs. */
-export function layerPane(ed: Editor, id: string, manifest: LayerManifest, state: LayerState): HTMLElement[] {
+export function layerPane(ed: Editor, id: string, manifest: LayerManifest): HTMLElement[] {
   const def: LayerDef = ed.store.state.library?.layers?.[id] ?? {};
   const body = el('div', 'fp-body');
   body.setAttribute('role', 'tabpanel');
@@ -347,7 +347,6 @@ export function layerPane(ed: Editor, id: string, manifest: LayerManifest, state
     ed.renderPane();
   }, (t) => (manifest.custom || t === 'card' || t === 'sound' ? undefined : counts[t]));
   bar.dataset.for = 'layer';
-  void state;
   return [bar, body];
 }
 
