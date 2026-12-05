@@ -174,12 +174,6 @@ export interface MapHandle {
   /** Moving lines drawn on the graphics card: see `StrokeOverlay`. */
   addStrokes(id: string, style?: { opacity?: number }): StrokeOverlay;
   /**
-   * An element covering the table, above everything the scene draws, for decorations a layer draws itself
-   * (a sun path, a compass). It ignores pointer input and is removed with the layer.
-   * The table's up direction is `site.extent.rotation_deg`.
-   */
-  addElement(): HTMLElement;
-  /**
    * A drawing in table metres at the layer's place in the scene, for what a layer draws itself: base maps,
    * media, glows that change only with the controls. Each `commit` sends the whole picture to the graphics
    * card, so draw anything that moves every frame with `addSprites` instead (#609).

@@ -11,13 +11,13 @@ import type { Store } from './store.ts';
 /** How often the numbers change, so they can be read. */
 const REFRESH_MS = 500;
 
-export function frameOverlay(store: Store, connection: Connection): void {
+/** `host` is where the box goes when it first shows: on the projected table, the output stage's plan lane (#1042). */
+export function frameOverlay(store: Store, connection: Connection, host: () => HTMLElement = () => document.body): void {
   let own: boolean | null = null;
   const box = document.createElement('div');
   box.className = 'frame-meter';
   box.setAttribute('aria-hidden', 'true');
   box.hidden = true;
-  document.body.append(box);
 
   const name = (id: string) => {
     const layer = store.state.layers[id];
@@ -44,6 +44,7 @@ export function frameOverlay(store: Store, connection: Connection): void {
     if (show === !box.hidden) return;
     box.hidden = !show;
     window.clearInterval(timer);
+    if (show && !box.isConnected) host().append(box);
     if (show) {
       draw();
       timer = window.setInterval(draw, REFRESH_MS);

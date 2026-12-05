@@ -1,6 +1,7 @@
 import type { Connection, ProjectorCalibration, Role } from '@mrstudio/sdk';
 
 import type { TableView } from '../table.ts';
+import { reportError } from '../diagnostics.ts';
 import { CalibrationTool } from './calibrate.ts';
 
 /**
@@ -10,7 +11,17 @@ import { CalibrationTool } from './calibrate.ts';
  */
 export async function installModel(view: TableView, connection: Connection, role: Role, options: { remoteCalibration?: boolean } = {}): Promise<void> {
   const model = await view.attachModel();
-  if (!model) return;
+  if (!model) {
+    // No model view, so nothing can go through a calibration: a projected table that has one
+    // stays dark rather than show the flat map unwarped (#1042).
+    if (role !== 'table') return;
+    const result = await connection.request<{ projector: ProjectorCalibration | null }>('calibration.get').catch(() => ({ projector: null }));
+    if (result.projector) {
+      view.withhold();
+      reportError(new Error('the table is calibrated but its model view could not start (no WebGL), so it stays dark rather than project unwarped'));
+    }
+    return;
+  }
   // The projected table uses the calibration. The dev surface is a flat preview unless asked otherwise.
   const query = new URLSearchParams(location.search);
   const follow = role === 'table' || query.has('projector');

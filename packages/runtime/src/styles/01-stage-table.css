@@ -39,6 +39,52 @@ body[data-role='dev'] .dash {
   background: var(--bg);
 }
 
+/*
+ * ---- The output stage (#1042, docs/contracts/output.md) ----
+ * Through a projector calibration only three lanes of the surface show: the model view (the twin
+ * through the projector's camera, with everything layers draw draped on it), the plan lane (one
+ * element carried by the projector's homography onto the table top) and the calibration tool,
+ * which measures the warp and so is in projector pixels. The curtain is the stage's own dark.
+ * Anything else on the surface is never shown, and on the projected table nothing outside the
+ * surface is either. The e2e test output.spec.cjs fails if something gets past.
+ */
+.table-plan {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.table-surface.is-projector > :not(.table-model, .table-plan, .calibration, .table-curtain) {
+  opacity: 0 !important;
+}
+
+body[data-role='table'] > :not(#app),
+body[data-role='table'] #app > :not(.stage),
+body[data-role='table'] .stage > :not(.table-frame),
+body[data-role='table'] .table-frame > :not(.table-surface) {
+  display: none !important;
+}
+
+/* What the plan lane holds besides the margins' strips and glow sits inside the room the projector reaches. */
+.table-plan > .connection {
+  position: absolute;
+  top: calc(var(--room-top, 0px) + 0.75rem);
+  left: calc(var(--room-left, 0px) + var(--room-width, 100%) / 2);
+}
+
+.table-plan > .frame-meter {
+  position: absolute;
+  top: calc(var(--room-top, 0px) + 0.75rem);
+  right: auto;
+  left: calc(var(--room-left, 0px) + var(--room-width, 100%) - 0.75rem);
+  transform: translateX(-100%);
+}
+
 /* The projected table fills its window; calibration decides what it shows. */
 body[data-role='table'] .table-surface {
   height: 100%;
