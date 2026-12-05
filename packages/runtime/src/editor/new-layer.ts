@@ -395,7 +395,8 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
           title: option.label,
           about: 'A web map that comes with MR Studio: Lantmäteriet’s, through SLU, open with no key, credited on the table',
           iconName: 'globe',
-          tag: 'Ready-made',
+          // Built in, not Ready-made: that tag marks a feed and its layer made together.
+          tag: 'Built in',
           onPick: () => add('wms', { map: option.value }, option.label),
         }),
       );
