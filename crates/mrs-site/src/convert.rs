@@ -586,7 +586,9 @@ impl Converter<'_> {
                 props.insert("width_mm".into(), (width * 0.5).into());
             }
             "fill" => {
-                props.insert("stroke".into(), paint);
+                // A fill's outline is one colour: the fill's own when it has one, none when it is
+                // coloured by a column (each shape is then edged by its own fill).
+                props.insert("stroke".into(), if paint.is_string() { paint } else { Value::Null });
                 props.insert("stroke_mm".into(), (width * 0.25).into());
             }
             _ => {

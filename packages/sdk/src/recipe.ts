@@ -1379,7 +1379,8 @@ export const REVEAL_WAITING = 0.18;
  * brings out one category more each time, in the legend's order (energy classes A to G), while
  * the ones still to come stay faint. Before the first Next, and after the last, every category
  * shows in full. The look comes back with each category's colour pinned (so no colour moves as
- * categories come out), and the categories, which are the layer's own steps' titles.
+ * categories come out), and the categories, which are the layer's own steps' titles. Shapes in
+ * no category ("Others") stay faint until every category is out.
  */
 export function revealLook(look: RecipeBlock, rows: readonly Record<string, unknown>[], palette: ResolvedPalette, revealed: number): { look: RecipeBlock; titles: string[] } {
   const paint = look.props?.color as Paint | undefined;
@@ -1388,7 +1389,9 @@ export function revealLook(look: RecipeBlock, rows: readonly Record<string, unkn
   const titles = legend.map((row) => row.label);
   if (revealed <= 0 || revealed >= titles.length) return { look, titles };
   const faint = Math.round(REVEAL_WAITING * 255).toString(16).padStart(2, '0');
-  const colors = Object.fromEntries(legend.map((row, i) => [row.label, i < revealed ? row.color : `${row.color}${faint}`]));
+  const colors: Record<string, string> = Object.fromEntries(legend.map((row, i) => [row.label, i < revealed ? row.color : `${row.color}${faint}`]));
+  // Shapes with no category, or one past the legend's, wait with the rest.
+  colors.Others = `${paletteHex(paint.colors?.Others ?? '@neutral', palette)}${faint}`;
   return { look: { ...look, props: { ...look.props, color: { ...paint, colors } } }, titles };
 }
 

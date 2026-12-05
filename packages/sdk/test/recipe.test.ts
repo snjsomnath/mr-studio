@@ -241,6 +241,7 @@ test('a category reveal brings out one category at a time in the legend order, t
   const faint = Math.round(REVEAL_WAITING * 255).toString(16).padStart(2, '0');
   assert.ok(!one.colors.A!.endsWith(faint) && one.colors.A!.length === 7, 'A is out');
   assert.ok(one.colors.B!.endsWith(faint) && one.colors.C!.endsWith(faint), 'B and C wait');
+  assert.ok(one.colors.Others!.endsWith(faint), 'shapes with no class wait too');
   assert.equal(revealLook(look, rows, palette, 3).look, look, 'after the last every category shows');
   assert.deepEqual(revealLook({ ...look, props: { color: '#ffffff' } }, rows, palette, 1).titles, [], 'one colour has nothing to reveal');
 });

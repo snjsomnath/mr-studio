@@ -81,3 +81,33 @@ fn scene_files_become_known_data() {
     assert!(scene.get("buildings").is_none() && scene.get("terrain").is_none(), "{scene}");
     assert_eq!(scene["trees"], serde_json::json!({ "crown_radius_m": 3.5 }));
 }
+
+#[test]
+fn a_map_data_layer_becomes_a_layer_drawn_by_blocks_that_reveals_one_category_at_a_time() {
+    let mut doc = serde_json::json!({
+        "format": 3, "id": "t", "name": "t", "origin": { "lon": 11.97, "lat": 57.69 }, "extent": { "width_m": 100, "height_m": 60 },
+        "scene": { "cell_m": 1 },
+        "data": { "epc": "data/epc.geojson", "streets": "data/streets.geojson" },
+        "layers": [
+            { "use": "mapdata", "id": "epc", "params": { "dataset": "epc", "colorBy": "energy_class", "reveal": true } },
+            { "use": "mapdata", "id": "streets", "params": { "dataset": "streets", "color": "#ffaa00", "width": 2, "reveal": false } }
+        ]
+    });
+    let category = |_: &str| None;
+    let geometry = |path: &str| Some(if path.contains("streets") { "lines" } else { "fill" });
+    convert::document(&mut doc, &category, &geometry).unwrap().unwrap();
+    let epc = &doc["layers"]["epc"];
+    let look = &epc["look"][0];
+    assert_eq!(look["block"], "fill");
+    assert_eq!(look["props"]["color"], serde_json::json!({ "by": "energy_class", "kind": "category" }));
+    // A fill's outline is one colour, so a fill coloured by a column has none.
+    assert_eq!(look["props"]["stroke"], serde_json::Value::Null, "{look}");
+    assert_eq!(epc["motion"], serde_json::json!([{ "id": "look-reveal", "block": "reveal", "on": "look" }]));
+    assert!(epc.get("settings").is_none() && epc.get("package").is_none(), "{epc}");
+    let streets = &doc["layers"]["streets"];
+    assert_eq!(streets["look"][0]["block"], "lines");
+    assert_eq!(streets["look"][0]["props"]["color"], "#ffaa00");
+    assert_eq!(streets["look"][0]["props"]["width_mm"], 1.0);
+    assert!(streets.get("motion").is_none(), "{streets}");
+    let _: mrs_site::SiteManifest = serde_json::from_value(doc).unwrap();
+}
