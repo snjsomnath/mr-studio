@@ -420,7 +420,9 @@ function entitySetPart(
   const words = el('div', 'entity-words');
   const kicker = el('span', 'entity-kicker', kind);
   const name = el('h3', 'entity-name');
-  const hint = el('p', 'entity-hint', t('Tap one on the table, or choose it from the list.'));
+  // A set only read (Tap to read, #1045) is picked on the table alone: no list beside the card.
+  const readOnly = (set.controls ?? []).length === 0;
+  const hint = el('p', 'entity-hint', readOnly ? t('Tap one on the table.') : t('Tap one on the table, or choose it from the list.'));
   words.append(kicker, name, hint);
   const list = el('select', 'entity-list');
   list.setAttribute('aria-label', t('Choose a {thing}', { thing: kind.toLowerCase() }));
@@ -430,7 +432,7 @@ function entitySetPart(
   const badgeValue = el('strong', 'entity-badge-value');
   const badgeLabel = el('span', 'entity-badge-label');
   badge.append(badgeValue, badgeLabel);
-  head.append(badge, words, list);
+  head.append(badge, words, ...(readOnly ? [] : [list]));
   const controls = el('div', 'controls entity-controls');
   const actions = el('div', 'entity-actions');
   const reset = el('button', 'entity-button', t('Back to default'));

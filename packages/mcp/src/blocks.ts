@@ -255,7 +255,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'entity-card', group: 'interaction', name: 'Picked-feature card on the controller',
     description: 'Tap a feature on the table and the controller opens a short card: one value read big as a badge in the colour the feature has on the table (an energy class), and numbers set on a strip against all the others ("Higher than 72 % of the 289 others on the table"), then a few plain facts (#1045). The table stays free of words.',
-    usage: "tap-info props { label: '<name column>', headline: { column, label? }, facts: [{ column, label?, unit?, compare: true }, '<column>'] } (docs/contracts/site.md)",
+    usage: "tap-info props { label: '<name column>', headline: { column, label? }, facts: [{ column, label?, unit?, compare: true }, { column, label, flags: { '<yes/no column>': '<words>' } }, '<column>'] } (docs/contracts/site.md)",
     detect: 'export interface EntityComparison',
   },
   {

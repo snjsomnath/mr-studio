@@ -33,6 +33,7 @@ const SV: Record<string, string> = {
   'More settings': 'Fler inställningar',
   'Item': 'Objekt',
   'Tap one on the table, or choose it from the list.': 'Tryck på ett på bordet, eller välj i listan.',
+  'Tap one on the table.': 'Tryck på ett på bordet.',
   'middle {value}': 'mitten {value}',
   'The lowest of the {count} on the table': 'Lägst av de {count} på bordet',
   'The highest of the {count} on the table': 'Högst av de {count} på bordet',

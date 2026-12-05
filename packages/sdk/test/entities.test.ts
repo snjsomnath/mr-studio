@@ -150,3 +150,10 @@ test('a card reads a headline in its table colour and compares numbers with the 
   assert.equal(none!.headline, undefined);
   assert.equal(none!.compared, undefined);
 });
+
+test('yes/no columns read as one fact: the ones that are set (#1045)', () => {
+  const flags = { 'd.FTX': 'FTX', 'd.F': 'Exhaust', 'd.Self': 'Natural' };
+  const fact = { column: 'ventilation', label: 'Ventilation', flags };
+  assert.deepEqual(factsOf({ d: { FTX: 'Ja', F: 'Ja', Self: 'Nej' } }, [fact]), [['Ventilation', 'FTX + Exhaust']]);
+  assert.deepEqual(factsOf({ d: { FTX: 'Nej' } }, [fact]), []);
+});

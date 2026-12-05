@@ -11,10 +11,12 @@ test('a tapped building opens a short card: its class big in its colour, its ene
   // Nothing picked: no badge and no strip, only the hint and the list.
   assert.equal(await card.locator('.entity-badge').isVisible(), false);
 
-  // Pick one from the list, as a tap on the table does for every surface.
-  const list = card.locator('.entity-list');
-  await until(async () => (await list.locator('option').count()) > 10, 'the buildings are listed');
-  await list.selectOption({ label: 'Sample street 1' });
+  // Read only, it is picked on the table alone: no list beside it (#1045).
+  assert.equal(await card.locator('.entity-list').count(), 0);
+  // A tap on the table picks for every surface; here the pick is sent as the table sends it.
+  const table = await studio.join('dev');
+  const pick = (id) => table.request('layer.select', { layer: 'epc', set: 'tap', id });
+  await pick('1');
   await card.locator('.entity-badge').waitFor();
   assert.equal(await card.locator('.entity-name').textContent(), 'Sample street 1');
   assert.equal(await card.locator('.entity-badge-value').textContent(), 'A');
@@ -34,7 +36,7 @@ test('a tapped building opens a short card: its class big in its colour, its ene
 
   // Another pick changes the card: a worse class, further along the strip.
   const firstAt = await compare.locator('.entity-strip-dot').evaluate((d) => d.style.getPropertyValue('--at'));
-  await list.selectOption({ label: 'Sample street 2' });
+  await pick('2');
   await until(async () => (await card.locator('.entity-badge-value').textContent()) !== 'A', 'the card follows the pick');
   const secondAt = await compare.locator('.entity-strip-dot').evaluate((d) => d.style.getPropertyValue('--at'));
   assert.ok(parseFloat(secondAt) > parseFloat(firstAt), `${secondAt} is further along than ${firstAt}`);

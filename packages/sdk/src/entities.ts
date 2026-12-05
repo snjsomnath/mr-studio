@@ -131,6 +131,17 @@ function isYear(column: string, value: unknown, fact?: EntityFact): boolean {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 2200 && !fact?.unit && !fact?.scale && /year|år|_ar$|nybygg|built|byggd/i.test(column);
 }
 
+/** The words of the yes/no columns that are set, joined; null when none is (#1045). */
+function flagsOf(properties: Record<string, unknown>, flags: Record<string, string>): string | null {
+  const on = Object.entries(flags)
+    .filter(([column]) => {
+      const v = propertyAt(properties, column);
+      return v === true || v === 1 || (typeof v === 'string' && /^(ja|yes|true|y|1)$/i.test(v.trim()));
+    })
+    .map(([, words]) => words);
+  return on.length ? on.join(' + ') : null;
+}
+
 /** A number of a property, or null when it has none. */
 function numberOf(value: unknown): number | null {
   if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
@@ -231,7 +242,7 @@ export function factsOf(properties: Record<string, unknown>, facts: readonly (st
     if (!column || column === '#') continue;
     const detail = typeof fact === 'string' ? undefined : fact;
     const raw = propertyAt(properties, column);
-    const value = isYear(column, raw, detail) ? String(raw) : readable(raw, detail);
+    const value = detail?.flags ? flagsOf(properties, detail.flags) : isYear(column, raw, detail) ? String(raw) : readable(raw, detail);
     const label = factLabel(fact);
     if (value !== null) out.push([label, value]);
   }

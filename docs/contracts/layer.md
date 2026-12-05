@@ -156,7 +156,10 @@ picking on the table and the controls on the controller, so the layer writes no 
   so the badge has the colour the entity has on the table). A fact with `compare: true` on a
   number is drawn as a strip from the lowest to the highest of the set, with the middle value
   marked and "Higher than 72 % of the 289 others on the table" under it. Neither repeats among
-  the plain facts. A new pick slides the card in.
+  the plain facts. A new pick slides the card in. A fact with `flags` (`{ "<yes/no column>":
+  "<words>" }`) reads several yes/no columns as one: the words of those that are set (true, 1,
+  yes, ja), joined with " + ", such as a building's kinds of ventilation. A set with no controls
+  is only read: it is picked on the table, and the card has no list of its own.
 - **On the table**, a tap on an entity picks it for every surface; the picked one is outlined
   and breathes, and entities with changed values get a dashed outline.
 - **On the controller**, the layer's stage shows the picked entity's name and controls above the

@@ -139,6 +139,7 @@ Buildings with energy certificates, schools with pupil numbers, zones with a pop
 - **Read big, in its colour** puts one column in a badge beside the name, in the colour the feature has on the table. For energy certificates that is the energy class: a big **E** in the class's own colour.
 - **Compare**, beside a number under **How each fact reads**, draws a strip from the lowest to the highest on the table, with the middle marked and the tapped one's place, and says "Higher than 72 % of the 289 others on the table".
 - The other ticked columns are listed under it as plain facts. Years read as years (1997, not 1,997).
+- The card is chosen on the table, so it has no list of its own.
 
 ![The EPC card on the controller: a big E in its colour, kWh per m² on a strip, year built and heated area](docs/screenshots/1045-epc-card.jpg)
 

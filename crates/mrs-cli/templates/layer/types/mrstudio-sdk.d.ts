@@ -1952,6 +1952,11 @@ declare module "@mrstudio/sdk/types" {
          * the range, the middle value and this one, and says how many are lower.
          */
         compare?: boolean;
+        /**
+         * Yes/no columns read as one fact (#1045): the words of each column that is set (true, 1, yes,
+         * ja), joined, such as a building's kinds of ventilation. `column` is then only its name.
+         */
+        flags?: Record<string, string>;
     }
     /**
      * Where an entity's log is (#602): rows of another dataset, one per layer, found by the entity's
