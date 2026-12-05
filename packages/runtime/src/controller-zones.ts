@@ -117,8 +117,8 @@ export function aboutPage(about: TvAbout, fallback: string, siteLogo: string | n
 
 /**
  * ◀ ▶, play and the info strip for a layer with steps (docs/contracts/present.md, Steps):
- * a slideshow's current step (counter, title, one line, source) and the sub-steps of the
- * layer on show, which Next reveals one at a time. Hidden for a layer without steps.
+ * a slideshow's current slide (counter, and the title, caption and source of its card) and the
+ * own steps of the layer on show, which Next reveals one at a time. Hidden for a layer without steps.
  */
 export function stepStrip(id: string, store: Store, connection: Connection): { element: HTMLElement; sync(state: LayerState): void } {
   const strip = el('div', 'step-strip');
@@ -134,11 +134,11 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
     nav.append(press);
     return press;
   };
-  const step = (to: string) => void connection.request('layer.step', { layer: id, to }).catch(() => {});
+  const step = (to: string) => void store.step(connection, id, to).catch(() => {});
   const previous = button(t('Previous step'), 'previous', () => step('previous'));
   const play = button(t('Play the steps'), 'play', () => {
-    const playing = store.state.layers[id]?.step?.playing ?? false;
-    void connection.request('layer.play', { layer: id, playing: !playing }).catch(() => {});
+    const playing = store.item(id)?.step?.playing ?? false;
+    void store.play(connection, id, !playing).catch(() => {});
   });
   const next = button(t('Next step'), 'next', () => step('next'));
   play.classList.add('is-play');
@@ -157,22 +157,22 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
       const at = state.step;
       strip.hidden = !at || at.count === 0;
       if (!at || at.count === 0) return;
-      const sequence = Boolean(store.manifest(state.layer)?.sequence);
-      // The layer the slideshow shows now, for its name and its sub-steps' names.
+      const sequence = isShow(state);
+      // The member the slideshow shows now: its card is the slide's title, caption and source.
       const shown = sequence ? shownBy(store, id) : undefined;
-      const shownState = shown ? store.state.layers[shown] : undefined;
+      const shownState = shown ? store.item(shown) : undefined;
+      const card = shown ? (store.state.library?.layers[shown]?.card ?? store.state.library?.groups[shown]?.card) : undefined;
       const shownName = shownState ? (shownState.button?.name ? t(shownState.button.name) : (store.manifest(shownState.layer)?.name ?? '')) : '';
-      // A step's words come from the site (a slide's title) or from the layer (its own steps).
       const words = store.manifest((sequence ? shownState?.layer : state.layer) ?? state.layer);
       count.textContent = sequence ? t('{n} of {count}', { n: Math.min(at.index + 1, at.count), count: at.count }) : t('{n} of {count} shown', { n: at.index, count: at.count });
-      title.textContent = at.title ? say(at.title, words) : shownName;
+      title.textContent = card?.name ? say(card.name, words) : shownName;
       title.hidden = !title.textContent;
-      line.textContent = say(at.description ?? '', words);
+      line.textContent = say(card?.description ?? '', words);
       line.hidden = !line.textContent;
-      source.textContent = at.source ? t('Source: {source}', { source: at.source }) : '';
-      source.hidden = !at.source;
-      // Sub-steps: the slideshow mirrors the shown layer's; any other layer has its own.
-      const sub = sequence ? at.sub : { index: at.index, count: at.count };
+      source.textContent = card?.source ? t('Source: {source}', { source: card.source }) : '';
+      source.hidden = !card?.source;
+      // Its own steps: the slideshow mirrors the shown layer's; any other layer has its own.
+      const sub = sequence ? store.group(id)?.step?.own : { index: at.index, count: at.count };
       const names = (sequence ? shownState?.step?.titles : at.titles) ?? [];
       subs.hidden = !sub || sub.count === 0 || (sequence === false && names.length === 0);
       if (sub && sub.count > 0) {
@@ -184,7 +184,7 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
         });
         subs.replaceChildren(...items);
       }
-      previous.disabled = sequence ? at.index === 0 && (at.sub?.index ?? 0) === 0 && state.steps?.loop === false : at.index === 0;
+      previous.disabled = sequence ? at.index === 0 && (sub?.index ?? 0) === 0 && store.group(id)?.settings?.loop === false : at.index === 0;
       next.disabled = !sequence && at.index >= at.count;
       if (playing !== at.playing) {
         playing = at.playing;
@@ -197,19 +197,23 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
   };
 }
 
-/** The layer a slideshow shows now, or undefined. */
-function shownBy(store: Store, sequence: string): string | undefined {
-  return store.state.scene.find((other) => store.state.layers[other]?.shown_by === sequence);
+/** Whether a button is a slideshow (see `groupItem`). */
+const isShow = (state: LayerState) => state.layer === 'group:slideshow';
+
+/** The member a slideshow shows now, or undefined. */
+function shownBy(store: Store, show: string): string | undefined {
+  const group = store.group(show);
+  return group?.step ? group.members[group.step.index] : undefined;
 }
 
 /**
- * An item a visitor steers, such as a Magnifier's glass or a Reveal line, inside an open layer
- * (#658): its hero and controls show under the layer's, as the Lindholmen artwork had its glass.
+ * A reveal's drawing a visitor steers, such as a Magnifier's glass or a Reveal line, inside an
+ * open set (#658): its hero and controls show under the set's, as the Lindholmen artwork had its glass.
  */
 function steeredItem(store: Store, parent: string): string | undefined {
   return store.state.scene.find((other) => {
     const item = store.state.layers[other];
-    return item?.parent === parent && item.active && Boolean(store.manifest(item.layer)?.reveals);
+    return other !== parent && item?.by === parent && item.active && Boolean(item.shape_of);
   });
 }
 
@@ -279,13 +283,13 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
   return {
     element: zone,
     sync(state) {
-      const source = (store.manifest(state.layer)?.sequence ? shownBy(store, id) : undefined) ?? id;
+      const source = (isShow(state) ? shownBy(store, id) : undefined) ?? id;
       const from = source ? store.state.layers[source] : undefined;
       const shared = (from?.shared ?? {}) as { legend?: unknown; legend_highlight?: unknown; legend_shown?: unknown };
       const own = source ? legendRows(store, source) : [];
       // A layer of items with no legend of its own (an X-ray glass, a Reveal line, #637) shows its
       // items' legends, each under the item's name when more than one has rows.
-      const items = own.length > 0 || !source ? [] : store.state.scene.filter((other) => store.state.layers[other]?.parent === source);
+      const items = own.length > 0 || !source ? [] : store.state.scene.filter((other) => other !== source && store.state.layers[other]?.by === source);
       const parts = items.map((item) => ({ name: itemName(store, item), rows: legendRows(store, item) })).filter((part) => part.rows.length > 0);
       const rows =
         own.length > 0 || parts.length === 0
@@ -528,7 +532,7 @@ export function soundZone(id: string, store: Store, connection: Connection): { e
   return {
     element: zone,
     sync(state) {
-      const source = (store.manifest(state.layer)?.sequence ? shownBy(store, id) : undefined) ?? id;
+      const source = (isShow(state) ? shownBy(store, id) : undefined) ?? id;
       const from = store.state.layers[source];
       const list = (from?.shared as { sounds?: unknown } | undefined)?.sounds;
       const rows = Array.isArray(list) ? (list as SoundRow[]).filter((row) => row && typeof row.label === 'string' && Array.isArray(row.at)) : [];
@@ -642,14 +646,14 @@ export function guestZone(id: string, store: Store, connection: Connection): { e
   return {
     element: zone,
     sync(state) {
-      const shown = !state.active ? undefined : store.manifest(state.layer)?.sequence ? shownBy(store, id) : steeredItem(store, id);
+      const shown = !state.active ? undefined : isShow(state) ? shownBy(store, id) : steeredItem(store, id);
       if (guest?.id !== shown) {
         guest?.dispose();
         guest = shown ? build(shown) : undefined;
       }
       zone.hidden = !guest;
       // A steered item's glass stands in for the layer's own picture, so the glass gets the room (#658).
-      zone.toggleAttribute('data-steered', Boolean(guest && !store.manifest(state.layer)?.sequence));
+      zone.toggleAttribute('data-steered', Boolean(guest && !isShow(state)));
       guest?.sync();
     },
     dispose() {

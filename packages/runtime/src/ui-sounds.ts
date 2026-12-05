@@ -26,7 +26,7 @@ export function uiVolume(display: { sounds?: number } | null | undefined): numbe
 
 /** Whether a change of a layer's state is one a visitor made by pressing its button. */
 export function isPress(state: LayerState, previous: LayerState | undefined): boolean {
-  return state.active && previous !== undefined && !previous.active && !state.parent;
+  return state.active && previous !== undefined && !previous.active && !state.by;
 }
 
 let context: AudioContext | null = null;

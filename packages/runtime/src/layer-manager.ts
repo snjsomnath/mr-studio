@@ -1,6 +1,6 @@
 import { EngineClient, VoiceBed, clockControl, entityChanges, entityValues, hearsSound, layerRandom, onDataProblem, revealComplement, serviceClient, stepTransition, transitionGain } from '@mrstudio/sdk';
 import type { LayerView, RevealShape } from '@mrstudio/sdk';
-import type { Connection, DataProblem, EntityChange, EntitySet, LayerHealth, LayerManifest, LayerModule, LayerPlayHead, LayerState, PanelContext, Sender, StepTransitionKind, TableContext, TableHandlers, TablePlayHead, ToolInput } from '@mrstudio/sdk';
+import type { Connection, DataProblem, EntityChange, EntitySet, GroupState, LayerHealth, LayerManifest, LayerModule, LayerPlayHead, LayerState, PanelContext, Sender, StepTransitionKind, TableContext, TableHandlers, TablePlayHead, ToolInput } from '@mrstudio/sdk';
 
 import { Cues } from './cues.ts';
 import { describe, reportError } from './diagnostics.ts';
@@ -16,22 +16,11 @@ import type { Store } from './store.ts';
 import type { TableView } from './table.ts';
 
 /**
- * Part of the map at rest: a base or ambient layer, or a layer of the scene that site.json
- * starts on and gives no button, such as a Map data layer colouring the streets (#204).
- * Tools kept alongside the open layer (the phones' sketch) are not.
+ * Part of the map at rest: a layer in Base or At rest (docs/authoring-model.md). Tools kept
+ * alongside the open layer (the phones' sketch) are not: they stay on whatever opens.
  */
 export function isAtRest(manifest: LayerManifest, state: LayerState | undefined): boolean {
-  if (manifest.category === 'base' || manifest.category === 'ambient') return true;
-  return Boolean(state?.rest && !state.parent && !manifest.alongside);
-}
-
-/**
- * The order the table stacks the scene's layers in, bottom first: the scene's own order, except
- * that base maps always lie under everything else (#471), wherever the scene has them.
- */
-export function stackOrder(store: { state: { layers: Record<string, { layer: string } | undefined> }; manifest(id: string): LayerManifest | undefined }, scene: readonly string[]): string[] {
-  const base = (id: string) => store.manifest(store.state.layers[id]?.layer ?? '')?.category === 'base';
-  return [...scene.filter(base), ...scene.filter((id) => !base(id))];
+  return Boolean(state?.rest && !manifest.alongside);
 }
 
 interface Running {
@@ -46,13 +35,13 @@ interface Running {
 }
 
 /**
- * A sequence step coming in or going out (#43). `waiting` holds it until the step coming in
- * has started, so the old step stays on show while the new one loads; then both run the
- * transition of the new step together.
+ * A slide coming in or going out (#43). `waiting` holds it until the slide coming in has
+ * started, so the old slide stays on show while the new one loads; then both run the
+ * transition of the new slide together.
  */
 interface Fade {
   role: 'in' | 'out';
-  /** The sequence showing (or that showed) the layer. */
+  /** The slideshow showing (or that showed) the layer. */
   sequence: string;
   waiting: boolean;
   since: number;
@@ -297,14 +286,15 @@ export class LayerManager {
     this.view = view;
     this.engine = new EngineClient(connection);
     this.cues = new Cues(view);
-    view.setOrder(stackOrder(store, store.state.scene));
+    view.setOrder(store.state.scene);
     store.onLayer((id, state, previous) => this.sync(id, state, previous));
+    store.onGroup((id, state, previous) => this.groupChanged(id, state, previous));
     store.onRemoved((id) => {
       this.forget(id, false);
       this.stop(id);
       view.dropSlot(id);
     });
-    store.onScene((scene) => view.setOrder(stackOrder(store, scene)));
+    store.onScene((scene) => view.setOrder(scene));
     for (const id of store.state.scene) this.sync(id, store.layer(id), undefined);
     connection.on('layer.action', (p: { layer: string; action: string; participant?: Sender; words?: string }) =>
       this.running.get(p.layer)?.handlers.action?.(p.action, p.participant, p.words),
@@ -340,7 +330,7 @@ export class LayerManager {
         sound: state.sound,
         on: state.active,
         atRest: this.atRest(id),
-        place: state.volume,
+        place: state.place?.volume ?? undefined,
         loudness: module?.loudness?.(state.params),
       });
     }
@@ -348,63 +338,79 @@ export class LayerManager {
     this.sound.update(entries, { mix, open, idle: this.idle, muted: session.sound === false }, dt);
   }
 
-  /** A top-level `base` or `ambient` layer, or one site.json starts on without a button: part of the map at rest. */
+  /** A layer in Base or At rest: part of the map at rest. */
   private atRest(id: string): boolean {
     const state = this.store.state.layers[id];
     const manifest = state ? this.store.manifest(state.layer) : undefined;
-    return Boolean(state && manifest && !state.parent && isAtRest(manifest, state));
+    return Boolean(state && manifest && isAtRest(manifest, state));
   }
 
-  /** A layer opened from the controller: on, top-level, not part of the map at rest and not a tool kept alongside. */
+  /** A layer opened over the map: on, from the controller or by a group, not part of the map at rest and not a tool kept alongside. */
   private opensOver(id: string): boolean {
     const state = this.store.state.layers[id];
     const manifest = state ? this.store.manifest(state.layer) : undefined;
-    return Boolean(state?.active && manifest && !state.parent && !manifest.alongside && !isAtRest(manifest, state));
+    return Boolean(state?.active && manifest && !manifest.alongside && !isAtRest(manifest, state));
   }
 
   /**
    * Whether the map at rest's layer `id` steps aside for an open layer (#300). Any open layer turns
    * the map's life off (traffic, street life, lights, trees), as the Chalmers demo did; the base map
-   * stays under it for context. A layer that hides the map at rest (the slideshow, #205) turns the
-   * base map off too.
+   * stays under it for context. A layer that covers the map turns Base off too.
    */
   private hiddenAtRest(id: string): boolean {
     if (!this.atRest(id)) return false;
     const open = this.store.state.scene.filter((other) => other !== id && this.opensOver(other));
     if (open.length === 0) return false;
     if (open.some((other) => this.hidesMap(other))) return true;
-    return this.store.manifest(this.store.state.layers[id]!.layer)?.category !== 'base';
+    return this.store.state.layers[id]?.rest !== 'base';
   }
 
   /**
-   * Whether the open layer `id` turns the base map off. A slideshow does, unless the step it shows
-   * now is a layer of the scene, such as a Magnifier X-ray or a custom layer: that keeps the map
-   * under it, as it does when opened from its own button (#551). Pictures, videos and web maps
-   * (`media` layers) still show on their own.
+   * Whether the open layer `id` turns Base off: it covers the map (its own flag), or it is a
+   * picture, a video or a web map (`media`), which shows on its own (#551).
    */
   private hidesMap(id: string): boolean {
     const state = this.store.state.layers[id];
-    if (!state || !this.store.manifest(state.layer)?.hidesAtRest) return false;
-    if (!state.steps?.sequence?.length) return true;
-    const shown = Object.values(this.store.state.layers).filter((l) => l.shown_by === id && l.active);
-    if (shown.length > 0) return shown.some((l) => this.store.manifest(l.layer)?.category === 'media');
-    // Nothing on show yet, as when the slideshow has just opened: the map stays until the step it
-    // is about to show turns out to be a picture, so a tour of layers starts from the map, not black (#592).
-    const next = state.steps.sequence[state.step?.index ?? 0];
-    const target = next ? this.store.state.layers[next.layer] : undefined;
-    return !target || this.store.manifest(target.layer)?.category === 'media';
+    if (!state) return false;
+    if (state.covers_map) return true;
+    const manifest = this.store.manifest(state.layer);
+    return manifest?.category === 'media' || Boolean(manifest?.hidesAtRest);
   }
 
   private applyIntensity(id: string): void {
-    this.view.setIntensity(id, (this.store.state.layers[id]?.intensity ?? 1) * (this.gains.get(id) ?? 1));
+    const state = this.store.state.layers[id];
+    const opacity = state?.place?.opacity ?? 1;
+    this.view.setIntensity(id, (state?.intensity ?? 1) * opacity * (this.gains.get(id) ?? 1));
   }
 
-  /** The step coming in to `sequence` has started (or failed to): it and the step going out run their transition. */
+  /** The transition into the slide slideshow `id` shows now (or the default, once it closed). */
+  private transitionOf(id: string): { kind: StepTransitionKind; seconds: number } {
+    const show = this.store.group(id);
+    return stepTransition(show, show?.active ? show.step?.index : undefined);
+  }
+
+  /** The slideshow showing layer `state`, if a slideshow shows it. */
+  private slideshowOf(state: LayerState | undefined): string | undefined {
+    const by = state?.by;
+    return by && this.store.group(by)?.kind === 'slideshow' ? by : undefined;
+  }
+
+  /** The slide coming in to `sequence` has started (or failed to): it and the slide going out run their transition. */
   private entered(id: string): void {
     const fade = this.fades.get(id);
     if (!fade || fade.role !== 'in' || !fade.waiting) return;
-    const sequence = this.store.state.layers[fade.sequence];
-    this.run(fade.sequence, stepTransition(sequence?.steps, sequence?.step?.index));
+    this.run(fade.sequence, this.transitionOf(fade.sequence));
+  }
+
+  /** A group opened, moved on or changed: a slideshow's slides fetch ahead, a reveal clips its members again. */
+  private groupChanged(id: string, state: GroupState, previous: GroupState | undefined): void {
+    if (state.kind === 'slideshow' && state.active && !previous?.active) this.prefetch(state);
+    if (state.kind === 'reveal' && JSON.stringify(state.settings?.top) !== JSON.stringify(previous?.settings?.top)) {
+      for (const member of this.itemsOf(id)) {
+        const clip = this.clipOf(member, id);
+        if (clip !== undefined) this.view.setClip(member, clip);
+      }
+    }
   }
 
   /** Starts the transition for every step of `sequence` that waits for one. */
@@ -431,12 +437,11 @@ export class LayerManager {
     this.applyIntensity(id);
     // Off: any trouble it had is over (the host forgets it too).
     if (!state.active) this.forget(id, false);
-    // A slideshow's step changing between a picture and a scene layer changes the base map too (#551).
-    if (!this.atRest(id) && (Boolean(state.active) !== Boolean(previous?.active) || state.shown_by !== previous?.shown_by)) {
+    // A slide changing between a picture and a layer of the table changes Base too (#551).
+    if (!this.atRest(id) && (Boolean(state.active) !== Boolean(previous?.active) || state.by !== previous?.by)) {
       // The map at rest steps aside while a layer is open and comes back when it closes.
       for (const other of this.store.state.scene) if (other !== id && this.atRest(other)) this.sync(other, this.store.layer(other), this.store.layer(other));
     }
-    if (state.active && !previous?.active && !state.parent && this.store.manifest(state.layer)?.sequence) this.prefetch(state);
     const running = this.running.get(id);
     const active = state.active && !this.hiddenAtRest(id);
     const fade = this.fades.get(id);
@@ -450,18 +455,20 @@ export class LayerManager {
     const trouble = this.trouble.get(id);
     if (active && !running && (!trouble || trouble.paused)) {
       if (trouble) trouble.paused = false;
-      if (state.shown_by) {
-        // A step of a sequence comes in from nothing, then fades up once it has started.
-        this.fades.set(id, { role: 'in', sequence: state.shown_by, waiting: true, since: performance.now(), kind: 'cut', seconds: 0, t: 0 });
+      const show = this.slideshowOf(state);
+      if (show) {
+        // A slide comes in from nothing, then fades up once it has started.
+        this.fades.set(id, { role: 'in', sequence: show, waiting: true, since: performance.now(), kind: 'cut', seconds: 0, t: 0 });
         this.gains.set(id, 0);
         this.applyIntensity(id);
       }
       void this.start(id);
     } else if (!active && running) {
       if (fade?.role === 'out') return;
-      if (previous?.shown_by) {
-        // A step going out stays on show until the next one has started, then fades with it.
-        const out: Fade = { role: 'out', sequence: previous.shown_by, waiting: true, since: performance.now(), kind: 'cut', seconds: 0, t: 0 };
+      const show = this.slideshowOf(previous);
+      if (show) {
+        // A slide going out stays on show until the next one has started, then fades with it.
+        const out: Fade = { role: 'out', sequence: show, waiting: true, since: performance.now(), kind: 'cut', seconds: 0, t: 0 };
         this.fades.set(id, out);
         const coming = [...this.fades.values()].find((f) => f.role === 'in' && f.sequence === out.sequence && !f.waiting);
         if (coming) this.run(out.sequence, { kind: coming.kind, seconds: coming.seconds });
@@ -477,11 +484,6 @@ export class LayerManager {
       }
       const revealed = state.step?.index ?? 0;
       if (revealed !== (previous?.step?.index ?? 0)) this.guard(id, () => running.handlers.step?.(revealed));
-      // Moved between the surface and the stack underneath (#606): clipped the other way.
-      if (state.stack !== previous?.stack && state.parent) {
-        const clip = this.clipOf(id, state.parent);
-        if (clip !== undefined && this.revealedBy(id) !== null) this.view.setClip(id, clip);
-      }
     }
   }
 
@@ -519,16 +521,15 @@ export class LayerManager {
     return tool?.cue !== false;
   }
 
-  /** A sequence opened: its steps' layers fetch what they will show, one after another (#42). */
-  private prefetch(sequence: LayerState): void {
-    const steps = sequence.steps?.sequence ?? [];
+  /** A slideshow opened: its slides' layers fetch what they will show, one after another (#42). */
+  private prefetch(show: GroupState): void {
     void (async () => {
-      for (const step of steps) {
-        const target = this.store.state.layers[step.layer];
+      for (const member of show.members) {
+        const target = this.store.state.layers[member];
         const module = target ? (layerModule(target.layer) as LayerModule | undefined) : undefined;
         if (!target || !module?.prefetch) continue;
         try {
-          await module.prefetch(this.store.state.site, { ...target.params, ...step.params });
+          await module.prefetch(this.store.state.site, target.params);
         } catch {
           // The layer reports its own problem when it is shown.
         }
@@ -536,36 +537,41 @@ export class LayerManager {
     })();
   }
 
-  /** Whether an instance is an item of a revealing layer, so the runtime clips what it draws. */
+  /**
+   * The drawing (lens or line) of the reveal showing layer `id`, so the runtime clips what it
+   * draws; null for a layer no reveal shows. The drawing has the reveal's id.
+   */
   private revealedBy(id: string): string | null {
-    const parent = this.store.state.layers[id]?.parent;
-    const state = parent ? this.store.state.layers[parent] : undefined;
-    return parent && state && this.store.manifest(state.layer)?.reveals ? parent : null;
+    const by = this.store.state.layers[id]?.by;
+    if (!by || by === id || this.store.group(by)?.kind !== 'reveal') return null;
+    return this.store.state.layers[by]?.shape_of === by ? by : null;
   }
 
   /**
-   * Where an item of a revealing layer shows: its own shape if the layer gave it one, else the
-   * layer's shape for the stack underneath and everywhere else for the surface stack (#606).
-   * `undefined` while the layer has set no shape yet.
+   * Where a member of a reveal shows: its own shape if the drawing gave it one, else inside the
+   * shape, or outside it for the member the reveal puts on top (#606). `undefined` while the
+   * drawing has set no shape yet.
    */
-  private clipOf(id: string, parent: string): RevealShape | null | undefined {
+  private clipOf(id: string, drawing: string): RevealShape | null | undefined {
     if (this.itemReveals.has(id)) return this.itemReveals.get(id) ?? null;
-    if (!this.reveals.has(parent)) return undefined;
-    const shape = this.reveals.get(parent) ?? null;
-    return this.store.state.layers[id]?.stack === 1 ? revealComplement(shape) : shape;
+    if (!this.reveals.has(drawing)) return undefined;
+    const shape = this.reveals.get(drawing) ?? null;
+    return this.store.group(drawing)?.settings?.top === id ? revealComplement(shape) : shape;
   }
 
-  /** A revealing layer set its shape: its items show only inside it, the surface stack outside. */
-  private reveal(parent: string, shape: RevealShape | null): void {
-    this.reveals.set(parent, shape);
-    for (const id of this.store.state.scene) {
-      if (this.store.state.layers[id]?.parent === parent && !this.itemReveals.has(id)) this.view.setClip(id, this.clipOf(id, parent) ?? null);
+  /** A reveal's drawing set its shape: its members show only inside it, the one on top outside. */
+  private reveal(drawing: string, shape: RevealShape | null): void {
+    this.reveals.set(drawing, shape);
+    for (const id of this.itemsOf(drawing)) {
+      if (!this.itemReveals.has(id) && this.store.state.scene.includes(id)) this.view.setClip(id, this.clipOf(id, drawing) ?? null);
     }
   }
 
-  /** The items of a layer, in the order site.json lists them. */
-  private itemsOf(parent: string): string[] {
-    return Object.keys(this.store.state.layers).filter((id) => this.store.state.layers[id]?.parent === parent);
+  /** The layers a reveal's drawing shows, in the order of the reveal's members. */
+  private itemsOf(drawing: string): string[] {
+    const group = this.store.group(drawing);
+    if (group?.kind !== 'reveal') return [];
+    return group.members.filter((m) => m in this.store.state.layers);
   }
 
   /** A revealing layer gave one of its items a shape of its own, or handed it back (`undefined`). */
@@ -670,7 +676,7 @@ export class LayerManager {
       },
       steps: {
         define: (count, titles) => {
-          this.connection.request('layer.substeps', { layer: id, count, titles }).catch((error) => console.warn(`[${id}] sub-steps`, error));
+          this.connection.request('layer.steps', { layer: id, count, titles }).catch((error) => console.warn(`[${id}] sub-steps`, error));
         },
         get revealed() {
           return store.state.layers[id]?.step?.index ?? 0;
@@ -800,8 +806,7 @@ export class LayerManager {
       this.gains.delete(id);
       // A step that never came in lets the step going out go anyway.
       if (fade.role === 'in' && fade.waiting) {
-        const sequence = this.store.state.layers[fade.sequence];
-        this.run(fade.sequence, stepTransition(sequence?.steps, sequence?.step?.index));
+        this.run(fade.sequence, this.transitionOf(fade.sequence));
       }
     }
     const running = this.running.get(id);
@@ -930,10 +935,9 @@ export class LayerManager {
   private stepFades(dt: number, now: number): void {
     for (const [id, fade] of this.fades) {
       if (fade.waiting) {
-        // Going out with nothing coming in: the slideshow closed, or the next step is slow to start.
-        const sequence = this.store.state.layers[fade.sequence];
-        if (fade.role === 'out' && (!sequence?.active || now - fade.since > WAIT_FOR_NEXT_MS)) {
-          this.run(fade.sequence, stepTransition(sequence?.steps, sequence?.active ? sequence.step?.index : undefined));
+        // Going out with nothing coming in: the slideshow closed, or the next slide is slow to start.
+        if (fade.role === 'out' && (!this.store.group(fade.sequence)?.active || now - fade.since > WAIT_FOR_NEXT_MS)) {
+          this.run(fade.sequence, this.transitionOf(fade.sequence));
         }
         continue;
       }
