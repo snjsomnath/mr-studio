@@ -168,6 +168,17 @@ Rules for the code:
 4. **Needs are declared.** An analysis or layer that needs known data says so in its manifest; the editor, the readiness check and the MCP server read the same list.
 5. **Settings of the place live on the member,** in `place`, never on the layer.
 
+## Building it
+
+The move is a breaking change: `site.json` becomes format 4, host requests and MCP tools are renamed, and the editor is rebuilt around the model. MR Studio has no users yet, so there is no compatibility layer, only a converter for the existing tables.
+
+- The work happens on the long-lived branch **`authoring-model`**, cut from main on 2026-12-05. Main keeps taking bug fixes and releases as usual; nothing on `authoring-model` is released until the branch merges to main as a whole.
+- Every pull request goes to `authoring-model`, not main, and is one step of the port.
+- **Every pull request updates the docs and the MCP server for what it changes,** in the same pull request: the contracts (site.md, layer.md, session.md, present.md), the guide pages, docs/MCP.md and packages/mcp. `scripts/check-docs.mjs` must pass on every pull request, so the branch is always consistent with itself.
+- Every pull request still adds its `changes/` note; they all go out in the release made when the branch merges.
+- Main is merged into `authoring-model` regularly (at least after each main release), so fixes reach the branch and the final merge stays small.
+- The converter for the Chalmers, Lindholmen and Universeum tables lands on the branch before it merges, and those tables are checked on it.
+
 ## Where today differs
 
 Status on main at 0.86.0. Each line is a gap to close.
