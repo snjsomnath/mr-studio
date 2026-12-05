@@ -516,7 +516,7 @@ test.describe('editor', () => {
     await dialog.getByRole('option', { name: /^Something else/ }).click();
     await dialog.getByLabel('Name of the dataset').fill('districts');
     const chooser = page.waitForEvent('filechooser');
-    await dialog.getByRole('button', { name: 'Choose a file' }).first().click();
+    await dialog.getByRole('button', { name: 'Choose files' }).first().click();
     await (await chooser).setFiles(path.join(kit, 'zones.geojson'));
     const columns = page.locator('.im-columns');
     await columns.locator('.im-column[data-column="zone"][data-role="id"]').waitFor();

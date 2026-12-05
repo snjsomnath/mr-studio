@@ -21,7 +21,7 @@ test.describe('import and new tables', () => {
     await dialog.getByLabel('File for the dataset').setInputFiles(path.join(kit, 'places.geojson'));
     await dialog.locator('.im-map .im-map-table').waitFor();
     assert.equal(await dialog.locator('.im-map-data circle').count(), 6);
-    await dialog.getByRole('button', { name: /^Add (to|and show on) the table$/ }).click();
+    await dialog.getByRole('button', { name: 'Add to the library' }).click();
     await adder.waitForFunction(() => !document.querySelector('dialog.im-dialog'));
     await adder.locator('.ed-tree .ed-row[data-context="home"]').waitFor();
     assert.deepEqual(studio.saved().data.places, { source: 'file', path: 'data/places.geojson' });

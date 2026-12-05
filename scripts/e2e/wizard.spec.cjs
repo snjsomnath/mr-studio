@@ -48,7 +48,7 @@ test.describe('setup guide', () => {
     await guide.getByLabel('File for Trees').setInputFiles(path.join(studio.site, 'data', 'trees.geojson'));
     await guide.locator('.wz-place[data-target="trees"] .wz-summary', { hasText: /trees/ }).waitFor();
     await studio.shot(guide, 'wizard-place');
-    await guide.getByRole('button', { name: 'Add to the table' }).click();
+    await guide.getByRole('button', { name: 'Add to the library' }).click();
     // Every surface starts again with the new data, and the guide comes back where it was.
     await guide.waitForFunction(() => !document.querySelector('.wz-report') && document.querySelector('.wz h2')?.textContent === 'Data');
     await guide.locator('.wz-place[data-target="trees"] .wz-state', { hasText: 'On the table' }).waitFor();
@@ -64,7 +64,7 @@ test.describe('setup guide', () => {
     await guide.getByLabel('File for Buildings', { exact: true }).setInputFiles(path.join(studio.site, 'data', 'trees.geojson'));
     const buildings = guide.locator('.wz-place[data-target="buildings"]');
     await buildings.locator('.wz-issue.is-blocker').waitFor();
-    assert.equal(await buildings.getByRole('button', { name: 'Add to the table' }).isDisabled(), true);
+    assert.equal(await buildings.getByRole('button', { name: 'Add to the library' }).isDisabled(), true);
     await buildings.getByRole('button', { name: 'Cancel' }).click();
   });
 
@@ -78,7 +78,7 @@ test.describe('setup guide', () => {
     await ground.locator('.wz-issue.is-blocker', { hasText: /table/ }).waitFor();
     // The code stays in reach, to try another.
     assert.equal(await guide.getByLabel('EPSG code of the file').inputValue(), '3006');
-    assert.equal(await ground.getByRole('button', { name: 'Add to the table' }).isDisabled(), true);
+    assert.equal(await ground.getByRole('button', { name: 'Add to the library' }).isDisabled(), true);
     await ground.getByRole('button', { name: 'Cancel' }).click();
   });
 
