@@ -14,6 +14,7 @@ pub(super) fn video(target: &Target, bytes: &[u8], found: crate::video::Video) -
             content: None,
             terrain_crs: None,
             flatten: false,
+            variant: None,
             file: None,
         };
     };
@@ -71,6 +72,7 @@ pub(super) fn video(target: &Target, bytes: &[u8], found: crate::video::Video) -
         content: Some(bytes.to_vec()),
         terrain_crs: None,
         flatten: false,
+        variant: None,
         file: Some(format!("data/{name}.{}", found.format)),
     }
 }
@@ -93,6 +95,7 @@ pub(super) fn drawing(site: &Site, target: &Target, text: &str, mut issues: Vec<
         content: None,
         terrain_crs: None,
         flatten: false,
+        variant: None,
         file: None,
     };
     let Target::Data(name) = target else {
@@ -152,6 +155,7 @@ pub(super) fn drawing(site: &Site, target: &Target, text: &str, mut issues: Vec<
         content: Some(plan.svg.into_bytes()),
         terrain_crs: None,
         flatten: false,
+        variant: None,
         file: Some(format!("data/{name}.svg")),
     }
 }

@@ -3,7 +3,7 @@
 // behaviour.
 import type { MediaKind } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
-import { customFromDataset, datasetShapes, describeShapes, layerFromImport, newCustomLayer, vectorDatasets } from './builder.ts';
+import { customFromDataset, datasetShapes, describeShapes, newCustomLayer, vectorDatasets } from './builder.ts';
 import { openGallery } from './gallery.ts';
 import type { GallerySection } from './gallery.ts';
 import { ACCEPT, kindOf, mediaChanged, mediaItems, routeOf } from '../media.ts';
@@ -72,12 +72,14 @@ export async function takeMedia(ed: Editor, files: File[]): Promise<MediaItem | 
     placing.set(picture, [b.west, b.south, b.east, b.north].map(Number).join(', '));
     files = files.filter((f) => f !== side);
   }
+  // Map data, tables, rasters and drawings come in through Add data, all of them in one go.
+  const datasets = files.filter((f) => routeOf(f.name) === 'dataset');
+  if (datasets.length) {
+    addData(ed, datasets);
+    return null;
+  }
   for (const file of files) {
     const route = routeOf(file.name);
-    if (route === 'dataset') {
-      addData(ed, file);
-      return null;
-    }
     if (route === 'model') {
       // A model is set on the ground and fitted to the buildings: Insert › 3D model's dialog.
       openDialog(ed, 'model');
@@ -101,7 +103,7 @@ export async function takeMedia(ed: Editor, files: File[]): Promise<MediaItem | 
 }
 
 /** The Add data dialog: the same importer as "Your place", with the kind of data left to the author. */
-export function addData(ed: Editor, file?: File, replace?: string, tab: 'file' | 'web' = 'file'): void {
+export function addData(ed: Editor, files: File[] = [], replace?: string, tab: 'file' | 'web' = 'file'): void {
   const dialog = el('dialog', 'im-dialog is-add-data');
   dialog.ariaLabel = 'Add data';
   const head = el('header', 'im-dialog-head');
@@ -110,31 +112,20 @@ export function addData(ed: Editor, file?: File, replace?: string, tab: 'file' |
   close.ariaLabel = 'Close';
   close.addEventListener('click', () => dialog.close());
   head.append(el('h2', undefined, 'Add data'), close);
-  /** Adds the layer that shows a file just brought in, set to that file. */
-  const showWith = async (id: string, params: Record<string, unknown>) => {
-    const manifest = ed.store.manifests.find((m) => m.id === id);
-    if (manifest) {
-      await add(ed, manifest, undefined, params);
-    }
-    dialog.close();
-  };
+  // Bringing data in fills the library and never makes a layer (#1027): New layer does, from it.
   const importer = new Importer({
     site: () => ed.store.state.site,
     hold: (on) => ed.hold(on),
     cancel: () => dialog.close(),
-    // Coloured as it came in (#94): the data gets a layer of its own on the table.
-    showAs: async (layer) => {
-      await layerFromImport(ed.builderHost(), layer);
+    added: (names) => {
+      const what = names.length === 1 ? names[0] : `${names.length} datasets`;
+      ed.history.notify(`Added ${what} to the library`, 'Make a layer from it with New layer, or find it in the Library.');
       dialog.close();
     },
-    // A plan drawing (#193): a Masterplan layer that reveals it phase by phase.
-    showPlan: (dataset) => showWith('plan', { dataset }),
-    // A video (#194): a Video walk that plays it on the controller.
-    showVideo: (dataset) => showWith('walkthrough', { video: dataset }),
   });
   // One way to bring data in (#841): a file, or a web address that changes (a data feed, #820).
   const fileBody = el('div', 'im-tab-body');
-  fileBody.append(el('p', 'wz-lead', 'Bring a file into the table, or fetch it from OpenStreetMap. It is copied into the table and stays on this computer.'), importer.element);
+  fileBody.append(el('p', 'wz-lead', 'Bring files into the table’s library, or fetch them from OpenStreetMap. They are copied into the table. Make layers from them with New layer.'), importer.element);
   let webBody: HTMLElement | null = null;
   const tabs = el('div', 'lb-tabs im-tabs');
   tabs.setAttribute('role', 'tablist');
@@ -161,9 +152,10 @@ export function addData(ed: Editor, file?: File, replace?: string, tab: 'file' |
     tabs.append(b);
   }
   dialog.append(head, tabs, holder);
-  show(file || replace ? 'file' : tab);
-  // From Add media: the file is already chosen, and its kind guessed from its name.
-  if (file) importer.takeFile(file);
+  show(files.length || replace ? 'file' : tab);
+  // From Add media: the files are already chosen, each one's kind guessed from its name, and
+  // they come in one after another.
+  if (files.length) importer.takeFiles(files);
   // From the Data list (#52): a new file under the same name.
   if (replace) importer.replacing(replace);
   dialog.addEventListener('close', () => dialog.remove());

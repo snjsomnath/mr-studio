@@ -14,7 +14,7 @@ pub mod label;
 pub mod layer;
 mod placement;
 
-pub use data::{Data, DataSource};
+pub use data::{Cells, Data, DataSource, Height, Keep, STOREY_M};
 pub use group::{Group, GroupKind, Member, Place, TableTime};
 pub use known::{KnownKind, Needs, Unmet};
 pub use label::{Label, TopItem};

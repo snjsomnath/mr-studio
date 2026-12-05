@@ -391,16 +391,11 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
       if (cells > 64e6) err('scene.cell_m', `gives ${Math.round(cells / 1e6)} million cells, more than the app can hold; use a larger cell or show less ground`);
       else if (cells > 4_000_000) warn('scene.cell_m', `gives ${cells.toLocaleString('en')} cells; above about 4 million, kernels slow down. Use a larger cell`);
     }
-    for (const key of ['buildings', 'terrain', 'trees'] as const) {
-      const src = s[key];
-      if (!src) continue;
-      if (typeof src.path !== 'string') err(`scene.${key}.path`, 'is required');
-      else if (dir) {
-        if (!inside(dir, src.path)) err(`scene.${key}.path`, 'must stay inside the site folder');
-        else if (!existsSync(join(dir, src.path))) err(`scene.${key}.path`, `${src.path} does not exist yet`);
-      }
+    for (const key of ['buildings', 'terrain', 'trees', 'water'] as const) {
+      if (typeof (s as unknown as Record<string, { path?: unknown } | undefined>)[key]?.path === 'string')
+        err(`scene.${key}.path`, `the file is known data in the library now: data.${key} { "source": "file", "path", "known": "${key}" }; run \`mrstudio convert\``);
     }
-    if (!s.buildings) note('scene.buildings', 'no buildings yet: kernels such as sunlight and wind will see a flat, empty site. Add GeoJSON footprints with a height property.');
+    if (!knownOfSite(manifest).has('buildings')) note('data', 'no known buildings yet: kernels such as sunlight and wind will see a flat, empty site. Add GeoJSON footprints with heights (add_files, target buildings).');
   }
 
   const bg = manifest.basemap?.background;
@@ -418,7 +413,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     if ((manifest as unknown as Record<string, unknown>)[old] !== undefined) err(old, `'${old}' is from site format 3; run \`mrstudio convert <table folder>\``);
   }
   const data = manifest.data && typeof manifest.data === 'object' && !Array.isArray(manifest.data) ? manifest.data : {};
-  const siteData = new Set([...Object.keys(data), ...(['buildings', 'trees', 'terrain', 'mesh'] as const).filter((k) => manifest.scene?.[k])]);
+  const siteData = new Set([...Object.keys(data), ...knownOfSite(manifest), ...(manifest.scene?.mesh ? ['mesh'] : [])]);
   for (const [id, d] of Object.entries(data)) {
     const at = `data.${id}`;
     if (!ID.test(id) && !/^[a-z0-9_-]{1,40}$/.test(id)) err(at, 'a data id is lowercase letters, digits, dashes and underscores');
@@ -436,6 +431,13 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     if (d.source === 'feed' && !d.feed) err(`${at}.feed`, 'a feed needs its source and mapping (add_feed writes them)');
     if (d.source === 'service' && !d.wms && !d.tiles) err(at, 'a map service needs wms { url, layers } or tiles');
     if (d.wms !== undefined && d.wms !== null && !(typeof d.wms.url === 'string' && /^https?:\/\//.test(d.wms.url) && typeof d.wms.layers === 'string')) err(`${at}.wms`, 'needs an http(s) url and the names of its layers');
+    if (d.variant != null && !d.known) err(`${at}.variant`, 'a variant is a version of known data; say which kind with "known"');
+    if (d.height != null && d.known !== 'buildings' && d.known !== 'trees') err(`${at}.height`, 'is for known buildings and trees: { "column" } or { "storeys" } or { "metres" }');
+    if (d.keep != null && d.source !== 'visitors') err(`${at}.keep`, 'is for data visitors make ("visit" or "always")');
+  }
+  for (const [kind, id] of Object.entries(manifest.known ?? {})) {
+    if (!data[id as string]) err(`known.${kind}`, `'${id}' is not in the library`);
+    else if (data[id as string]!.known !== kind) err(`known.${kind}`, `'${id}' is not known ${kind}`);
   }
   // Params that name a file or dataset (controls with "media"): the file must be there (#321).
   const checkMediaParams = (layer: LayerEntry, params: Record<string, unknown>, at: string) => {

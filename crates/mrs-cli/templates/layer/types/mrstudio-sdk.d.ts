@@ -189,6 +189,10 @@ declare module "@mrstudio/sdk/site-types" {
         scene: SceneSpec;
         /** The table's library: every dataset, by id (docs/authoring-model.md, "Data"). */
         data?: Record<string, Data>;
+        /** Which dataset is in use for each kind of known data that has more than one version:
+         * `{ "buildings": "buildings-2035" }`. A kind left out uses its only dataset, or the one
+         * without a variant. */
+        known?: Record<string, string>;
         basemap?: Basemap;
         /** Every layer, by id. Each is defined once; everything else refers to it by id. */
         layers?: Record<string, Layer>;
@@ -288,13 +292,15 @@ declare module "@mrstudio/sdk/site-types" {
     /** The opening's length (present.md, Opening): how long the build lasts. */
     export type IntroLength = 'short' | 'normal' | 'long';
     export interface SceneSpec {
+        /** Metres per cell of the scene's grid. */
         cell_m: number;
-        buildings?: Buildings | null;
-        terrain?: Terrain | null;
+        /** How known buildings are baked. Their file is the library's known `buildings`. */
+        buildings?: Buildings;
+        /** How known terrain is baked. */
+        terrain?: Terrain;
         mesh?: Mesh | null;
-        trees?: Trees | null;
-        /** Water: a river, a lake, the sea (#343). Cool ground for thermal comfort, and a sink for stormwater. */
-        water?: Water | null;
+        /** How known trees are baked. */
+        trees?: Trees;
         /** Buildings around the table that only shape the wind (#488): footprints reaching past the
          * table's edge. Nothing draws them. */
         context?: WindContext | null;
@@ -303,23 +309,14 @@ declare module "@mrstudio/sdk/site-types" {
          * as OpenStreetMap surfaces; `[]` reads none. */
         surfaces?: SurfaceSource[] | null;
     }
+    /** How the scene bakes the table's known buildings (the library's `known` data holds the file). */
     export interface Buildings {
-        path: string;
-        height_property?: string;
-        default_height_m?: number;
         /** Whether the footprints are raised into the top surface. Turn off when a mesh
          * provides the building shapes and the footprints are only drawn. */
         extrude?: boolean;
     }
-    /** Ground elevation. Either a GeoTIFF (`.tif`, `.tiff`), placed by its own georeference,
-     * or raw little-endian f32 elevations covering the extent, row 0 at the top, which
-     * need `width` and `height`. */
+    /** How the scene bakes the table's known terrain. */
     export interface Terrain {
-        path: string;
-        width?: number | null;
-        height?: number | null;
-        /** `EPSG:<code>` of a GeoTIFF that does not name its coordinate system itself. */
-        crs?: string | null;
         /** The terrain has the buildings raised in it (a surface model, #344): the ground under each
          * footprint, and one cell around it, is set back to the ground beside it when baking. */
         flatten_buildings?: boolean;
@@ -350,17 +347,9 @@ declare module "@mrstudio/sdk/site-types" {
     }
     /** The up axis of a mesh file. */
     export type Up = 'z' | 'y';
+    /** How the scene bakes the table's known trees. */
     export interface Trees {
-        path: string;
-        height_property?: string;
-        default_height_m?: number;
         crown_radius_m?: number;
-    }
-    /** Where the water is: GeoJSON polygons, or a GeoTIFF mask (cells above 0.5 are water). */
-    export interface Water {
-        path: string;
-        /** `EPSG:<code>` of a GeoTIFF mask that does not name its coordinate system itself. */
-        crs?: string | null;
     }
     /** Footprints around the table, for the wind kernel only (#488). */
     export interface WindContext {
@@ -402,6 +391,20 @@ declare module "@mrstudio/sdk/site-types" {
         tiles?: string | null;
         /** Which kind of known data it is, when the table knows what its content means. */
         known?: KnownKind | null;
+        /** For known data with more than one version: which one this is, such as `2035`. The
+         * site's `known` picks the version in use. */
+        variant?: string | null;
+        /** For known buildings and trees: where each one's height comes from. */
+        height?: Height | null;
+        /** `EPSG:<code>` of a GeoTIFF that does not name its coordinate system itself. */
+        crs?: string | null;
+        /** For raw little-endian f32 terrain (`.f32`): its columns and rows, covering the extent,
+         * row 0 at the top. A GeoTIFF carries its own size and place. */
+        cells?: Cells | null;
+        /** It stays on this computer: never in a shared table, a copy or a recording's export. */
+        local?: boolean;
+        /** For `visitors`: how long what visitors make is kept. Default `always`. */
+        keep?: Keep | null;
         /** For `analysis`: the calculation that makes it and its settings. */
         analysis?: Analysis | null;
         /** Who made it, shown by every layer that draws it. */
@@ -502,6 +505,24 @@ declare module "@mrstudio/sdk/site-types" {
     }
     /** A kind of known data. */
     export type KnownKind = 'buildings' | 'terrain' | 'trees' | 'streets' | 'walkways' | 'water' | 'table';
+    /** Where each building's or tree's height comes from. With none of the three, a column named
+     * `height`, else the kind's usual height (12 m a building, 8 m a tree). */
+    export interface Height {
+        /** The column with each one's height in metres. */
+        column?: string | null;
+        /** Or the column with each building's storeys (OpenStreetMap's `building:levels`), at
+         * [`STOREY_M`] each. */
+        storeys?: string | null;
+        /** The height, in metres, of one that has none in its column, or of every one when there is no column. */
+        metres?: number | null;
+    }
+    /** The size of a raw grid of values. */
+    export interface Cells {
+        columns: number;
+        rows: number;
+    }
+    /** How long visitor data is kept. */
+    export type Keep = 'visit' | 'always';
     /** A calculation the engine runs on known data (sunlight, wind, stormwater). */
     export interface Analysis {
         kind: string;

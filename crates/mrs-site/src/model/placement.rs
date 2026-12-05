@@ -100,13 +100,8 @@ pub fn place(site: &Site, file: Option<(&str, &[u8])>, placement: &ModelPlacemen
         entry["ground_tolerance_m"] = json!(tolerance);
     }
     document["scene"]["mesh"] = entry;
-    if let (Some(extrude), true) = (p.extrude, document["scene"]["buildings"].is_object()) {
-        let buildings = document["scene"]["buildings"].as_object_mut().expect("object");
-        if extrude {
-            buildings.remove("extrude");
-        } else {
-            buildings.insert("extrude".into(), json!(false));
-        }
+    if let Some(extrude) = p.extrude {
+        set_extrude(&mut document, extrude);
     }
     write_atomically(&manifest_path, &(serde_json::to_string_pretty(&document).map_err(parse)? + "\n"))?;
     match Site::load(&site.dir) {
@@ -203,6 +198,21 @@ fn crs_name(code: u32) -> String {
     }
 }
 
+/// `scene.buildings.extrude`, left out when it is the default (raised).
+fn set_extrude(document: &mut Value, extrude: bool) {
+    let scene = document["scene"].as_object_mut().expect("validated");
+    if extrude {
+        if let Some(buildings) = scene.get_mut("buildings").and_then(Value::as_object_mut) {
+            buildings.remove("extrude");
+            if buildings.is_empty() {
+                scene.remove("buildings");
+            }
+        }
+    } else {
+        scene.insert("buildings".into(), json!({ "extrude": false }));
+    }
+}
+
 /// Takes the model out of the scene. Footprints are raised again, since nothing else gives the buildings their shape.
 pub fn remove(site: &Site) -> Result<Site, SiteError> {
     let manifest_path = site.dir.join("site.json");
@@ -212,10 +222,8 @@ pub fn remove(site: &Site) -> Result<Site, SiteError> {
     let mut document: Value = serde_json::from_str(&before).map_err(parse)?;
     if let Some(scene) = document["scene"].as_object_mut() {
         scene.remove("mesh");
-        if let Some(buildings) = scene.get_mut("buildings").and_then(Value::as_object_mut) {
-            buildings.remove("extrude");
-        }
     }
+    set_extrude(&mut document, true);
     write_atomically(&manifest_path, &(serde_json::to_string_pretty(&document).map_err(parse)? + "\n"))?;
     match Site::load(&site.dir) {
         Ok(updated) => Ok(updated),
@@ -244,7 +252,8 @@ mod tests {
             "origin": { "lon": 11.97, "lat": 57.69 },
             "extent": { "width_m": 100, "height_m": 60, "rotation_deg": 0 },
             "table": { "width_cm": 100, "height_cm": 60 },
-            "scene": { "cell_m": 1, "buildings": { "path": "data/buildings.geojson" } },
+            "scene": { "cell_m": 1 },
+            "data": { "buildings": { "source": "file", "path": "data/buildings.geojson", "known": "buildings" } },
             "layers": {}
         });
         std::fs::write(dir.join("site.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
@@ -275,7 +284,7 @@ mod tests {
         assert!(dir.join("data/model.stl").exists());
         let mesh = site.manifest.scene.mesh.clone().unwrap();
         assert_eq!((mesh.path.as_str(), mesh.unit_m), ("data/model.stl", 100.0));
-        assert!(!site.manifest.scene.buildings.as_ref().unwrap().extrude);
+        assert!(!site.manifest.scene.buildings.extrude);
         let (_, stats) = site.bake().unwrap();
         assert_eq!(stats.mesh_triangles, 2);
         assert!(stats.mesh_coverage > 0.0);
@@ -285,11 +294,11 @@ mod tests {
         let (site, _) = place(&site, None, &again).unwrap();
         let mesh = site.manifest.scene.mesh.clone().unwrap();
         assert_eq!((mesh.bearing_deg, mesh.up, mesh.mirror), (90.0, Up::Y, true));
-        assert!(!site.manifest.scene.buildings.as_ref().unwrap().extrude, "left as it was");
+        assert!(!site.manifest.scene.buildings.extrude, "left as it was");
 
         let site = remove(&site).unwrap();
         assert!(site.manifest.scene.mesh.is_none());
-        assert!(site.manifest.scene.buildings.as_ref().unwrap().extrude);
+        assert!(site.manifest.scene.buildings.extrude);
     }
 
     #[test]

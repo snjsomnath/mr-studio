@@ -167,7 +167,8 @@ mod tests {
 
         // A raw height grid is made for one extent, so the table stays where it is.
         let mut text: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("site.json")).unwrap()).unwrap();
-        text["scene"]["terrain"] = serde_json::json!({ "path": "data/terrain.f32", "width": 2, "height": 2 });
+        text["data"]["terrain"] =
+            serde_json::json!({ "source": "file", "path": "data/terrain.f32", "known": "terrain", "cells": { "columns": 2, "rows": 2 } });
         std::fs::write(dir.join("data/terrain.f32"), [0u8; 16]).unwrap();
         std::fs::write(dir.join("site.json"), text.to_string()).unwrap();
         let grid = Site::load(&dir).unwrap();

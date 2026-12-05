@@ -1177,7 +1177,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     'import_data',
     {
       title: 'Bring data into a site',
-      description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, streets, walkways), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, the columns and their values, issues, blockers), so a file can be looked at before anything changes; with write it saves the file into data/ and points site.json at it (scene.* or data.<name>). Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
+      description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, streets, walkways), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, the columns and their values, issues, blockers), so a file can be looked at before anything changes; with write it saves the file into data/ as a dataset of the library (data.<id>; known data such as buildings goes to the dataset in use for its kind, or with variant to another version of it, such as variant "2035" for buildings-2035). It never makes a layer: add_layer does. Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
       inputSchema: {
         site: SITE,
         target: z.string().describe(TARGETS),
@@ -1188,9 +1188,10 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         swap: z.boolean().optional().describe('The file has latitude first'),
         crs: z.string().optional().describe('For a terrain GeoTIFF that does not say: "EPSG:3006"'),
         layer: z.string().optional().describe('For a zip of shapefiles or a GeoPackage with several layers: the layer name the report lists'),
+        variant: z.string().optional().describe('For known data (buildings, trees, terrain, water, streets, walkways) the table has already: bring it in as another version beside the one in use, such as "2035". site.json "known" picks the version in use'),
       },
     },
-    async ({ site, target, file, source, write, crop, swap, crs, layer }) => {
+    async ({ site, target, file, source, write, crop, swap, crs, layer, variant }) => {
       const cli = findCli(catalog);
       if (!cli) return noCli();
       const from = source ?? 'file';
@@ -1203,6 +1204,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (swap) args.push('--swap');
       if (crs) args.push('--crs', crs);
       if (layer) args.push('--layer', layer);
+      if (variant) args.push('--variant', variant);
       const run = await runCliJson<ImportReport>(cli, args);
       const report = run.json;
       if (!report || report.error) return fail(report?.error ?? `The command line failed: ${run.output.slice(-400)}`, undefined, { code: 'import_failed', next: [] });
@@ -1220,7 +1222,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (!report.ok) {
         return fail(`Not brought in: ${report.summary}`, { report: rest }, { code: 'import_refused', next: blockers.map((b) => (b.fix ? `${b.message} Try again with ${b.fix}: true.` : b.message)).concat(['Nothing was written.']) });
       }
-      return reply(write ? `Brought in ${target}: ${report.summary}. site.json now points at it.` : `Checked ${target}: ${report.summary}. Nothing written; call again with write true to save it.`, { written: Boolean(write), report: rest });
+      return reply(write ? `Brought in ${target}: ${report.summary}. It is in the library as ${report.path ?? 'a dataset'}; make a layer that draws it to show it.` : `Checked ${target}: ${report.summary}. Nothing written; call again with write true to save it.`, { written: Boolean(write), report: rest });
     },
   );
 
@@ -1994,7 +1996,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     'add_files',
     {
       title: 'Bring files into a table',
-      description: `Bring a file into a table, with the editor's own checks. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, streets, walkways) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ and points site.json at it. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
+      description: `Bring a file into a table, with the editor's own checks. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, streets, walkways) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ as a dataset of the table's library; it never makes a layer (edit_layer does). variant brings known data in as another version (Buildings 2035) beside the one in use. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
       inputSchema: {
         site: SITE,
         kind: z.enum(['data', 'picture', 'video', 'sound']).optional(),
@@ -2006,6 +2008,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         swap: z.boolean().optional().describe('The file has latitude first'),
         crs: z.string().optional().describe('For a GeoTIFF that does not say: "EPSG:3006"'),
         layer: z.string().optional().describe('For a zip or GeoPackage with several layers: which one'),
+        variant: z.string().optional().describe('Known data only: bring it in as another version, such as "2035"'),
       },
     },
     async ({ site, kind, file, ...rest }, extra) => {

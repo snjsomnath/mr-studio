@@ -232,14 +232,9 @@ pub fn read_frame(site: &Site, name: &str, frame: u32) -> Result<Option<GridFiel
 
 /// Reads one GeoTIFF of a dataset onto the site grid.
 pub fn read_file(site: &Site, name: &str, path: &Path) -> Result<GridField, String> {
-    // The scene's rasters may name their coordinate system in site.json, for files that do not.
-    let scene = &site.manifest.scene;
-    let crs = match name {
-        "water" => scene.water.as_ref().and_then(|w| w.crs.as_deref()),
-        "terrain" => scene.terrain.as_ref().and_then(|t| t.crs.as_deref()),
-        _ => None,
-    }
-    .and_then(crate::Crs::parse);
+    // A dataset may name its coordinate system in site.json, for files that do not.
+    let entry = site.manifest.data.get(name).or_else(|| crate::model::KnownKind::parse(name).and_then(|k| site.known_data(k)));
+    let crs = entry.and_then(|d| d.crs.as_deref()).and_then(crate::Crs::parse);
     // A dataset raster that only cites its grid is placed as it was when it was added (#601).
     let raster = match crs {
         Some(crs) => GeoRaster::read(path, Some(crs)),

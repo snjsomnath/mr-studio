@@ -28,23 +28,32 @@ sites/<id>/
   "timezone": "Europe/Stockholm",
   "table": { "width_cm": 100, "height_cm": 60, "tile_cm": 20,
              "ribbons": { "bottom": { "cm": 9 }, "top": "auto" } },   // optional, see present.md
-  "scene": {
+  "scene": {                                       // how the known data is baked; the files are in `data`
     "cell_m": 2,
-    "buildings": { "path": "data/buildings.geojson", "height_property": "height", "default_height_m": 12 },
-    "terrain":   { "path": "data/terrain.f32", "width": 100, "height": 60 },   // optional, flat if absent; or a GeoTIFF
+    "buildings": { "extrude": true },              // optional: false when a 3D model gives the buildings their shape
+    "terrain":   { "flatten_buildings": false },   // optional: true for a surface model with the buildings in it
+    "trees":     { "crown_radius_m": 3 },          // optional
     "mesh":      { "path": "data/model.stl", "anchor": { "lon": 11.972, "lat": 57.6826 }, "unit_m": 1 },   // optional
-    "trees":     { "path": "data/trees.geojson", "height_property": "height", "crown_radius_m": 3 },  // optional, points
-    "water":     { "path": "data/water.geojson" },  // optional: areas, or a GeoTIFF mask ("crs" if it names none)
     "context":   { "path": "data/context.geojson", "reach_m": 500 },  // optional: footprints around the table, for the wind only
     "surfaces":  [ { "data": "streets" }, { "path": "data/nmd.tif", "classes": "nmd" },   // optional: what covers the ground
                    { "data": "soil", "classes": "soil" }, { "data": "fieldwalk", "classes": "kind" } ]   // and the soil under it
   },
   "basemap": { "background": "#0b0e14", "style": null },
   "data": {                                        // the data library: material, never drawn by itself
+    "buildings":      { "source": "file", "path": "data/buildings.geojson", "known": "buildings",
+                        "height": { "column": "height" } },
+    "buildings-2035": { "source": "file", "path": "data/buildings-2035.geojson", "known": "buildings",
+                        "variant": "2035", "height": { "storeys": "floors" } },
+    "terrain":  { "source": "file", "path": "data/terrain.tif", "known": "terrain", "crs": "EPSG:3006" },
+    "trees":    { "source": "file", "path": "data/trees.geojson", "known": "trees", "height": { "metres": 8 } },
+    "water":    { "source": "file", "path": "data/water.geojson", "known": "water" },
     "streets":  { "source": "file", "path": "data/streets.geojson", "known": "streets" },
+    "soil":     { "source": "file", "path": "data/sgu/jordarter.geojson", "local": true },   // stays on this computer
+    "fieldwalk-spots": { "source": "visitors", "keep": "visit" },              // cleared when the table goes back to rest
     "walkways": { "source": "file", "path": "data/walkways.geojson" },
     "aerial-1960": { "source": "service", "wms": { "url": "https://example.org/wms", "layers": "ortho_1960" } }
   },
+  "known": { "buildings": "buildings" },          // optional: the version in use of known data that has several
   "layers": {                                      // the layer library, by id
     "basemap":   { "package": "basemap" },
     "cars":      { "package": "cars" },
@@ -98,11 +107,15 @@ Rules:
 - `table.intro_length` is how long the opening lasts (#775): `"short"`, `"normal"` (the default) or `"long"`, a 3.3, 5.5 or 8 s build (#816). See [present.md](present.md), Opening.
 - `table.sound` is the table's sound mix (#1028): `volume` (the speakers' master volume, 0 to 1, default 1), `intro` (the opening's music, #784: `"reveal"`, the default, `"bloom"`, `"sunrise"` or `"none"`, made live at the `display.sounds` volume; see [present.md](present.md), Opening), `quiet_when_idle` (At rest sounds go silent while nobody has used the table since it went home; default false) and `duck` (how loud At rest sounds stay while something else is open, 0 to 1, default 0.25).
 - `table.ribbons` says what the projector's blank space around the model shows, per side (`top`, `bottom`, `left`, `right`): `"off"`, `"auto"` (use the free band when there is one) or `{ "cm": 9 }`. See [present.md](present.md), Ribbon.
-- `data` is the data library, by id: `{ "source", "path" | "feed" | "wms" | "tiles", "name", "known", "credit", "licence" }`. `source` is `file` (a `path` in the site), `feed` (a web feed, see [Feeds](#feeds)), `service` (a `wms` map or an XYZ `tiles` template), `visitors` or `analysis`. Layers ask for data by id (`draws` in a layer drawn by blocks, or a setting), never by path. **Known data** (docs/authoring-model.md) is read by its kind: the scene's `buildings`, `trees`, `terrain` and `water`, and the library's `streets` (LineStrings; optional `width` in metres and `kind`) and `walkways`, found by `known` or else by that id. A layer names the known data it cannot do without in `needs` (layer.md), and an analysis in `crates/mrs-site/analyses.json`. Other ids the core layers read: `transit` (see `packages/layers/transit/README.md`), `slideshow` (see `packages/layers/slideshow/README.md`).
-- `terrain` is one of two things, told apart by the file extension:
-  - Raw little-endian f32 elevations covering the extent, row-major with row 0 at the top, at any resolution. Needs `width` and `height`.
-  - A GeoTIFF (`.tif`, `.tiff`): `{ "path": "data/terrain.tif" }`. It is placed by its own georeference, so it may be larger than the extent and on a national grid. Add `"crs": "EPSG:3006"` when the file does not name its coordinate system. See [Terrain from a GeoTIFF](#terrain-from-a-geotiff).
-- `water` (#343) says where there is water: GeoJSON areas, or a GeoTIFF mask whose cells above 0.5 are water (`"crs": "EPSG:3006"` when the file names no coordinate system). It is available to layers as the `water` dataset. Thermal comfort (CoolPaths) counts water as cool ground, stormwater lets runoff drain into it as it does at the table's edge, and the dark base map draws it.
+- `data` is the data library, by id: `{ "source", "path" | "feed" | "wms" | "tiles", "name", "known", "variant", "height", "crs", "cells", "local", "keep", "credit", "licence" }`. `source` is `file` (a `path` in the site), `feed` (a web feed, see [Feeds](#feeds)), `service` (a `wms` map or an XYZ `tiles` template), `visitors` or `analysis`. Layers ask for data by id (`draws` in a layer drawn by blocks, or a setting), never by path. Bringing data in (Add data, `POST /api/data/import`) fills the library only: it never makes a layer. Other ids the core layers read: `transit` (see `packages/layers/transit/README.md`), `slideshow` (see `packages/layers/slideshow/README.md`).
+- **Known data** (docs/authoring-model.md, #1027) is data whose meaning the table knows, marked with `known`: `buildings` (footprint polygons), `terrain` (ground heights), `trees` (points), `water` (areas, or a GeoTIFF mask whose cells above 0.5 are water), `streets` (LineStrings; optional `width` in metres and `kind`) and `walkways`. The scene is baked from it, analyses run on it, and layers read it by its kind (`buildings`, whatever the dataset's id). A layer names the known data it cannot do without in `needs` (layer.md), and an analysis in `crates/mrs-site/analyses.json`.
+  - Each kind has one dataset in use. Others of the same kind are its versions, each with a `variant` (`"2035"`, `"Proposal"`): Buildings today and Buildings 2035. The top-level `known` names the version in use (`{ "buildings": "buildings-2035" }`); a kind it leaves out uses its only dataset, else the one without a variant. Switching re-bakes the scene and re-runs the analyses that read it.
+  - `height` (buildings and trees) says where each one's height comes from: `{ "column": "height" }` (metres), `{ "storeys": "building:levels" }` (3 m a storey) or `{ "metres": 12 }` (one height for all, or for those whose column is empty). Without it, the `height` column, else 12 m a building and 8 m a tree. An analysis that needs building heights (sunlight, cool paths) is greyed out until the buildings have them (`GET /api/analyses`).
+  - `terrain` is raw little-endian f32 elevations covering the extent, row-major with row 0 at the top, with its size in `cells` (`{ "columns": 100, "rows": 60 }`), or a GeoTIFF (`.tif`, `.tiff`) placed by its own georeference, so it may be larger than the extent and on a national grid. `crs` (`"EPSG:3006"`) names the coordinate system of a GeoTIFF that does not (terrain, water, or any raster dataset). See [Terrain from a GeoTIFF](#terrain-from-a-geotiff).
+  - Thermal comfort (CoolPaths) counts water as cool ground, stormwater lets runoff drain into it as it does at the table's edge, and the dark base map draws it.
+- `local: true` marks data that stays on this computer: it is left out of an exported or shared table, a recording's export and a publish to git, and it counts as restricted (`data_licences`). A table opened elsewhere goes without it; a layer that draws it shows nothing there.
+- `keep` is how long data that visitors make (`source: "visitors"`, the field walk's spots today) is kept: `"always"` (the default, until someone clears it) or `"visit"`, cleared when the idle reset puts the table back to rest so the next visitors start clean.
+- `scene` keeps how known data is baked: `buildings.extrude` (false when a 3D model gives the buildings their shape), `terrain.flatten_buildings` (a surface model with the buildings in it) and `trees.crown_radius_m` (default 3), with `cell_m`, `mesh`, `context` and `surfaces`.
 - `surfaces` (#624, #625) says what covers the ground and what soil lies under it, for stormwater: asphalt sheds rain, grass over sand soaks it up, a rain garden holds it, a drain takes it away. It is a list of sources, each a dataset of the site by name (`data`) or a file (`path`), read by its `classes`:
   - `osm` (the default): GeoJSON with OpenStreetMap tags. `surface` (asphalt, paving_stones, gravel, grass…) wins; else `landuse`, `leisure`, `natural`, `amenity=parking`, `area:highway`, `manhole=drain`; else `highway` (paths and tracks are gravel, every other road and footway sealed). Lines are laid at their `width` tag or a width for their class (motorway 14 m, primary 12, secondary 10, tertiary 8, residential 6, service 4, footways and paths 2.5).
   - `nmd`: a GeoTIFF of Naturvårdsverket's Nationella marktäckedata codes (51–53 sealed, 41 bare, 42, 3 and 2 grass, 111–128 woodland; `crs` when the file names none).
