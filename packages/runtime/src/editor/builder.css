@@ -437,6 +437,7 @@
 .im-dialog.lb-palette {
   width: min(640px, calc(100vw - 32px));
 }
+
 .lb-slots {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
