@@ -44,7 +44,7 @@ export interface PanelInput {
   /** Whether it should be up at all, such as "its layer is on". Default: yes. */
   active?(): boolean;
   /** For `custom` panels: the layer's own drawing function. */
-  custom?: (el: HTMLElement) => { update?(): void } | void;
+  drawPanel?: (el: HTMLElement) => { update?(): void } | void;
   /** For input widgets (#354): the panel's layer's controls. */
   controls?: PanelControls;
   /** For widgets that work with the site and the table (#355): the panel's layer. */
@@ -373,7 +373,7 @@ export class DashboardView {
     const body = h('div', 'mrs-panel-body');
     el.append(title, body);
     try {
-      const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer), say: input.say });
+      const handle = widget.mount(body, { size: input.spec.size, drawPanel: input.drawPanel, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer), say: input.say });
       const mounted = { input, widget, el, title, handle };
       this.mounted.set(input.key, mounted);
       return mounted;

@@ -121,11 +121,11 @@ What a team installs:
 | --- | --- | --- |
 | MR Studio app | Installer for Windows and macOS from the GitHub release, not code signed (#502). The app checks for a newer version and shows its notes; installing it is by hand ([RELEASING.md](RELEASING.md)) | Running a table. Contains the engine, host, runtime and core layers |
 | `mrstudio` CLI | Ships inside the app; **Install command line tool** in the app puts it on the PATH (#370); also `cargo install` | Creating, validating and previewing sites and layers |
-| `@mrstudio/sdk` | Inside the app: the code is supplied when a layer loads, and its types are written into each layer package (`types/mrstudio-sdk.d.ts`, #508). Not on npm | Writing custom layers and TV widgets |
+| `@mrstudio/sdk` | Inside the app: the code is supplied when a layer loads, and its types are written into each layer package (`types/mrstudio-sdk.d.ts`, #508). Not on npm | Writing layers drawn by blocks and TV widgets |
 | MR Studio MCP server | One file inside the app, also npm `@mrstudio/mcp` | Building a site by talking to an LLM ([MCP.md](MCP.md)) |
 
 What a team owns: a site repository made from the [site template repository](https://github.com/snjsomnath/mr-studio-site-template) (#86; `mrstudio new-site` makes the same `site.json`). Its source is `templates/site` in this repository, which a test opens and validates; a change there is copied to the template repository, and the template's check installs the app version the table names in `mrstudio.version`, or `MRSTUDIO_VERSION` for a table that names none.
-It holds `site.json`, data, custom layers and dashboards, its own code layers in `layers/` (built with `mrstudio layer build`, loaded by the app; see layer.md, Site layers), and `mrstudio.version`, the newest MR Studio that changed it (site.md, Which MR Studio a table needs). It contains no core code.
+It holds `site.json`, data, layers drawn by blocks and dashboards, its own code layers in `layers/` (built with `mrstudio layer build`, loaded by the app; see layer.md, Site layers), and `mrstudio.version`, the newest MR Studio that changed it (site.md, Which MR Studio a table needs). It contains no core code.
 The app opens that folder. Updating the core is installing a newer app; the site folder is not touched.
 
 Versioning. The app, CLI and SDK share one semantic version. What that version promises is the contracts, each of which carries its own number:
@@ -138,7 +138,7 @@ Versioning. The app, CLI and SDK share one semantic version. What that version p
 
 There is one release line: every merge to `main` whose checks pass becomes a numbered release ([RELEASING.md](RELEASING.md)). A venue keeps a version by not installing the next one; the app never updates itself. Channels (`stable`, `beta`) and pinning a version are not built.
 
-A custom layer that proves useful to more than one team moves into the core through a pull request, and from then on reaches everyone through an app update.
+A layer drawn by blocks that proves useful to more than one team moves into the core through a pull request, and from then on reaches everyone through an app update.
 When a site needs a layer, block, kernel or setting the core lacks, the team files a module request (an issue from `.github/ISSUE_TEMPLATE/module-request.yml`, which the MCP server drafts) rather than writing its own copy.
 
 Built so far: a release from every merge, the in-app update check with release notes and breaking changes, the site format migration pipeline, the site template repository (#86) and the MCP server on npm; see [RELEASING.md](RELEASING.md). In-place install from signed update files exists in code but is not set up, by decision (no updater key). Not built: channels and pinning, operating system code signing (#502) and npm publishing of the SDK (a layer package gets the SDK's types from the app instead, #508).

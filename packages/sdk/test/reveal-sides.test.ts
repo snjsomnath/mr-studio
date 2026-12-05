@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { revealComplement, revealContains, revealPolygon, revealUniform } from '../src/reveal.ts';
 import type { RevealShape } from '../src/reveal.ts';
 
-test('the surface stack shows everywhere the glass does not (#606)', () => {
+test('the member on top shows everywhere the glass does not (#606)', () => {
   const glass: RevealShape = { kind: 'circle', centre: [50, 30], radius_m: 10 };
   const around = revealComplement(glass)!;
   assert.deepEqual(around, { ...glass, outside: true });

@@ -1,4 +1,4 @@
-// The table's palette (#93, docs/visualisation.md §6). Layers and custom layers refer to
+// The table's palette (#93, docs/visualisation.md §6). Layers refer to
 // named slots (`@accent`, `@warm`, `@cat3`) and named ramps instead of raw colours, so a
 // table with several layers reads as one piece and changing the palette recolours them all.
 // The sets are tuned for a dark, projected table: every slot is light enough to project

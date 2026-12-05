@@ -13,7 +13,7 @@ export type ReadyLevel = 'must' | 'should' | 'nice';
  * Layers that carry the author's own data (a GeoJSON file, a picture, a web map, a plan). Their package's description says what kind of layer they are, which is for the
  * gallery, not for visitors (#586): until the author writes one, visitors see none.
  */
-export const KIND_LAYERS: ReadonlySet<string> = new Set(['mapdata', 'media', 'plan', 'wms']);
+export const KIND_LAYERS: ReadonlySet<string> = new Set(['media', 'plan', 'wms']);
 
 /** Where a problem is fixed. The editor turns each into a button; the MCP server into words. */
 export type ReadyFix =

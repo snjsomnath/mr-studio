@@ -467,7 +467,7 @@ export class Editor {
       phonesPaused = paused;
       if (!this.wizard) renderRibbon(this, this.instances());
     });
-    // A custom layer was saved or removed: it is offered on the ribbon (the builder in the inspector keeps its own copy).
+    // A layer drawn by blocks was saved or removed: it is offered on the ribbon (the builder in the inspector keeps its own copy).
     store.onCatalog(() => {
       if (!this.wizard) renderRibbon(this, this.instances());
     });
@@ -646,12 +646,8 @@ export class Editor {
       send: (method, params) => this.send(method, params),
       addData: () => addData(this),
       hold: (on) => this.hold(on),
-      addLayer: async (use) => {
-        // custom.save put the layer in the library; it goes on the controller's list, as its own button.
-        const id = use.replace(/^custom:/, '');
-        if ((this.store.state.top ?? []).some((t) => t.ref === id)) return;
-        const placed = await this.send('group.move', { ref: id, to: { in: 'top' } });
-        if (placed !== null) this.added = id;
+      added: (id) => {
+        this.added = id;
         this.render();
       },
     };

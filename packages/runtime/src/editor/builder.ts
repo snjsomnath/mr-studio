@@ -1,11 +1,13 @@
 // The layer builder (#38) with its styler (#95), colour by data (#94) and the table's
-// palette (#93). A custom layer is data, then a look, then motion, then interaction,
-// saved as a recipe in site.json (site.md, Custom layers). The builder is the inspector
-// of a custom layer: every change is saved at once (`custom.save`), and the table, the
-// editor's map and the projector all restyle live, so there is no separate preview.
+// palette (#93): the Data, Look, Motion and Interaction tabs of a layer drawn by blocks
+// (docs/authoring-model.md, "Layer"). It edits the layer's recipe (what the host hands the
+// recipe player) and saves its blocks at once (`layer.update`), so the table, the editor's map
+// and the projector all restyle live and there is no separate preview.
 
 import { setting } from './settings-list.ts';
 import {
+  blocksOf,
+  layerOf,
   LOOK_DEFAULTS,
   MOTION_DEFAULTS,
   PALETTE_SETS,
@@ -30,7 +32,7 @@ import {
   readRows,
 } from '@mrstudio/sdk';
 import type {
-  CustomLayer,
+  Recipe,
   FieldFrame,
   GeometryKind,
   LegendItem,
@@ -51,6 +53,7 @@ import { PALETTE_THEME, paletteThemeChoice } from './palette-theme.ts';
 import { buildInteractionTab } from './builder-interaction.ts';
 import { buildLookTab } from './builder-look.ts';
 import { buildMotionTab } from './builder-motion.ts';
+import { idFromName } from '../media.ts';
 import './builder.css';
 
 /** What a builder tab needs from the layer it edits (#542). */
@@ -58,7 +61,7 @@ export interface BuilderContext {
   host: BuilderHost;
   manifest: LayerManifest;
   id: string;
-  recipe: CustomLayer;
+  recipe: Recipe;
   palette: () => ResolvedPalette;
   save: () => void;
   shapes: (block: RecipeBlock) => Promise<Shapes | null>;
@@ -78,8 +81,8 @@ export interface BuilderHost {
   send(method: string, params: object): Promise<any>;
   /** Opens the Add data dialog. */
   addData(): void;
-  /** Adds a layer from the catalogue to the table and selects it. */
-  addLayer(use: string): Promise<void>;
+  /** Selects a layer just made, once the table shows it. */
+  added(id: string): void;
   /** Holds back the reload a site change causes, so several files and a layer land as one (#308). */
   hold?(on: boolean): void;
 }
@@ -313,7 +316,7 @@ export const tidy = (name: string): string => name.replace(/[-_]+/g, ' ').replac
 
 // ---- Data -----------------------------------------------------------------------
 
-/** The datasets of the site a custom layer can draw: vector files, by name. */
+/** The datasets of the site a layer drawn by blocks can draw: vector files, by name. */
 export function vectorDatasets(store: Store): { name: string; path: string }[] {
   return Object.entries(store.state.site.data ?? {})
     .filter(([, path]) => /\.(geo)?json$|\.csv$/i.test(path))
@@ -402,9 +405,17 @@ export const PRESETS: Record<GeometryKind, { name: string; props: Record<string,
   ],
 };
 
-/** An id for a new custom layer from its name, free in the catalogue. */
+/** A layer drawn by blocks from a recipe, put on the controller's list and selected. False when the host refused it. */
+async function makeLayer(host: BuilderHost, id: string, recipe: Recipe): Promise<boolean> {
+  const made = await host.send('layer.create', { id, layer: layerOf(recipe), at: { in: 'top' } });
+  if (made == null) return false;
+  host.added(made.id ?? id);
+  return true;
+}
+
+/** An id for a new layer from its name, free in the catalogue. */
 export function freeId(store: Store, name: string): string {
-  const base = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'custom').slice(0, 32);
+  const base = (idFromName(name) || 'layer').slice(0, 32);
   const taken = (id: string) => store.manifests.some((m) => m.id === id) || id in store.state.layers;
   for (let n = 1; ; n++) {
     const id = n === 1 ? base : `${base}-${n}`;
@@ -413,7 +424,7 @@ export function freeId(store: Store, name: string): string {
 }
 
 /** The recipe a dataset starts with: its main geometry gets that geometry's first preset (D2). */
-export function startingRecipe(name: string, dataset: string, kind: GeometryKind): CustomLayer {
+export function startingRecipe(name: string, dataset: string, kind: GeometryKind): Recipe {
   const preset = PRESETS[kind][0]!;
   return {
     name,
@@ -426,10 +437,10 @@ export function startingRecipe(name: string, dataset: string, kind: GeometryKind
 }
 
 /**
- * A custom layer of one of the table's datasets, started with the look that fits its geometry,
+ * A layer drawn by blocks showing one of the table's datasets, started with the look that fits its geometry,
  * saved, put on the table and opened in the builder. `kind` is read from the data when not given.
  */
-export async function customFromDataset(host: BuilderHost, name: string, kind?: GeometryKind): Promise<void> {
+export async function layerFromDataset(host: BuilderHost, name: string, kind?: GeometryKind): Promise<void> {
   if (!kind && rasterDatasets(host.store).some((d) => d.name === name)) kind = 'raster';
   if (!kind) {
     const path = vectorDatasets(host.store).find((d) => d.name === name)?.path;
@@ -437,8 +448,7 @@ export async function customFromDataset(host: BuilderHost, name: string, kind?: 
   }
   const title = name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
   const id = freeId(host.store, title);
-  const saved = await host.send('custom.save', { id, recipe: startingRecipe(title, name, kind) });
-  if (saved) await host.addLayer(`custom:${id}`);
+  await makeLayer(host, id, startingRecipe(title, name, kind));
 }
 
 /**
@@ -463,13 +473,12 @@ async function feedHasTimes(name: string, feed: SiteFeed): Promise<boolean> {
  * the effect each group of a preset gets (Göteborg & Co); any other feed starts like a file of
  * points, styled on the right as usual.
  */
-export async function customFromFeed(host: BuilderHost, name: string, feed: SiteFeed): Promise<void> {
-  if (!(await feedHasTimes(name, feed))) return customFromDataset(host, name, 'points');
+export async function layerFromFeed(host: BuilderHost, name: string, feed: SiteFeed): Promise<void> {
+  if (!(await feedHasTimes(name, feed))) return layerFromDataset(host, name, 'points');
   const preset = feedPreset(feed.preset);
   const title = feed.name ?? name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
   const id = freeId(host.store, title);
-  const saved = await host.send('custom.save', { id, recipe: eventsLayer(name, title, preset?.effects ?? {}) });
-  if (saved) await host.addLayer(`custom:${id}`);
+  await makeLayer(host, id, eventsLayer(name, title, preset?.effects ?? {}));
 }
 
 /**
@@ -477,12 +486,12 @@ export async function customFromFeed(host: BuilderHost, name: string, feed: Site
  * else the feed is added (as Add data, From a web address would) and fetched, then its Events
  * layer is made. No visit to Sources: a ready-made source works without adding it (#838).
  */
-export async function customFromPreset(host: BuilderHost, presetId: string): Promise<void> {
+export async function layerFromPreset(host: BuilderHost, presetId: string): Promise<void> {
   const preset = feedPreset(presetId);
   if (!preset) return;
   const feeds = host.store.state.site.feeds ?? {};
   const had = Object.entries(feeds).find(([, f]) => f.preset === preset.id);
-  if (had) return customFromFeed(host, had[0], had[1]);
+  if (had) return layerFromFeed(host, had[0], had[1]);
   let name = preset.dataset;
   for (let n = 2; name in feeds || (host.store.state.site.data ?? {})[name] !== undefined; n++) name = `${preset.dataset}-${n}`;
   const feed: SiteFeed = { ...structuredClone(preset.feed), source: preset.source.id };
@@ -505,7 +514,7 @@ export async function customFromPreset(host: BuilderHost, presetId: string): Pro
   } catch {
     /* the host fetches it on its own within a minute, and the table matches its fields itself */
   }
-  await customFromFeed(host, name, feed);
+  await layerFromFeed(host, name, feed);
 }
 
 /** A dataset name not yet used on this table: `test-points`, then `test-points-2`… */
@@ -518,7 +527,7 @@ function freeDataset(store: Store, base: string, suffixes: readonly string[]): s
 }
 
 /** The look each kind of test data starts with: coloured by one of its columns, places already moving. */
-function testRecipe(def: TestDataDef, dataset: string): CustomLayer {
+function testRecipe(def: TestDataDef, dataset: string): Recipe {
   const recipe = startingRecipe(def.label, dataset, def.geometry);
   const look = recipe.look![0]!;
   const props = look.props!;
@@ -561,7 +570,7 @@ function testRecipe(def: TestDataDef, dataset: string): CustomLayer {
 
 /**
  * Makes test data on this table (#308): its files go through the normal import, as datasets
- * of their own, then a custom layer showing them is saved and put on the table, all as one
+ * of their own, then a layer drawn by blocks showing them is saved and put on the table, all as one
  * change. True when done, else the problem in a sentence.
  */
 export async function addTestData(host: BuilderHost, def: TestDataDef): Promise<true | string> {
@@ -582,8 +591,7 @@ export async function addTestData(host: BuilderHost, def: TestDataDef): Promise<
       }
     }
     const id = freeId(host.store, def.label);
-    if (!(await host.send('custom.save', { id, recipe: testRecipe(def, dataset) }))) return 'The layer could not be saved.';
-    await host.addLayer(`custom:${id}`);
+    if (!(await makeLayer(host, id, testRecipe(def, dataset)))) return 'The layer could not be saved.';
     return true;
   } finally {
     host.hold?.(false);
@@ -606,7 +614,7 @@ export interface BuilderTabs {
  */
 export function builderTabs(host: BuilderHost, manifest: LayerManifest, body: HTMLElement): BuilderTabs {
   const id = manifest.id;
-  const recipe: CustomLayer = structuredClone(manifest.custom ?? { name: manifest.name });
+  const recipe: Recipe = structuredClone(manifest.recipe ?? { name: manifest.name });
   recipe.look ??= [];
   recipe.motion ??= [];
   recipe.data ??= [];
@@ -628,7 +636,7 @@ export function builderTabs(host: BuilderHost, manifest: LayerManifest, body: HT
     }
     saving = true;
     await updateLegend();
-    await host.send('custom.save', { id, recipe });
+    await host.send('layer.update', { layer: id, patch: blocksOf(recipe) });
     saving = false;
     if (again) {
       again = false;
@@ -849,7 +857,7 @@ export function paletteDialog(host: BuilderHost, shell: HTMLElement): void {
     content.replaceChildren(el('h4', undefined, 'Start from'), sets, el('h4', undefined, 'Colours'), slots, el('h4', undefined, 'Ramps'), ramps, el('h4', undefined, 'Controller'), follow);
   };
   draw();
-  dialog.append(head, el('p', 'wz-lead', 'Layers use these colours by name, so changing one here recolours every custom layer and its legend at once. Colours marked ! are too dark to read on the projected table.'), content);
+  dialog.append(head, el('p', 'wz-lead', 'Layers use these colours by name, so changing one here recolours every layer drawn by blocks and its legend at once. Colours marked ! are too dark to read on the projected table.'), content);
   dialog.addEventListener('close', () => dialog.remove());
   shell.append(dialog);
   dialog.showModal();

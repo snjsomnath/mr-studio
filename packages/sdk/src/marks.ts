@@ -1,4 +1,4 @@
-// Point shapes, pictograms, line arrows and time-driven reveal for custom layers (#95).
+// Point shapes, pictograms, line arrows and time-driven reveal for layers drawn by blocks (#95).
 // Everything is drawn flat in 2D (the table is top-down only): a shape is an outline in the
 // plane, an arrow is a chevron lying along its line, and time shows as things appearing.
 

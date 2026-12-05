@@ -303,7 +303,7 @@ function drawsSection(ed: Editor, def: LayerDef, manifest: LayerManifest): HTMLE
   section.append(el('h3', undefined, 'Draws'));
   if (list.children.length) section.append(list);
   else if (manifest.analysis) section.append(el('p', 'ed-hint', `It draws no ${manifest.name} data yet. New layer › ${manifest.name} makes the data and a layer that draws it.`));
-  else if (!needs.length && !manifest.custom) section.append(el('p', 'ed-hint', 'It draws what its settings below name.'));
+  else if (!needs.length && !manifest.recipe) section.append(el('p', 'ed-hint', 'It draws what its settings below name.'));
   if (needs.length) section.append(el('p', 'ed-hint', `Reads the table’s own ${needs.join(', ')}.`));
   return section;
 }
@@ -327,7 +327,7 @@ export function layerPane(ed: Editor, id: string, manifest: LayerManifest): HTML
     nodes.push(...cardTab(ed, { kind: 'layer', id, card: def.card ?? {}, fallback, use: cardUse(ed, ed.context.kind === 'layer' ? ed.context.at : undefined), manifest }));
   } else if (tab === 'sound') {
     nodes.push(form('sound'), soundTab(ed, id, def.sound, of('sound').length > 0));
-  } else if (manifest.custom) {
+  } else if (manifest.recipe) {
     // A layer drawn by blocks: its blocks are the tab, drawn in a box of their own so they can redraw.
     if (tab === 'data') nodes.push(drawsSection(ed, def, manifest));
     const blocks = el('div', 'fp-blocks');
@@ -345,7 +345,7 @@ export function layerPane(ed: Editor, id: string, manifest: LayerManifest): HTML
   const bar = tabBar(LAYER_TABS, open, (next) => {
     open = next;
     ed.renderPane();
-  }, (t) => (manifest.custom || t === 'card' || t === 'sound' ? undefined : counts[t]));
+  }, (t) => (manifest.recipe || t === 'card' || t === 'sound' ? undefined : counts[t]));
   bar.dataset.for = 'layer';
   return [bar, body];
 }

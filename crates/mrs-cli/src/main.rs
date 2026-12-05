@@ -466,8 +466,8 @@ fn core_layers_dir(given: Option<PathBuf>) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_dir())
 }
 
-/// Every layer the scene uses must exist (#865): a core layer by its id, a site layer as
-/// `./layers/<name>` (Site::load checks those), a custom layer as `custom:<id>` in "custom". The app
+/// Every package the table's layers use must exist (#865): a core layer by its id, a site layer
+/// as `./layers/<name>` (Site::load checks those); a layer drawn by blocks has no package. The app
 /// leaves an unknown one out without a word, so validate says it.
 fn check_layer_ids(site: &Site, layers: Option<PathBuf>) -> anyhow::Result<()> {
     let core: Option<Vec<String>> = core_layers_dir(layers).map(|dir| {
@@ -485,7 +485,7 @@ fn check_layer_ids(site: &Site, layers: Option<PathBuf>) -> anyhow::Result<()> {
     });
     let mut problems = Vec::new();
     for (used, id) in site.uses() {
-        if used.starts_with(mrs_site::CUSTOM_PREFIX) || used.starts_with('.') {
+        if used.starts_with(mrs_site::BLOCKS_PREFIX) || used.starts_with('.') {
             // Layers drawn by blocks, and site layer folders, are checked by Site::load.
             // Site::load already refuses a site layer folder without a layer.json.
         } else if let Some(core) = &core {

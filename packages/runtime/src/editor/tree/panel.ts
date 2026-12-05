@@ -334,8 +334,24 @@ export class TableTree {
 
   private click(row: Row, event: MouseEvent): void {
     if ((event.target as HTMLElement).closest('.ed-rename')) return;
+    const anchor = this.pickedKeys[this.pickedKeys.length - 1];
+    if (event.shiftKey && anchor && anchor !== row.key) {
+      // Shift picks every row from the last one picked to this one, as file lists do.
+      const rows = flatRows(this.sections, this.collapsed);
+      const from = rows.findIndex((r) => r.key === anchor);
+      const to = rows.findIndex((r) => r.key === row.key);
+      if (from >= 0 && to >= 0) {
+        const range = rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((r) => r.key);
+        if (from > to) range.reverse();
+        this.pickedKeys = [...this.pickedKeys.filter((k) => !range.includes(k)), ...range];
+        this.draw();
+        this.host.picked(this.picked);
+        this.list.querySelector<HTMLElement>(`[data-key="${CSS.escape(row.key)}"]`)?.focus();
+        return;
+      }
+    }
     if (event.shiftKey || event.metaKey || event.ctrlKey) {
-      // Shift, Ctrl or ⌘ adds to the picking or takes a row out of it, keeping the order picked.
+      // Ctrl or ⌘ adds a row to the picking or takes it out, keeping the order picked.
       const at = this.pickedKeys.indexOf(row.key);
       if (at >= 0) this.pickedKeys.splice(at, 1);
       else this.pickedKeys.push(row.key);

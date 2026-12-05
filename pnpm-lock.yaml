@@ -166,19 +166,6 @@ importers:
         specifier: ^5.9.0
         version: 5.9.3
 
-  packages/layers/mapdata:
-    dependencies:
-      '@mrstudio/sdk':
-        specifier: workspace:*
-        version: link:../../sdk
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.11
-        version: 26.6.11
-      typescript:
-        specifier: ^5.9.0
-        version: 5.9.3
-
   packages/layers/media:
     dependencies:
       '@mrstudio/sdk':
@@ -216,16 +203,6 @@ importers:
         version: 5.9.3
 
   packages/layers/sketch:
-    dependencies:
-      '@mrstudio/sdk':
-        specifier: workspace:*
-        version: link:../../sdk
-    devDependencies:
-      typescript:
-        specifier: ^5.9.0
-        version: 5.9.3
-
-  packages/layers/slideshow:
     dependencies:
       '@mrstudio/sdk':
         specifier: workspace:*

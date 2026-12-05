@@ -156,7 +156,16 @@ impl Hub {
         let gid = inner.groups[g].id.clone();
         let r = inner.groups[g].state.members[k].clone();
         let place = inner.groups[g].state.places[k].clone();
-        if let Ok(at) = inner.position(&r) {
+        // A group first: a reveal's drawing is in the scene under the group's own id.
+        if let Ok(inner_g) = inner.group(&r) {
+            self.open_group(inner, inner_g, Some(&gid));
+            if let Some(time) = &place.time {
+                let refs = self.layers_of(inner, inner_g);
+                for at in refs {
+                    self.set_time(inner, at, time);
+                }
+            }
+        } else if let Ok(at) = inner.position(&r) {
             let instance = &inner.scene[at];
             // Drawn once: a layer on at rest is not taken over; one open on its own joins the group.
             if instance.state.active && instance.state.by.as_deref() != Some(gid.as_str()) && instance.state.rest.is_some() {
@@ -166,14 +175,6 @@ impl Hub {
             if let Some(time) = &place.time {
                 self.set_time(inner, at, time);
             }
-        } else if let Ok(inner_g) = inner.group(&r) {
-            self.open_group(inner, inner_g, Some(&gid));
-            if let Some(time) = &place.time {
-                let refs = self.layers_of(inner, inner_g);
-                for at in refs {
-                    self.set_time(inner, at, time);
-                }
-            }
         }
     }
 
@@ -181,13 +182,13 @@ impl Hub {
     fn hide_member(&self, inner: &mut Inner, g: usize, k: usize) {
         let gid = inner.groups[g].id.clone();
         let r = inner.groups[g].state.members[k].clone();
-        if let Ok(at) = inner.position(&r) {
-            if inner.scene[at].state.by.as_deref() == Some(gid.as_str()) {
-                self.close_layer(inner, at);
-            }
-        } else if let Ok(other) = inner.group(&r) {
+        if let Ok(other) = inner.group(&r) {
             if inner.groups[other].state.by.as_deref() == Some(gid.as_str()) {
                 self.close_group(inner, other);
+            }
+        } else if let Ok(at) = inner.position(&r) {
+            if inner.scene[at].state.by.as_deref() == Some(gid.as_str()) {
+                self.close_layer(inner, at);
             }
         }
     }
@@ -196,10 +197,10 @@ impl Hub {
     fn layers_of(&self, inner: &Inner, g: usize) -> Vec<usize> {
         let mut out = Vec::new();
         for r in &inner.groups[g].state.members {
-            if let Ok(at) = inner.position(r) {
-                out.push(at);
-            } else if let Ok(other) = inner.group(r) {
+            if let Ok(other) = inner.group(r) {
                 out.extend(self.layers_of(inner, other));
+            } else if let Ok(at) = inner.position(r) {
+                out.push(at);
             }
         }
         out
@@ -267,7 +268,8 @@ impl Hub {
             return Err(format!("'{id}' has no slides"));
         }
         let looping = inner.groups[g].state.settings.get("loop").and_then(Value::as_bool).unwrap_or(true);
-        let showing = inner.groups[g].state.members.get(state.index).and_then(|r| inner.position(r).ok());
+        let showing =
+            inner.groups[g].state.members.get(state.index).filter(|r| inner.group(r).is_err()).and_then(|r| inner.position(r).ok());
         let own = showing.and_then(|at| inner.scene[at].state.step.as_ref().map(|s| (at, s.index, s.count)));
         let then: Reveal = inner.groups[g].state.places[state.index]
             .then

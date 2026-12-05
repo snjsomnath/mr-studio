@@ -14,12 +14,32 @@ type Kind = 'none' | 'file' | 'column' | 'builtin';
 
 const SOUND_FILE = /\.(mp3|wav|ogg|m4a|aac|flac)$/i;
 
-/** The library's sound files, by data id and path. */
+/** The sound files kept in the table's `data/sounds/` folder, as the host lists them: Add data puts sounds there. */
+let folder: string[] = [];
+let asked = 0;
+
+/** Asks the host for the sound folder again, at most once a second, and redraws when it changed. */
+function refreshFolder(ed: Editor): void {
+  if (Date.now() - asked < 1000) return;
+  asked = Date.now();
+  void fetch('/api/data/sounds')
+    .then((r) => r.json() as Promise<{ sounds?: string[] }>)
+    .then(({ sounds = [] }) => {
+      if (sounds.join('\n') === folder.join('\n')) return;
+      folder = sounds;
+      ed.render();
+    })
+    .catch(() => {});
+}
+
+/** The table's sound files: the library's, and those Add data kept in `data/sounds/`, by path. */
 export function soundFiles(ed: Editor): { id: string; name: string; path: string }[] {
-  return Object.entries(ed.store.state.library?.data ?? {})
+  refreshFolder(ed);
+  const library = Object.entries(ed.store.state.library?.data ?? {})
     .filter(([, d]) => d.source === 'file' && d.path && SOUND_FILE.test(d.path))
-    .map(([id, d]) => ({ id, name: d.name ?? id, path: d.path! }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map(([id, d]) => ({ id, name: d.name ?? id, path: d.path! }));
+  const kept = folder.filter((path) => !library.some((f) => f.path === path)).map((path) => ({ id: path, name: path.replace(/^data\/sounds\//, ''), path }));
+  return [...library, ...kept].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function kindOf(sound: Sound | null | undefined): Kind {

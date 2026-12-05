@@ -378,7 +378,14 @@ pub fn group_make(
     let name = card.name.clone().unwrap_or_else(|| name_of(m, &members[0]));
     m.groups.insert(gid.clone(), Group { kind, members: taken_places, settings, card });
     match (at, first) {
-        (Some(at), _) if at.index.is_some() => put(m, &at.slot, at.index, Entry::Member(Member::new(gid.clone())))?,
+        (Some(at), first) if at.index.is_some() => {
+            // The group takes the first member's place in the list, labels and side included.
+            let entry = match first {
+                Some((slot, _, Some(item))) if slot == at.slot => Entry::Top(TopItem { r#ref: gid.clone(), ..item }),
+                _ => Entry::Member(Member::new(gid.clone())),
+            };
+            put(m, &at.slot, at.index, entry)?
+        }
         (_, Some((slot, index, top))) => {
             let entry = match top {
                 Some(item) => Entry::Top(TopItem { r#ref: gid.clone(), ..item }),
@@ -770,6 +777,24 @@ mod tests {
         group_ungroup(&mut m, &id).unwrap();
         assert_eq!(top(&m), ["sun", "wind", "trees"]);
         assert!(m.groups.is_empty());
+    }
+
+    #[test]
+    fn a_group_made_from_the_editor_keeps_the_first_members_label() {
+        // The editor names the place (the list and the first member's index): found re-walking Chalmers.
+        let mut m = table();
+        let (id, _) = group_make(
+            &mut m,
+            GroupKind::Set,
+            &["wind".into(), "trees".into()],
+            None,
+            Some(at("top", Some(1))),
+            Card::default(),
+            Map::new(),
+        )
+        .unwrap();
+        assert_eq!(top(&m), ["sun", id.as_str()]);
+        assert_eq!(m.top[1].labels, ["Simulations"]);
     }
 
     #[test]

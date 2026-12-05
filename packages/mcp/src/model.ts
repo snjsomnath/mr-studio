@@ -35,7 +35,9 @@ export function itemIds(m: SiteManifest): string[] {
 
 /** `wanted` when it is free, then `wanted-2`, `-3`… */
 export function freeId(m: SiteManifest, wanted: string): string {
-  const base = (wanted.replace(/\/+$/, '').split('/').pop() || 'layer').toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 36) || 'layer';
+  // Letters with marks keep their letter (Göteborg → goteborg), as in the editor.
+  const plain = (wanted.replace(/\/+$/, '').split('/').pop() || 'layer').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const base = plain.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 36) || 'layer';
   const used = new Set(itemIds(m));
   if (!used.has(base)) return base;
   for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;

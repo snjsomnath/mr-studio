@@ -15,7 +15,7 @@ import type { Group, Layer, SiteJson } from './site-types.ts';
 import { asRecipe, checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
 import { contains, freeId, groupsOf, ID, layersOf, MEMBERS } from './model.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
-import type { Control, CustomLayer as SdkCustomLayer, LayerCategory } from '../../sdk/src/types.ts';
+import type { Control, Recipe as SdkRecipe, LayerCategory } from '../../sdk/src/types.ts';
 
 export const SITE_FORMAT = 4;
 
@@ -34,7 +34,7 @@ export function blocksEntry(id: string, layer: Layer): LayerEntry {
     id,
     origin: 'custom' as const,
     use: id,
-    manifest: { api: 1, id, name: layer.card?.name ?? id, description: layer.card?.description ?? '', icon: layer.card?.icon ?? undefined, category: 'analysis' as LayerCategory, controls: (layer.controls ?? []) as Control[], custom: recipe as unknown as SdkCustomLayer },
+    manifest: { api: 1, id, name: layer.card?.name ?? id, description: layer.card?.description ?? '', icon: layer.card?.icon ?? undefined, category: 'analysis' as LayerCategory, controls: (layer.controls ?? []) as Control[], recipe: recipe as unknown as SdkRecipe },
   };
 }
 

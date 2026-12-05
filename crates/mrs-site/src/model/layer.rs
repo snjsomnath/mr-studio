@@ -232,7 +232,7 @@ impl Layer {
 impl crate::SiteManifest {
     /// What a layer drawn by blocks hands the recipe player: its blocks and the data they read.
     /// Data that is a map service is read from the service; anything else by its data id.
-    pub fn recipe(&self, id: &str) -> Option<crate::CustomLayer> {
+    pub fn recipe(&self, id: &str) -> Option<crate::Recipe> {
         use super::{Data, DataSource};
         let layer = self.layers.get(id).filter(|l| l.is_blocks())?;
         let data = layer
@@ -247,7 +247,7 @@ impl crate::SiteManifest {
                 _ => crate::RecipeData { id: name.clone(), dataset: Some(name.clone()), path: None, wms: None, tiles: None },
             })
             .collect();
-        Some(crate::CustomLayer {
+        Some(crate::Recipe {
             name: layer.card.name.clone().unwrap_or_else(|| id.to_string()),
             description: layer.card.description.clone(),
             icon: layer.card.icon.clone(),
@@ -264,12 +264,12 @@ impl crate::SiteManifest {
     }
 
     /// The code each layer runs, by layer id: its package, or the recipe player for one drawn by
-    /// blocks (`custom:<id>`). Then the drawing of each reveal, by group id: `lens` or `swipe`.
+    /// blocks (`blocks:<id>`). Then the drawing of each reveal, by group id: `lens` or `swipe`.
     pub fn uses(&self) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = self
             .layers
             .iter()
-            .map(|(id, layer)| (layer.package.clone().unwrap_or_else(|| format!("{}{id}", crate::CUSTOM_PREFIX)), id.clone()))
+            .map(|(id, layer)| (layer.package.clone().unwrap_or_else(|| format!("{}{id}", crate::BLOCKS_PREFIX)), id.clone()))
             .collect();
         for (id, group) in &self.groups {
             if group.kind == super::GroupKind::Reveal {

@@ -139,7 +139,7 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export const PALETTE_SLOTS',
   },
   {
-    id: 'custom-layer', group: 'visual', name: 'Custom layer recipe',
+    id: 'custom-layer', group: 'visual', name: 'Recipe of a layer drawn by blocks',
     description: "A layer made without code: data, look (points, lines, zones, rasters coloured by data), motion and interaction blocks, saved in the site and played by the runtime.",
     usage: "design_look, which saves a layer drawn by blocks and puts it on the controller (docs/contracts/site.md, Layers)",
     detect: 'export function compileLook',

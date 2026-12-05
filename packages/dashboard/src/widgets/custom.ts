@@ -15,7 +15,7 @@ export const custom = defineWidget({
   },
   reads: (props) => props.reads ?? 1,
   mount(el, env) {
-    const handlers = env.custom?.(el);
+    const handlers = env.drawPanel?.(el);
     return { update: () => handlers?.update?.() };
   },
 });

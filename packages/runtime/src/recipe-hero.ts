@@ -1,11 +1,11 @@
-// A custom layer's hero on the controller (#342). A custom layer has no code of its own, so
+// A blocks layer's hero on the controller (#342). A layer drawn by blocks has no code of its own, so
 // without this the centre of the controller stayed empty while it was open. It shows a small
 // map of the layer's data in the table's look (its colours, over the table's buildings), and
 // for a layer of named points, such as places for the place motions, the places by name, the
 // one the table is showing now marked.
 
-import { css, paintScale, readShapes, siteDataUrl, tableFrame, tablePalette } from '@mrstudio/sdk';
-import type { CustomLayer, GeoJsonCollection, PanelContext, PanelHandlers, Shapes } from '@mrstudio/sdk';
+import { css, paintScale, readShapes, revealLook, siteDataUrl, tableFrame, tablePalette } from '@mrstudio/sdk';
+import type { Recipe, GeoJsonCollection, PanelContext, PanelHandlers, Shapes } from '@mrstudio/sdk';
 
 import { dataUrl, loadData } from './recipe-player.ts';
 
@@ -24,25 +24,26 @@ function nameOf(properties: Props): string | undefined {
   return undefined;
 }
 
-/** True when a custom layer can have this hero: it has data of its own to show. */
-export function hasCustomHero(recipe: CustomLayer | undefined): boolean {
+/** True when a layer drawn by blocks can have this hero: it has data of its own to show. */
+export function hasRecipeHero(recipe: Recipe | undefined): boolean {
   // Things that start and end (#917) have What's on instead: a map of every event this week
   // looked busy while the table showed only what was on at the play head.
   if (recipe?.motion?.some((m) => m.block === 'timeline' && m.props?.end_column)) return false;
   return Boolean(recipe?.data?.some((d) => d.dataset || d.path));
 }
 
-export function customHero(ctx: PanelContext, el: HTMLElement, recipe: () => CustomLayer | undefined): PanelHandlers {
-  el.classList.add('custom-hero');
+/** `revealed`: how many categories a `reveal` motion shows now, so the map fades the rest as the table does. */
+export function recipeHero(ctx: PanelContext, el: HTMLElement, recipe: () => Recipe | undefined, revealed: () => number): PanelHandlers {
+  el.classList.add('recipe-hero');
   const canvas = document.createElement('canvas');
-  canvas.className = 'custom-hero-map';
+  canvas.className = 'recipe-hero-map';
   canvas.setAttribute('aria-hidden', 'true');
   const list = document.createElement('ul');
-  list.className = 'custom-hero-places';
+  list.className = 'recipe-hero-places';
   list.setAttribute('aria-label', ctx.say('Places'));
   list.hidden = true;
   const cell = document.createElement('div');
-  cell.className = 'custom-hero-cell';
+  cell.className = 'recipe-hero-cell';
   cell.append(canvas);
   el.append(cell, list);
 
@@ -57,6 +58,7 @@ export function customHero(ctx: PanelContext, el: HTMLElement, recipe: () => Cus
     if (!r) return;
     const palette = tablePalette(ctx.site);
     const next: Drawn[] = [];
+    const revealing = r.motion?.find((m) => m.block === 'reveal')?.on;
     const found: { name: string; colour: string; kind?: string }[] = [];
     // Only what the table draws: each look over its data (#654). Data no look draws, such as a
     // well's soil log read by tap-info, stays off the map, as it does on the table.
@@ -73,7 +75,8 @@ export function customHero(ctx: PanelContext, el: HTMLElement, recipe: () => Cus
       }
       const shapes = readShapes(collection, frame);
       const rows = collection.features.map((f) => (f.properties ?? {}) as Props);
-      const scale = paintScale((block.props as { color?: never } | undefined)?.color, rows, palette);
+      const look = block.id === revealing ? revealLook(block, rows, palette, revealed()).look : block;
+      const scale = paintScale((look.props as { color?: never } | undefined)?.color, rows, palette);
       const colour = (p: Props) => css(scale.colour(p));
       next.push({ shapes, colour, kind: block.block });
       for (const spot of shapes.spots) {
@@ -184,7 +187,7 @@ export function customHero(ctx: PanelContext, el: HTMLElement, recipe: () => Cus
   return {
     update() {
       // The recipe, the palette or what is highlighted changed.
-      const next = JSON.stringify([recipe()?.data, recipe()?.look, ctx.site.palette]);
+      const next = JSON.stringify([recipe()?.data, recipe()?.look, recipe()?.motion, ctx.site.palette, revealed()]);
       if (next !== key) {
         key = next;
         void load();

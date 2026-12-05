@@ -4,7 +4,7 @@
 
 import { el, layerButton } from '../controls.ts';
 import { addData, bringIn } from './adding.ts';
-import { customFromDataset, vectorDatasets } from './builder.ts';
+import { layerFromDataset, vectorDatasets } from './builder.ts';
 import { ask } from './dialogs.ts';
 import type { Editor } from './editor.ts';
 import { button, troubleText } from './editor.ts';
@@ -207,7 +207,7 @@ function dataMenu(ed: Editor, anchor: HTMLElement, name: string): void {
   const known = targetFor(name);
   const path = ed.store.state.site.data?.[name] ?? '';
   const vector = vectorDatasets(ed.store).some((d) => d.name === name);
-  item('Show on the table', 'brush', () => void customFromDataset(ed.builderHost(), name), !vector, vector ? 'A layer of this data, opened to style it' : 'Only places, shapes and tables with places can be drawn');
+  item('Show on the table', 'brush', () => void layerFromDataset(ed.builderHost(), name), !vector, vector ? 'A layer of this data, opened to style it' : 'Only places, shapes and tables with places can be drawn');
   // Known data is replaced where it was brought in.
   const yourPlace = known && !known.target.startsWith('data:');
   item('Replace with another file…', 'reset', () => (yourPlace ? bringIn(ed, known.target) : addData(ed, { replace: name })));

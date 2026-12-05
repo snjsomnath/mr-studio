@@ -32,7 +32,7 @@ export function dataName(ed: Editor, id: string, data: Data | undefined): string
 
 /** The package that works an analysis out: the core layer that declares it. */
 export function analysisPackage(ed: Editor, kind: string): LayerManifest | undefined {
-  return ed.store.manifests.find((m) => m.analysis === kind && !m.custom);
+  return ed.store.manifests.find((m) => m.analysis === kind && !m.recipe);
 }
 
 /** An analysis's settings: its package's Data controls. */
