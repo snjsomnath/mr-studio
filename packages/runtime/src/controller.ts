@@ -216,12 +216,16 @@ export class Controller {
     }
     // The layers a group shows (a set's, a reveal's) have no button, but their controls show in
     // the centre while the group shows them.
+    // A slide has none: the slideshow's strip speaks for it.
     if (this.centre) {
       const placed = new Set(railButtons(store, true).map((button) => button.id));
+      const groups = Object.values(store.state.groups ?? {});
+      const inside = new Set(groups.filter((g) => g.kind !== 'slideshow').flatMap((g) => g.members));
+      const slides = new Set(groups.filter((g) => g.kind === 'slideshow').flatMap((g) => g.members).filter((m) => !inside.has(m)));
       for (const id of store.state.scene) {
         const state = store.state.layers[id];
         const manifest = state && store.manifest(state.layer);
-        if (!state || !manifest || placed.has(id) || this.cards.has(id) || isAtRest(manifest, state)) continue;
+        if (!state || !manifest || placed.has(id) || slides.has(id) || this.cards.has(id) || isAtRest(manifest, state)) continue;
         make(id, manifest, state);
       }
     }
@@ -230,7 +234,8 @@ export class Controller {
     if (this.right || this.role === 'phone') this.shown = this.layoutKey();
     if (this.centre) {
       // The layer that was opened comes first; a tool kept alongside it follows.
-      const ids = [...store.state.scene].reverse();
+      // Sets and slideshows are not in the scene: their cards come first, as the groups open over it.
+      const ids = [...Object.keys(store.state.groups ?? {}).filter((id) => !store.state.layers[id]), ...[...store.state.scene].reverse()];
       const kept = (id: string) => Boolean(store.manifest(store.state.layers[id]?.layer ?? '')?.alongside);
       const bodies = [...ids.filter((id) => !kept(id)), ...ids.filter(kept)].flatMap((id) => this.cards.get(id)?.body ?? []);
       this.centre.replaceChildren(
@@ -591,7 +596,7 @@ export class Controller {
   private rest(): void {
     if (!this.centre) return;
     // A tool kept alongside (the phones' sketch) is not a layer the visitor chose.
-    const chosen = this.openLayers().filter((id) => !this.store.manifest(this.store.state.layers[id]!.layer)?.alongside);
+    const chosen = this.openLayers().filter((id) => !this.store.manifest(this.store.item(id)?.layer ?? '')?.alongside);
     // One with a viewer of its own (the field walk's photos) leads while nothing else is open, as a layer would.
     let leads = false;
     const open = new Set(this.openLayers());

@@ -49,7 +49,7 @@ pub fn sketch(dir: &Path) -> Option<String> {
         }
         path
     };
-    let streets = ["roads", "walkways"].map(|k| draw(k, false)).concat();
+    let streets = ["streets", "walkways"].map(|k| draw(k, false)).concat();
     let buildings = draw("buildings", true);
     if streets.is_empty() && buildings.is_empty() {
         return None;

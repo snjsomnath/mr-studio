@@ -359,7 +359,7 @@ A `map` panel is the site's map with no code: the same map a layer's own stage g
 ```jsonc
 { "id": "pick", "widget": "map", "size": "block", "title": "Pick a building", "layer": "model-runs",
   "props": {
-    "data": [ { "name": "roads", "slot": 2 } ],   // up to 4 site datasets, in the data colours
+    "data": [ { "name": "streets", "slot": 2 } ],   // up to 4 site datasets, in the data colours
     "entities": "buildings",                      // a tap picks one of the layer's entities (#279), drawn picked
     "tool": "start",                              // or: a tap sends a point to one of the layer's tools
     "shapes": { "bind": "shared.route" },         // GeoJSON the layer publishes, drawn on top in the accent

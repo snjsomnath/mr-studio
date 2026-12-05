@@ -177,7 +177,7 @@ test.describe('controller', () => {
     // Boxes written for this table, in Markdown, replace the layer's own.
     const dev = await studio.join('dev');
     const info = [{ title: 'Data', text: 'Winds from **SMHI**, see doi:10.1016/j.cacint.2026.100349' }];
-    await dev.request('scene.set', { layer: 'wind', button: { info } });
+    await dev.request('layer.update', { layer: 'wind', patch: { card: { info } } });
     await wind.locator('.layer-how-inline h3', { hasText: 'Data' }).waitFor();
     await wind.locator('.layer-how-inline strong', { hasText: 'SMHI' }).waitFor();
     assert.equal(await wind.locator('.layer-how-inline a').getAttribute('href'), 'https://doi.org/10.1016/j.cacint.2026.100349');
@@ -190,7 +190,7 @@ test.describe('controller', () => {
     await tv.locator('.how-sheet h3', { hasText: 'Data' }).waitFor();
     await tv.keyboard.press('Escape');
     await dev.request('site.tv', { tv: { show_how: null } });
-    await dev.request('scene.set', { layer: 'wind', button: { info: null } });
+    await dev.request('layer.update', { layer: 'wind', patch: { card: { info: null } } });
     dev.close();
   });
 });

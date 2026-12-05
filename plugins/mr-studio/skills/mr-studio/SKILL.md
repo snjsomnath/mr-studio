@@ -124,8 +124,8 @@ Lines coloured by a type:
 
 ```json
 { "card": { "name": "Streets by type" },
-  "draws": ["roads"],
-  "look": [{ "id": "streets", "block": "lines", "data": "roads", "props": { "color": { "by": "kind", "kind": "category" }, "width_mm": 1 } }] }
+  "draws": ["streets"],
+  "look": [{ "id": "streets", "block": "lines", "data": "streets", "props": { "color": { "by": "kind", "kind": "category" }, "width_mm": 1 } }] }
 ```
 
 Bring the file in first with `add_files`, with a target of `data:<name>`. Then the layer

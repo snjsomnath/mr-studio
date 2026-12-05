@@ -208,7 +208,7 @@ export interface PlaceProps {
   reveal: boolean;
   [knob: string]: unknown;
 }
-export const PLACE_DEFAULTS: PlaceProps = { motion: 'ripples', streets: 'roads', buildings: 'buildings', targets: null, activity: null, flows: null, links: null, cycle_s: 24, colours: 'each', reveal: false };
+export const PLACE_DEFAULTS: PlaceProps = { motion: 'ripples', streets: 'streets', buildings: 'buildings', targets: null, activity: null, flows: null, links: null, cycle_s: 24, colours: 'each', reveal: false };
 
 export const MOTION_DEFAULTS = {
   pulse: { period_s: 2, size_mm: 14, rings: 2, direction: 1, blocked: false, leak: 0.12 } satisfies PulseProps,
@@ -216,7 +216,7 @@ export const MOTION_DEFAULTS = {
   flow: { speed_mm: 12 } satisfies FlowProps,
   particles: { per_line: 2, speed_mm: 20, size_mm: 2.5 } satisfies ParticlesProps,
   attract: { count: 300, speed_mm: 12, reach_mm: 60, weight: null, size_mm: 1.5 } satisfies AttractProps,
-  gravity: { network: 'roads', count: 240, speed_mm: 10, weight: null, size_mm: 2, trail: true } satisfies GravityProps,
+  gravity: { network: 'streets', count: 240, speed_mm: 10, weight: null, size_mm: 2, trail: true } satisfies GravityProps,
   timeline: TIMELINE_DEFAULTS,
   place: PLACE_DEFAULTS,
   sound: SOUND_DEFAULTS,

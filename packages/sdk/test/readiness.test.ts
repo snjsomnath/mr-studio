@@ -5,7 +5,7 @@ import { readiness } from '../src/readiness.ts';
 import type { ReadyTable } from '../src/readiness.ts';
 
 const ready: ReadyTable = {
-  data: ['buildings', 'roads'],
+  data: ['buildings', 'streets'],
   size: true,
   timezone: 'Europe/Stockholm',
   calibrated: true,
@@ -13,7 +13,7 @@ const ready: ReadyTable = {
   layers: [
     { id: 'basemap', name: 'Base map', ambient: true },
     { id: 'sunlight', name: 'Sunlight', ambient: false, side: 'left' },
-    { id: 'cars', name: 'Traffic', ambient: false, side: 'right', needs: ['roads'] },
+    { id: 'cars', name: 'Traffic', ambient: false, side: 'right', needs: ['streets'] },
   ],
 };
 
@@ -32,10 +32,10 @@ test('an empty table must get buildings and layers first', () => {
 
 test('a layer without its data is named, with the data to bring in', () => {
   const [check] = readiness({ ...ready, data: ['buildings'] });
-  assert.equal(check!.id, 'data:cars:roads');
+  assert.equal(check!.id, 'data:cars:streets');
   assert.equal(check!.level, 'must');
   assert.match(check!.text, /^Traffic has no streets/);
-  assert.deepEqual(check!.fix, { kind: 'data', dataset: 'roads' });
+  assert.deepEqual(check!.fix, { kind: 'data', dataset: 'streets' });
 });
 
 test('musts come before shoulds before nice-to-haves', () => {

@@ -16,10 +16,10 @@ The server writes `site.json`, never layer code. When a project needs a new laye
 | `plan_experience` | Checks a whole experience plan against the catalogue: title, goal, audience and steps, plus layers at rest and other needs. For each step it gives the layer that serves it, alternatives, setup still needed, `suggested_params`, constraints and gaps. Each step is `buildable`, `needs_setup`, `needs_development` or `unsupported`. With `build: true` it writes the buildable part in one validated change: a layer per step with the step's words as its card, a set for a step with layers under it, a reveal for a swipe or lens step, layers At rest, and a slideshow for two or more steps. Gaps are never written |
 | `start_table` | A new table: `site.json`, `data/`, `requests/` and a README for a place and size. `fetch` brings OpenStreetMap buildings, trees, paths or streets, and free elevation, in the same call |
 | `get_table` | Reads a table. `summary` (the default) gives the library, where each item sits (Base, At rest, the controller's list, groups) and problems. Other parts: `settings`, `files` (each dataset's features, geometry, columns and values, and what uses it), `layer:<id>` (with the blocks of a layer drawn by blocks) and `full` |
-| `edit_layer` | `add`, `set`, `move`, `remove`, `group` or `describe`, by id. `add` puts a layer in the library and places it (`where`: top, at_rest or base, or `parent`: a group). `set` changes settings (checked against the layer's controls with the host's rules), the card (name, description, icon, credit, source, the guide's `notes`, legend, How this works), labels and side on the controller's list, and on/opacity in a place. `move` places it elsewhere (`to`), or with `also` in a second place too: one layer, reused. `remove` takes it out of one place (`from`) or the whole table. `group` makes or changes a set, reveal or slideshow (`kind`, `members`, `settings`, `card`) |
+| `edit_layer` | `add`, `set`, `move`, `remove`, `group` or `describe`, by id. `add` puts a layer in the library and places it (`where`: top, at_rest or base, or `parent`: a group). `set` changes settings (checked against the layer's controls with the host's rules), the card (name, description, icon, credit, source, the guide's `notes`, legend, How this works), labels and side on the controller's list, and on/opacity in a place. `move` places it elsewhere (`to`), or with `also` in a second place too: one layer, reused. `remove` takes it out of one place (`from`) or the whole table. `group` makes or changes a set, reveal or slideshow (`kind`, `members`, `settings`, `card`); a member's `place` holds its timing and transition in a slideshow, the table time it sets (`time`), `on`, `opacity` and `switchable` in a set, and its `volume` |
 | `design_look` | A layer drawn by blocks: the data ids it `draws`, and look, motion and interaction blocks, checked against the recipe player in `packages/sdk`, with the legend worked out from the data. It goes on the controller's list in the same call (`place: false` leaves it in the library). `layer: null` removes it |
 | `add_files` | Brings in data with the editor's own Add data code (`mrstudio data add`). Sources: a file (GeoJSON, CSV, zipped Shapefiles, GeoPackage, GeoTIFF), OpenStreetMap for the table's area, or free elevation. It reprojects the data and reports the count, what lands on the table, the columns and their values, and any blockers. It only checks unless `write` is set. `kind` picture, video or sound copies a file into `data/media/` or `data/sounds/` |
-| `table_settings` | Changes settings other than the scene, such as branding and languages, table, basemap, palette, display and tv. It refuses, with nothing written, a change that would break the table |
+| `table_settings` | Changes settings other than the scene, such as branding and languages, table (including `sound`, the table's mix: volume, the opening's music, quiet when idle, ducking), basemap, palette, display and tv. It refuses, with nothing written, a change that would break the table |
 | `check_table` | Checks the site and layer contracts, plus `mrstudio validate` when the command line is installed. With `preview: true` it also says how to see the table running on this computer |
 | `history` | The versions of site.json the app keeps on this computer (#395), and `restore` to go back to one as a new version on top |
 | `request_feature` | For what MR Studio cannot do yet. `search` finds issues that already ask for it (0.6 or more is a likely duplicate). `draft` writes an actionable request into `requests/` and sends nothing. `submit` opens the drafts only after the person says yes. Labels: `development-request`, the kind, `needs-triage` |
@@ -58,7 +58,7 @@ The tools listed above replaced the 42 of earlier versions in 0.76 (#863).
 ```sh
 mrstudio data add <site> --target buildings --file buildings.geojson            # check only
 mrstudio data add <site> --target buildings --file buildings.geojson --write    # save and wire site.json
-mrstudio data add <site> --target data:roads --osm --write                       # OpenStreetMap for the table's area
+mrstudio data add <site> --target streets --osm --write                       # OpenStreetMap for the table's area
 mrstudio data add <site> --target terrain --elevation --write                    # free elevation
 mrstudio data media <site> overlay.png                                           # data/media/overlay.png
 mrstudio data sound <site> birds.mp3                                             # data/sounds/birds.mp3
@@ -316,7 +316,7 @@ What it wrote, in short:
 
 ```jsonc
 "data": {
-  "roads": { "source": "file", "path": "data/roads.geojson" },
+  "streets": { "source": "file", "path": "data/streets.geojson", "known": "streets" },
   "spots": { "source": "file", "path": "data/spots.csv" }
 },
 "layers": {

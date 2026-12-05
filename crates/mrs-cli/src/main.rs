@@ -198,7 +198,7 @@ enum DataCommand {
         /// A GeoJSON, CSV, zipped Shapefiles, a GeoPackage or a GeoTIFF. Leave out with --osm or --elevation.
         #[arg(long)]
         file: Option<PathBuf>,
-        /// Fetch it from OpenStreetMap for the table's area (buildings, trees, walkways, data:roads).
+        /// Fetch it from OpenStreetMap for the table's area (buildings, trees, streets, walkways).
         #[arg(long)]
         osm: bool,
         /// Fetch free elevation for the ground (terrain).

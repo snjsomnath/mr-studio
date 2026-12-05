@@ -154,14 +154,14 @@ export const TARGETS: ImportTarget[] = [
     example: formatExample('context'),
   },
   {
-    target: 'data:roads',
-    dataset: 'roads',
+    target: 'streets',
+    dataset: 'streets',
     name: 'Streets',
     icon: 'car',
     about: 'The street network, as lines. Traffic drives along it. GeoJSON.',
     accept: '.geojson,.json,' + GIS,
     osm: true,
-    example: formatExample('roads'),
+    example: formatExample('streets'),
   },
   {
     target: 'walkways',

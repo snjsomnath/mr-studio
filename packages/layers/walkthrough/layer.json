@@ -7,7 +7,6 @@
   "about": {"purpose": "Pairs a filmed walk on the controller with the walker moving on the table, so people connect street level with the plan view.", "questions": ["What is it like to walk here?"], "pairs_with": ["isovist", "sketch"], "limits": ["Needs a video and the path it was filmed along"], "seeing": "A filmed walk on the controller, with the walker moving on the table where it was filmed."},
   "icon": "video",
   "category": "media",
-  "requires": { "kernels": [], "data": [] },
   "controls": [
     { "id": "view", "type": "toggle", "label": "Show what the walker sees", "default": true },
     { "id": "loop", "type": "toggle", "label": "Play again from the start", "default": true, "tier": "more" },

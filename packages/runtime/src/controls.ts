@@ -60,7 +60,10 @@ export function railButtons(store: Store, withHidden = false): RailButton[] {
   const { state } = store;
   // The controller's list (`top`): layers and groups. A hidden button stays in the table, off the
   // rails (#58); the editor's list still shows it where it would be.
-  const listed = (state.top ?? []).map((entry) => entry.ref);
+  // A tool kept alongside (the phones' sketch) has its button too, after them, wherever it sits.
+  const top = (state.top ?? []).map((entry) => entry.ref);
+  const tools = (state.at_rest ?? []).map((m) => m.ref).filter((id) => !top.includes(id) && Boolean(store.manifest(state.layers[id]?.layer ?? '')?.alongside));
+  const listed = [...top, ...tools];
   const button = (id: string) => store.item(id)?.button;
   const ids = listed.filter((id) => {
     const item = store.item(id);
