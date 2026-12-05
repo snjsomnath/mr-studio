@@ -462,7 +462,6 @@ interface FieldStream {
 interface MapHandle {
   addField(id: string, style: FieldStyle & { colormap: Colormap }): FieldOverlay;
   addFlow(id: string, style: FlowOverlayStyle & { colormap: Colormap }): FlowOverlay;   // a vector field as moving tracers
-  addElement(): HTMLElement;        // a layer-owned element covering the table, for SVG or canvas decorations
   addCanvas(id: string, style?: { opacity?: number }): CanvasOverlay;      // a canvas above the scene, in CSS pixels, with a projection
   addShapes(id: string, style?: { opacity?: number }): ShapeOverlay;   // points, lines and areas
   addDrawing(id: string, options?: { opacity?: number; resolution?: number }): DrawingOverlay;   // still pictures; not for things that move every frame
@@ -583,8 +582,9 @@ A layer can be in a scene more than once. Each copy runs `table` on its own, wit
 Helpers in `@mrstudio/sdk` for drawing layers: `tableSpace(site)` turns WGS84 into table metres, `readSiteData(site, name)` and `siteDataUrl(site, name)` read a named dataset, `geojsonLines`, `geojsonPolygons` and `geojsonPoints` convert GeoJSON, `streetLines(site)` gives the `streets` (none when the site has none: nothing is made up), `readStreetGraph(site, spec)` and `readWalkNetwork(site, name)` give street graphs built in the data worker and kept per file (#484), `track`, `along` and `nearestAlong` move things along a polyline, and `seededRandom` keeps "random" scenes the same on every table.
 `packages/layers/trees` is the smallest animated example and `packages/layers/basemap` the smallest static one.
 
-Elements (`addElement`) and canvases (`addCanvas`) sit above the whole scene, in the order they were added. They do not follow the scene's draw order yet.
-`addCanvas` is the drawing surface for anything placed geographically: it brings the projection, the scale and the redraw signal that a bare `addElement` leaves to the layer.
+Canvases (`addCanvas`) sit above the whole scene, in the order they were added, on a flat table; through a projector calibration they go inside the map at the layer's place.
+`addCanvas` is the drawing surface for anything placed geographically in screen pixels: it brings the projection, the scale and the redraw signal.
+Everything a layer draws goes through the projector calibration (#1042, [output.md](output.md)). A layer has no way to put a page element on the table: there is no `addElement`, and anything a layer appends to the page itself is never shown on the projected table.
 A layer draws on a canvas from `ctx.onFrame`: every frame for moving things, or only when `revision` or its own data changed.
 `siteProjection(ctx.site)` from the SDK converts WGS84 to local metres and to grid cells, for measuring distances and for reading a field frame at a place.
 
@@ -663,7 +663,7 @@ side and its second on the other, then and now (#349).
 
 Places are table metres. Until the layer sets a shape the reveal's members show nowhere. The runtime does the
 clipping, so the items need no code of their own: drawings (`addDrawing`) are composed through the
-shape, canvases and elements (`addCanvas`, `addElement`) get a CSS clip that follows the map, and
+shape, canvases (`addCanvas`) get a clip that follows the map, and
 fields (`addField`) are cut in their shader. Sprites and strokes (`addSprites`,
 `addStrokes`) are cut in their shaders too (#619). Shapes (`addShapes`), flows (`addFlow`) and fields on the
 model are not clipped yet. `revealPath(g, shape, w, h)` traces the same shape on a canvas, for a cover

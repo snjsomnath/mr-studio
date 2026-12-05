@@ -1,14 +1,14 @@
 {
   "about": "Old words of the authoring model port (docs/authoring-model.md). Counts may only go down; all must be 0 before authoring-model merges. A word that is also plain English is counted by its old-model forms (`forms`, regular expressions, any case). Run: node scripts/check-retired.mjs",
   "counts": {
-    "items": 1044,
-    "steps": 790,
-    "custom:": 21,
-    "mapdata": 12,
+    "items": 0,
+    "steps": 0,
+    "custom:": 0,
+    "mapdata": 0,
     "shown_by": 0,
-    "stack": 89,
+    "stack": 0,
     "Add inside": 0,
-    "custom layer": 130
+    "custom layer": 0
   },
   "allow": {
     "items": {
@@ -24,6 +24,9 @@
       "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
     },
     "custom layer": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "mapdata": {
       "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
     }
   },

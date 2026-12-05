@@ -307,11 +307,6 @@
   border-radius: 0.625rem;
 }
 
-/* Layers' own decorations would only distract from the markers. */
-.is-calibrating .table-decoration {
-  visibility: hidden;
-}
-
 /*
  * ---- Looks (#126) ----
  * A theme sets more than colours: the surface (filled, outlined, glass or plain), the layer

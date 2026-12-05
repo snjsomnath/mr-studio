@@ -149,4 +149,4 @@ How it behaves:
 2. Kernels stay on the grid. The twin maps grid results to surfaces; it does not compute.
 3. A layer must look right on a flat table too. `ctx.model` degrades to the flat view when there is no calibration.
 4. The physical model is the display. Phantom objects are marked as such in the manifest so a presenter knows what is projected and what is real.
-5. A layer's own elements (`ctx.map.addElement`) are drawn flat over the image. Through a calibrated projector they do not follow the model, so anything that must land on a surface goes through `ctx.model` or a field.
+5. Everything the projected table shows goes through the calibration (#1042). The table window has one output stage ([output.md](output.md)): what layers draw is draped on the twin through the projector camera, what goes in the margins is carried by the projector's homography onto the table top, and nothing else shows.

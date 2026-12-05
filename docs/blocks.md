@@ -5,7 +5,7 @@ This document is the catalogue of those primitives, the interaction model, and t
 rebuilding ECOM and Cultural Gravity from them.
 
 Everything here is in `@mrstudio/sdk` under `packages/sdk/src/blocks/`, is plain TypeScript with no
-map library and no DOM (except `canvasSurface`), and is covered by `packages/sdk/test/blocks.test.ts`.
+map library and no DOM (except `mapSurface`, which draws on a map canvas), and is covered by `packages/sdk/test/blocks.test.ts`.
 Layers (the layer builder) put them together. The building blocks demo layer
 that first showed them was removed in #739; its two scenes live on in the history of
 `packages/layers/blocks-demo`.
@@ -105,7 +105,7 @@ The same block therefore draws on the table, inside a lens at another scale, and
 
 ```ts
 const frame = tableFrame(ctx.site);
-const surface = canvasSurface(ctx.map.addElement(), frame);   // a canvas in a table decoration
+const surface = mapSurface(ctx.map.addCanvas('blocks'), frame);   // a map canvas, clipped to the table
 ctx.onFrame((dt) => {
   const view = surface.begin((time += dt));
   drawAreas(view, buildings, { fill: (b) => demandColour(demandLevel(demandAt(b))) });

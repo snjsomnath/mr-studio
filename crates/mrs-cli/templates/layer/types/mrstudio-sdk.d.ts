@@ -2603,16 +2603,10 @@ declare module "@mrstudio/sdk/blocks/view" {
         readonly canvas: HTMLCanvasElement;
     }
     /**
-     * Puts a canvas inside a table decoration (`ctx.map.addElement()`) and returns views
-     * onto it. The canvas follows the element's size and the screen's pixel density.
-     */
-    export function canvasSurface(container: HTMLElement, frame: TableFrame): CanvasSurface;
-    /**
      * Views onto a map canvas (`ctx.map.addCanvas(id)`), for layers that draw blocks on the table
      * (#414). The canvas follows the map, so drawings land on the base buildings wherever the map
      * puts the table: inside margins, calibrated or turned. Each `begin` clears the canvas and clips
-     * to the table, so nothing spills past its edge. Prefer this to `canvasSurface(ctx.map.addElement())`,
-     * which fits the table to the whole window and comes out too large when the map has margins.
+     * to the table, so nothing spills past its edge.
      */
     export function mapSurface(overlay: CanvasOverlay, frame: TableFrame): CanvasSurface;
 }
@@ -3693,12 +3687,6 @@ declare module "@mrstudio/sdk/layer" {
         addStrokes(id: string, style?: {
             opacity?: number;
         }): StrokeOverlay;
-        /**
-         * An element covering the table, above everything the scene draws, for decorations a layer draws itself
-         * (a sun path, a compass). It ignores pointer input and is removed with the layer.
-         * The table's up direction is `site.extent.rotation_deg`.
-         */
-        addElement(): HTMLElement;
         /**
          * A drawing in table metres at the layer's place in the scene, for what a layer draws itself: base maps,
          * media, glows that change only with the controls. Each `commit` sends the whole picture to the graphics

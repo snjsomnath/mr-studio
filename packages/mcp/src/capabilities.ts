@@ -72,6 +72,11 @@ const CONSTRAINTS: Omit<Capability, 'questions' | 'interactions' | 'requires' | 
     limitations: ['Put explanations in step titles, descriptions and notes, or controller panels'], evidence: ['docs/experience-design.md'],
   },
   {
+    id: 'constraint:unwarped-output', kind: 'constraint', name: 'Anything on the projector that skips the calibration', status: 'unsupported',
+    summary: 'Everything the projected table shows passes through the projector calibration (#1042): layers draw only through ctx.map and ctx.model, which are draped on the model; ribbons and the glow are carried onto the table top. A page element of a layer\'s own (an HTML or SVG overlay) never shows on the projected table.',
+    limitations: ['Draw with ctx.map (addDrawing, addSprites, addStrokes, addCanvas, addShapes, addField) or ctx.model'], evidence: ['docs/contracts/output.md'],
+  },
+  {
     id: 'constraint:hand-tracking', kind: 'constraint', name: 'Hand or gesture tracking over the table', status: 'unsupported',
     summary: 'MR Studio 2.0 has no hand tracking. People act through the controller, their phones, and the mouse or pointer on the table.',
     limitations: ['Use phone tools or the table pointer instead'], evidence: ['docs/ARCHITECTURE.md'],

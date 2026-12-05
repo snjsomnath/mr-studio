@@ -264,7 +264,7 @@ impl crate::SiteManifest {
     }
 
     /// The code each layer runs, by layer id: its package, or the recipe player for one drawn by
-    /// blocks (`custom:<id>`). Then the drawing of each reveal, by group id: `lens` or `swipe`.
+    /// blocks (`blocks:<id>`). Then the drawing of each reveal, by group id: `lens` or `swipe`.
     pub fn uses(&self) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = self
             .layers

@@ -59,21 +59,23 @@ export function pixelsPerCm(footprint: [number, number][], table: { width_cm: nu
  */
 export function ribbonBands(input: {
   footprint: [number, number][];
-  surface: { width: number; height: number };
+  /** The room the projector reaches around the model, in the same pixels; `left` and `top` default to 0. */
+  surface: { left?: number; top?: number; width: number; height: number };
   table: NonNullable<SiteInfo['table']>;
   preview?: boolean;
 }): Band[] {
-  const { footprint, surface, table } = input;
+  const { footprint, table } = input;
+  const surface = { left: input.surface.left ?? 0, top: input.surface.top ?? 0, width: input.surface.width, height: input.surface.height };
   const px = pixelsPerCm(footprint, table);
   if (!Number.isFinite(px) || px <= 0) return [];
   const xs = footprint.map((p) => p[0]);
   const ys = footprint.map((p) => p[1]);
   const box = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   const freePx: Record<Side, number> = {
-    top: box.top,
-    bottom: surface.height - box.bottom,
-    left: box.left,
-    right: surface.width - box.right,
+    top: box.top - surface.top,
+    bottom: surface.top + surface.height - box.bottom,
+    left: box.left - surface.left,
+    right: surface.left + surface.width - box.right,
   };
   const settings = ribbonSettings(table);
   const front = table.front ?? 'bottom';

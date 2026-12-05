@@ -225,7 +225,7 @@ async function main() {
       since = now;
     }, 2000);
     // The frame meter on screen: Ctrl+Shift+P, or the editor's Show frame meter for the session.
-    void import('./perf-overlay.ts').then(({ frameOverlay }) => frameOverlay(store, connection));
+    void import('./perf-overlay.ts').then(({ frameOverlay }) => frameOverlay(store, connection, () => planLane ?? document.body));
   }
   // The controller's title, logo and welcome line changed (Table settings, #73): it draws them once, so it starts again.
   if (role === 'tv' && !editing) connection.on('site.settings', () => location.reload());
@@ -374,13 +374,21 @@ async function main() {
     const { Ribbons } = await import('./ribbon.ts');
     const { previewReserve } = await import('./ribbon-bands.ts');
     if (role === 'table') {
-      const ribbons = new Ribbons(surface, store, connection, () => ({ footprint: view.footprint(), surface: { width: surface.clientWidth, height: surface.clientHeight } }));
+      // Both live in the output stage's plan lane, laid out in plan pixels around the model, so
+      // the projector's calibration carries them onto the table top with everything else (#1042).
+      const inPlan = () => ({ footprint: view.footprint(), surface: view.planRoom() });
+      const ribbons = new Ribbons(view.plan, store, connection, inPlan);
       view.onViewChange(() => ribbons.layout());
       tableChanged = () => ribbons.layout();
       // The ambient glow in the same blank space (#476), under the ribbons. It reads the site's
       // setting every frame, so a change from the editor shows at once.
       const { AmbientGlow } = await import('./ambient-glow.ts');
-      new AmbientGlow(surface, view, () => ({ footprint: view.footprint(), surface: { width: surface.clientWidth, height: surface.clientHeight } }), () => store.state.site.table);
+      new AmbientGlow(view.plan, view, inPlan, () => store.state.site.table);
+      // Whatever else this window shows goes through the stage too: the notice that the host is
+      // away, the frame meter and Present's closing curtain.
+      view.plan.append(status);
+      planLane = view.plan;
+      projectedCurtain = (ms) => void view.closeCurtain(ms);
     } else if (site.table) {
       const reserve = (): void => {
         if (!store.state.site.table) return;
@@ -560,10 +568,16 @@ function firstOpening(): boolean {
  * closes them, so the projector goes out softly rather than cutting to the desktop.
  */
 (window as { __mrsCurtain?: (ms: number) => void }).__mrsCurtain = (ms: number) => {
+  // The projected table closes its own curtain, inside its output stage (#1042).
+  if (projectedCurtain) return projectedCurtain(ms);
   const curtain = document.createElement('div');
   Object.assign(curtain.style, { position: 'fixed', inset: '0', zIndex: '2147483647', pointerEvents: 'none', background: '#000' });
   document.body.append(curtain);
   curtain.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
 };
+
+/** On the projected table, once its view is up: its own curtain, and its output stage's plan lane (#1042). */
+let projectedCurtain: ((ms: number) => void) | null = null;
+let planLane: HTMLElement | null = null;
 
 void main();

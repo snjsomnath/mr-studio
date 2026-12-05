@@ -105,9 +105,6 @@ body[data-role='tv'] .layer-button-card.is-second .layer-button[aria-pressed='tr
 /* The ambient glow in the projector's blank space (#476): a small canvas the browser stretches smooth, under the ribbons. */
 .table-glow {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   z-index: 4;
   pointer-events: none;
 }

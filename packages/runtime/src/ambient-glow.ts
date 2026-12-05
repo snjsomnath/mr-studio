@@ -174,10 +174,13 @@ export function paintGlow(out: Uint8ClampedArray, width: number, height: number,
   }
 }
 
-/** Where the table is, for the glow: the model's corners on the surface in CSS pixels, and the surface's size. */
+/**
+ * Where the table is, for the glow: the model's corners in the host's CSS pixels (on the projected
+ * table, plan pixels, #1042), and the room around it the glow may fill; `left` and `top` default to 0.
+ */
 export interface GlowMeasure {
   footprint: [number, number][];
-  surface: { width: number; height: number };
+  surface: { left?: number; top?: number; width: number; height: number };
 }
 
 /** What the glow needs from the table view. */
@@ -270,7 +273,7 @@ export class AmbientGlow {
       }
     }
     // Painting is a few thousand pixels; it is still skipped when nothing changes.
-    const key = `${Math.round(this.shown * 200)}|${measured.surface.width}x${measured.surface.height}|${measured.footprint.flat().map(Math.round).join(',')}`;
+    const key = `${Math.round(this.shown * 200)}|${measured.surface.left ?? 0},${measured.surface.top ?? 0},${measured.surface.width}x${measured.surface.height}|${measured.footprint.flat().map(Math.round).join(',')}`;
     if (!moving && key === this.painted) return;
     this.painted = key;
     this.paint(measured);
@@ -293,7 +296,10 @@ export class AmbientGlow {
   }
 
   private paint(measured: GlowMeasure): void {
-    const { surface, footprint } = measured;
+    const { surface } = measured;
+    const [left, top] = [surface.left ?? 0, surface.top ?? 0];
+    const footprint = measured.footprint.map(([x, y]) => [x - left, y - top] as [number, number]);
+    Object.assign(this.canvas.style, { left: `${left}px`, top: `${top}px`, width: `${surface.width}px`, height: `${surface.height}px` });
     const width = Math.max(8, Math.round(surface.width / DOWNSCALE));
     const height = Math.max(8, Math.round(surface.height / DOWNSCALE));
     if (this.canvas.width !== width || this.canvas.height !== height) {

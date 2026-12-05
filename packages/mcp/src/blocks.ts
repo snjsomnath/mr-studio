@@ -32,10 +32,10 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export const colormaps',
   },
   {
-    id: 'table-decoration', group: 'visual', name: 'Table decoration',
-    description: 'A layer-owned element covering the table for SVG or canvas drawings such as the sun path.',
-    usage: 'ctx.map.addElement()',
-    detect: 'addElement\\(',
+    id: 'table-drawing', group: 'visual', name: 'Table drawing',
+    description: 'A canvas in table metres at the layer\'s place in the scene, for what a layer draws itself, such as the sun path. Like everything a layer draws, it goes through the projector calibration.',
+    usage: "ctx.map.addDrawing(id) then draw on drawing.ctx and drawing.commit()",
+    detect: 'addDrawing\\(',
   },
   {
     id: 'particles', group: 'visual', name: 'Particles and flow lines',
@@ -95,7 +95,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'legend', group: 'visual', name: 'Legend',
     description: 'A colour ramp with units, on the table or as a TV panel.',
-    usage: "TV: a 'ramp' panel; table: draw with cssGradient(colormap) in addElement()",
+    usage: "TV: a 'ramp' panel; table: draw the ramp on ctx.map.addDrawing()",
     detect: "cssGradient|type: 'ramp'",
   },
 
