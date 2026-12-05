@@ -139,7 +139,7 @@ impl Hub {
                 state.step = old.state.step.clone();
                 state.selection = old.state.selection.clone();
                 state.health = old.state.health.clone();
-                state.clock = old.state.clock.clone();
+                state.clock = old.state.clock;
             }
         }
         for run in groups.iter_mut() {
