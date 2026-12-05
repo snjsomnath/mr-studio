@@ -1,8 +1,8 @@
 // The editor's ribbon as drawn, and what its commands do (#392, #540): the facts each command reads,
 // the handlers, the help, theme and diagnostics tools. The commands and layout themselves are data in
 // commands.ts, layout.ts and ribbon-layout.ts. Moved from editor.ts as functions of the one editor state.
-import { el, isAmbient, isAtRest, layerButton, visibleControls } from '../controls.ts';
-import { deleteCustomDialog, newCustomLayer, paletteDialog } from './builder.ts';
+import { el, visibleControls } from '../controls.ts';
+import { newCustomLayer, paletteDialog } from './builder.ts';
 import { paletteTheme, paletteThemeChoice } from './palette-theme.ts';
 import { keys as shortcut, mac } from './file-menu.ts';
 import { RIBBON } from './layout.ts';
@@ -13,61 +13,43 @@ import { setting } from './settings-list.ts';
 import { runTour } from './tour.ts';
 import { START, chosenTheme, themeChoice, themeSwatch } from './wizard.ts';
 import { THEMES } from '@mrstudio/dashboard';
-import { comesOn, resetLayer } from './format-pane.ts';
-import { duplicate, removeLayer, rename, selection } from './layer-rows.ts';
+import { resetLayer } from './format-pane.ts';
+import { eye } from './tree/arrange.ts';
+import type { MenuItem } from './tree-tools.ts';
+import { contextMenu } from './tree-tools.ts';
 import type { Editor } from './editor.ts';
 import { shell, desktop, openView, openHelp, button } from './editor.ts';
-import { openDialog, setPhone } from './dialogs.ts';
+import { askText, openDialog, setPhone } from './dialogs.ts';
 import { fileAction, menuAction } from './file-keys.ts';
 import { showChecks } from './ready-checks.ts';
 import { addMedia, addData, gallery } from './adding.ts';
 import { openWizard, closeWizard } from './setup-guide.ts';
 
-/**
- * What `target` (a layer, map life or an item; the selection when left out) allows, for the
- * Selection commands: whether it can be shown or hidden, and its neighbours to move past.
- */
-export function facts(ed: Editor, target?: string | null) {
-  const id = target ?? (ed.wizard ? null : ed.target());
-  const instances = ed.instances();
-  const live = id ? instances.find((i) => i.id === id) : undefined;
-  const parent = live?.state.parent ?? null;
-  const parentState = parent ? ed.store.state.layers[parent] : undefined;
-  const sequence = Boolean(parentState && ed.store.manifest(parentState.layer)?.sequence);
-  const onMap = live ? isAmbient(live.manifest) || parent !== null : false;
-  const canShow = Boolean(live && onMap && !(parent && sequence));
-  const on = live && canShow ? (parent ? comesOn(ed, live.id) : live.state.active) : false;
-  // Up and down step over the neighbours in the same list: map life among itself,
-  // layers among themselves, and a layer's items among themselves. `peers` runs top first.
-  const peers = live ? instances.filter((i) => (i.state.parent ?? null) === parent && (parent !== null || isAmbient(i.manifest) === onMap)).map((i) => i.id) : [];
-  const at = live ? peers.indexOf(live.id) : -1;
-  return { live, parent, onMap, canShow, on, front: at > 0 ? peers[at - 1] : undefined, behind: at >= 0 ? peers[at + 1] : undefined, list: ed.siblings(parent) };
-}
-
 /** What each command in commands-list.ts does and when it is greyed out. TypeScript checks none is missing. */
 export function commandHandlers(ed: Editor): CommandHandlers {
   const k = (key: string, shift = false) => shortcut(key, shift);
-  const none = 'Select something in the list on the left first';
+  const none = 'Pick something in the Table tab first';
   const app = 'This needs the MR Studio app';
-  const selected = (target?: string): string | null => target ?? (ed.wizard ? null : ed.target());
-  const needs = (target?: string) => (selected(target) && facts(ed, target).live ? undefined : none);
-  /** A layer with a button: the open layer itself, not one of its items. */
-  const buttonOf = (target?: string): string | null => {
-    if (target) {
-      const state = ed.store.state.layers[target];
-      const manifest = state && ed.store.manifest(state.layer);
-      return state && manifest && !state.parent && !isAtRest(manifest, state) ? target : null;
-    }
-    return ed.context.kind === 'layer' && !ed.layerItem && !ed.wizard ? ed.context.id : null;
+  const tree = () => ed.panel.tree;
+  const verb = (key: string) => tree().verbs()[key]!;
+  /** A command of the tree: greyed with its reason, run through the tree so reuse asks first. */
+  const fromTree = (key: string, structural = false) => ({
+    disabled: () => verb(key).why || undefined,
+    tip: () => verb(key).hint,
+    run: () => {
+      const v = verb(key);
+      const picked = tree().picked[0];
+      return void tree().run(v.request, structural && picked ? tree().parentOf(picked) : null);
+    },
+  });
+  /** A menu under the ribbon button that opened it. */
+  const menuAt = (command: string, entries: MenuItem[], label: string) => {
+    const anchor = ed.ribbon.querySelector<HTMLElement>(`[data-command="${command}"]`)?.getBoundingClientRect();
+    contextMenu(entries.length ? entries : [{ label: 'Nothing fits here', disabled: true, run: () => {} }], { x: anchor?.left ?? 200, y: (anchor?.bottom ?? 120) + 2 }, ed.shell, label);
   };
-  /** The layer Add inside… puts things into (#453): a layer with a button, not a slideshow (its slides are its items). */
-  const insideOf = (target?: string): string | null => {
-    const id = buttonOf(target);
-    const state = id ? ed.store.state.layers[id] : undefined;
-    const manifest = state && ed.store.manifest(state.layer);
-    return id && manifest && !manifest.sequence ? id : null;
-  };
-  const basemap = (): string | undefined => ed.instances().find((i) => i.manifest.id === 'basemap' && !i.state.parent)?.id;
+  const one = () => (tree().picked.length === 1 ? tree().picked[0]! : null);
+  const picking = () => (tree().picked.length ? undefined : none);
+  const basemap = (): string | undefined => ed.instances().find((i) => i.manifest.id === 'basemap')?.id;
   const view = (v: 'map' | 'controller' | 'both') => ({ pressed: () => ed.canvasTools.view === v, run: () => menuAction(ed, `view-${v}`) });
   const style = (value: 'icons' | 'labelled') => ({
     pressed: () => (ed.store.state.site.tv?.rail_style ?? 'icons') === value,
@@ -75,71 +57,84 @@ export function commandHandlers(ed: Editor): CommandHandlers {
   });
   return {
     'layer.new': { run: () => gallery(ed) },
-    'dialog.inside': {
-      disabled: (t) => (insideOf(t) ? undefined : 'Select a layer first: what you add goes inside it and comes on with it'),
-      run: (t) => {
-        const id = insideOf(t);
-        const state = id ? ed.store.state.layers[id] : undefined;
-        const manifest = state && ed.store.manifest(state.layer);
-        if (id && state && manifest) gallery(ed, undefined, { id, name: layerButton(id, manifest, state).name });
+    'layer.duplicate': { keys: k('D'), disabled: picking, run: () => tree().duplicatePicked() },
+    'layer.remove': { keys: mac ? '⌫' : 'Del', disabled: picking, run: () => tree().deletePicked() },
+    'layer.rename': {
+      keys: 'F2',
+      disabled: () => (one() ? undefined : 'Pick one layer or group'),
+      run: () => {
+        const row = one();
+        if (row) tree().rename(row);
       },
     },
-    'layer.duplicate': { keys: k('D'), disabled: needs, run: (t) => withSelected(ed, t, (id) => duplicate(ed, id)) },
-    'layer.remove': {
-      keys: mac ? '⌫' : 'Del',
-      disabled: needs,
-      run: async (t) => {
-        for (const id of selection(ed, t)) await removeLayer(ed, id);
-        ed.also.clear();
-      },
-    },
-    'layer.toggle': {
-      label: (t) => (facts(ed, t).on ? 'Hide' : 'Show'),
-      icon: (t) => (facts(ed, t).on ? 'eye-off' : 'eye'),
-      disabled: (t) => {
-        const f = facts(ed, t);
-        return !f.live ? none : !f.canShow ? 'A layer shows when its button is pressed on the controller' : undefined;
-      },
-      run: (t) => {
-        const f = facts(ed, t);
-        if (!f.live || !f.canShow) return;
-        // With several rows selected, each follows the first: all hidden, or all shown.
-        for (const id of selection(ed, t)) {
-          const each = id === f.live.id ? f : facts(ed, id);
-          if (!each.live || !each.canShow) continue;
-          if (each.parent) ed.itemOn.set(each.live.id, !f.on);
-          void ed.send('scene.set', { layer: each.live.id, active: !f.on });
-        }
-      },
-    },
-    'layer.up': {
-      disabled: (t) => (!facts(ed, t).live ? none : facts(ed, t).front ? undefined : 'It is already at the top of its list'),
-      run: (t) => {
-        const f = facts(ed, t);
-        if (f.live && f.front) void ed.send('scene.move', { layer: f.live.id, index: f.list.indexOf(f.front) });
-      },
-    },
-    'layer.down': {
-      disabled: (t) => (!facts(ed, t).live ? none : facts(ed, t).behind ? undefined : 'It is already at the bottom of its list'),
-      run: (t) => {
-        const f = facts(ed, t);
-        if (f.live && f.behind) void ed.send('scene.move', { layer: f.live.id, index: f.list.indexOf(f.behind) });
-      },
-    },
-    'layer.rename': { keys: 'F2', disabled: (t) => (buttonOf(t) ? undefined : 'Select a layer with a button first'), run: (t) => withSelected(ed, buttonOf(t) ?? undefined, (id) => rename(ed, id)) },
+    'place.up': fromTree('up', true),
+    'place.down': fromTree('down', true),
     'layer.reset': {
-      disabled: (t) => {
-        const f = facts(ed, t);
-        return !f.live ? none : visibleControls(f.live.manifest.controls).some((c) => 'default' in c) ? undefined : 'This has no settings to reset';
+      disabled: () => {
+        const id = ed.target();
+        const manifest = id ? ed.store.manifest(ed.store.state.layers[id]?.layer ?? '') : undefined;
+        return !manifest ? 'Pick a layer first' : visibleControls(manifest.controls).some((c) => 'default' in c) ? undefined : 'This has no settings to reset';
       },
-      run: (t) => withSelected(ed, t, (id) => resetLayer(ed, id)),
+      run: () => withSelected(ed, undefined, (id) => resetLayer(ed, id)),
+    },
+    'group.arrange': { disabled: () => verb('arrange').why || undefined, label: () => verb('arrange').label, run: () => tree().group(verb('arrange')) },
+    'group.set': { keys: k('G'), disabled: () => verb('set').why || undefined, run: () => tree().group(verb('set')) },
+    'group.reveal': { disabled: () => verb('reveal').why || undefined, run: () => tree().group(verb('reveal')) },
+    'group.slideshow': { disabled: () => verb('slideshow').why || undefined, run: () => tree().group(verb('slideshow')) },
+    'group.ungroup': { keys: k('G', true), disabled: () => verb('ungroup').why || undefined, run: () => void tree().run(verb('ungroup').request, one()) },
+    'group.change': {
+      disabled: () => (one() && one()!.kind !== 'layer' ? undefined : 'Pick one group'),
+      run: () =>
+        menuAt(
+          'group.change',
+          tree().lists().change.map((v) => ({ label: v.label, icon: 'reset', disabled: Boolean(v.why), run: () => void tree().run(v.request, one()) })),
+          'Change to',
+        ),
+    },
+    'group.use': {
+      disabled: () => (!one() ? 'Pick one layer or group' : tree().lists().use.some((v) => !v.why) ? undefined : 'No group can take it: make a set, a reveal or a slideshow first'),
+      run: () => menuAt('group.use', tree().lists().use.map((v) => ({ label: v.label, icon: 'plus', disabled: Boolean(v.why), run: () => void tree().run(v.request) })), 'Use in'),
+    },
+    'group.separate': fromTree('separate'),
+    'label.set': {
+      disabled: () => (tree().picked.length && tree().picked.every((r) => r.at.in === 'top') ? undefined : 'Pick buttons of the controller (the Left and Right rails)'),
+      run: () => {
+        const rows = tree().picked.filter((r) => r.at.in === 'top');
+        const put = (labels: string[]) => rows.forEach((r) => void ed.send('place.set', { at: r.at, patch: { labels } }));
+        const names = (ed.store.state.labels ?? []).map((l) => l.name);
+        menuAt(
+          'label.set',
+          [
+            ...names.map((name) => ({ label: name, icon: rows.every((r) => r.labels.includes(name)) ? 'check' : 'bookmark', run: () => put([name]) })),
+            ...(names.length ? ['line' as const] : []),
+            {
+              label: 'New label…',
+              icon: 'plus',
+              run: () => void askText(ed, 'New label', 'A heading the buttons sit under on the controller, such as Simulations or Stories.', 'Simulations').then((name) => name && put([name])),
+            },
+            { label: 'No label', icon: 'close', run: () => put([]) },
+          ],
+          'Label',
+        );
+      },
+    },
+    'layer.lock': {
+      disabled: picking,
+      label: () => (tree().picked.length && tree().picked.every((r) => tree().isLocked(r.ref)) ? 'Unlock' : 'Lock'),
+      run: () => tree().lock(tree().picked),
+    },
+    'place.toggle': {
+      disabled: picking,
+      label: () => (tree().picked.length && tree().picked.every((r) => r.off) ? 'Turn on' : 'Turn off'),
+      icon: () => (tree().picked.length && tree().picked.every((r) => r.off) ? 'eye' : 'eye-off'),
+      run: async () => {
+        const rows = tree().picked;
+        const off = !rows.every((r) => r.off);
+        for (const row of rows) if (row.off !== off) await tree().run(eye(row));
+      },
     },
     'commands.search': { keys: k('K'), run: () => menuAction(ed, 'commands') },
     'layer.custom': { run: () => newCustomLayer(ed.builderHost(), ed.shell) },
-    'layer.forget': {
-      disabled: () => (ed.store.manifests.some((m) => m.custom) ? undefined : 'This table has no custom layers'),
-      run: () => deleteCustomDialog(ed.builderHost(), ed.shell),
-    },
     'data.file': { run: () => addData(ed) },
     'data.open': { run: () => openDialog(ed, 'open-data') },
     // Data feeds live in Add data, From a web address (#841); the command stays for search and links.
@@ -156,8 +151,7 @@ export function commandHandlers(ed: Editor): CommandHandlers {
         const id = basemap();
         if (!id) return;
         if (ed.wizard) closeWizard(ed);
-        ed.homeItem = id;
-        ed.go({ kind: 'home' });
+        ed.panel.tree.pick(id);
       },
     },
     'map.palette': { run: () => paletteDialog(ed.builderHost(), ed.shell) },

@@ -642,7 +642,7 @@ export class Wizard {
     this.starting = true;
     this.render();
     try {
-      for (const id of this.addedByStarter) await host.send('scene.remove', { layer: id });
+      for (const id of this.addedByStarter) await host.send('layer.remove', { layer: id, everywhere: true });
       this.addedByStarter = [];
       const have = new Set(this.instances().map((i) => i.manifest.id));
       const data = host.store.state.site.data ?? {};

@@ -2,7 +2,7 @@
 // shortcuts, the menu actions, the command search and adding layers. Moved from editor.ts as
 // functions of the one editor state; no change in behaviour.
 import type { LayerManifest } from '@mrstudio/sdk';
-import { defaultSideOf, isAmbient, layerButton } from '../controls.ts';
+import { isAmbient } from '../controls.ts';
 import { confirmLeave, actionFor, keys as shortcut, mac } from './file-menu.ts';
 import { typing } from './tree-tools.ts';
 import { RIBBON } from './layout.ts';
@@ -12,7 +12,6 @@ import type { Command } from './commands.ts';
 import type { FileAction } from './file-menu.ts';
 import { openStarterPack } from './starter-pack.ts';
 import { AT_REST } from './wizard.ts';
-import { duplicate } from './layer-rows.ts';
 import { copyDiagnostics } from './ribbon-commands.ts';
 import { ask, closeDialog, openDialog } from './dialogs.ts';
 import { Editor } from './editor.ts';
@@ -181,32 +180,22 @@ export function listenForKeys(ed: Editor): void {
       ed.presentButton.click();
       return;
     }
-    const target = ed.wizard ? null : ed.target();
+    const picked = !ed.wizard && ed.panel.tree.picked.length > 0;
     // The keys run the same commands as the ribbon (#392).
-    const run = (id: 'layer.remove' | 'layer.duplicate' | 'layer.rename'): void => {
+    const run = (id: 'layer.remove' | 'layer.duplicate' | 'layer.rename' | 'group.set' | 'group.ungroup'): void => {
       event.preventDefault();
       if (ed.handlers[id].disabled?.() === undefined) void ed.handlers[id].run();
     };
-    if ((event.key === 'Delete' || event.key === 'Backspace') && !mod && target) run('layer.remove');
-    else if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'd' && target) run('layer.duplicate');
-    else if (event.key === 'F2' && ed.context.kind === 'layer' && !ed.layerItem) run('layer.rename');
+    const key = event.key.toLowerCase();
+    if ((event.key === 'Delete' || event.key === 'Backspace') && !mod && picked) run('layer.remove');
+    else if (mod && !event.shiftKey && !event.altKey && key === 'd' && picked) run('layer.duplicate');
+    else if (mod && !event.altKey && key === 'g' && picked) run(event.shiftKey ? 'group.ungroup' : 'group.set');
+    else if (event.key === 'F2' && picked) run('layer.rename');
     else if (event.key === 'Escape' && !document.querySelector('.ed-context, .ed-add-menu, .ed-history')) {
       if (ed.shell.classList.contains('is-drawer-open')) setDrawer(ed, false);
       else if (ed.wizard) closeWizard(ed);
-      else if (ed.context.kind !== 'home' || ed.homeItem) {
-        ed.homeItem = null;
-        ed.go({ kind: 'home' });
-      }
-    } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && ed.tree.contains(document.activeElement)) {
-      event.preventDefault();
-      const rows = [...ed.tree.querySelectorAll<HTMLElement>('.ed-row')];
-      const at = rows.indexOf(document.activeElement as HTMLElement);
-      const next = rows[Math.max(0, Math.min(rows.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
-      next?.focus();
-      next?.click();
-      // The list is drawn again on a change of selection: the focus follows the row.
-      const id = next?.dataset.layer ?? next?.dataset.context;
-      requestAnimationFrame(() => ed.tree.querySelector<HTMLElement>(`.ed-row[data-layer="${id}"], .ed-row[data-context="${id}"]`)?.focus());
+      else if (ed.panel.tree.insideGroup) ed.panel.tree.leave();
+      else if (ed.context.kind !== 'home') ed.go({ kind: 'home' });
     }
   });
 }
@@ -324,26 +313,26 @@ export function shortcutGroups(ed: Editor): { name: string; keys: [string, strin
  */
 export function commands(ed: Editor): Command[] {
   const list: Command[] = [];
-  const goTo = (context: Context, item: string | null = null) => () => {
+  const goTo = (context: Context) => () => {
     if (ed.wizard) closeWizard(ed);
-    ed.go(context, item);
+    ed.go(context);
   };
-  for (const { id, manifest, state } of ed.instances()) {
-    const name = layerButton(id, manifest, state, defaultSideOf(ed.store, id)).name;
-    if (state.parent) {
-      const parent = ed.store.state.layers[state.parent];
-      const parentManifest = parent && ed.store.manifest(parent.layer);
-      const parentName = parent && parentManifest ? layerButton(state.parent, parentManifest, parent).name : '';
-      list.push({ id: `go:${id}`, label: `${manifest.name} in ${parentName}`, group: 'Go to', icon: manifest.icon, also: `open edit ${manifest.id}`, run: goTo({ kind: 'layer', id: state.parent }, id) });
-    } else if (isAmbient(manifest)) {
-      list.push({ id: `go:${id}`, label: `${manifest.name} at rest`, group: 'Go to', icon: manifest.icon, also: `open edit map life ${manifest.id}`, run: () => {
+  // Every layer and group of the library, by its name in the tree.
+  const library = ed.store.state.library ?? { layers: {}, groups: {} };
+  for (const ref of [...Object.keys(library.layers ?? {}), ...Object.keys(library.groups ?? {})]) {
+    const group = library.groups?.[ref];
+    const pkg = library.layers?.[ref]?.package;
+    list.push({
+      id: `go:${ref}`,
+      label: ed.panel.tree.nameOf(ref),
+      group: 'Go to',
+      icon: group ? { set: 'layers', reveal: 'contrast', slideshow: 'play' }[group.kind] : (pkg && ed.store.manifest(pkg)?.icon) || 'layers',
+      also: `open edit ${group ? group.kind : 'layer'} ${ref} ${pkg ?? ''}`,
+      run: () => {
         if (ed.wizard) closeWizard(ed);
-        ed.homeItem = id;
-        ed.go({ kind: 'home' });
-      } });
-    } else {
-      list.push({ id: `go:${id}`, label: name, group: 'Go to', icon: manifest.icon, also: `layer open edit ${manifest.name} ${manifest.id}`, run: goTo({ kind: 'layer', id }) });
-    }
+        ed.panel.tree.pick(ref);
+      },
+    });
   }
   list.push(
     { id: 'go:home', label: AT_REST, group: 'Go to', icon: 'home', also: 'home map life', run: goTo({ kind: 'home' }) },
@@ -384,7 +373,6 @@ export async function reportProblem(ed: Editor): Promise<void> {
     // The version is left for the person to fill in.
   }
   const layers = ed.instances()
-    .filter((i) => !i.state.parent)
     .map((i) => i.manifest.id)
     .join(', ');
   const body = [
@@ -408,70 +396,36 @@ export async function reportProblem(ed: Editor): Promise<void> {
   else window.open(url, '_blank', 'noopener');
 }
 
-/** Adds a layer to the table, or with `parent` into that layer as an item that comes and goes with it. */
-export async function add(ed: Editor, manifest: LayerManifest, parent?: string): Promise<string | null> {
-  if (parent) {
-    const result = await ed.send('scene.add', { use: manifest.id, parent });
-    if (result?.id) ed.added = result.id;
-    ed.render();
-    return result?.id ?? null;
-  }
-  // Ambient life belongs to the home screen, which lies under the layers: it goes above the last ambient layer, not on top.
-  // A base map goes under everything, above any other base map (#368): above the map life it covers it.
-  let index: number | undefined;
-  if (isAmbient(manifest)) {
-    const base = manifest.category === 'base';
-    const tops = ed.siblings(null);
-    let last = -1;
-    tops.forEach((id, at) => {
-      const other = ed.store.manifest(ed.store.state.layers[id]?.layer ?? '');
-      if (other && (base ? other.category === 'base' : isAmbient(other))) last = at;
-    });
-    if (last >= 0 || base) index = last + 1;
-  }
-  // A new button goes on the side of the controller with fewer, so neither side stands empty.
-  let button: { side: 'left' | 'right' } | undefined;
-  if (!isAmbient(manifest)) {
-    const count = { left: 0, right: 0 };
-    for (const { id, manifest: other, state } of ed.instances()) if (!isAmbient(other) && !state.parent) count[layerButton(id, other, state, defaultSideOf(ed.store, id)).side]++;
-    button = { side: count.right < count.left ? 'right' : 'left' };
-  }
-  const result = await ed.send('scene.add', { use: manifest.id, index, button });
-  // The reply can arrive before the scene event that brings the new layer; it is selected when it does.
+/**
+ * Adds a layer to the library and places it: a base map in Base, map life in At rest, any other
+ * layer at the end of the controller's list, or, while working inside a group, into that group.
+ */
+export async function add(ed: Editor, manifest: LayerManifest, into?: string, settings?: Record<string, unknown>): Promise<string | null> {
+  const where = into ?? (manifest.category === 'base' ? 'base' : isAmbient(manifest) ? 'at_rest' : 'top');
+  const result = await ed.send('layer.create', { layer: { package: manifest.id, ...(settings ? { settings } : {}) }, at: { in: where } });
+  // The reply can arrive before the scene event that brings the new layer; it is picked when it does.
   if (result?.id) ed.added = result.id;
   ed.render();
   return result?.id ?? null;
 }
 
 /**
- * Adds from the ribbon, but asks first when the same kind is already in the place it would go (#183):
- * the table's layers, the map at rest, or the open layer's items.
+ * Adds from the ribbon, but asks first when the same kind is already where it would go (#183):
+ * the controller's list, At rest, Base or the group being worked inside.
  */
-export async function addChecked(ed: Editor, manifest: LayerManifest, parent?: string): Promise<void> {
-  const ambient = isAmbient(manifest);
-  const same = ed.instances().find(
-    (i) => i.manifest.id === manifest.id && (i.state.parent ?? undefined) === parent && (parent !== undefined || isAmbient(i.manifest) === ambient),
-  );
-  if (!same) return void (await add(ed, manifest, parent));
-  const name = layerButton(same.id, same.manifest, same.state, defaultSideOf(ed.store, same.id));
-  const parentState = parent ? ed.store.state.layers[parent] : undefined;
-  const parentManifest = parentState && ed.store.manifest(parentState.layer);
-  const where = parent && parentState && parentManifest ? `in ${layerButton(parent, parentManifest, parentState).name}` : ambient ? `on the map at rest` : `on this table`;
-  const detail = parent
-    ? `It already comes on with that layer. A second one draws on top of the first.`
-    : ambient
-      ? `A second one draws on top of the first.`
-      : `It already has a button on the ${name.side} of the controller${name.name !== manifest.name ? `, named ${name.name}` : ''}. A second one gets a button of its own.`;
-  const choice = await ask(ed, `${manifest.name} is already ${where}`, detail, [
+export async function addChecked(ed: Editor, manifest: LayerManifest, into?: string): Promise<void> {
+  const where = into ?? (manifest.category === 'base' ? 'base' : isAmbient(manifest) ? 'at_rest' : 'top');
+  const library = ed.store.state.library?.layers ?? {};
+  const refs = where === 'top' ? (ed.store.state.top ?? []) : where === 'base' ? (ed.store.state.base ?? []) : where === 'at_rest' ? (ed.store.state.at_rest ?? []) : (ed.store.state.library?.groups?.[where]?.members ?? []);
+  const same = refs.map((r) => r.ref).find((ref) => library[ref]?.package === manifest.id);
+  if (!same) return void (await add(ed, manifest, into));
+  const name = ed.panel.tree.nameOf(same);
+  const place = where === 'top' ? 'on this table' : where === 'base' ? 'in Base' : where === 'at_rest' ? 'on the map at rest' : `in ${ed.panel.tree.nameOf(where)}`;
+  const detail = where === 'top' ? `It already has a button${name !== manifest.name ? `, named ${name}` : ''}. A second one gets a button of its own.` : 'A second one draws on top of the first.';
+  const choice = await ask(ed, `${manifest.name} is already ${place}`, detail, [
     { id: 'show', label: 'Show the one I have' },
     { id: 'add', label: 'Add another', primary: true },
   ]);
-  if (choice === 'add') return void (await add(ed, manifest, parent));
-  if (choice === 'show') {
-    if (parent) ed.go({ kind: 'layer', id: parent }, same.id);
-    else if (ambient) {
-      ed.homeItem = same.id;
-      ed.go({ kind: 'home' });
-    } else ed.go({ kind: 'layer', id: same.id });
-  }
+  if (choice === 'add') return void (await add(ed, manifest, into));
+  if (choice === 'show') ed.panel.tree.pick(same, where);
 }

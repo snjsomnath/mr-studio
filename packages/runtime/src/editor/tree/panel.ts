@@ -13,7 +13,7 @@ import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, remove, separate,
 import type { Dragged } from './drag.ts';
 import { dropAt, dropRequest } from './drag.ts';
 import type { Kind, Row, RowFacts, Section, TableModel, TreeFilter } from './model.ts';
-import { filterOn, filterTree, findRow, flatRows, kindWord, labelNames, tableTree } from './model.ts';
+import { filterOn, filterTree, findRow, flatRows, kindWord, labelNames, nameOf, tableTree } from './model.ts';
 
 /** What the panel needs from the editor. */
 export interface TreeHost {
@@ -93,6 +93,11 @@ export class TableTree {
   /** The picked rows, first picked first. */
   get picked(): Row[] {
     return this.pickedKeys.map((k) => findRow(this.sections, k)).filter((r): r is Row => Boolean(r));
+  }
+
+  /** An item's name as the tree shows it. */
+  nameOf(ref: string): string {
+    return nameOf(this.host.model(), this.host.facts, ref);
   }
 
   /** The controller's buttons in rail order, left then right, leaving out the hidden ones. */

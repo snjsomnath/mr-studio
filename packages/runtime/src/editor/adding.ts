@@ -2,7 +2,7 @@
 // layer gallery (#59). Moved from editor.ts as functions of the one editor state; no change in
 // behaviour.
 import type { MediaKind } from '@mrstudio/sdk';
-import { el, layerButton } from '../controls.ts';
+import { el } from '../controls.ts';
 import { customFromDataset, datasetShapes, describeShapes, layerFromImport, newCustomLayer, vectorDatasets } from './builder.ts';
 import { openGallery } from './gallery.ts';
 import type { GallerySection } from './gallery.ts';
@@ -21,9 +21,8 @@ export async function addWith(ed: Editor, use: string, params: Record<string, un
   const manifest = ed.store.manifests.find((m) => m.id === use);
   if (!manifest) return;
   closeDialog(ed);
-  // Saved with the scene (scene.set), not only shown (layer.set), so the file stays after a reload.
-  const id = await add(ed, manifest);
-  if (id) await ed.send('scene.set', { layer: id, params });
+  // Saved with the layer, so the file stays after a reload.
+  await add(ed, manifest, undefined, params);
 }
 
 /**
@@ -94,8 +93,7 @@ export async function takeMedia(ed: Editor, files: File[]): Promise<MediaItem | 
     const bounds = placing.get(file);
     const media = bounds ? ed.store.manifests.find((m) => m.id === 'media') : undefined;
     if (bounds && media) {
-      const id = await add(ed, media);
-      if (id) await ed.send('scene.set', { layer: id, params: { file: page.path, bounds } });
+      await add(ed, media, undefined, { file: page.path, bounds });
       ed.history.notify(`Placed ${file.name} on the map`, 'By the edges in its side file. Change them under the layer’s More settings.');
     } else ed.history.notify(`Added ${file.name}`, 'It is in View › Media library, and every list of the editor offers it.');
   }
@@ -116,8 +114,7 @@ export function addData(ed: Editor, file?: File, replace?: string, tab: 'file' |
   const showWith = async (id: string, params: Record<string, unknown>) => {
     const manifest = ed.store.manifests.find((m) => m.id === id);
     if (manifest) {
-      const added = await add(ed, manifest);
-      if (added) await ed.send('scene.set', { layer: added, params });
+      await add(ed, manifest, undefined, params);
     }
     dialog.close();
   };
@@ -184,27 +181,21 @@ export function bringIn(ed: Editor, target: string): void {
   ed.mediaTab.bringIn(target);
 }
 /** The New layer gallery (#59), the one place a layer is made. */
-export function gallery(ed: Editor, start?: GallerySection, into?: { id: string; name: string }): void {
+export function gallery(ed: Editor, start?: GallerySection): void {
   const host = ed.builderHost();
   openGallery(
     {
       store: ed.store,
       shell: ed.shell,
-      into,
       addPreset: async (use, params) => {
         // Saved with the table, as the Format pane saves a layer's settings.
         const manifest = ed.store.manifest(use);
-        const id = manifest ? await add(ed, manifest) : null;
-        if (id) await ed.send('scene.set', { layer: id, params });
+        if (manifest) await add(ed, manifest, undefined, params);
       },
-      add: (manifest, parent) => addChecked(ed, manifest, parent),
+      add: (manifest, into) => addChecked(ed, manifest, into),
       lifeInto: () => {
-        const { kind } = ed.context;
-        const openId = kind === 'layer' ? (ed.context as { id: string }).id : undefined;
-        const opened = openId ? ed.store.state.layers[openId] : undefined;
-        const manifest = opened && ed.store.manifest(opened.layer);
-        if (!openId || !opened || !manifest || manifest.sequence) return { name: 'the map at rest' };
-        return { id: openId, name: layerButton(openId, manifest, opened).name };
+        const inside = ed.panel.tree.insideGroup;
+        return inside ? { id: inside, name: ed.panel.tree.nameOf(inside) } : { name: 'the map at rest' };
       },
       bringIn: (target) => bringIn(ed, target),
       addData: () => addData(ed),

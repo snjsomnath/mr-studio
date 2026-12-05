@@ -190,7 +190,7 @@ export class Editor {
   /** Takes a picture of the table, once the table is up; kept for Home when the table is left (#131). */
   snapshot: (() => Promise<Blob | null>) | null = null;
   /** What drew under a point of the map, topmost first, and which layers read clicks themselves; set once the table is up (#425). */
-  picker: { hits(clientX: number, clientY: number): string[]; listens(id: string): boolean } | null = null;
+  picker: { hits(clientX: number, clientY: number): string[]; listens(id: string): boolean; solo(ids: ReadonlySet<string> | null, rest?: number): void } | null = null;
   /** The last File action and when, so one asked for twice at once (menu and keys) runs once. */
   lastFile: { action: string; at: number } | null = null;
 
@@ -232,7 +232,7 @@ export class Editor {
     site: () => this.store.state.site,
     place: (corners) => {
       const id = this.framedDrawing;
-      if (id) void this.send('scene.set', { layer: id, params: { corners } });
+      if (id) void this.send('layer.update', { layer: id, patch: { settings: { corners } } });
     },
     drawing: () => {
       const params = this.framedDrawing ? this.store.state.layers[this.framedDrawing]?.params : undefined;
@@ -395,7 +395,7 @@ export class Editor {
     this.timeBar = new TimeBar({
       site: () => store.state.site,
       connection,
-      save: (layer, params) => this.send('scene.set', { layer, params }),
+      save: (layer, params) => this.send('layer.update', { layer, patch: { settings: params } }),
     });
     centre.append(this.canvasHead, this.next, this.surfaces, this.timeBar.element, this.notice);
     this.canvasTools = new CanvasTools({

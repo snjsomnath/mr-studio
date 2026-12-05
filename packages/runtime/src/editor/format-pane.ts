@@ -1,21 +1,22 @@
-// The editor's Format pane (#540, part 3): the right-hand inspector of the selected layer, item or
-// piece of map life, with its button, its settings generated from the manifest, its items and its
-// trouble. Moved from editor.ts as functions of the one editor state; no change in behaviour.
+// The editor's Format pane (#540, part 3; #1029): the right-hand inspector of what is picked in the
+// Table tree. A layer shows its card, its settings generated from the manifest and its trouble; a
+// set, reveal or slideshow shows its own level (group/pane.ts); anything inside a group, Base or
+// At rest shows the settings of its place at the top.
 import { isVisible } from '@mrstudio/sdk';
 import type { Control, LayerManifest, LayerState } from '@mrstudio/sdk';
 import { clock, defaultSideOf, el, isAmbient, isAtRest, layerButton, visibleControls, widget } from '../controls.ts';
 import type { Widget } from '../controls.ts';
-import { paramSender } from '../layer-manager.ts';
 import { builderSection } from './builder.ts';
 import { LAYER_ICONS, icon } from './icons.ts';
 import { setting } from './settings-list.ts';
-import { slidesSection } from './slides.ts';
 import { AT_REST } from './wizard.ts';
 import type { Editor } from './editor.ts';
 import { renderCanvas } from './canvas.ts';
 import { button, openHelp, troubleText } from './editor.ts';
-import { treeRow } from './layer-rows.ts';
-import { openDialog } from './dialogs.ts';
+import { groupCard, groupSettings, membersList, placeStrip } from './group/pane.ts';
+import type { GroupPaneHost } from './group/pane.ts';
+import { tableModel, placeWords } from './left-panel.ts';
+import { kindWord } from './tree/model.ts';
 import { infoSection } from './info-boxes.ts';
 
 /**
@@ -24,7 +25,14 @@ import { infoSection } from './info-boxes.ts';
  */
 export function buttonSection(ed: Editor, id: string, manifest: LayerManifest): HTMLElement {
   const section = el('section', 'ed-section');
-  const set = (button: object) => void ed.send('scene.set', { layer: id, button });
+  // The card's words go to the layer; its side and label belong to its place on the controller.
+  const set = (button: Record<string, unknown>) => {
+    const { side, group, ...card } = button;
+    if (Object.keys(card).length) void ed.send('layer.update', { layer: id, patch: { card } });
+    const at = topPlace(ed, id);
+    if (at && 'side' in button) void ed.send('place.set', { at, patch: { side } });
+    if (at && 'group' in button) void ed.send('place.set', { at, patch: { labels: group ? [group] : [] } });
+  };
   const field = (label: string, input: HTMLElement) => {
     const row = el('label', 'ed-field');
     row.append(el('span', undefined, label), input);
@@ -39,14 +47,14 @@ export function buttonSection(ed: Editor, id: string, manifest: LayerManifest): 
   description.addEventListener('change', () => set({ description: description.value.trim() || null }));
 
   // The group of buttons it sits in on its rail. The groups already in use are offered.
+  // Its label on the controller's rail. The labels already in use are offered.
   const group = setting('button.words', 'format:button', el('input'));
   const known = el('datalist');
   known.id = `ed-groups-${id}`;
   Object.assign(group, { type: 'text', maxLength: 40, placeholder: 'None, for example Simulations' });
   group.setAttribute('list', known.id);
   group.addEventListener('focus', () => {
-    const names = new Set(Object.values(ed.store.state.layers).flatMap((l) => (l.button?.group ? [l.button.group] : [])));
-    known.replaceChildren(...[...names].sort().map((n) => Object.assign(el('option'), { value: n })));
+    known.replaceChildren(...(ed.store.state.labels ?? []).map((l) => Object.assign(el('option'), { value: l.name })));
   });
   group.addEventListener('change', () => set({ group: group.value.trim() || null }));
 
@@ -110,8 +118,15 @@ export function buttonSection(ed: Editor, id: string, manifest: LayerManifest): 
   const fold = el('details', 'ed-fold');
   fold.open = opened(ed, 'button');
   fold.addEventListener('toggle', () => opened(ed, 'button', fold.open));
-  const summary = el('summary', undefined, 'Button on the controller');
-  fold.append(summary, preview, field('Name', name), field('Description', description), field('Credit line', credit), field('Group', group), known, field('Legend', legend), row, iconRow);
+  // The card is the button at the top level, the slide's title and caption in a slideshow, and the switch's name in a set or reveal.
+  const where = ed.context.kind === 'layer' && ed.context.at && ed.context.at.in !== 'top' ? ed.context.at.in : 'top';
+  const groupKind = ed.store.state.library?.groups?.[where]?.kind;
+  const summary = el('summary', undefined, where === 'top' ? 'Button on the controller' : groupKind === 'slideshow' ? 'Card: the slide’s title and caption' : 'Card: its name and description');
+  fold.append(summary, preview, field('Name', name), field('Description', description), field('Credit line', credit));
+  if (where === 'top') fold.append(field('Label', group), known);
+  fold.append(field('Legend', legend));
+  if (where === 'top') fold.append(row);
+  fold.append(iconRow);
   // How this works (#1024): the boxes visitors read, under the button.
   section.append(fold, infoSection(ed, id, manifest));
 
@@ -157,46 +172,36 @@ export function buttonSection(ed: Editor, id: string, manifest: LayerManifest): 
   return section;
 }
 
-/** The settings form of one scene instance, generated from its manifest. */
+/** Where a layer or group sits in the controller's list, if it does. */
+export function topPlace(ed: Editor, ref: string): { in: 'top'; index: number } | null {
+  const index = (ed.store.state.top ?? []).findIndex((t) => t.ref === ref);
+  return index >= 0 ? { in: 'top', index } : null;
+}
+
+/** Sends a layer's settings to keep, a frame's changes as one request. */
+function settingsSender(ed: Editor, id: string): (patch: Record<string, unknown>) => void {
+  let pending: Record<string, unknown> | null = null;
+  return (patch) => {
+    if (pending) {
+      Object.assign(pending, patch);
+      return;
+    }
+    pending = { ...patch };
+    const flush = () => {
+      if (!pending) return;
+      const settings = pending;
+      pending = null;
+      void ed.send('layer.update', { layer: id, patch: { settings } });
+    };
+    requestAnimationFrame(flush);
+    setTimeout(flush, 50);
+  };
+}
+
+/** The settings form of one layer, generated from its manifest. */
 export function settings(ed: Editor, id: string, manifest: LayerManifest, title = 'Settings'): HTMLElement {
   const section = el('section', 'ed-section');
-  const parentState = ed.store.state.layers[ed.store.state.layers[id]?.parent ?? ''];
-  const item = Boolean(parentState);
-  // A slide comes on when the slideshow reaches it, so it has no switch of its own.
-  const slide = Boolean(parentState && ed.store.manifest(parentState.layer)?.sequence);
-  const shown = el('div', 'control control-toggle');
-  const label = el('label', 'control-label', item ? 'Comes on with the layer' : 'Shown on the map');
-  // A layer is opened by its button and map life by its eye in the list, so only a layer's items have this switch.
-  shown.hidden = !item || slide;
-  const power = setting('item.on', 'format:layer', el('input'));
-  Object.assign(power, { type: 'checkbox', className: 'switch', id: `shown-${id}` });
-  label.htmlFor = power.id;
-  power.addEventListener('change', () => {
-    if (item) ed.itemOn.set(id, power.checked);
-    void ed.send('scene.set', { layer: id, active: power.checked });
-  });
-  shown.append(label, power);
-  // Which stack an item of a glass or a reveal line is in (#606).
-  const reveals = Boolean(parentState && ed.store.manifest(parentState.layer)?.reveals);
-  const stackRow = el('div', 'control control-select');
-  stackRow.hidden = !reveals;
-  if (reveals) {
-    const swipe = parentState!.layer === 'swipe';
-    const pick = el('select');
-    pick.id = `stack-${id}`;
-    const choices: [string, string][] = [
-      ['1', `Stack 1: the surface, ${swipe ? 'on the other side of the line' : 'around the glass'}`],
-      ['2', `Stack 2: underneath, ${swipe ? 'on the revealed side' : 'inside the glass'}`],
-    ];
-    for (const [value, text] of choices) pick.append(Object.assign(el('option'), { value, textContent: text }));
-    pick.value = ed.store.state.layers[id]?.stack === 1 ? '1' : '2';
-    pick.addEventListener('change', () => void ed.send('scene.set', { layer: id, stack: Number(pick.value) }));
-    const stackLabel = el('label', 'control-label', 'Stack');
-    stackLabel.htmlFor = pick.id;
-    stackRow.append(stackLabel, pick);
-  }
-
-  const send = paramSender(ed.connection, id, { method: 'scene.set' });
+  const send = settingsSender(ed, id);
   const widgets: Widget[] = visibleControls(manifest.controls).map((control) =>
     widget(
       control,
@@ -208,7 +213,7 @@ export function settings(ed: Editor, id: string, manifest: LayerManifest, title 
   // A drawing's corners are placed with its frame on the map (#301), not typed (#710).
   for (const w of widgets) if (manifest.id === 'plan' && w.control.id === 'corners') placedOnMap(w, (value) => send({ corners: value }));
   // Each control has a screen: switched off, the controller and phones leave the control out. It stays here.
-  const offered = !isAmbient(manifest) && !item;
+  const offered = !isAmbient(manifest) && ed.store.state.layers[id]?.rest === undefined;
   const defaults = new Map(visibleControls(manifest.controls).flatMap((c) => ('default' in c ? [[c.id, c.default as unknown]] : [])));
   const rows = widgets.map((w) => {
     const row = setting('layer.settings', 'format:layer', el('div', 'ed-setting'));
@@ -234,7 +239,7 @@ export function settings(ed: Editor, id: string, manifest: LayerManifest, title 
       const hide = new Set(ed.store.state.layers[id]?.hide ?? []);
       if (hide.has(w.control.id)) hide.delete(w.control.id);
       else hide.add(w.control.id);
-      void ed.send('scene.set', { layer: id, hide: [...hide] });
+      void ed.send('layer.update', { layer: id, patch: { hide_controls: [...hide] } });
     });
     row.append(w.row);
     if (fallback !== undefined) row.append(reset);
@@ -248,7 +253,7 @@ export function settings(ed: Editor, id: string, manifest: LayerManifest, title 
   const main = rows.filter((r) => !inDialog.has(r.w.control.id) && r.w.control.tier !== 'more' && r.w.control.tier !== 'state');
   const more = rows.filter((r) => !inDialog.has(r.w.control.id) && r.w.control.tier === 'more');
   const controls = el('div', 'controls');
-  controls.append(shown, stackRow, ...main.map((r) => r.row));
+  controls.append(...main.map((r) => r.row));
   const previews: (() => void)[] = [];
   for (const spec of dialogs) {
     const open = button('ed-dialog-open', `${spec.label}\u2026`, spec.preview === 'phone-spot' ? 'phone' : 'settings');
@@ -432,10 +437,7 @@ export async function resetLayer(ed: Editor, id: string): Promise<void> {
   const state = ed.store.state.layers[id];
   const manifest = state && ed.store.manifest(state.layer);
   if (!state || !manifest) return;
-  const params: Record<string, unknown> = {};
-  for (const control of visibleControls(manifest.controls)) if ('default' in control && control.tier !== 'state') params[control.id] = control.default;
-  if (Object.keys(params).length === 0) return;
-  const done = await ed.send('scene.set', { layer: id, params });
+  const done = await ed.send('layer.update', { layer: id, patch: { settings: null } });
   if (done) ed.history.undoable(`Reset ${layerButton(id, manifest, state).name}`, 'Every setting is back to its own value.');
 }
 
@@ -449,68 +451,6 @@ export function opened(ed: Editor, key: string, open?: boolean): boolean {
     // Storage off: everything starts open.
   }
   return open ?? true;
-}
-
-/** Whether an item is set to come on when its layer opens, as saved in the table. */
-export function comesOn(ed: Editor, id: string): boolean {
-  const state = ed.store.state.layers[id];
-  if (!state?.parent) return Boolean(state?.active);
-  // While the layer is open the item's state says it; while it is closed, the saved choice is not sent, so ask the layer.
-  const layer = ed.store.state.layers[state.parent];
-  if (layer?.active) ed.itemOn.set(id, state.active);
-  return ed.itemOn.get(id) ?? true;
-}
-
-/** What a layer holds: the items that show while it is open, with a way to add more. */
-export function itemsSection(ed: Editor, layer: string, name: string, instances: { id: string; manifest: LayerManifest; state: LayerState }[]): HTMLElement {
-  const section = el('section', 'ed-section');
-  section.dataset.items = layer;
-  section.append(el('h3', undefined, 'In this layer'));
-  const items = instances.filter((i) => i.state.parent === layer);
-  // Add inside… (#453) is the way in; the empty state says what goes inside this kind of layer.
-  const kind = ed.store.state.layers[layer]?.layer;
-  const what =
-    kind === 'lens'
-      ? `What the X-ray glass shows. Put a plan, a picture or a map inside, and set The glass shows to X-ray.`
-      : kind === 'swipe'
-        ? `What shows on one side of the line. Put a plan, a picture or a map inside.`
-        : `Layers inside ${name} come on with it and go with it: traffic, trees or lights, a plan, a picture.`;
-  if (items.length === 0) section.append(el('p', 'ed-empty', `Nothing yet. ${what}`));
-  const addInside = button('ed-button', 'Add inside…', 'plus');
-  addInside.dataset.command = 'dialog.inside';
-  addInside.addEventListener('click', () => void ed.handlers['dialog.inside'].run(layer));
-  // A glass or a reveal line holds two stacks (#606): the surface, shown around the glass or on
-  // the far side of the line, and what is underneath, shown through it. Each row can move across.
-  const parentManifest = kind ? ed.store.manifest(kind) : undefined;
-  const stacked = Boolean(parentManifest?.reveals) && items.length > 0;
-  const where = kind === 'swipe' ? (['on the other side of the line', 'on the revealed side'] as const) : (['around the glass', 'inside the glass'] as const);
-  const ordered = stacked ? [...items.filter((i) => i.state.stack === 1), ...items.filter((i) => i.state.stack !== 1)] : items;
-  let heading: number | null = null;
-  for (const { id, manifest, state } of ordered) {
-    const stack = state.stack === 1 ? 1 : 2;
-    if (stacked && heading !== stack) {
-      heading = stack;
-      const head = el('div', 'ed-stack-head');
-      head.append(el('strong', undefined, stack === 1 ? 'Stack 1 · the surface' : 'Stack 2 · underneath'), el('span', 'ed-hint', where[stack - 1]));
-      section.append(head);
-    }
-    const row = treeRow(ed, manifest.name, '', manifest.icon, ed.layerItem === id, () => {
-      ed.layerItem = ed.layerItem === id ? null : id;
-      ed.render();
-    });
-    row.dataset.layer = id;
-    row.classList.toggle('is-off', !comesOn(ed, id));
-    const previous = ed.sync.get(id);
-    ed.sync.set(id, (next) => {
-      previous?.(next);
-      row.classList.toggle('is-off', !comesOn(ed, id));
-    });
-    section.append(row);
-  }
-  // Only the stack underneath so far: a line says how to make a surface.
-  if (stacked && !items.some((i) => i.state.stack === 1)) section.append(el('p', 'ed-hint', 'Select a layer here and choose Stack 1 to keep it on the surface, around what is revealed.'));
-  section.append(addInside);
-  return section;
 }
 
 /**
@@ -541,6 +481,17 @@ export function troubleBox(ed: Editor, id: string): HTMLElement {
   return box;
 }
 
+/** What the group pane and the place strip need from the editor. */
+export function groupHost(ed: Editor): GroupPaneHost {
+  return {
+    model: () => tableModel(ed),
+    name: (ref) => ed.panel.tree.nameOf(ref),
+    send: (method, params) => ed.send(method, params),
+    pick: (ref, where) => ed.panel.tree.pick(ref, where),
+    shapeControls: (shape) => visibleControls(ed.store.manifest(shape === 'line' ? 'swipe' : 'lens')?.controls),
+  };
+}
+
 export function renderInspector(ed: Editor, instances: { id: string; manifest: LayerManifest; state: LayerState }[]): void {
   const { context } = ed;
   const nodes: HTMLElement[] = [];
@@ -549,63 +500,59 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
     header.append(icon(iconName), el('strong', undefined, title), el('span', undefined, detail));
     return header;
   };
+  const host = groupHost(ed);
+  const picked = ed.panel.tree.picked;
 
-  if (context.kind === 'home') {
-    const ambient = instances.filter((i) => isAtRest(i.manifest, i.state) && !i.state.parent);
-    const open = ambient.find((i) => i.id === ed.homeItem);
-    if (open) {
-      nodes.push(head(open.manifest.icon, layerButton(open.id, open.manifest).name, `${AT_REST}: when no layer is open`));
-      nodes.push(troubleBox(ed, open.id), settings(ed, open.id, open.manifest));
-    } else {
-      nodes.push(head('moon', AT_REST, 'When no layer is open'));
-      nodes.push(
-        el(
-          'p',
-          'ed-empty',
-          ambient.length === 0
-            ? 'Nothing shows when no layer is open. Insert › New layer › Map life adds a base map and some life.'
-            : 'What the map shows when nobody is using the table. Select one under At rest on the left to change it; its eye turns it on or off.',
-        ),
-      );
+  if (picked.length > 1) {
+    // Several picked: what they are, and the Arrange commands that fit the count.
+    nodes.push(head('layers', `${picked.length} picked`, picked.map((r) => r.name).join(', ')));
+    const verbs = ed.panel.tree.verbs();
+    const section = el('section', 'ed-section');
+    section.append(el('p', 'ed-hint', picked.length === 2 ? 'Two picked make a reveal: one shown through the other by a line or a glass.' : 'Several picked make a slideshow, one after another.'));
+    for (const key of ['arrange', 'set', 'reveal', 'slideshow'] as const) {
+      const verb = verbs[key]!;
+      if (key === 'reveal' && picked.length === 2) continue;
+      const go = button(key === 'arrange' ? 'ed-button is-primary' : 'ed-button', verb.label, 'layers');
+      go.disabled = Boolean(verb.why);
+      go.title = verb.why || verb.hint || '';
+      go.addEventListener('click', () => void ed.panel.tree.group(verb));
+      section.append(go);
+    }
+    nodes.push(section);
+  } else if (context.kind === 'home') {
+    const rest = ed.store.state.at_rest ?? [];
+    nodes.push(head('moon', AT_REST, 'When nothing is open'));
+    nodes.push(
+      el(
+        'p',
+        'ed-empty',
+        rest.length === 0
+          ? 'Nothing shows when nothing is open. Insert › New layer › Map life adds a base map and some life.'
+          : 'What the map shows when nobody is using the table. Pick something in the Table tab on the left to change it.',
+      ),
+    );
+  } else if (context.kind === 'group') {
+    const group = ed.store.state.library?.groups?.[context.id];
+    if (group) {
+      nodes.push(head({ set: 'layers', reveal: 'contrast', slideshow: 'play' }[group.kind], ed.panel.tree.nameOf(context.id), kindWord(group.kind)));
+      const strip = context.at ? placeStrip(host, context.at, false) : null;
+      if (strip) nodes.push(strip);
+      nodes.push(groupSettings(host, context.id, group), membersList(host, context.id, group), groupCard(host, context.id, group));
     }
   } else if (context.kind === 'layer') {
-    const layer = instances.find((i) => i.id === context.id)!;
-    const as = layerButton(layer.id, layer.manifest, layer.state);
-    nodes.push(head(as.icon, as.name, layer.manifest.custom ? 'Custom layer' : 'Layer'));
-    nodes.push(troubleBox(ed, layer.id));
-    // A custom layer is styled here: data, look, motion and interaction, with its button as the last tab.
-    if (layer.manifest.custom) nodes.push(builderSection(ed.builderHost(), layer.manifest, buttonSection(ed, layer.id, layer.manifest)));
-    else nodes.push(buttonSection(ed, layer.id, layer.manifest));
-    // A slideshow's slides come before its settings: they are what the author works on.
-    if (!layer.manifest.sequence && (layer.manifest.controls?.length ?? 0) + (layer.manifest.custom ? 0 : 1) > 0) nodes.push(settings(ed, layer.id, layer.manifest));
-    if (layer.manifest.sequence) {
-      nodes.push(
-        slidesSection(
-          {
-            store: ed.store,
-            send: (method, params) => ed.send(method, params),
-            select: (item) => {
-              ed.layerItem = item;
-              ed.render();
-            },
-            open: (other) => ed.go({ kind: 'layer', id: other }),
-            watch: (callback) => {
-              const previous = ed.sync.get(layer.id);
-              ed.sync.set(layer.id, (next) => {
-                previous?.(next);
-                callback(next);
-              });
-            },
-            selected: ed.layerItem,
-            openGuide: () => openDialog(ed, 'guide'),
-          },
-          layer.id,
-        ),
-      );
-      nodes.push(settings(ed, layer.id, layer.manifest));
-    } else nodes.push(itemsSection(ed, layer.id, as.name, instances));
-    const open = instances.find((i) => i.id === ed.layerItem && i.state.parent === layer.id);
-    if (open) nodes.push(settings(ed, open.id, open.manifest, open.manifest.name));
+    const layer = instances.find((i) => i.id === context.id);
+    if (layer) {
+      const as = layerButton(layer.id, layer.manifest, layer.state);
+      const row = picked[0];
+      nodes.push(head(as.icon, as.name, row ? (placeWords(ed, row) ?? 'Layer') : 'Layer'));
+      const strip = context.at ? placeStrip(host, context.at, Boolean(ed.store.state.library?.layers?.[layer.id]?.sound)) : null;
+      if (strip) nodes.push(strip);
+      nodes.push(troubleBox(ed, layer.id));
+      // A layer drawn by blocks is styled here: data, look, motion and interaction, with its card as the last tab.
+      if (layer.manifest.custom) nodes.push(builderSection(ed.builderHost(), layer.manifest, buttonSection(ed, layer.id, layer.manifest)));
+      else nodes.push(buttonSection(ed, layer.id, layer.manifest));
+      if ((layer.manifest.controls?.length ?? 0) > 0 && !layer.manifest.custom) nodes.push(settings(ed, layer.id, layer.manifest));
+    } else nodes.push(head('layers', ed.panel.tree.nameOf(context.id), 'Layer'), el('p', 'ed-empty', 'This layer is not playing now. Turn it on with its eye to see its settings.'));
   } else {
     nodes.push(head(context.kind === 'controller' ? 'tv' : 'phone', context.kind === 'controller' ? 'Controller' : 'Phones', ''));
     nodes.push(
@@ -613,16 +560,10 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
         'p',
         'ed-empty',
         context.kind === 'controller'
-          ? 'This is the controller as visitors see it, live. Press a button to try it. To change a button, choose its layer on the left.'
+          ? 'This is the controller as visitors see it, live. Press a button to try it. To change a button, pick it in the Table tab.'
           : `Visitors join with the code ${ed.store.state.session.code}. Choosing what phones may control comes later.`,
       ),
     );
-  }
-  // Several rows selected (#399): say so, and which of them the settings below belong to.
-  if (ed.also.size && context.kind === 'layer') {
-    const first = layerButton(context.id, ed.store.manifest(ed.store.state.layers[context.id]!.layer)!, ed.store.state.layers[context.id]).name;
-    const note = el('p', 'ed-inspector-many', `${ed.also.size + 1} layers selected. Show, Hide and Remove act on all of them; the settings below are ${first}’s.`);
-    nodes.splice(1, 0, note);
   }
   const kept = keepTyping(ed);
   ed.inspector.replaceChildren(...nodes);

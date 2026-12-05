@@ -18,7 +18,7 @@ export const SECTIONS: { id: GallerySection; title: string; about: string }[] = 
   { id: 'analysis', title: 'Analysis', about: 'Layers that work something out about the place: sun, wind, heat, water, movement.' },
   { id: 'story', title: 'Story', about: 'Pictures, plans, video and drawing, shown on the table one after another.' },
   { id: 'own', title: 'Make your own', about: 'A layer you design from data: its look, its motion and what visitors can do with it.' },
-  { id: 'life', title: 'Map life', about: 'Always on, with no button: it goes onto the map at rest, or into the layer that is open.' },
+  { id: 'life', title: 'Map life', about: 'Always on, with no button: it goes onto the map at rest, or into the group you are working inside.' },
 ];
 
 /** Where each core layer sits in the gallery. Anything not listed goes by its category. */
@@ -69,11 +69,9 @@ export interface GalleryHost {
   store: Store;
   shell: HTMLElement;
   /** Adds the layer (asking first when the table has one already), selects it and opens it. */
-  add(manifest: LayerManifest, parent?: string): Promise<void>;
-  /** Where map life goes: the layer that is open, or the map at rest (undefined). */
+  add(manifest: LayerManifest, into?: string): Promise<void>;
+  /** Where map life goes: the group being worked inside, or the map at rest (undefined). */
   lifeInto(): { id?: string; name: string };
-  /** Add inside… (#453): every pick goes inside this layer, and comes on with it. */
-  into?: { id: string; name: string };
   /** Adds a core layer already set up (X-ray glass: the Magnifier showing what is inside it). */
   addPreset?(use: string, params: Record<string, unknown>): Promise<void>;
   /** Opens Your place at the row that brings in `target`. */
@@ -213,12 +211,10 @@ interface Card {
 export function openGallery(host: GalleryHost, start?: GallerySection): void {
   document.querySelector('.lg-gallery')?.remove();
   const { store } = host;
-  const { into } = host;
   const dialog = el('dialog', 'im-dialog lg-gallery');
-  dialog.ariaLabel = into ? `Add inside ${into.name}` : 'New layer';
-  if (into) dialog.dataset.into = into.id;
+  dialog.ariaLabel = 'New layer';
   const head = el('header', 'im-dialog-head lg-head');
-  const title = el('h2', undefined, into ? `Add inside ${into.name}` : 'New layer');
+  const title = el('h2', undefined, 'New layer');
   const search = el('input', 'lg-search');
   search.type = 'search';
   search.placeholder = 'Find a layer';
@@ -316,7 +312,7 @@ export function openGallery(host: GalleryHost, start?: GallerySection): void {
   // a layer from each dataset of the table, drawn as it lies.
   const data = lists.get('data')!;
   // Inside a layer (#453) only layers go: a file or a dataset makes a layer of its own first.
-  if (!into) data.append(
+  data.append(
     card({
       section: 'data',
       title: 'Bring in a file',
@@ -326,7 +322,7 @@ export function openGallery(host: GalleryHost, start?: GallerySection): void {
       onPick: () => host.addData(),
     }),
   );
-  const datasets = into ? [] : host.datasets();
+  const datasets = host.datasets();
   const own = el('div', 'lg-cards is-small');
   if (datasets.length > 0) {
     const part = sectionNodes.get('data')!;
@@ -370,7 +366,7 @@ export function openGallery(host: GalleryHost, start?: GallerySection): void {
   });
   const life = host.lifeInto();
   // Make your own starts with the builder, before the layers already made with it.
-  if (!into) lists.get('own')!.append(
+  lists.get('own')!.append(
     card({
       section: 'own',
       title: 'Custom layer',
@@ -383,11 +379,11 @@ export function openGallery(host: GalleryHost, start?: GallerySection): void {
   );
   for (const manifest of offered) {
     // A base map is offered only to a table without one: it is where a removed one comes back (#382).
-    if (manifest.category === 'base' && (into || Object.values(store.state.layers).some((l) => l.layer === manifest.id))) continue;
+    if (manifest.category === 'base' && Object.values(store.state.layers).some((l) => l.layer === manifest.id)) continue;
     const section = sectionOf(manifest);
     const missing = missingData(store, manifest);
     const needs = missing.names.length > 0;
-    const parent = into ? into.id : section === 'life' ? life.id : undefined;
+    const into = section === 'life' ? life.id : undefined;
     lists.get(section)!.append(
       card({
         section,
@@ -404,11 +400,11 @@ export function openGallery(host: GalleryHost, start?: GallerySection): void {
               action: missing.target ? { label: `Bring ${missing.names.length > 1 ? 'them' : 'it'} in`, run: () => host.bringIn(missing.target!) } : undefined,
             }
           : undefined,
-        onPick: needs ? (missing.target ? () => host.bringIn(missing.target!) : undefined) : () => host.add(manifest, parent),
+        onPick: needs ? (missing.target ? () => host.bringIn(missing.target!) : undefined) : () => host.add(manifest, into),
       }),
     );
     // The Magnifier's X-ray, findable by name (#453): the same layer, set to show what is inside it.
-    if (manifest.id === 'lens' && !into && host.addPreset) {
+    if (manifest.id === 'lens' && host.addPreset) {
       const preset = host.addPreset;
       lists.get(section)!.append(
         card({
@@ -424,7 +420,7 @@ export function openGallery(host: GalleryHost, start?: GallerySection): void {
       );
     }
   }
-  sectionNodes.get('life')!.querySelector('.lg-section-about')!.textContent = `Always on, with no button. These go into ${into?.name ?? life.name}.`;
+  sectionNodes.get('life')!.querySelector('.lg-section-about')!.textContent = `Always on, with no button. These go into ${life.name}.`;
 
   const empty = el('p', 'ed-empty lg-none', 'No layer matches. Try another word, or make your own.');
   empty.hidden = true;

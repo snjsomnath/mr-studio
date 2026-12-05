@@ -40,10 +40,7 @@ export function infoSection(ed: Editor, id: string, manifest: LayerManifest): HT
   const save = () => {
     const info = ready();
     sent = JSON.stringify(info);
-    void ed.send('scene.set', {
-      layer: id,
-      button: { info: info.length ? info : null },
-    });
+    void ed.send('layer.update', { layer: id, patch: { card: { info: info.length ? info : null } } });
   };
 
   const draw = () => {
