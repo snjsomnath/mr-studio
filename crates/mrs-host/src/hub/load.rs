@@ -62,7 +62,10 @@ impl Hub {
             b.group(id)?;
         }
         if b.scene.len() > MAX_SCENE_LAYERS {
-            anyhow::bail!("a table plays at most {MAX_SCENE_LAYERS} layers at once; this one places {}", b.scene.len());
+            anyhow::bail!(
+                "a table places at most {MAX_SCENE_LAYERS} layers, slides and reveal sides included; this one places {}",
+                b.scene.len()
+            );
         }
         // Groups that start on (At rest's attract loop) open their members.
         Ok((b.scene, b.groups))
