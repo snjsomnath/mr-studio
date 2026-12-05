@@ -1,4 +1,5 @@
 export * from './types.ts';
+export type * as SiteModel from './site-types.ts';
 export * from './layer.ts';
 export * from './connection.ts';
 export * from './engine.ts';

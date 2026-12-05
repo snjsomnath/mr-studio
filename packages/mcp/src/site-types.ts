@@ -445,13 +445,13 @@ export interface Sound {
 
 /** What a layer plays: a sound file (a path in the table, `data/sounds/…`), a column of the data
  * it draws naming a file per feature, or a built-in sound of its package. */
-export interface SoundPlay {
+export type SoundPlay = {
   file: string;
 } | {
   column: string;
 } | {
   builtin: string;
-}
+};
 
 export type SoundWhen = 'showing' | 'value' | 'motion' | 'tap';
 
