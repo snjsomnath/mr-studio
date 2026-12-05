@@ -103,20 +103,49 @@
 
 .ed-variants {
   display: grid;
-  grid-template-columns: auto auto;
-  gap: 4px 12px;
+  grid-template-columns: auto auto auto auto;
+  align-content: start;
+  gap: 4px 6px;
   flex: none;
 }
 
 .ed-variant-row {
-  display: grid;
-  grid-template-columns: 4.6em auto;
-  gap: 6px;
+  display: contents;
   font-size: 11px;
   color: var(--ed-text-2);
 }
 
 .ed-variant-row select {
   font-size: 11px;
-  min-width: 7em;
+  min-width: 6.5em;
+}
+
+/* A narrower window: both galleries scroll sideways rather than push the ribbon off the edge (#66). */
+@media (max-width: 1500px) {
+  .ed-styles .ed-theme {
+    width: 54px;
+    font-size: 11px;
+  }
+
+  .ed-style svg {
+    width: 44px;
+  }
+
+  .ed-themes:not(.ed-styles) {
+    max-width: 182px;
+  }
+}
+
+@media (max-width: 1340px) {
+  .ed-themes:not(.ed-styles) {
+    max-width: 92px;
+  }
+}
+
+.ed-variant-row span {
+  align-self: center;
+}
+
+.ed-variant-row:nth-child(even) span {
+  margin-left: 8px;
 }
