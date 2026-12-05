@@ -51,3 +51,8 @@ test('a shape error says where and what it should be', () => {
     JSON.stringify(errors),
   );
 });
+
+test('an id from a name keeps the letters of å, ä and ö, as the editor does', async () => {
+  const { freeId } = await import('../src/model.ts');
+  assert.equal(freeId({ layers: {}, groups: {} } as unknown as SiteManifest, 'Göteborg-events'), 'goteborg-events');
+});
