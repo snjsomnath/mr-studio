@@ -48,6 +48,13 @@
         "$ref": "#/$defs/Data"
       }
     },
+    "known": {
+      "description": "Which dataset is in use for each kind of known data that has more than one version:\n`{ \"buildings\": \"buildings-2035\" }`. A kind left out uses its only dataset, or the one\nwithout a variant.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "basemap": {
       "$ref": "#/$defs/Basemap",
       "default": {
@@ -495,28 +502,17 @@
       "type": "object",
       "properties": {
         "cell_m": {
+          "description": "Metres per cell of the scene's grid.",
           "type": "number",
           "format": "double"
         },
         "buildings": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Buildings"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "description": "How known buildings are baked. Their file is the library's known `buildings`.",
+          "$ref": "#/$defs/Buildings"
         },
         "terrain": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Terrain"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "description": "How known terrain is baked.",
+          "$ref": "#/$defs/Terrain"
         },
         "mesh": {
           "anyOf": [
@@ -529,25 +525,8 @@
           ]
         },
         "trees": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Trees"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "water": {
-          "description": "Water: a river, a lake, the sea (#343). Cool ground for thermal comfort, and a sink for stormwater.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Water"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "description": "How known trees are baked.",
+          "$ref": "#/$defs/Trees"
         },
         "context": {
           "description": "Buildings around the table that only shape the wind (#488): footprints reaching past the\ntable's edge. Nothing draws them.",
@@ -577,69 +556,26 @@
       ]
     },
     "Buildings": {
+      "description": "How the scene bakes the table's known buildings (the library's `known` data holds the file).",
       "type": "object",
       "properties": {
-        "path": {
-          "type": "string"
-        },
-        "height_property": {
-          "type": "string",
-          "default": "height"
-        },
-        "default_height_m": {
-          "type": "number",
-          "format": "double",
-          "default": 12.0
-        },
         "extrude": {
           "description": "Whether the footprints are raised into the top surface. Turn off when a mesh\nprovides the building shapes and the footprints are only drawn.",
           "type": "boolean"
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
+      "additionalProperties": false
     },
     "Terrain": {
-      "description": "Ground elevation. Either a GeoTIFF (`.tif`, `.tiff`), placed by its own georeference,\nor raw little-endian f32 elevations covering the extent, row 0 at the top, which\nneed `width` and `height`.",
+      "description": "How the scene bakes the table's known terrain.",
       "type": "object",
       "properties": {
-        "path": {
-          "type": "string"
-        },
-        "width": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint32",
-          "minimum": 0
-        },
-        "height": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint32",
-          "minimum": 0
-        },
-        "crs": {
-          "description": "`EPSG:<code>` of a GeoTIFF that does not name its coordinate system itself.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "flatten_buildings": {
           "description": "The terrain has the buildings raised in it (a surface model, #344): the ground under each\nfootprint, and one cell around it, is set back to the ground beside it when baking.",
           "type": "boolean"
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
+      "additionalProperties": false
     },
     "Mesh": {
       "description": "A 3D model of the site's top surface (ground and buildings), rasterised into the dsm.\nA mesh has no georeference of its own, so the manifest places it.",
@@ -722,50 +658,16 @@
       ]
     },
     "Trees": {
+      "description": "How the scene bakes the table's known trees.",
       "type": "object",
       "properties": {
-        "path": {
-          "type": "string"
-        },
-        "height_property": {
-          "type": "string",
-          "default": "height"
-        },
-        "default_height_m": {
-          "type": "number",
-          "format": "double",
-          "default": 8.0
-        },
         "crown_radius_m": {
           "type": "number",
           "format": "double",
           "default": 3.0
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
-    },
-    "Water": {
-      "description": "Where the water is: GeoJSON polygons, or a GeoTIFF mask (cells above 0.5 are water).",
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "crs": {
-          "description": "`EPSG:<code>` of a GeoTIFF mask that does not name its coordinate system itself.",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
+      "additionalProperties": false
     },
     "WindContext": {
       "description": "Footprints around the table, for the wind kernel only (#488).",
@@ -915,6 +817,57 @@
           "anyOf": [
             {
               "$ref": "#/$defs/KnownKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "variant": {
+          "description": "For known data with more than one version: which one this is, such as `2035`. The\nsite's `known` picks the version in use.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "height": {
+          "description": "For known buildings and trees: where each one's height comes from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Height"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "crs": {
+          "description": "`EPSG:<code>` of a GeoTIFF that does not name its coordinate system itself.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cells": {
+          "description": "For raw little-endian f32 terrain (`.f32`): its columns and rows, covering the extent,\nrow 0 at the top. A GeoTIFF carries its own size and place.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cells"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "local": {
+          "description": "It stays on this computer: never in a shared table, a copy or a recording's export.",
+          "type": "boolean"
+        },
+        "keep": {
+          "description": "For `visitors`: how long what visitors make is kept. Default `always`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keep"
             },
             {
               "type": "null"
@@ -1334,6 +1287,71 @@
           "description": "The table itself: its outline and extent. Every table has it.",
           "type": "string",
           "const": "table"
+        }
+      ]
+    },
+    "Height": {
+      "description": "Where each building's or tree's height comes from. With none of the three, a column named\n`height`, else the kind's usual height (12 m a building, 8 m a tree).",
+      "type": "object",
+      "properties": {
+        "column": {
+          "description": "The column with each one's height in metres.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "storeys": {
+          "description": "Or the column with each building's storeys (OpenStreetMap's `building:levels`), at\n[`STOREY_M`] each.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metres": {
+          "description": "The height, in metres, of one that has none in its column, or of every one when there is no column.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Cells": {
+      "description": "The size of a raw grid of values.",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "rows": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "columns",
+        "rows"
+      ]
+    },
+    "Keep": {
+      "description": "How long visitor data is kept.",
+      "oneOf": [
+        {
+          "description": "Until the table goes back to rest (the idle reset), so the next visitors start clean.",
+          "type": "string",
+          "const": "visit"
+        },
+        {
+          "description": "Until someone clears it.",
+          "type": "string",
+          "const": "always"
         }
       ]
     },

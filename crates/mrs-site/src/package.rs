@@ -76,6 +76,8 @@ pub struct Exported {
     pub bytes: u64,
     /// Files that were left out because they look like secrets, relative to the table folder.
     pub left_out: Vec<String>,
+    /// Files of data marked to stay on this computer, which did not go.
+    pub stayed: Vec<String>,
     pub sources: Vec<SourceNeed>,
 }
 
@@ -204,6 +206,15 @@ pub fn export_stamped(
     };
     let current: std::collections::BTreeSet<(String, String)> = files.iter().filter(|(r, _)| named(r)).map(|(r, _)| family(r)).collect();
     files.retain(|(relative, _)| named(relative) || !current.contains(&family(relative)));
+    // Data marked to stay on this computer does not go.
+    let mut stayed: Vec<String> = Vec::new();
+    files.retain(|(relative, _)| {
+        let stays = crate::stays_here(&site, relative);
+        if stays {
+            stayed.push(relative.clone());
+        }
+        !stays
+    });
     let about = About {
         format: FORMAT,
         name: site.manifest.name.clone(),
@@ -235,7 +246,7 @@ pub fn export_stamped(
         return Err(e);
     }
     std::fs::rename(&partial, out)?;
-    Ok(Exported { path: out.to_path_buf(), files: files.len(), bytes: std::fs::metadata(out)?.len(), left_out, sources })
+    Ok(Exported { path: out.to_path_buf(), files: files.len(), bytes: std::fs::metadata(out)?.len(), left_out, stayed, sources })
 }
 
 /// Reads what a package says about itself without unpacking it. A zip made by hand from a

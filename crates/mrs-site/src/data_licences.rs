@@ -113,6 +113,10 @@ pub fn data_sources(site: &Site) -> Vec<DataSource> {
                 found.attribution = entry.attribution.clone().or(found.attribution);
                 found.share = entry.share;
             }
+            // Data marked to stay on this computer is not to be shared, whatever its licence.
+            if stays_here(site, &file) {
+                found.share = Some(Share::Restricted);
+            }
             found.share = found
                 .share
                 .or_else(|| found.licence.as_deref().and_then(share_of))
@@ -133,6 +137,19 @@ fn file_source(site: &Site, file: &str) -> Option<serde_json::Value> {
 pub fn attributions(sources: &[DataSource]) -> Vec<String> {
     let mut seen = BTreeSet::new();
     sources.iter().filter_map(|s| s.attribution.clone()).filter(|a| seen.insert(a.clone())).collect()
+}
+
+/// Whether a file of the table belongs to a dataset marked `local`: it stays on this computer,
+/// left out of an exported or shared table, a recording's export and a publish to git.
+pub fn stays_here(site: &Site, relative: &str) -> bool {
+    let relative = relative.trim_start_matches("./");
+    site.manifest.data.values().filter(|d| d.local).filter_map(|d| d.path.as_deref()).any(|p| {
+        let p = p.trim_start_matches("./").trim_end_matches('/');
+        relative == p || relative.starts_with(&format!("{p}/")) || {
+            let ((a, x, _), (b, y, _)) = (crate::import::version_of(relative), crate::import::version_of(p));
+            a == b && x == y
+        }
+    })
 }
 
 /// The files that should not leave this computer.

@@ -215,57 +215,50 @@ pub struct RibbonSize {
     pub cm: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+/// How the scene bakes the table's known buildings (the library's `known` data holds the file).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Buildings {
-    pub path: String,
-    #[serde(default = "default_height_property")]
-    pub height_property: String,
-    #[serde(default = "default_building_height")]
-    pub default_height_m: f64,
     /// Whether the footprints are raised into the top surface. Turn off when a mesh
     /// provides the building shapes and the footprints are only drawn.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub extrude: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+impl Default for Buildings {
+    fn default() -> Self {
+        Self { extrude: true }
+    }
+}
+
+/// How the scene bakes the table's known trees.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Trees {
-    pub path: String,
-    #[serde(default = "default_height_property")]
-    pub height_property: String,
-    #[serde(default = "default_tree_height")]
-    pub default_height_m: f64,
     #[serde(default = "default_crown_radius")]
     pub crown_radius_m: f64,
 }
 
-/// Ground elevation. Either a GeoTIFF (`.tif`, `.tiff`), placed by its own georeference,
-/// or raw little-endian f32 elevations covering the extent, row 0 at the top, which
-/// need `width` and `height`.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+impl Default for Trees {
+    fn default() -> Self {
+        Self { crown_radius_m: default_crown_radius() }
+    }
+}
+
+/// How the scene bakes the table's known terrain.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Terrain {
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub width: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub height: Option<u32>,
-    /// `EPSG:<code>` of a GeoTIFF that does not name its coordinate system itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crs: Option<String>,
     /// The terrain has the buildings raised in it (a surface model, #344): the ground under each
     /// footprint, and one cell around it, is set back to the ground beside it when baking.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flatten_buildings: bool,
 }
 
-impl Terrain {
-    pub fn is_geotiff(&self) -> bool {
-        let path = self.path.to_ascii_lowercase();
-        path.ends_with(".tif") || path.ends_with(".tiff")
-    }
+/// Whether a file is a GeoTIFF, by its name.
+pub fn is_geotiff(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    path.ends_with(".tif") || path.ends_with(".tiff")
 }
 
 /// A 3D model of the site's top surface (ground and buildings), rasterised into the dsm.
@@ -336,18 +329,19 @@ impl Mesh {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SceneSpec {
+    /// Metres per cell of the scene's grid.
     pub cell_m: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub buildings: Option<Buildings>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub terrain: Option<Terrain>,
+    /// How known buildings are baked. Their file is the library's known `buildings`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub buildings: Buildings,
+    /// How known terrain is baked.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub terrain: Terrain,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh: Option<Mesh>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trees: Option<Trees>,
-    /// Water: a river, a lake, the sea (#343). Cool ground for thermal comfort, and a sink for stormwater.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub water: Option<Water>,
+    /// How known trees are baked.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub trees: Trees,
     /// Buildings around the table that only shape the wind (#488): footprints reaching past the
     /// table's edge. Nothing draws them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -424,23 +418,6 @@ pub const CONTEXT_REACH_M: f64 = 500.0;
 pub const CONTEXT_REACH_MAX_M: f64 = 2000.0;
 fn default_context_reach() -> f64 {
     CONTEXT_REACH_M
-}
-
-/// Where the water is: GeoJSON polygons, or a GeoTIFF mask (cells above 0.5 are water).
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Water {
-    pub path: String,
-    /// `EPSG:<code>` of a GeoTIFF mask that does not name its coordinate system itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crs: Option<String>,
-}
-
-impl Water {
-    pub fn is_geotiff(&self) -> bool {
-        let path = self.path.to_ascii_lowercase();
-        path.ends_with(".tif") || path.ends_with(".tiff")
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -920,6 +897,11 @@ pub struct SiteManifest {
     /// The table's library: every dataset, by id (docs/authoring-model.md, "Data").
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub data: BTreeMap<String, crate::model::Data>,
+    /// Which dataset is in use for each kind of known data that has more than one version:
+    /// `{ "buildings": "buildings-2035" }`. A kind left out uses its only dataset, or the one
+    /// without a variant.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub known: BTreeMap<crate::model::KnownKind, String>,
     #[serde(default)]
     pub basemap: Basemap,
     /// Every layer, by id. Each is defined once; everything else refers to it by id.
@@ -999,14 +981,8 @@ fn is_true(value: &bool) -> bool {
 fn one() -> f64 {
     1.0
 }
-fn default_height_property() -> String {
-    "height".into()
-}
-fn default_building_height() -> f64 {
-    12.0
-}
-fn default_tree_height() -> f64 {
-    8.0
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 fn default_crown_radius() -> f64 {
     3.0

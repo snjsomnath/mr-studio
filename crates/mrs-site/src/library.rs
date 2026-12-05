@@ -24,6 +24,18 @@ pub struct Item {
     /// Named in `site.json` but not in the folder.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,
+    /// The kind of known data it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known: Option<crate::model::KnownKind>,
+    /// Which version of its known data it is (`2035`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
+    /// Known data that is the version the table uses now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub in_use: bool,
+    /// It stays on this computer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub local: bool,
 }
 
 /// What kind of thing a file is, by its name. A dataset's name helps for JSON that is not GeoJSON.
@@ -47,46 +59,46 @@ pub fn kind_of(path: &str, name: Option<&str>) -> &'static str {
 
 fn item(dir: &Path, kind: &'static str, name: Option<String>, path: String) -> Item {
     let meta = std::fs::metadata(dir.join(&path)).ok();
-    Item { kind, name, bytes: meta.as_ref().filter(|m| m.is_file()).map(|m| m.len()), missing: meta.is_none(), path }
+    Item {
+        kind,
+        name,
+        bytes: meta.as_ref().filter(|m| m.is_file()).map(|m| m.len()),
+        missing: meta.is_none(),
+        path,
+        known: None,
+        variant: None,
+        in_use: false,
+        local: false,
+    }
 }
 
 /// The table's media: datasets first, by name, then the files no dataset names, by path.
 pub fn list(site: &Site) -> Vec<Item> {
     let dir = &site.dir;
     let mut out: Vec<Item> = Vec::new();
-    // The scene's buildings, ground and trees count as datasets too, by these names.
-    let scene = &site.manifest.scene;
-    let mut named: Vec<(String, String)> = Vec::new();
-    if let Some(b) = &scene.buildings {
-        named.push(("buildings".into(), b.path.clone()));
+    // Known data first, by kind, the version in use before the others; then the rest by name.
+    let mut named: Vec<(&str, &crate::model::Data)> = Vec::new();
+    for kind in crate::model::KnownKind::ALL {
+        named.extend(site.known_versions(kind));
     }
-    if let Some(t) = &scene.terrain {
-        named.push(("terrain".into(), t.path.clone()));
-    }
-    if let Some(t) = &scene.trees {
-        named.push(("trees".into(), t.path.clone()));
-    }
-    if let Some(w) = &scene.water {
-        named.push(("water".into(), w.path.clone()));
-    }
-    if let Some(c) = &scene.context {
-        named.push(("context".into(), c.path.clone()));
-    }
-    for (name, data) in &site.manifest.data {
-        if let Some(path) = data.path.as_ref().filter(|_| !named.iter().any(|(n, _)| n == name)) {
-            named.push((name.clone(), path.clone()));
-        }
-    }
-    named.sort();
-    for (name, path) in &named {
+    let mut others: Vec<(&str, &crate::model::Data)> =
+        site.manifest.data.iter().filter(|(_, d)| d.known.is_none()).map(|(id, d)| (id.as_str(), d)).collect();
+    others.sort_by_key(|(id, _)| *id);
+    named.extend(others);
+    for (name, data) in named {
+        let Some(path) = data.path.as_deref() else { continue };
         let path = path.trim_start_matches("./").to_string();
-        let kind =
-            if dir.join(&path).is_dir() || name == "terrain" || (name == "water" && scene.water.as_ref().is_some_and(|w| w.is_geotiff())) {
-                "raster"
-            } else {
-                kind_of(&path, Some(name))
-            };
-        out.push(item(dir, kind, Some(name.clone()), path));
+        let raster = dir.join(&path).is_dir() || data.known == Some(crate::model::KnownKind::Terrain) || crate::is_geotiff(&path);
+        let mut found = item(dir, if raster { "raster" } else { kind_of(&path, Some(name)) }, Some(name.to_string()), path);
+        found.known = data.known;
+        found.variant = data.variant.clone();
+        found.in_use = data.known.is_some_and(|k| site.known_entry(k).is_some_and(|(id, _)| id == name));
+        found.local = data.local;
+        out.push(found);
+    }
+    if let Some(c) = &site.manifest.scene.context {
+        let path = c.path.trim_start_matches("./").to_string();
+        out.push(item(dir, kind_of(&path, Some("context")), Some("context".into()), path));
     }
     let named: std::collections::HashSet<String> = out.iter().map(|i| i.path.clone()).collect();
     let mut files: Vec<Item> = crate::media::list(dir)

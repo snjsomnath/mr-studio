@@ -112,7 +112,8 @@ describe('unit', () => {
     assert.ok(schema['layers.*.card']!.fields.includes('legend'));
     assert.ok(schema['groups.*']!.required.includes('kind'));
     assert.ok(schema['top[]']!.required.includes('ref'));
-    assert.ok(schema['scene.buildings']!.required.includes('path'));
+    assert.ok(schema['data.*']!.fields.includes('known') && schema['data.*']!.fields.includes('variant'));
+    assert.ok(schema['data.*.height']!.fields.includes('storeys'));
   });
 
   test('roadmap tables become rows', () => {
@@ -889,12 +890,12 @@ describe('bringing data in through the mrstudio command line (#320)', () => {
       assert.equal(existsSync(join(work, 'kit', 'data', 'buildings.geojson')), false);
       const wrote = await call(client, 'import_data', { site: 'kit', target: 'buildings', file: join(kit, 'buildings.geojson'), write: true });
       assert.equal(wrote.isError, false, wrote.text);
-      assert.match(wrote.text, /site.json now points at it/);
+      assert.match(wrote.text, /in the library/);
       const site = JSON.parse(readFileSync(join(work, 'kit', 'site.json'), 'utf8'));
-      assert.ok(site.scene.buildings, 'scene.buildings is set');
-      assert.ok(existsSync(join(work, 'kit', site.scene.buildings.path)));
+      assert.equal(site.data.buildings?.known, 'buildings', 'known buildings are in the library');
+      assert.ok(existsSync(join(work, 'kit', site.data.buildings.path)));
       const files = await call(client, 'list_site_files', { site: 'kit' });
-      assert.ok(files.structured.files.some((f: any) => f.path === site.scene.buildings.path));
+      assert.ok(files.structured.files.some((f: any) => f.path === site.data.buildings.path));
       const picture = await call(client, 'add_media', { site: 'kit', file: join(kit, 'overlay.png') });
       assert.equal(picture.isError, false, picture.text);
       assert.ok(existsSync(join(work, 'kit', picture.structured.path)));
@@ -1195,7 +1196,7 @@ describe('suggesting features that fit an idea (#477)', () => {
 test('a layer.json-only layer with a map stage passes check_layer, and the map stage rules hold (#374)', async () => {
   const { checkLayerPackage } = await import('../src/devlayer.ts');
   const dir = join(pkg, '..', '..', 'samples', 'map-stage-example', 'layers', 'building-uses');
-  const site = { manifest: { scene: { cell_m: 1, buildings: { path: 'data/buildings.geojson' } }, layers: {} }, kernels: [] };
+  const site = { manifest: { scene: { cell_m: 1 }, data: { buildings: { source: 'file' as const, path: 'data/buildings.geojson', known: 'buildings' as const } }, layers: {} }, kernels: [] };
   const ok = checkLayerPackage(dir, site);
   assert.deepEqual(ok.issues.filter((i) => i.rule === 'code' || i.rule === 'build' || i.rule === 'stage'), [], JSON.stringify(ok.issues));
   const work = mkdtempSync(join(tmpdir(), 'mrstudio-stage-'));

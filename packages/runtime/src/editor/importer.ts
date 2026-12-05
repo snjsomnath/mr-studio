@@ -1,11 +1,10 @@
 import { okCancel } from './platform.ts';
-import { columnNumbers, packInWorker, unpackGeometry, paintBreaks, paintScale, profileColumns, rampColour, rampShare, siteDataUrl, STRAY_REACH, tablePalette, tableReach, tableSpace } from '@mrstudio/sdk';
-import type { GeometryKind, PaintBy, Paint, SiteInfo } from '@mrstudio/sdk';
+import { packInWorker, unpackGeometry, siteDataUrl, STRAY_REACH, tableReach, tableSpace } from '@mrstudio/sdk';
+import type { SiteInfo } from '@mrstudio/sdk';
 
 import { el } from '../controls.ts';
 import { ROLE_WORDS, columnRoles } from './column-roles.ts';
 import { icon } from './icons.ts';
-import { middleInput, stopsInput } from './number-inputs.ts';
 import { dataFormat } from '../data-formats.ts';
 import { duration, fetchOsm } from './osm-fetch.ts';
 import { Picker, type Choice } from '../picker.ts';
@@ -185,6 +184,9 @@ export const TARGETS: ImportTarget[] = [
   },
 ];
 
+/** The targets that are known data, which may come in versions (#1027). */
+const KNOWN_TARGETS = new Set(['buildings', 'trees', 'terrain', 'water', 'streets', 'walkways']);
+
 export function targetFor(dataset: string): ImportTarget | undefined {
   return TARGETS.find((item) => item.dataset === dataset);
 }
@@ -197,20 +199,11 @@ export interface ImporterHost {
   /** Called when the author closes the importer without bringing anything in. */
   cancel?(): void;
   /**
-   * Makes a layer of a dataset just brought in, coloured as the author chose in the import (#94).
-   * Without it the importer offers no colouring.
+   * Called when the last of the files chosen together is in the library (#1027). Bringing data
+   * in never makes a layer: New layer does, from the library.
    */
-  showAs?(layer: { dataset: string; kind: GeometryKind; paint: Paint }): Promise<void>;
-  /** Puts a plan drawing just brought in on the table as a Masterplan layer, revealed phase by phase (#193). */
-  showPlan?(dataset: string): Promise<void>;
-  /** Puts a video just brought in on the table as a Video walk layer (#194). */
-  showVideo?(dataset: string): Promise<void>;
+  added?(names: string[]): void;
 }
-
-/** How the author wants an imported dataset shown: no layer, one colour, or coloured by a column. */
-type ShowAs =
-  | { column: null | ''; classes?: undefined; ramp?: undefined; stops?: undefined; mid?: undefined }
-  | { column: string; classes: NonNullable<PaintBy['classes']>; ramp?: string; stops?: number[]; mid?: number };
 
 type Source = { kind: 'file'; file: File } | { kind: 'osm' } | { kind: 'elevation' };
 
@@ -284,14 +277,14 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<st
 }
 
 /** The file drawn against the table's outline, so an author sees where it lies. */
-export function previewMap(site: SiteInfo, report: ImportReport, colourOf?: (properties: Record<string, unknown>) => string): SVGSVGElement | null {
+export function previewMap(site: SiteInfo, report: ImportReport): SVGSVGElement | null {
   const features = report.preview?.features ?? [];
   if (features.length === 0) return null;
   const metres = tableMetres(site);
   const w = site.extent.width_m / 2;
   const h = site.extent.height_m / 2;
   let [minX, minY, maxX, maxY] = [-w, -h, w, h];
-  const shapes: { type: string; rings: [number, number][][]; colour?: string }[] = [];
+  const shapes: { type: string; rings: [number, number][][] }[] = [];
   for (const feature of features) {
     const geometry = feature.geometry;
     if (!geometry) continue;
@@ -311,7 +304,7 @@ export function previewMap(site: SiteInfo, report: ImportReport, colourOf?: (pro
         minY = Math.min(minY, y);
         maxY = Math.max(maxY, y);
       }
-    shapes.push({ type: geometry.type, rings, colour: colourOf?.(feature.properties ?? {}) });
+    shapes.push({ type: geometry.type, rings });
   }
   const pad = Math.max(maxX - minX, maxY - minY) * 0.04;
   const [vx, vy, vw, vh] = [minX - pad, -(maxY + pad), maxX - minX + 2 * pad, maxY - minY + 2 * pad];
@@ -319,15 +312,13 @@ export function previewMap(site: SiteInfo, report: ImportReport, colourOf?: (pro
   const unit = Math.max(vw, vh) / 400;
   map.append(svg('rect', { x: vx, y: vy, width: vw, height: vh, class: 'im-map-ground' }));
   const data = svg('g', { class: 'im-map-data', 'stroke-width': unit });
-  for (const { type, rings, colour } of shapes) {
-    // A chosen colour (#94) shows in the preview as it will on the table.
-    const paint = colour ? (type.endsWith('Polygon') ? `fill:${colour};fill-opacity:0.75;stroke:${colour}` : type.endsWith('Point') ? `fill:${colour};stroke:none` : `stroke:${colour}`) : null;
+  for (const { type, rings } of shapes) {
     if (type.endsWith('Point')) {
-      for (const ring of rings) for (const [x, y] of ring) data.append(svg('circle', { cx: x, cy: -y, r: unit * (colour ? 2.4 : 1.6), ...(paint ? { style: paint } : {}) }));
+      for (const ring of rings) for (const [x, y] of ring) data.append(svg('circle', { cx: x, cy: -y, r: unit * 1.6 }));
       continue;
     }
     const d = rings.map((ring) => ring.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${(-y).toFixed(1)}`).join('') + (type.endsWith('Polygon') ? 'Z' : '')).join('');
-    data.append(svg('path', { d, class: type.endsWith('Polygon') ? 'is-area' : 'is-line', ...(paint ? { style: paint } : {}) }));
+    data.append(svg('path', { d, class: type.endsWith('Polygon') ? 'is-area' : 'is-line' }));
   }
   map.append(data, svg('rect', { x: -w, y: -h, width: 2 * w, height: 2 * h, class: 'im-map-table', 'stroke-width': unit * 2 }));
   const label = svg('text', { x: -w + unit * 6, y: -h + unit * 14, class: 'im-map-label', 'font-size': unit * 11 });
@@ -390,8 +381,11 @@ export class Importer {
   private ownName = '';
   /** The layer of a zipped shapefile or GeoPackage the author picked (#600); the host's choice when unset. */
   private layer?: string;
-  /** The colouring chosen for an own dataset, offered once its report is in (#94). One colour by default. */
-  private showAs: ShowAs = { column: '' };
+  /** Files chosen together that come in after this one (#1027), and the names of those already in. */
+  private queue: File[] = [];
+  private brought: string[] = [];
+  /** For known data the table has already: bring it in as another version, by this name (`2035`). */
+  private variant: string | null = null;
   private readonly fixed: boolean;
   private readonly host: ImporterHost;
 
@@ -419,6 +413,19 @@ export class Importer {
       }
     }
     this.start({ kind: 'file', file });
+  }
+
+  /**
+   * Several files at once (#1027): each is checked and brought in, in turn, and the page reloads
+   * once, after the last.
+   */
+  takeFiles(files: File[]): void {
+    const [first, ...rest] = files;
+    if (!first) return;
+    this.queue = rest;
+    this.brought = [];
+    if (rest.length) this.host.hold(true);
+    this.takeFile(first);
   }
 
   /** Replaces a dataset the table has (#52): the same name, a new file. */
@@ -539,12 +546,14 @@ export class Importer {
 
   private sourceButtons(item: ImportTarget | undefined, has: boolean): HTMLElement[] {
     const input = el('input');
-    Object.assign(input, { type: 'file', accept: item?.accept ?? `.geojson,.json,.csv,${GIS},.tif,.tiff,.svg,.mp4,.mov,.webm`, hidden: true, ariaLabel: `File for ${item?.name ?? 'the dataset'}` });
+    // Add data takes several files at once (#1027); a row of Your place takes its one file.
+    Object.assign(input, { type: 'file', accept: item?.accept ?? `.geojson,.json,.csv,${GIS},.tif,.tiff,.svg,.mp4,.mov,.webm`, hidden: true, multiple: !this.fixed, ariaLabel: `File for ${item?.name ?? 'the dataset'}` });
     input.addEventListener('change', () => {
-      const file = input.files?.[0];
-      if (file) this.start({ kind: 'file', file });
+      const files = [...(input.files ?? [])];
+      if (files.length > 1) this.takeFiles(files);
+      else if (files[0]) this.start({ kind: 'file', file: files[0] });
     });
-    const choose = el('button', 'ed-button', has ? 'Replace' : 'Choose a file');
+    const choose = el('button', 'ed-button', has ? 'Replace' : this.fixed ? 'Choose a file' : 'Choose files');
     choose.type = 'button';
     choose.disabled = this.busy;
     choose.addEventListener('click', () => {
@@ -581,6 +590,7 @@ export class Importer {
 
   private reset(): void {
     this.source = null;
+    this.variant = null;
     this.options.clear();
     this.crs = undefined;
     this.layer = undefined;
@@ -627,13 +637,16 @@ export class Importer {
   private reportBox(): HTMLElement {
     const report = el('div', 'wz-report');
     const what = this.source?.kind === 'file' ? this.source.file.name : this.source?.kind === 'elevation' ? 'free elevation' : 'OpenStreetMap';
+    const total = this.brought.length + this.queue.length + 1;
+    if (total > 1) report.append(el('p', 'im-count', `File ${this.brought.length + 1} of ${total}: ${what}`));
     if (this.busy) report.append(this.progress(what));
     else if (this.failed) report.append(el('p', 'wz-issue is-blocker', this.failed));
     else if (this.report) {
       const answer = this.report;
       report.append(el('p', 'wz-summary', answer.summary));
       if (answer.layers?.length) report.append(this.layerPicker(answer.layers));
-      for (const issue of answer.issues) {
+      // Kept beside the data in use as another version, it replaces nothing.
+      for (const issue of answer.issues.filter((i) => !(this.variant !== null && i.code === 'data.replaces'))) {
         const line = el('p', `wz-issue is-${issue.severity}`, issue.message);
         const fix = issue.fix;
         if (fix && !this.options.has(fix)) {
@@ -665,8 +678,7 @@ export class Importer {
         }
         report.append(line);
       }
-      const colouring = this.colouring(answer);
-      const map = previewMap(this.host.site(), answer, colouring?.colourOf);
+      const map = previewMap(this.host.site(), answer);
       if (map) {
         const box = el('div', 'im-preview');
         box.append(map);
@@ -697,34 +709,24 @@ export class Importer {
     // What each column holds (#52), so the author sees how the table will read the file.
     const columns = this.report?.ok && !this.busy && !this.failed && this.chosen === 'own' ? this.columnList(this.report) : null;
     if (columns) report.append(columns);
-    const colouring = this.report && !this.busy && !this.failed ? this.colouring(this.report) : null;
-    if (colouring) report.append(colouring.element);
-    // A plan drawing (#193) is shown as a Masterplan layer as it comes in.
-    const plan = Boolean(this.report?.issues.some((i) => i.code === 'plan.cover') && this.host.showPlan);
-    // So is a video (#194), as a Video walk.
-    const walk = Boolean(this.report?.issues.some((i) => i.code === 'video.walk') && this.host.showVideo);
-    // So is a raster of values (#601), as a custom layer coloured by value.
-    const raster = Boolean(this.report?.ok && this.report.issues.some((i) => i.code === 'raster.values') && this.host.showAs);
+    // Known data the table has already: replace it, or keep it and add another version (#1027).
+    const version = this.report?.ok && !this.busy && !this.failed ? this.versionChoice() : null;
+    if (version) report.append(version);
     const actions = el('div', 'wz-report-actions');
-    const add = el('button', 'ed-button is-primary', plan || walk || raster || (colouring && this.showAs.column !== null) ? 'Add and show on the table' : 'Add to the table');
+    const add = el('button', 'ed-button is-primary', this.queue.length ? `Add to the library, then the next file (${this.queue.length} more)` : 'Add to the library');
     add.type = 'button';
     add.disabled = this.busy || !this.report?.ok;
-    add.addEventListener('click', () =>
-      void (plan
-        ? this.addPlan('showPlan')
-        : walk
-          ? this.addPlan('showVideo')
-          : raster
-            ? this.addAndShow('raster', { by: 'value', kind: 'number', ramp: 'sun', classes: 'continuous' })
-            : colouring && this.showAs.column !== null
-              ? this.addAndShow(colouring.kind, colouring.paint)
-              : this.check(true)),
-    );
-    const cancel = el('button', 'ed-button', 'Cancel');
+    add.addEventListener('click', () => void this.check(true));
+    const cancel = el('button', 'ed-button', this.queue.length ? 'Skip this file' : 'Cancel');
     cancel.type = 'button';
     cancel.addEventListener('click', () => {
+      const next = this.queue.shift();
+      if (next) return this.takeFile(next);
       this.reset();
-      this.host.cancel?.();
+      if (this.brought.length) {
+        this.host.added?.(this.brought);
+        this.host.hold(false);
+      } else this.host.cancel?.();
     });
     actions.append(...okCancel(add, cancel));
     report.append(actions);
@@ -764,6 +766,7 @@ export class Importer {
     if (this.layer) query.set('layer', this.layer);
     if (this.source?.kind === 'osm') query.set('source', 'osm');
     if (this.source?.kind === 'elevation') query.set('source', 'elevation');
+    if (this.variant?.trim()) query.set('variant', this.variant.trim());
     return query;
   }
 
@@ -807,8 +810,19 @@ export class Importer {
       this.failed = `The file could not be sent: ${(error as Error).message}`;
     }
     this.busy = false;
-    // After a successful import the host tells every surface the site changed, and the page reloads.
-    if (done) this.source = null;
+    // After a successful import the host tells every surface the site changed, and the page
+    // reloads, unless more files chosen with it are to come: those are held back to the last.
+    if (done) {
+      this.source = null;
+      this.brought.push(this.report?.target ?? query.get('target') ?? '');
+      const next = this.queue.shift();
+      if (next) {
+        this.takeFile(next);
+        return done;
+      }
+      this.host.added?.(this.brought);
+      this.host.hold(false);
+    }
     this.render();
     return done;
   }
@@ -844,148 +858,36 @@ export class Importer {
   }
 
   /**
-   * "Colour it" (#94): for a dataset of the author's own, pick a column and see the file
-   * coloured by it in the preview, with its legend and, for numbers, a histogram with the
-   * class edges. Null when there is nothing to colour or nowhere to show it.
+   * For known data the table already has (#1027): replace what is in use, or keep it and add
+   * this as another version beside it, such as Buildings: 2035. The table switches between them
+   * in the Library.
    */
-  private colouring(report: ImportReport): { element: HTMLElement; kind: GeometryKind; paint: Paint; colourOf?: (p: Record<string, unknown>) => string } | null {
-    if (!this.host.showAs || this.chosen !== 'own' || !report.ok) return null;
-    const features = (report.preview?.features ?? []).filter((f) => f.geometry);
-    if (features.length === 0) return null;
-    const counts = { fill: 0, lines: 0, points: 0 };
-    for (const f of features) {
-      const type = f.geometry!.type;
-      counts[type.endsWith('Polygon') ? 'fill' : type.endsWith('LineString') ? 'lines' : 'points']++;
-    }
-    const kind = (Object.entries(counts).sort((a, b) => b[1] - a[1])[0]![0]) as GeometryKind;
-    const rows = features.map((f) => f.properties ?? {});
-    const columns = profileColumns(rows).filter((c) => c.kind === 'number' || c.distinct <= 40);
-    const palette = tablePalette(this.host.site());
-    if (this.showAs.column && !columns.some((c) => c.name === this.showAs.column)) this.showAs = { column: '' };
-    const chosen = this.showAs.column ? columns.find((c) => c.name === this.showAs.column)! : null;
-    const shown = this.showAs;
-    const paint: Paint = chosen
-      ? chosen.kind === 'number'
-        ? {
-            by: chosen.name,
-            kind: 'number',
-            ramp: shown.ramp ?? 'sun',
-            classes: shown.classes ?? 'natural',
-            count: 5,
-            ...(shown.classes === 'custom' ? { stops: shown.stops ?? [] } : {}),
-            ...(shown.mid !== undefined ? { mid: shown.mid } : {}),
-          }
-        : { by: chosen.name, kind: 'category' }
-      : '@accent';
-    const scale = paintScale(paint, rows, palette);
-    const hex = ([r, g, b, a]: readonly number[]) => `rgb(${Math.round(r!)} ${Math.round(g!)} ${Math.round(b!)}${a !== undefined && a < 1 ? ` / ${a}` : ''})`;
-    const colourOf = this.showAs.column === null ? undefined : (p: Record<string, unknown>) => hex(scale.colour(p));
-
-    const box = el('div', 'im-colour');
-    box.append(el('h3', undefined, 'Show it on the table'));
-    const now = this.showAs.column === null ? '\u0000' : this.showAs.column;
-    const select = choose(
-      'Colour by',
-      [
-        ...columns.map((c) => ({ value: c.name, label: `By ${c.name}`, detail: c.kind === 'number' ? 'a value' : `${c.distinct} kinds` })),
-        { value: '\u0000', label: 'Not yet: only add the data' },
-      ],
-      now,
-      (value) => {
-        if (value === now) return;
-        this.showAs = value === '\u0000' ? { column: null } : value === '' ? { column: '' } : { column: value, classes: this.showAs.classes ?? 'natural' };
-        this.render();
-      },
-      'In one colour',
+  private versionChoice(): HTMLElement | null {
+    const target = this.target();
+    if (!target || !KNOWN_TARGETS.has(target) || !this.host.site().data?.[target]) return null;
+    const box = el('fieldset', 'im-version');
+    box.append(el('legend', undefined, `The table has ${targetFor(target)?.name.toLowerCase() ?? target} already`));
+    const choice = (label: string, on: boolean, pick: () => void) => {
+      const row = el('label', 'im-version-choice');
+      const radio = el('input');
+      Object.assign(radio, { type: 'radio', name: 'im-version', checked: on });
+      radio.addEventListener('change', pick);
+      row.append(radio, el('span', undefined, label));
+      return row;
+    };
+    box.append(
+      choice('Replace them (Undo brings them back)', this.variant === null, () => ((this.variant = null), this.render())),
+      choice('Keep them, and add this as another version', this.variant !== null, () => ((this.variant = this.variant ?? ''), this.render())),
     );
-    const field = el('div', 'wz-field');
-    field.append(el('span', undefined, 'Colour'), select);
-    box.append(field);
-    if (chosen?.kind === 'number' && shown.column) {
-      const on = shown as Extract<ShowAs, { classes: string }>;
-      const values = columnNumbers(rows, chosen.name);
-      // The ramp: sequential for "how much", diverging for "above or below a middle" (#94).
-      const ramps = el('div', 'im-classes im-ramps');
-      ramps.setAttribute('role', 'radiogroup');
-      ramps.ariaLabel = 'Ramp';
-      for (const [name, colours] of Object.entries(palette.ramps)) {
-        const b = el('button', 'im-ramp');
-        b.type = 'button';
-        b.title = name === 'diverging' ? 'Diverging: two colours either side of a calm middle' : name;
-        b.ariaLabel = `Ramp ${name}`;
-        b.style.background = `linear-gradient(to right, ${colours.join(', ')})`;
-        b.setAttribute('aria-pressed', String((shown.ramp ?? 'sun') === name));
-        b.addEventListener('click', () => {
-          this.showAs = { ...on, ramp: name };
-          this.render();
-        });
-        ramps.append(b);
-      }
-      const classes = el('div', 'im-classes');
-      classes.setAttribute('role', 'radiogroup');
-      classes.ariaLabel = 'Classes';
-      for (const [value, label] of [['natural', 'Natural breaks'], ['quantile', 'Quantile'], ['equal', 'Equal'], ['continuous', 'Smooth'], ['custom', 'My own']] as const) {
-        const b = el('button', 'ed-button', label);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', String((shown.classes ?? 'natural') === value));
-        b.addEventListener('click', () => {
-          // My own starts from the edges on show, to nudge rather than type from nothing.
-          const from = shown.classes === 'continuous' || shown.classes === 'custom' ? 'natural' : shown.classes;
-          const stops = value === 'custom' ? (shown.stops?.length ? shown.stops : paintBreaks({ classes: from, count: 5 }, values).map((v) => Number(v.toPrecision(3)))) : shown.stops;
-          this.showAs = { ...on, classes: value, stops };
-          this.render();
-        });
-        classes.append(b);
-      }
-      const row = (label: string, input: HTMLElement) => {
-        const node = el('label', 'wz-field im-field');
-        node.append(el('span', undefined, label), input);
-        return node;
-      };
-      box.append(ramps, classes);
-      if (shown.classes === 'custom') box.append(row('Edges', stopsInput(shown.stops ?? [], (stops) => ((this.showAs = { ...on, stops }), this.render()))));
-      box.append(row('Middle', middleInput(shown.mid, (mid) => ((this.showAs = { ...on, mid }), this.render()))));
-      box.append(histogram(values, paint as PaintBy, palette.ramps[shown.ramp ?? 'sun'] ?? palette.ramps.sun ?? []));
+    if (this.variant !== null) {
+      const name = el('input');
+      Object.assign(name, { type: 'text', value: this.variant, placeholder: '2035', ariaLabel: 'Name of this version' });
+      name.addEventListener('input', () => (this.variant = name.value));
+      const field = el('label', 'wz-field');
+      field.append(el('span', undefined, 'Its name'), name, el('small', undefined, 'Such as 2035 or Proposal. The version in use stays in use until you switch.'));
+      box.append(field);
     }
-    if (scale.legend.length) {
-      const legend = el('ul', 'im-legend');
-      legend.ariaLabel = 'Legend on the controller';
-      for (const row of scale.legend) {
-        const item = el('li');
-        const swatch = el('i');
-        swatch.style.background = row.color;
-        item.append(swatch, el('span', undefined, row.label));
-        legend.append(item);
-      }
-      box.append(legend);
-    }
-    if (this.showAs.column !== null) box.append(el('p', 'im-note', 'It becomes a layer of its own. Change its look any time in the layer builder.'));
-    return { element: box, kind, paint, colourOf };
-  }
-
-  /** Brings the file in, then makes its layer, as one change: the page reloads once, after both. */
-  private async addAndShow(kind: GeometryKind, paint: Paint): Promise<void> {
-    const dataset = this.target()?.replace(/^data:/, '');
-    if (!dataset || !this.host.showAs) return void this.check(true);
-    this.host.hold(true);
-    try {
-      if (await this.check(true)) await this.host.showAs({ dataset, kind, paint });
-    } finally {
-      this.host.hold(false);
-    }
-  }
-
-  /** Brings a plan drawing or a video in, then puts it on the table as its layer, as one change. */
-  private async addPlan(hook: 'showPlan' | 'showVideo'): Promise<void> {
-    const dataset = this.target()?.replace(/^data:/, '');
-    const show = this.host[hook];
-    if (!dataset || !show) return void this.check(true);
-    this.host.hold(true);
-    try {
-      if (await this.check(true)) await show.call(this.host, dataset);
-    } finally {
-      this.host.hold(false);
-    }
+    return box;
   }
 
   /** Centres the table on the data, then brings the file in, as one change: the page reloads once both are done. */
@@ -1016,57 +918,4 @@ export class Importer {
       this.host.hold(false);
     }
   }
-}
-
-/**
- * A histogram of a column's values with its class edges marked (#94, as in kepler.gl), so an
- * author sees where natural breaks or quantiles cut the data.
- */
-function histogram(values: number[], paint: PaintBy, ramp: readonly string[]): SVGSVGElement {
-  const classes = paint.classes ?? 'continuous';
-  const W = 300;
-  const H = 64;
-  const chart = svg('svg', { viewBox: `0 0 ${W} ${H + 14}`, class: 'im-histogram', role: 'img', 'aria-label': 'How the values spread, with the class edges' });
-  if (values.length === 0) return chart;
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  const bins = 30;
-  const counts = new Array<number>(bins).fill(0);
-  const binOf = (v: number) => (hi > lo ? Math.min(bins - 1, Math.floor(((v - lo) / (hi - lo)) * bins)) : 0);
-  for (const v of values) counts[binOf(v)]!++;
-  const most = Math.max(...counts);
-  const breaks = paintBreaks(paint, values);
-  const share = (v: number) => (hi > lo ? (v - lo) / (hi - lo) : 0);
-  const classOf = (v: number) => breaks.filter((b) => v >= b).length;
-  const middle = paint.mid !== undefined && paint.mid > lo && paint.mid < hi ? paint.mid : undefined;
-  // The same colours as on the table: a class takes the ramp at its middle when there is a middle value.
-  const bounds = [Math.min(lo, breaks[0] ?? lo), ...breaks, Math.max(hi, breaks.at(-1) ?? hi)];
-  counts.forEach((count, i) => {
-    const mid = lo + ((i + 0.5) / bins) * (hi - lo);
-    const c = classOf(mid);
-    const t =
-      classes === 'continuous'
-        ? rampShare(mid, lo, hi, middle)
-        : middle !== undefined
-          ? rampShare((bounds[c]! + bounds[c + 1]!) / 2, lo, hi, middle)
-          : breaks.length
-            ? c / breaks.length
-            : 0;
-    const [r, g, b] = rampColour(ramp, t);
-    const h = most ? (count / most) * H : 0;
-    chart.append(svg('rect', { x: (i * W) / bins + 0.5, y: H - h, width: W / bins - 1, height: h, fill: `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)})` }));
-  });
-  for (const edge of breaks) {
-    if (edge <= lo || edge >= hi) continue;
-    const x = share(edge) * W;
-    chart.append(svg('line', { x1: x, x2: x, y1: 0, y2: H, class: 'im-histogram-edge' }));
-  }
-  if (middle !== undefined) chart.append(svg('line', { x1: share(middle) * W, x2: share(middle) * W, y1: 0, y2: H, class: 'im-histogram-edge is-middle' }));
-  const format = (v: number) => (Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : Number(v.toPrecision(3)).toString());
-  const left = svg('text', { x: 0, y: H + 12, class: 'im-histogram-label' });
-  left.textContent = format(lo);
-  const right = svg('text', { x: W, y: H + 12, class: 'im-histogram-label', 'text-anchor': 'end' });
-  right.textContent = format(hi);
-  chart.append(left, right);
-  return chart;
 }

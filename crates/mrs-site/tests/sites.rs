@@ -88,7 +88,7 @@ fn geotiff_site(dir: &Path, keys: &[u16], crs: Option<&str>) {
     std::fs::write(dir.join("data/terrain.tif"), bytes.into_inner()).unwrap();
     // The origin is the raster's centre; the site is 30 x 20 m inside the 40 x 30 m raster.
     let (lon, lat) = mrs_site::Crs::from_epsg(32633).unwrap().inverse(500_000.0, 6_400_000.0);
-    let mut terrain = serde_json::json!({ "path": "data/terrain.tif" });
+    let mut terrain = serde_json::json!({ "source": "file", "path": "data/terrain.tif", "known": "terrain" });
     if let Some(crs) = crs {
         terrain["crs"] = crs.into();
     }
@@ -96,7 +96,8 @@ fn geotiff_site(dir: &Path, keys: &[u16], crs: Option<&str>) {
         "format": 4, "id": "tiff", "name": "GeoTIFF test",
         "origin": { "lon": lon, "lat": lat },
         "extent": { "width_m": 30, "height_m": 20 },
-        "scene": { "cell_m": 10, "terrain": terrain }
+        "scene": { "cell_m": 10 },
+        "data": { "terrain": terrain }
     });
     std::fs::write(dir.join("site.json"), manifest.to_string()).unwrap();
 }

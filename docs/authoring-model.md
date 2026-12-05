@@ -128,14 +128,14 @@ From the stress test of 2026-12-05 (44 cases across structure, data, the other t
 1. **No cycles.** A group can never contain itself, directly or through reuse.
 2. **Drawn once.** A layer that is already on (in Base, At rest or another member) is not drawn a second time.
 3. **Reuse asks.** Changing the structure of a reused item asks "everywhere or only here"; only here makes a separate copy first. Deleting a reused item lists its places.
-4. **Variants of known data.** "Buildings: today" and "Buildings: 2035" are two variants of one kind. An analysis picks a variant; comparing them is a reveal of two analysis layers.
+4. **Variants of known data.** "Buildings: today" and "Buildings: 2035" are two variants of one kind (`variant` on each dataset; the site's `known` picks the one in use, which the scene is baked from). An analysis picks a variant; comparing them is a reveal of two analysis layers.
 5. **Needs name columns,** such as building heights, and offer a fix (storeys, OSM levels, one height).
 6. **The table itself is known data** (outline and extent), so a grid or edge glow has something to draw.
 7. **Tools run alongside.** A layer marked "Runs alongside" (sketch, spotlight) stays on over whatever is open. Otherwise one item is open at a time, over Base and At rest.
 8. **Settings of the place** are opacity, volume, timing, transition and the table time on entry (date and hour, which are table state, not a layer's look).
 9. **At rest may hold one slideshow** as an attract loop. Base holds layers only.
-10. **Data can stay on this computer** (licensed data such as SGU): never shared, exported or committed.
-11. **Visitor data has a lifetime:** this session (cleared at idle reset) or kept.
+10. **Data can stay on this computer** (licensed data such as SGU, `local`): never shared, exported or committed.
+11. **Visitor data has a lifetime** (`keep`): this visit (cleared at the idle reset) or kept.
 12. **Groups below their minimum** (a slideshow with one slide) are flagged by the readiness check, not removed.
 13. **No slideshow directly inside a slideshow** for now; a reveal or a set inside one is fine.
 14. **Plugins are top-level** unless they declare they can be nested. The TV and phones follow the member that is showing.
@@ -213,7 +213,8 @@ A future format, one top-level key per concept, each thing defined once and refe
 ```json
 {
   "format": 4,
-  "data":   { "<id>": { "source": "file | feed | service | visitors | analysis", "known": "buildings | terrain | trees | streets | walkways", "analysis": { "kind": "sunlight", "settings": {} } } },
+  "data":   { "<id>": { "source": "file | feed | service | visitors | analysis", "known": "buildings | terrain | trees | streets | walkways | water", "variant": "2035", "height": { "column": "height" }, "local": false, "keep": "visit | always", "analysis": { "kind": "sunlight", "settings": {} } } },
+  "known":  { "buildings": "<data id of the version in use>" },
   "layers": { "<id>": { "draws": ["<data id>"], "inputs": ["<data id>"], "look": [], "motion": [], "interaction": [], "legend": [], "controls": [], "card": {}, "covers_map": false } },
   "groups": { "<id>": { "kind": "set | reveal | slideshow", "members": [{ "ref": "<layer or group id>", "place": {} }], "settings": {}, "card": {} } },
   "base": ["<layer id>"],
@@ -278,7 +279,6 @@ Status on main at 0.86.0. Each line is a gap to close.
 | Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data. Panels closed by #1030: every layer has the same six Format pane tabs, the builder's Data, Look and Motion are those tabs, and its Button tab is the Card tab; the `custom` and `mapdata` words stay until #1031 |
 | Sunlight, Wind, Stormwater, Cool paths and Isovist keep their date, hour, speed and rain on the layer, in their own panel | Closed by #1030: an analysis's settings (`settings` in analyses.json) live on the computed data it makes (`data.<id>.analysis.settings`), edited in that data's Format pane (Settings · Needs · Used by); the layer that draws it is an ordinary layer and the sun study drawing is one of its Look options. Two layers drawing the same analysis share its settings |
 | A button's name, words, icon and side in a Button section, the rail side again on the layer, a More settings fold | Closed by #1030: the Card tab holds the words, the side of an unlabelled button is in its "On the controller" place strip, a labelled one takes its label's side (Label pane: Name · Side · Order). No folds: Look shows its settings, at most 12 per layer |
-| Importing data creates a layer | Importing fills the library |
 | Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal. Closed by #1028: one group player; the slideshow package is gone, lens and swipe are a reveal's drawing |
 | The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |
 | Slide title, description and source in `steps.sequence` | The member's card. Closed by #1028 |

@@ -226,7 +226,7 @@ GET /api/wms/layers?url=<address>[&service=wms|arcgis][&source=<id>]
 
 `/api/analyses` lists every analysis the app runs (`crates/mrs-site/analyses.json`) and whether the open table has the known data it needs (docs/authoring-model.md): `{ analyses: [{ kind, name, question, needs, uses, kernel?, ready, unmet: [{ known, column?, words, fixes }] }] }`. `needs` maps each kind of known data to the columns it must have (`{ "buildings": ["height"] }`); `uses` is the known data it reads when there is some. An unmet need names its kind, the missing column when the data itself is there (heights), the words the editor shows ("Needs building heights") and the ways to meet it. A 3D model of the site gives the buildings their heights. The New layer gallery greys out an analysis that is not ready.
 
-`/api/media` lists everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing? }] }`: the scene's `buildings`, `terrain` and `trees`, every dataset of `data` (by `name`), then the pictures and video under `data/media/`, the sounds under `data/sounds/` and the 3D model (by `path` only). `kind` is `map` (GeoJSON), `table` (CSV), `raster` (GeoTIFF or a folder of them), `drawing` (SVG), `picture`, `video`, `sound`, `model` or `data` (anything else, such as trips). `missing` is true for a file `site.json` names that is not in the folder. The editor's Media tab shows the list, and every setting with `media` in its control (layer.md) picks from it. Online sources are `GET /api/sources`.
+`/api/media` lists everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing?, known?, variant?, in_use?, local? }] }`: the known data first, by kind, the version in use before its others (`known`, `variant`, `in_use`), then every other dataset of `data` (by `name`; `local` when it stays on this computer) and the wind's `context`, then the pictures and video under `data/media/`, the sounds under `data/sounds/` and the 3D model (by `path` only). `kind` is `map` (GeoJSON), `table` (CSV), `raster` (GeoTIFF or a folder of them), `drawing` (SVG), `picture`, `video`, `sound`, `model` or `data` (anything else, such as trips). `missing` is true for a file `site.json` names that is not in the folder. The editor's Media tab shows the list, and every setting with `media` in its control (layer.md) picks from it. Online sources are `GET /api/sources`.
 
 ```
 GET /api/starter?features=table,tiles,buildings,streets,projection,glance&apps=qgis,illustrator,photoshop,powerpoint&canvas=table&ppc=20&as=json|zip
@@ -241,24 +241,26 @@ GET /api/starter?features=table,tiles,buildings,streets,projection,glance&apps=q
 Two HTTP endpoints take a file as the request body (any content type), with its name in an `X-Filename` header. Only this computer may call them: the host listens on the network while presenting, and a request from another address gets 403.
 
 ```
-POST /api/data/inspect?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer=<name>]   reads and checks, writes nothing
-POST /api/data/import?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer=<name>]    the same, then saves, re-bakes and sends `site.changed`
+POST /api/data/inspect?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer=<name>][&variant=<name>]   reads and checks, writes nothing
+POST /api/data/import?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer=<name>][&variant=<name>]    the same, then saves, re-bakes and sends `site.changed`
 ```
 
 | `target` | Accepts | Saved as | `site.json` |
 | --- | --- | --- | --- |
-| `buildings` | GeoJSON polygons | `data/buildings.geojson` | `scene.buildings` (`height_property` set to what was found) |
-| `trees` | GeoJSON points, or CSV with position columns | `data/trees.geojson` | `scene.trees` |
-| `streets` | GeoJSON lines | `data/streets.geojson` | `data.streets` |
-| `walkways` | GeoJSON lines | `data/walkways.geojson` | `data.walkways` |
+| `buildings` | GeoJSON polygons | `data/buildings.geojson` | known `buildings` in `data` (`height.column` set to what was found) |
+| `trees` | GeoJSON points, or CSV with position columns | `data/trees.geojson` | known `trees` (`height.column` as for buildings) |
+| `water` | GeoJSON areas | `data/water.geojson` | known `water` |
+| `context` | GeoJSON footprints around the table | `data/context.geojson` | `scene.context` |
+| `streets` | GeoJSON lines | `data/streets.geojson` | known `streets` |
+| `walkways` | GeoJSON lines | `data/walkways.geojson` | known `walkways` |
 | `trips` | The mobility layer's `trips.json` | `data/trips.json` | `data.trips` |
-| `terrain` | A GeoTIFF of ground heights | `data/terrain.tif` | `scene.terrain` (`crs` only when the file does not name it) |
+| `terrain` | A GeoTIFF of ground heights | `data/terrain.tif` | known `terrain` (`crs` only when the file does not name it) |
 | `data:<name>` | GeoJSON, or CSV with position columns | `data/<name>.geojson` | `data.<name>` |
 | `data:<name>` | A GeoTIFF of values (#601): soil depth, rock surface, noise | `data/<name>.tif` | `data.<name>`, drawn by a custom layer's `raster` look |
 | `data:<name>` | An SVG plan drawing (#193) | `data/<name>.svg` | `data.<name>` |
 | `data:<name>` | A video: MP4, QuickTime or WebM (#194) | `data/<name>.mp4`, `.mov` or `.webm` | `data.<name>` |
 
-A target that is known data (buildings, trees, water, streets, walkways, terrain) re-runs the analyses that read it once it is saved, and the report names them in `reruns` (`["Sunlight", "Wind"]`, from `crates/mrs-site/analyses.json`). Settings already in `scene.buildings` or `scene.trees` are kept. Coordinates that are not WGS84 are recognised when the file names its system or when SWEREF99 TM, a SWEREF99 local zone or the site's UTM zone puts them on the table, and are converted. Buildings with only `building:levels` (or `levels`, `floors`, `våningar`) get a height of 3 m a storey. A terrain GeoTIFF that only cites its grid is tried as SWEREF99 TM, the local zones, the site's UTM zone and WGS84, and the first that covers the table is kept and written as `crs`; `crs=EPSG:<code>` names it outright. Its report says how much of the table it covers and the range of ground heights. A zip of Shapefiles (with their `.dbf`, `.prj` and `.cpg`), a GeoPackage, or a zip holding either or GeoTIFFs (#600) may hold many layers: the report lists them in `layers` (`name`, `count`, `on_table`, `shape`, `chosen`), and `layer=<name>` takes one; without it, the layer of the target's shape with the most on the table is taken. `crop=1` leaves out what lies more than a tenth of the table's size outside it; `swap=1` reads the first coordinate as latitude.
+Bringing data in fills the library and never makes a layer (#1027); New layer makes one from it. Known data (buildings, trees, water, streets, walkways, terrain) goes to the dataset in use for its kind (site.md, "Known data"), keeping what that entry already says (a name, a credit, one height for all); it re-runs the analyses that read it once it is saved, and the report names them in `reruns` (`["Sunlight", "Wind"]`, from `crates/mrs-site/analyses.json`). `variant=2035` brings it in as another version beside the one in use, which stays in use: the dataset `<kind>-<variant>` (`buildings-2035`, saved as `data/buildings-2035.geojson`) with `variant` set; the site's `known` switches between them. Only known data has versions (`variant.refused`). Coordinates that are not WGS84 are recognised when the file names its system or when SWEREF99 TM, a SWEREF99 local zone or the site's UTM zone puts them on the table, and are converted. Buildings with only `building:levels` (or `levels`, `floors`, `våningar`) get a height of 3 m a storey. A terrain GeoTIFF that only cites its grid is tried as SWEREF99 TM, the local zones, the site's UTM zone and WGS84, and the first that covers the table is kept and written as `crs`; `crs=EPSG:<code>` names it outright. Its report says how much of the table it covers and the range of ground heights. A zip of Shapefiles (with their `.dbf`, `.prj` and `.cpg`), a GeoPackage, or a zip holding either or GeoTIFFs (#600) may hold many layers: the report lists them in `layers` (`name`, `count`, `on_table`, `shape`, `chosen`), and `layer=<name>` takes one; without it, the layer of the target's shape with the most on the table is taken. `crop=1` leaves out what lies more than a tenth of the table's size outside it; `swap=1` reads the first coordinate as latitude.
 
 An SVG (by its `.svg` name or its first element) is read as a plan drawing in `crates/mrs-site/src/plan.rs`: it covers the table's frame, its top-level groups (or the groups inside a single wrapping group) are its phases, and it is made safe to show, with scripts, embedded pages, event handlers and links to other files taken out. Each phase group is marked `data-mrs-phase` (from 0) and `data-mrs-name`. The summary names the phases; `plan.shape` warns when the drawing is another shape than the table, `plan.cleaned` lists what was taken out, and the Masterplan layer (`packages/layers/plan`) shows it.
 
@@ -275,7 +277,7 @@ interface ImportReport {
   inside: number;            // on the table
   outside: number;
   crs?: { code: string; guessed: boolean };   // 'EPSG:3006', guessed when the file did not say
-  height_property?: string;  // buildings and trees
+  height_property?: string;  // buildings and trees: the column with heights, written as `height.column`
   issues: { code: string; severity: 'blocker' | 'warning' | 'note'; message: string; fix?: 'crop' | 'swap' }[];   // a terrain with code 'coords.unknown' needs `crs`
   preview?: GeoJSON.FeatureCollection;        // what was read, WGS84, in file order, at most 5000 features, on and off the table (before any crop), also on an 'extent.outside_all' refusal; not for trips or terrain
   path?: string;             // after an import: where it was saved

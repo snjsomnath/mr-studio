@@ -210,7 +210,7 @@ function dataMenu(ed: Editor, anchor: HTMLElement, name: string): void {
   item('Make a layer from it', 'brush', () => void customFromDataset(ed.builderHost(), name), !vector, vector ? 'A layer of this data, opened to style it' : 'Only places, shapes and tables with places can be drawn');
   // Known data is replaced where it was brought in.
   const yourPlace = known && !known.target.startsWith('data:');
-  item('Replace with another file…', 'reset', () => (yourPlace ? bringIn(ed, known.target) : addData(ed, undefined, name)));
+  item('Replace with another file…', 'reset', () => (yourPlace ? bringIn(ed, known.target) : addData(ed, [], name)));
   item(
     'Take out of the table',
     'trash',

@@ -10,6 +10,7 @@
 // already has (signals read from site.json). A suggestion says why in one line, and gives the
 // exact tool call that switches it on. Suggestions are offered, never applied unasked.
 
+import { knownOfSite } from './analyses.ts';
 import type { Capability, CapabilityStatus } from './capabilities.ts';
 import { rank } from './capabilities.ts';
 import type { SiteManifest } from './site.ts';
@@ -46,7 +47,7 @@ export function readSignals(m: SiteManifest, info: LayerInfo = () => ({ data: []
   const library = layersOf(m);
   const useOf = (id: string) => library[id]?.package ?? id;
   const layers = new Set<string>(Object.keys(library).map(useOf));
-  const data = new Set<string>([...Object.keys(m.data ?? {}), ...(['buildings', 'trees', 'terrain', 'mesh', 'water'] as const).filter((k) => m.scene?.[k])]);
+  const data = new Set<string>([...Object.keys(m.data ?? {}), ...knownOfSite(m), ...(m.scene?.mesh ? ['mesh'] : [])]);
   const named = new Set(Object.keys(library).flatMap((id) => [...info(useOf(id)).data, ...(library[id]?.draws ?? []), ...(library[id]?.inputs ?? [])]));
   const slideshows = Object.values(groupsOf(m)).filter((g) => g?.kind === 'slideshow' && g.members?.length);
   const tw = Number(m.table?.width_cm), th = Number(m.table?.height_cm), ew = Number(m.extent?.width_m), eh = Number(m.extent?.height_m);
@@ -200,7 +201,7 @@ export const FEATURE_CARDS: FeatureCard[] = [
 ];
 
 /** site.json settings that are set up, not suggested; check-docs needs every other one on a card. */
-export const NOT_SUGGESTED = ['format', 'id', 'name', 'origin', 'extent', 'timezone', 'table', 'scene', 'data', 'basemap', 'layers', 'groups', 'base', 'at_rest', 'top', 'labels', 'services', 'display', 'tv', 'branding', 'data_licences', 'table.width_cm', 'table.height_cm', 'table.tile_cm', 'table.intro', 'table.sound', 'table.intro_length'];
+export const NOT_SUGGESTED = ['format', 'id', 'name', 'origin', 'extent', 'timezone', 'table', 'scene', 'data', 'known', 'basemap', 'layers', 'groups', 'base', 'at_rest', 'top', 'labels', 'services', 'display', 'tv', 'branding', 'data_licences', 'table.width_cm', 'table.height_cm', 'table.tile_cm', 'table.intro', 'table.sound', 'table.intro_length'];
 
 /** Layers no one would pick for an idea: the base map is always there, the demo is a demo. */
 const NOT_LAYER_CARDS = new Set(['basemap']);

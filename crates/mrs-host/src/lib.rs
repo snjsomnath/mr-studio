@@ -413,6 +413,31 @@ impl AppState {
         Ok(answer)
     }
 
+    /// The idle reset put the table back to rest: what visitors made and the table keeps only
+    /// for a visit (`keep: "visit"` on its `visitors` dataset) goes, so the next visitors start
+    /// clean. The field walk is the visitor data a table collects today.
+    pub fn visit_over(&self) {
+        let Ok(site) = Site::load(&self.site.dir) else { return };
+        let for_a_visit = site
+            .manifest
+            .data
+            .values()
+            .any(|d| d.source == mrs_site::model::DataSource::Visitors && d.keep == Some(mrs_site::model::Keep::Visit));
+        if !for_a_visit {
+            return;
+        }
+        match self.field.request(hub::Role::Dev, "field.clear", &json!({}), None) {
+            Ok((answer, revision)) => {
+                tracing::info!("the visit is over: {} field walk spots cleared", answer["removed"]);
+                self.hub.poke(field::PACKAGE, "shown", json!(""));
+                if let Some(revision) = revision {
+                    self.hub.poke(field::PACKAGE, "revision", json!(revision));
+                }
+            }
+            Err(e) => tracing::warn!("the visit is over, but the field walk could not be cleared: {e}"),
+        }
+    }
+
     /// `layer.action` on a Field walk: `remove` deletes the spot it shows, `clear` the whole walk.
     pub fn field_action(&self, role: hub::Role, p: &Value) -> Result<(), String> {
         let Some((package, params)) = p["layer"].as_str().and_then(|l| self.hub.instance_params(l)) else { return Ok(()) };
@@ -847,7 +872,11 @@ pub async fn start(config: HostConfig) -> anyhow::Result<RunningHost> {
             loop {
                 every.tick().await;
                 match state.upgrade() {
-                    Some(state) => state.hub.tick(),
+                    Some(state) => {
+                        if state.hub.tick() {
+                            state.visit_over();
+                        }
+                    }
                     None => break,
                 }
             }
@@ -1479,6 +1508,9 @@ struct ImportQuery {
     /// Which layer of a zipped shapefile or GeoPackage to read (#600).
     #[serde(default)]
     layer: Option<String>,
+    /// For known data: bring it in as another version (`2035`) beside the one in use.
+    #[serde(default)]
+    variant: Option<String>,
     /// `osm`: fetch the data from OpenStreetMap instead of reading the body; `elevation`: free
     /// elevation for the ground.
     #[serde(default)]
@@ -1792,8 +1824,8 @@ async fn save_sound(
     }
 }
 
-/// `GET /api/media`: everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing? }] }`:
-/// its datasets, pictures, video, sounds and 3D model. Online sources are `GET /api/sources`.
+/// `GET /api/media`: everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing?,
+/// known?, variant?, in_use?, local? }] }`: its datasets (known data first), pictures, video, sounds and 3D model. Online sources are `GET /api/sources`.
 async fn list_library(State(state): State<Arc<AppState>>) -> axum::response::Response {
     let dir = state.site.dir.clone();
     let listed =
@@ -1910,8 +1942,14 @@ async fn data_request(
         Some(Ok(code)) => Some(code),
         Some(Err(_)) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": "crs must look like EPSG:3006" }))).into_response(),
     };
-    let options =
-        Options { crop: flag(&query.crop), swap: flag(&query.swap), crs, flatten: flag(&query.flatten), layer: query.layer.clone() };
+    let options = Options {
+        crop: flag(&query.crop),
+        swap: flag(&query.swap),
+        crs,
+        flatten: flag(&query.flatten),
+        layer: query.layer.clone(),
+        variant: query.variant.clone(),
+    };
     let free_elevation = query.source.as_deref() == Some("elevation");
     match state.import_data(&query.target, &filename, body, options, write).await.map(|mut report| {
         if free_elevation {
