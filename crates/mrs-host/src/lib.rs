@@ -342,6 +342,9 @@ impl AppState {
         let Some((site, change)) = updated else { return Ok(report) };
         if let Some(change) = &change {
             self.hub.history_changed(&change.revision, false);
+            // The hub plays from its own copy of the table: without this, the next edit it saves
+            // (adding Wind, which makes computed data) wrote the library back as it was before the import.
+            self.hub.reload(&site, change).map_err(|e| format!("{e:#}"))?;
         }
 
         let rebuilt = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
@@ -377,13 +380,14 @@ impl AppState {
             let (scene, stats) = site.bake().map_err(|e| format!("the table was moved, but its scene could not be rebuilt: {e}"))?;
             tracing::info!("re-baked after a move: {} buildings, {} trees", stats.buildings, stats.trees);
             let twin = Bytes::from(site.twin(&scene).map_err(|e| e.to_string())?.encode());
-            Ok((scene, twin, site.info(), site.manifest.origin, change))
+            Ok((scene, twin, site.info(), site.manifest.origin, change, site))
         })
         .await
         .map_err(|e| e.to_string())?;
-        let (scene, twin, info, origin, change) = rebuilt?;
+        let (scene, twin, info, origin, change, site) = rebuilt?;
         if let Some(change) = &change {
             self.hub.history_changed(&change.revision, false);
+            self.hub.reload(&site, change).map_err(|e| format!("{e:#}"))?;
         }
         self.engine.relocate(scene, origin).await?;
         *self.twin.write() = twin;

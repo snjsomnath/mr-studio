@@ -931,6 +931,9 @@ async fn a_new_table_takes_its_buildings_without_a_restart() {
     assert_eq!(changed["site"]["data"]["buildings"], "data/buildings.geojson");
     assert!(http_get(&host, "/api/model").await.len() > twin_before, "the twin has the new buildings");
     dev.request("layer.create", json!({ "layer": { "package": "building-lights" }, "at": { "in": "top" } })).await.unwrap();
+    // An analysis layer makes computed data: the library the import just wrote stays (the Chalmers re-walk lost it).
+    dev.request("layer.create", json!({ "layer": { "package": "wind" }, "at": { "in": "top" } })).await.unwrap();
+    assert_eq!(saved(&dir)["data"]["buildings"]["path"], "data/buildings.geojson", "{}", saved(&dir)["data"]);
     // Both footprints now have a height (storeys count three metres each): Sunlight is ready, Stormwater still needs terrain.
     let analyses: Value = serde_json::from_slice(&http_get(&host, "/api/analyses").await).unwrap();
     let ready = |kind: &str| analyses["analyses"].as_array().unwrap().iter().find(|a| a["kind"] == kind).unwrap()["ready"].clone();
