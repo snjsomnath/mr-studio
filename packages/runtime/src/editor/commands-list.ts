@@ -25,6 +25,8 @@ export interface CommandInfo {
 export const COMMANDS = {
   // ---- The selection (Home) ----
   'layer.new': { label: 'New layer', icon: 'plus', tip: 'Make a layer: show data from the library, or ask a question such as where the sun falls. Map life and tools for visitors are here too.', group: 'Add', also: 'add gallery show question analysis sunlight wind map life custom builder picture video drawing plan slide' },
+  'look.copy': { label: 'Copy look', icon: 'brush', tip: 'Take the look of the picked layer, to paste onto others (Ctrl+Shift+C)', group: 'Clipboard', also: 'format painter style copy colours' },
+  'look.paste': { label: 'Paste look', icon: 'brush', tip: 'Give the picked layers the copied look: the parts that apply to their data (Ctrl+Shift+V)', group: 'Clipboard', also: 'format painter style paste apply colours' },
   'layer.duplicate': { label: 'Duplicate', icon: 'layers', tip: 'A copy of what is picked, of its own, just after it', group: 'Selection', also: 'copy' },
   'layer.remove': { label: 'Delete', icon: 'trash', tip: 'Take what is picked out of the table. Something used in several places asks whether only here or everywhere. Undo puts it back.', group: 'Selection', also: 'delete remove' },
   'layer.rename': { label: 'Rename', icon: 'pencil', tip: 'Rename what is picked: its button, its slide’s title or its switch', group: 'Selection', also: 'name button card' },

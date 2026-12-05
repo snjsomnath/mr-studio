@@ -4,6 +4,7 @@
 // thing picked), canvas.ts (the map, controller and phone previews), dialogs.ts, chrome.ts (title
 // and status bars), ribbon-commands.ts, file-keys.ts (File menu, keys, commands), adding.ts,
 // setup-guide.ts and ready-checks.ts. Fields the parts share are not private.
+import { newPlace, placed } from './placing.ts';
 import type { Connection, LayerManifest, LayerState, MediaKind } from '@mrstudio/sdk';
 
 import { el, layerButton } from '../controls.ts';
@@ -646,6 +647,8 @@ export class Editor {
       send: (method, params) => this.send(method, params),
       addData: () => addData(this),
       hold: (on) => this.hold(on),
+      place: () => newPlace(this),
+      placed: (place) => placed(place),
       added: (id) => {
         this.added = id;
         this.render();

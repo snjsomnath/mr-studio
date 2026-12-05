@@ -4,6 +4,7 @@
 // recipe player) and saves its blocks at once (`layer.update`), so the table, the editor's map
 // and the projector all restyle live and there is no separate preview.
 
+import type { NewPlace } from './placing.ts';
 import { setting } from './settings-list.ts';
 import {
   blocksOf,
@@ -85,6 +86,10 @@ export interface BuilderHost {
   added(id: string): void;
   /** Holds back the reload a site change causes, so several files and a layer land as one (#308). */
   hold?(on: boolean): void;
+  /** Where a new layer goes: after the row picked (placing.ts), else the end of the controller's list. */
+  place?(): NewPlace | null;
+  /** A new layer was made there: the next of the same trip goes after it. */
+  placed?(place: NewPlace): void;
 }
 
 // ---- Shared bits -------------------------------------------------------------------
@@ -407,8 +412,10 @@ export const PRESETS: Record<GeometryKind, { name: string; props: Record<string,
 
 /** A layer drawn by blocks from a recipe, put on the controller's list and selected. False when the host refused it. */
 async function makeLayer(host: BuilderHost, id: string, recipe: Recipe): Promise<boolean> {
-  const made = await host.send('layer.create', { id, layer: layerOf(recipe), at: { in: 'top' } });
+  const place = host.place?.() ?? { at: { in: 'top' } };
+  const made = await host.send('layer.create', { id, layer: layerOf(recipe), at: place.at, ...(place.like ? { like: place.like } : {}) });
   if (made == null) return false;
+  host.placed?.(place);
   host.added(made.id ?? id);
   return true;
 }
@@ -446,7 +453,9 @@ export async function layerFromDataset(host: BuilderHost, name: string, kind?: G
     const path = vectorDatasets(host.store).find((d) => d.name === name)?.path;
     kind = path ? await shapesOf(host.store, `/site/${path}`).then(lookFor, () => 'points' as const) : 'points';
   }
-  const title = name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  // Named as the library names the data (the name given at Add data), so it needs no rename.
+  const given = host.store.state.library?.data?.[name]?.name;
+  const title = given && given !== name ? given : name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
   const id = freeId(host.store, title);
   await makeLayer(host, id, startingRecipe(title, name, kind));
 }

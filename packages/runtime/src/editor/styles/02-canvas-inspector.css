@@ -466,3 +466,22 @@ body[data-role='edit'] .table-surface {
 .fp-data > * {
   align-self: center;
 }
+
+/* Several layers picked: a shared setting whose values differ says Mixed (format/many.ts). */
+.ed-setting.is-mixed {
+  position: relative;
+}
+
+.ed-setting.is-mixed select,
+.ed-setting.is-mixed input {
+  color: var(--ed-muted, #667085);
+  font-style: italic;
+}
+
+.fp-mixed {
+  font-size: 11px;
+  color: var(--ed-muted, #667085);
+  font-style: italic;
+  white-space: nowrap;
+  align-self: center;
+}
