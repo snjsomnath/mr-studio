@@ -770,7 +770,7 @@ async fn a_custom_layer_is_offered_and_used_like_any_layer() {
     let mut editor = Surface::join(&host, "dev", None).await.unwrap();
     let offered = editor.welcome["manifests"].as_array().unwrap().iter().find(|m| m["id"] == "heat-walk").cloned().unwrap();
     assert_eq!((offered["name"].as_str(), offered["category"].as_str()), (Some("Heat walk"), Some("analysis")));
-    assert_eq!(offered["custom"]["look"][0]["block"], "lines");
+    assert_eq!(offered["recipe"]["look"][0]["block"], "lines");
     editor.request("group.move", json!({ "ref": "heat-walk", "to": { "in": "top" } })).await.unwrap();
     editor.request("layer.update", json!({ "layer": "heat-walk", "patch": { "settings": { "width": 5 } } })).await.unwrap();
     assert_eq!(saved(&site)["layers"]["heat-walk"]["settings"], json!({ "width": 5 }));

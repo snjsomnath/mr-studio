@@ -49,7 +49,12 @@ const SETUPS = {
     // The controller's home loops faster here, and goes home on its own only when a case asks (#74).
     json.tv = { ...(json.tv ?? {}), attract_s: 2, idle_reset_s: 0 };
     // A map of the buildings by use, revealed a use at a time: the controller's legend follows it (#76).
-    addTop(json, 'uses', { package: 'mapdata', settings: { dataset: 'buildings', colorBy: 'kind', reveal: true }, card: { name: 'Building uses' } });
+    addTop(json, 'uses', {
+      draws: ['buildings'],
+      look: [{ id: 'look', block: 'fill', data: 'buildings', props: { color: { by: 'kind', kind: 'category' } } }],
+      motion: [{ id: 'look-reveal', block: 'reveal', on: 'look' }],
+      card: { name: 'Building uses' },
+    });
   },
   // The editor's flows (#67): a drawing for the Masterplan frame and a series of columns through time.
   editor(json, site) {

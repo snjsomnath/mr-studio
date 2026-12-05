@@ -27,7 +27,7 @@ export const SECTIONS: { id: NewLayerSection; title: string; about: string }[] =
  * drawing (Home › Make reveal); Map data, Picture or video, Masterplan and Video walk start from
  * an item of the library, under Show your data.
  */
-const FROM_LIBRARY = new Set(['lens', 'swipe', 'mapdata', 'media', 'plan', 'walkthrough']);
+const FROM_LIBRARY = new Set(['lens', 'swipe', 'media', 'plan', 'walkthrough']);
 
 /** The question a layer that is not an analysis answers, in New layer's words. */
 const QUESTIONS: Record<string, string> = {
@@ -36,7 +36,7 @@ const QUESTIONS: Record<string, string> = {
 
 /** Where a core layer sits in the dialog, or null when it starts from the library. */
 export function sectionOf(manifest: LayerManifest): NewLayerSection | null {
-  if (FROM_LIBRARY.has(manifest.id) || manifest.custom) return null;
+  if (FROM_LIBRARY.has(manifest.id) || manifest.recipe) return null;
   if (manifest.analysis || QUESTIONS[manifest.id]) return 'question';
   if (manifest.category === 'base' || isAmbient(manifest)) return 'life';
   if (manifest.id === 'wms') return 'data';

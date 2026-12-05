@@ -20,7 +20,6 @@ const out = path.join(__dirname, '..', 'packages', 'runtime', 'public', 'preview
 
 /** Settings that make a layer draw something on the sample site. */
 const SETTINGS = {
-  mapdata: { dataset: 'buildings' },
   // These need a file of the site: the preview site gets the sample kit's masterplan.svg and overlay.png (#409).
   plan: { dataset: 'masterplan', opening: 'none' },
   media: { file: 'data/media/overlay.png' },

@@ -460,86 +460,6 @@ pub struct Branding {
 /// The languages MR Studio's visitor screens speak (#80).
 pub const LANGUAGES: [&str; 2] = ["en", "sv"];
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LayerRef {
-    /// What the instance runs: a core layer id, a relative path to a site-only layer package,
-    /// or `custom:<id>` for a custom layer saved in the site's `custom`.
-    pub r#use: String,
-    /// Names this instance. Unique in the whole scene, items included; steps and the session refer to it.
-    pub id: String,
-    /// Whether the layer starts active.
-    #[serde(default)]
-    pub active: bool,
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    pub params: Map<String, Value>,
-    /// How the layer is offered on the controller. What is left out comes from the layer package.
-    #[serde(default, skip_serializing_if = "LayerButton::is_empty")]
-    pub button: LayerButton,
-    /// Ids of the layer's controls that the controller and phones do not show. The editor still does.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub hide: Vec<String>,
-    /// Instances that belong to this layer: shown while it is open, gone when it closes.
-    /// Drawn on top of it, in this order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub items: Vec<LayerItem>,
-    /// How Next moves through the layer, and for a sequence (a slideshow) the steps themselves.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub steps: Option<Steps>,
-}
-
-/// An instance owned by a layer (public transport inside a sun study, a data visual on a
-/// slide). It has no button: it comes on and goes off with its layer.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LayerItem {
-    pub r#use: String,
-    pub id: String,
-    /// Whether it comes on when its layer opens.
-    #[serde(default = "yes", skip_serializing_if = "is_true")]
-    pub active: bool,
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    pub params: Map<String, Value>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub hide: Vec<String>,
-    /// For an item of a revealing layer (an X-ray glass, a Reveal line, #606): `1` puts it in the
-    /// surface stack, shown outside the glass or on the other side of the line; `2` (or none) in
-    /// the stack underneath, shown through it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stack: Option<u8>,
-}
-
-/// How Next moves through a layer (`docs/contracts/present.md`, Steps).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Steps {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<StepMode>,
-    /// After the last step, back to the first.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#loop: Option<bool>,
-    /// What Next does when a step's sub-steps (category reveals, staged builds) are done.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reveal: Option<Reveal>,
-    /// How a sequence goes from one step to the next, unless a step says otherwise (#43).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition: Option<StepTransition>,
-    /// How long that transition takes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition_s: Option<f64>,
-    /// The steps of a sequence: other instances shown one after another. Only for layers
-    /// whose layer.json says `"sequence": true`, such as the slideshow.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sequence: Vec<SequenceStep>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum StepMode {
-    Manual,
-    Timed,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Reveal {
@@ -564,39 +484,6 @@ pub enum StepTransition {
     Cut,
     Fade,
     Dip,
-}
-
-/// One step of a sequence. It shows another instance: a layer of the scene (which keeps its
-/// own button) or one of the sequence's own items (which exist only inside it).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SequenceStep {
-    /// The instance id this step shows.
-    pub layer: String,
-    /// Params the instance takes for this step only, such as another hour of the day.
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    pub params: Map<String, Value>,
-    /// How long the step stays in timed mode.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub duration_s: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition: Option<StepTransition>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition_s: Option<f64>,
-    /// Overrides the sequence's `reveal` for this step.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next: Option<Reveal>,
-    /// For the controller's info strip. The table never shows them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    /// What the guide says at this step (#98). Shown on the guide's phone and in the editor,
-    /// never on the table or the visitors' controller.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes: Option<String>,
 }
 
 /// The button that opens a layer on the controller: the words and icon the site's
@@ -726,11 +613,11 @@ impl LayerButton {
     }
 }
 
-/// A custom layer: a recipe of blocks the layer editor saves (#38), run by the runtime
-/// without code of its own. data, then look, motion and interaction, in that order.
+/// What the recipe player draws for a layer drawn by blocks, made from the layer by
+/// `SiteManifest::recipe`: its words, the data it reads, then look, motion and interaction.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct CustomLayer {
+pub struct Recipe {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -763,7 +650,7 @@ pub struct CustomLayer {
     pub attract: Option<Attract>,
 }
 
-/// One source of a custom layer. Exactly one of `dataset`, `path`, `wms` and `tiles`.
+/// One source of a recipe. Exactly one of `dataset`, `path`, `wms` and `tiles`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeData {
@@ -802,7 +689,7 @@ pub struct Wms {
     pub source: Option<String>,
 }
 
-/// One block in a custom layer's recipe. The block names are the SDK's (docs/blocks.md).
+/// One block of a layer drawn by blocks. The block names are the SDK's (docs/blocks.md).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeBlock {
@@ -821,7 +708,7 @@ pub struct RecipeBlock {
 }
 
 /// The table's palette: one of the built-in sets the SDK knows (`night` when missing) and
-/// the slots this table overrides, by slot name, as `#rrggbb`. Layers and custom layers
+/// the slots this table overrides, by slot name, as `#rrggbb`. Layers
 /// refer to slots (`@accent`, `@cat3`), so changing the palette recolours them all.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -860,21 +747,9 @@ pub struct Attract {
     pub effect: String,
 }
 
-impl LayerRef {
-    /// The id this entry's state is keyed by.
-    pub fn instance_hint(&self) -> &str {
-        &self.id
-    }
-
-    /// The default id for an entry that uses `use`: the last segment of a path, or the custom layer's id.
-    pub fn default_id(r#use: &str) -> &str {
-        let name = r#use.strip_prefix(CUSTOM_PREFIX).unwrap_or(r#use);
-        name.trim_end_matches('/').rsplit('/').next().unwrap_or(name)
-    }
-}
-
-/// What `use` starts with for a custom layer saved in the site.
-pub const CUSTOM_PREFIX: &str = "custom:";
+/// The catalogue source of a layer drawn by blocks: `blocks:<layer id>` (core layers are their id,
+/// a table's own packages a `./layers/…` path).
+pub const BLOCKS_PREFIX: &str = "blocks:";
 
 /// Whether a string can be a layer instance id: lowercase letters, digits and dashes.
 pub fn is_instance_id(id: &str) -> bool {

@@ -215,7 +215,11 @@ pub(super) fn value_raster(site: &Site, target: &Target, bytes: &[u8]) -> Prepar
         issues.push(Issue::new("extent.partial", Severity::Warning, message));
     }
     let number = |v: f32| if (high - low).abs() < 10.0 { format!("{v:.1}") } else { format!("{v:.0}") };
-    issues.push(Issue::new("raster.values", Severity::Note, "A custom layer can colour it by value, and a slider can cut it away (Dig)."));
+    issues.push(Issue::new(
+        "raster.values",
+        Severity::Note,
+        "A layer drawn by blocks can colour it by value, and a slider can cut it away (Dig).",
+    ));
     report.summary = format!(
         "A raster of values from {} to {} on the table, covering {:.0}% of it",
         number(low),

@@ -2,7 +2,7 @@
 // community, district heating, stormwater pipes and commuter flows: nodes that give and
 // take, links whose width and travelling lights follow a series, gauges that fill. The
 // drawing pieces existed as blocks (docs/blocks.md, "ECOM, reassembled"); this file is the
-// data shape that feeds them and the `network` motion a custom layer uses without code.
+// data shape that feeds them and the `network` motion a layer drawn by blocks uses without code.
 //
 //   nodes      the look's points: `id` (or `name`), optional `kind`
 //   links      a CSV with from,to (and optional id, value), or lines with from/to properties.

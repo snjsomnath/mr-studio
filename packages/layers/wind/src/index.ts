@@ -90,7 +90,7 @@ export default defineLayer<Params>({
       y,
       radius: 2 + (Number(properties.height) || 8) * 0.22,
     }));
-    const treesInside = () => ctx.items.some((item) => item.use === 'trees' && item.active);
+    const treesInside = () => ctx.members.some((member) => member.use === 'trees' && member.active);
     let canopyShown: boolean | null = null;
     const drawCanopy = () => {
       const show = Boolean(ctx.params.trees && crowns.length) && !treesInside();

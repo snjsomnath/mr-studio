@@ -13,7 +13,7 @@ fn real_tables_convert() {
         let dir = entry.unwrap().path();
         let category = convert::categories(Some(&core), &dir);
         let mut doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("site.json")).unwrap()).unwrap();
-        let report = convert::document(&mut doc, &category).unwrap().unwrap();
+        let report = convert::document(&mut doc, &category, &|_| None).unwrap().unwrap();
         println!("== {}: {:#?}", dir.display(), report.notes);
         std::fs::write(dir.join("site.v4.json"), serde_json::to_string_pretty(&doc).unwrap()).unwrap();
         let manifest: mrs_site::SiteManifest = serde_json::from_value(doc).unwrap();
@@ -33,7 +33,7 @@ fn a_layers_own_sound_settings_and_the_opening_music_move_to_the_sound_model() {
         ]
     });
     let category = |_: &str| Some("analysis".to_string());
-    convert::document(&mut doc, &category).unwrap().unwrap();
+    convert::document(&mut doc, &category, &|_| None).unwrap().unwrap();
     assert_eq!(doc["table"], serde_json::json!({ "sound": { "intro": "bloom" } }));
     let wind = &doc["layers"]["wind"];
     assert!(wind.get("settings").is_none(), "the wind speed is the analysis's: {wind}");
@@ -55,7 +55,7 @@ fn roads_become_known_streets() {
     let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert!(doc["data"]["roads"].is_string());
     let category = convert::categories(Some(&repo.join("packages/layers")), &repo.join("sites/sample"));
-    convert::document(&mut doc, &category).unwrap().unwrap();
+    convert::document(&mut doc, &category, &|_| None).unwrap().unwrap();
     assert!(doc["data"].get("roads").is_none(), "{}", doc["data"]);
     assert_eq!(doc["data"]["streets"]["known"], "streets");
     assert_eq!(doc["data"]["walkways"]["known"], "walkways");
@@ -69,7 +69,7 @@ fn scene_files_become_known_data() {
     let text = std::fs::read_to_string(repo.join("crates/mrs-host/tests/fixtures/earlier/format-2.json")).unwrap();
     let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
     let category = convert::categories(Some(&repo.join("packages/layers")), &repo.join("sites/sample"));
-    let report = convert::document(&mut doc, &category).unwrap().unwrap();
+    let report = convert::document(&mut doc, &category, &|_| None).unwrap().unwrap();
     assert!(report.notes.iter().any(|n| n.contains("known data in the library")), "{:?}", report.notes);
     let data = &doc["data"];
     assert_eq!(data["buildings"]["known"], "buildings");

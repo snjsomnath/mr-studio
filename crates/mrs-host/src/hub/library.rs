@@ -1,119 +1,16 @@
-//! Saved custom layers, the palette, and datasets leaving the table.
+//! The table's library outside its layers: datasets leaving it, feeds and their venues, and the palette.
 
 use super::*;
 
 impl Hub {
-    /// The requests that change what the table can show rather than its scene: custom
-    /// layers (`custom.save`, `custom.remove`) and the palette (`palette.set`). Each is
-    /// written to site.json first and only then takes effect.
-    pub(super) fn author(&self, inner: &mut Inner, method: &str, p: &Value, who: Who) -> Result<Value, String> {
+    /// The requests that change the table's library and palette rather than its layers:
+    /// `data.remove`, `feed.set`, `feed.venues` and `palette.set`. Each is written to site.json
+    /// first and only then takes effect.
+    pub(super) fn library(&self, inner: &mut Inner, method: &str, p: &Value, who: Who) -> Result<Value, String> {
         match method {
-            "custom.save" => {
-                let id = p["id"].as_str().ok_or("missing id")?.to_string();
-                if !is_instance_id(&id) {
-                    return Err("id must be lowercase letters, digits and dashes".into());
-                }
-                let recipe: mrs_site::CustomLayer = serde_json::from_value(p["recipe"].clone()).map_err(|e| format!("recipe: {e}"))?;
-                let catalog = self.catalog();
-                let source = format!("{}{id}", mrs_site::CUSTOM_PREFIX);
-                if catalog.iter().any(|d| d.id == id && d.source != source) {
-                    return Err(format!("'{id}' is the id of a core layer; give the custom layer another id"));
-                }
-                let def = crate::layers::custom_def(&id, &recipe).map_err(|e| format!("{e:#}"))?;
-                let name = recipe.name.clone();
-                // The layer's blocks and card; where it sits and its settings stay as they are.
-                let mut model = inner.model.clone();
-                let made = mrs_site::convert::recipe_layer(&recipe, &id, &mut model.data)?;
-                let old = model.layers.get(&id).cloned().unwrap_or_default();
-                if old.package.is_some() {
-                    return Err(format!("'{id}' is a layer drawn by its package; give the new layer another id"));
-                }
-                model.layers.insert(
-                    id.clone(),
-                    mrs_site::model::Layer {
-                        settings: old.settings,
-                        hide_controls: old.hide_controls,
-                        sound: old.sound,
-                        covers_map: old.covers_map,
-                        ..made
-                    },
-                );
-                self.saving_later(who, format!("Saved the layer {name}"), Site::changed_keys(&inner.model, &model)?)?;
-                // A file the recipe brought in is a dataset of the table now: surfaces read it by its id.
-                let added: Vec<(String, String)> = model
-                    .data
-                    .iter()
-                    .filter(|(id, d)| d.source == mrs_site::model::DataSource::File && !inner.model.data.contains_key(*id))
-                    .filter_map(|(id, d)| d.path.clone().map(|p| (id.clone(), p)))
-                    .collect();
-                inner.model = model;
-                if !added.is_empty() {
-                    let info = {
-                        let mut info = self.info.write();
-                        info.data.extend(added);
-                        info.clone()
-                    };
-                    self.emit("site.changed", json!({ "site": info }));
-                }
-                let manifest = def.manifest.clone();
-                let mut next = (*catalog).clone();
-                let at = match next.iter().position(|d| d.source == source) {
-                    Some(at) => {
-                        next[at] = def;
-                        at
-                    }
-                    None => {
-                        next.push(def);
-                        next.len() - 1
-                    }
-                };
-                let next = Arc::new(next);
-                *self.catalog.write() = next.clone();
-                self.emit("catalog.changed", json!({ "manifest": manifest }));
-                // Instances of it keep the params its controls still accept.
-                for instance in inner.scene.iter_mut().filter(|i| i.def == at) {
-                    let mut params = next[at].defaults();
-                    let kept: Map<String, Value> = instance
-                        .state
-                        .params
-                        .iter()
-                        .filter(|(k, _)| next[at].control(k).is_some())
-                        .map(|(k, v)| (k.clone(), v.clone()))
-                        .collect();
-                    if let Ok(clean) = next[at].validate(&kept, false) {
-                        params.extend(clean);
-                    }
-                    instance.state.params = params;
-                    self.emit_layer(&instance.id, &instance.state);
-                }
-                Ok(json!({ "id": id, "use": source }))
-            }
-            "custom.remove" => {
-                let id = p["id"].as_str().ok_or("missing id")?;
-                let source = format!("{}{id}", mrs_site::CUSTOM_PREFIX);
-                let catalog = self.catalog();
-                let at = catalog.iter().position(|d| d.source == source).ok_or_else(|| format!("no custom layer '{id}'"))?;
-                if let Some(used) = inner.scene.iter().find(|i| i.def == at) {
-                    return Err(format!("'{}' on the table uses it; remove that first", used.id));
-                }
-                let mut model = inner.model.clone();
-                let name = model.layers.remove(id).and_then(|l| l.card.name).unwrap_or_else(|| id.to_string());
-                self.saving_later(who, format!("Deleted the layer {name}"), Site::changed_keys(&inner.model, &model)?)?;
-                inner.model = model;
-                let mut next = (*catalog).clone();
-                next.remove(at);
-                for instance in &mut inner.scene {
-                    if instance.def > at {
-                        instance.def -= 1;
-                    }
-                }
-                *self.catalog.write() = Arc::new(next);
-                self.emit("catalog.removed", json!({ "id": id }));
-                Ok(json!({}))
-            }
             "data.remove" => {
                 // A dataset of the table's own (`data`), out of site.json (#52). Not while anything
-                // on the table reads it: a layer that needs it, a setting that names it, a custom layer.
+                // on the table reads it: a layer that needs it, a setting that names it, a layer that draws it.
                 let name = p["name"].as_str().filter(|n| !n.is_empty()).ok_or("missing name")?.to_string();
                 let catalog = self.catalog();
                 let mut users: Vec<String> = Vec::new();
@@ -122,7 +19,7 @@ impl Hub {
                     let needs = def.needs.keys().any(|k| k.id() == name);
                     let names = instance.state.params.values().any(|v| v.as_str() == Some(&name));
                     let draws =
-                        def.manifest["custom"]["data"].as_array().is_some_and(|d| d.iter().any(|v| v["dataset"].as_str() == Some(&name)));
+                        def.manifest["recipe"]["data"].as_array().is_some_and(|d| d.iter().any(|v| v["dataset"].as_str() == Some(&name)));
                     if needs || names || draws {
                         let label = instance
                             .state
@@ -265,40 +162,33 @@ mod tests {
     use crate::hub::test_support::*;
 
     #[test]
-    fn a_custom_layer_is_saved_offered_added_and_restyled_live() {
-        let hub = scratch_hub("custom");
+    fn a_layer_of_blocks_is_offered_placed_and_restyled_live() {
+        let hub = scratch_hub("blocks");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
         let mut events = hub.subscribe();
-        let recipe = |colour: &str| {
-            json!({ "name": "Heat walk", "icon": "route",
-            "data": [ { "id": "paths", "dataset": "buildings" } ],
-            "look": [ { "id": "lines", "block": "lines", "data": "paths", "props": { "color": colour, "width_mm": 2 } } ],
-            "controls": [ { "id": "width", "type": "range", "label": "Width", "min": 1, "max": 8, "step": 1, "default": 3, "bind": "look.lines.width_mm" } ] })
-        };
-        assert_eq!(dev("custom.save", json!({ "id": "heat-walk", "recipe": recipe("@warm") })).unwrap()["use"], "custom:heat-walk");
-        let event: Value = serde_json::from_str(&events.try_recv().unwrap()).unwrap();
-        assert_eq!(event["m"], "catalog.changed");
-        assert_eq!(event["p"]["manifest"]["custom"]["look"][0]["props"]["color"], "@warm");
+        let look =
+            |colour: &str| json!([ { "id": "lines", "block": "lines", "data": "buildings", "props": { "color": colour, "width_mm": 2 } } ]);
+        let walk = json!({ "card": { "name": "Heat walk", "icon": "route" }, "draws": ["buildings"], "look": look("@warm"),
+            "controls": [ { "id": "width", "type": "range", "label": "Width", "min": 1, "max": 8, "step": 1, "default": 3, "bind": "look.lines.width_mm" } ] });
+        assert_eq!(dev("layer.create", json!({ "id": "heat-walk", "layer": walk, "at": { "in": "top" } })).unwrap()["id"], "heat-walk");
+        let offered = std::iter::from_fn(|| events.try_recv().ok())
+            .map(|e| serde_json::from_str::<Value>(&e).unwrap())
+            .find(|e| e["m"] == "catalog.changed")
+            .expect("catalog.changed");
+        assert_eq!(offered["p"]["manifest"]["recipe"]["look"][0]["props"]["color"], "@warm");
         assert!(hub.welcome(0)["manifests"].as_array().unwrap().iter().any(|m| m["id"] == "heat-walk"), "offered to new surfaces");
-
-        // Saved into the library; placed on the controller, it plays.
-        dev("group.move", json!({ "ref": "heat-walk", "to": { "in": "top" } })).unwrap();
         assert_eq!(layer(&hub, "heat-walk")["top"], true);
         dev("layer.update", json!({ "layer": "heat-walk", "patch": { "settings": { "width": 6 } } })).unwrap();
-        // Restyling keeps the instance and the params its controls still take.
-        dev("custom.save", json!({ "id": "heat-walk", "recipe": recipe("#ff8800") })).unwrap();
+        // Restyling keeps the layer on and the params its controls still take.
+        dev("layer.update", json!({ "layer": "heat-walk", "patch": { "look": look("#ff8800") } })).unwrap();
         assert_eq!(layer(&hub, "heat-walk")["params"]["width"], 6.0);
         let saved = Site::load(&hub.site.dir).unwrap();
         assert_eq!(saved.manifest.layers["heat-walk"].look[0].props["color"], "#ff8800");
-
-        assert!(dev("custom.remove", json!({ "id": "heat-walk" })).unwrap_err().contains("uses it"));
-        dev("place.remove", json!({ "ref": "heat-walk", "at": { "in": "top" } })).unwrap();
-        dev("custom.remove", json!({ "id": "heat-walk" })).unwrap();
+        dev("layer.remove", json!({ "layer": "heat-walk", "everywhere": true })).unwrap();
         assert!(!Site::load(&hub.site.dir).unwrap().manifest.layers.contains_key("heat-walk"));
-        assert!(dev("custom.save", json!({ "id": "sunlight", "recipe": recipe("#ffffff") })).unwrap_err().contains("core layer"));
-        assert!(dev("custom.save", json!({ "id": "bad", "recipe": { "name": "Bad", "data": [ { "id": "x", "dataset": "nothing" } ] } }))
-            .is_err());
-        assert!(hub.request(Role::Phone, 0, "custom.save", &json!({ "id": "x", "recipe": recipe("#fff000") })).is_err());
+        let missing =
+            json!({ "card": { "name": "Bad" }, "draws": ["nothing"], "look": [ { "id": "l", "block": "points", "data": "nothing" } ] });
+        assert!(dev("layer.create", json!({ "id": "bad", "layer": missing })).is_err());
     }
 
     #[test]
@@ -353,19 +243,20 @@ mod tests {
             { "name": "Christmas", "colour": "@cat3", "match": ["Jul", "Christmas"], "season": "11-15/01-06" },
             { "name": "Music & stage", "colour": "#d04a7a", "match": ["Konsert", "Teater"] } ], "other_group": "Other" });
         dev("feed.set", json!({ "name": "events", "feed": groups })).unwrap();
-        // A custom layer reads a feed by its name, like a dataset from a file.
-        let recipe = json!({ "name": "Events", "data": [{ "id": "e", "dataset": "events" }], "look": [{ "id": "l", "block": "points", "data": "e" }] });
-        dev("custom.save", json!({ "id": "events", "recipe": recipe })).unwrap();
+        // A layer draws a feed by its name, like a dataset from a file.
+        let layer =
+            json!({ "card": { "name": "Events" }, "draws": ["events"], "look": [{ "id": "l", "block": "points", "data": "events" }] });
+        dev("layer.create", json!({ "id": "events", "layer": layer })).unwrap();
         assert_eq!(hub.site().feeds["events"].groups[0].matches, vec!["Jul", "Christmas"]);
         let bad = json!({ "source": "goteborg-co", "groups": [{ "name": "A", "colour": "pink", "match": [], "season": "12-40/01-01" }, { "name": "a", "match": [] }] });
         let problem = dev("feed.set", json!({ "name": "events", "feed": bad })).unwrap_err();
         assert!(problem.contains("colour") && problem.contains("season") && problem.contains("twice"), "{problem}");
         assert!(hub.request(Role::Phone, 0, "feed.set", &json!({ "name": "x", "feed": { "source": "x" } })).is_err());
-        // A feed a custom layer reads stays until the layer goes.
+        // A feed a layer draws stays until the layer goes.
         assert!(dev("feed.set", json!({ "name": "events", "feed": null }))
             .unwrap_err()
             .contains("draws 'events', which is not in the library"));
-        dev("custom.remove", json!({ "id": "events" })).unwrap();
+        dev("layer.remove", json!({ "layer": "events", "everywhere": true })).unwrap();
         dev("feed.set", json!({ "name": "events", "feed": null })).unwrap();
         assert!(!Site::load(&hub.site.dir).unwrap().manifest.data.contains_key("events") && hub.site().feeds.is_empty());
         assert!(dev("feed.set", json!({ "name": "events", "feed": null })).is_err());

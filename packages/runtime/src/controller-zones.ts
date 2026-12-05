@@ -11,7 +11,7 @@ import { entitySender, baseContext, paramSender } from './layer-manager.ts';
 import { loadEntities } from './entities.ts';
 import { entityLog } from './entity-log.ts';
 import { layerModule } from './registry.ts';
-import { customHero, hasCustomHero } from './custom-hero.ts';
+import { recipeHero, hasRecipeHero } from './recipe-hero.ts';
 import type { Store } from './store.ts';
 import { el, visibleControls, widget } from './control-widgets.ts';
 import type { Widget } from './control-widgets.ts';
@@ -287,7 +287,7 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
       const from = source ? store.state.layers[source] : undefined;
       const shared = (from?.shared ?? {}) as { legend?: unknown; legend_highlight?: unknown; legend_shown?: unknown };
       const own = source ? legendRows(store, source) : [];
-      // A layer of items with no legend of its own (an X-ray glass, a Reveal line, #637) shows its
+      // A reveal's drawing with no legend of its own (an X-ray glass, a Reveal line, #637) shows its
       // items' legends, each under the item's name when more than one has rows.
       const items = own.length > 0 || !source ? [] : store.state.scene.filter((other) => other !== source && store.state.layers[other]?.by === source);
       const parts = items.map((item) => ({ name: itemName(store, item), rows: legendRows(store, item) })).filter((part) => part.rows.length > 0);
@@ -580,7 +580,7 @@ export function guestZone(id: string, store: Store, connection: Connection): { e
     const module = layerModule(manifest.id);
     const heroOf =
       module?.hero ??
-      (!module && hasCustomHero(manifest.custom) ? (ctx: PanelContext, place: HTMLElement) => customHero(ctx, place, () => store.manifest(manifest.id)?.custom) : undefined);
+      (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe) : undefined);
     if (heroOf) {
       const hero = el('div', 'layer-hero');
       const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, shown)), {

@@ -112,14 +112,6 @@ Layer `grid`, analysis.
 
 ![Table grid](docs/screenshots/191-grid-table.png)
 
-## Map data
-
-A GeoJSON dataset of the site drawn on the table, coloured by category, revealed one category at a time.
-
-Layer `mapdata`, analysis.
-
-![Map data](docs/screenshots/43-slides-next-reveals.png)
-
 ## Masterplan
 
 A plan drawing over the table, revealed one phase at a time.

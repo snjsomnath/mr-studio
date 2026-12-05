@@ -57,11 +57,11 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
     // Pages that follow the table (#677), and the page a guide pinned.
     const pages = tv.pages;
     for (const page of pages) {
-      const problem = page.follows && followProblem(page.follows, store.items());
+      const problem = page.follows && followProblem(page.follows, store.states());
       if (problem) console.warn(`[site page ${page.id}] ${problem}`);
     }
     const chooser = new PageChooser();
-    const follow = () => view.focus(chooser.choose(pages, store.items(), store.state.session?.page));
+    const follow = () => view.focus(chooser.choose(pages, store.states(), store.state.session?.page));
     follow();
     store.onLayer(follow);
     store.onGroup(follow);
@@ -99,7 +99,7 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
     view.setArtwork([], tv.artwork);
   }
 
-  // "Turn a layer on" only while none is open: an open layer without panels (a custom layer, #342)
+  // "Turn a layer on" only while none is open: an open layer without panels (a layer drawn by blocks, #342)
   // leaves the canvas quiet instead of asking for a layer.
   const anyOpen = () =>
     store.state.scene.some((id) => {
@@ -207,7 +207,7 @@ function mountMapStage(el: HTMLElement, store: Store, connection: Connection, id
     panel.append(inner);
     into.append(panel);
     try {
-      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(spec, input.layer), say: input.say }) });
+      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, drawPanel: input.drawPanel, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(spec, input.layer), say: input.say }) });
     } catch (error) {
       console.error(`[${input.key}] stage panel failed to mount`, error);
       panel.remove();
@@ -284,7 +284,7 @@ export function panelInput(store: Store, connection: Connection, layer: string |
     }),
     // A panel that reads a layer is only up while that layer is on.
     active: () => layer === undefined || state()?.active === true,
-    custom: (el) => {
+    drawPanel: (el) => {
       const module = state() ? layerModule(state()!.layer) : undefined;
       if (!module?.panel) return;
       const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, id)), {

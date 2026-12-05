@@ -7,7 +7,7 @@
 //!
 //! Any other folder of GeoTIFFs is a stack of frames (#979): times, scenarios or heights, in
 //! the order of their names (`coverage_01`, `coverage_02`, … or `a_today`, `b_upgrade`). A
-//! custom layer's raster look plays through them: `GET /api/data/frames?name=x` lists them and
+//! blocks layer's raster look plays through them: `GET /api/data/frames?name=x` lists them and
 //! `GET /api/data/field?name=x&frame=2` gives one.
 
 use std::path::{Path, PathBuf};

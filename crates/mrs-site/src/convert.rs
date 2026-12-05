@@ -16,9 +16,9 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::model::{Card, Data, DataSource, Group, GroupKind, KnownKind, Label, Layer, Member, Place, TopItem};
-use crate::{
-    CustomLayer, LayerButton, LayerItem, LayerRef, RecipeBlock, RecipeData, SequenceStep, SiteError, StepMode, CUSTOM_PREFIX, FORMAT,
-};
+use crate::{LayerButton, Recipe, RecipeBlock, RecipeData, Reveal, SiteError, StepTransition, FORMAT};
+use schemars::JsonSchema;
+use serde::Deserialize;
 
 /// Says why a table cannot be read, unless it is format 4.
 pub fn check_format(document: &Value) -> Result<(), String> {
@@ -36,6 +36,30 @@ pub fn check_format(document: &Value) -> Result<(), String> {
 
 /// Where a layer package says it belongs (`category` in layer.json: `base`, `ambient`…), by `use`.
 pub type Category<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// The kind of look a data file's shapes take (`fill`, `lines` or `points`), by its path in the
+/// table, for the map data layers format 3 had (`mapdata`), which drew any dataset.
+pub type Geometry<'a> = &'a dyn Fn(&str) -> Option<&'static str>;
+
+/// The look for the shapes of a data file in the table folder `dir`: the geometry of its first
+/// feature for GeoJSON, points for a table of places.
+pub fn geometry(dir: &Path) -> impl Fn(&str) -> Option<&'static str> {
+    let dir = dir.to_path_buf();
+    move |path: &str| {
+        let lower = path.to_ascii_lowercase();
+        if lower.ends_with(".csv") {
+            return Some("points");
+        }
+        let text = std::fs::read_to_string(dir.join(path)).ok()?;
+        let doc: Value = serde_json::from_str(&text).ok()?;
+        let kind = doc["features"].as_array()?.iter().find_map(|f| f["geometry"]["type"].as_str())?;
+        Some(match kind {
+            "Point" | "MultiPoint" => "points",
+            "LineString" | "MultiLineString" => "lines",
+            _ => "fill",
+        })
+    }
+}
 
 /// The categories of the core layers in `core` and the table's own packages.
 pub fn categories(core: Option<&Path>, site: &Path) -> impl Fn(&str) -> Option<String> {
@@ -65,7 +89,7 @@ pub fn site(dir: &Path, category: Category) -> Result<Option<Report>, SiteError>
     let text = std::fs::read_to_string(&path).map_err(io)?;
     let parse = |message: String| SiteError::Parse { path: path.clone(), message };
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| parse(e.to_string()))?;
-    let Some(report) = document(&mut doc, category).map_err(parse)? else { return Ok(None) };
+    let Some(report) = document(&mut doc, category, &geometry(dir)).map_err(parse)? else { return Ok(None) };
     let backup = dir.join(format!("site.format-{}.json", report.from));
     if !backup.exists() {
         crate::files::replace(&backup, &text).map_err(|source| SiteError::Io { path: backup.clone(), source })?;
@@ -77,7 +101,7 @@ pub fn site(dir: &Path, category: Category) -> Result<Option<Report>, SiteError>
 }
 
 /// Converts a parsed `site.json` to format 4 in place. `Ok(None)` when it already is.
-pub fn document(doc: &mut Value, category: Category) -> Result<Option<Report>, String> {
+pub fn document(doc: &mut Value, category: Category, geometry: Geometry) -> Result<Option<Report>, String> {
     let object = doc.as_object_mut().ok_or("site.json must be an object")?;
     let from = object.get("format").and_then(Value::as_u64).ok_or("site.json needs a whole number as \"format\"")?;
     let from = u32::try_from(from).map_err(|_| "\"format\" is not a format number".to_string())?;
@@ -127,11 +151,11 @@ pub fn document(doc: &mut Value, category: Category) -> Result<Option<Report>, S
         Some(layers) => serde_json::from_value(layers).map_err(|e| format!("layers: {e}"))?,
         None => Vec::new(),
     };
-    let custom: BTreeMap<String, CustomLayer> = match object.remove("custom") {
+    let custom: BTreeMap<String, Recipe> = match object.remove("custom") {
         Some(custom) => serde_json::from_value(custom).map_err(|e| format!("custom: {e}"))?,
         None => BTreeMap::new(),
     };
-    let parts = layers(&scene, &custom, &mut data, category)?;
+    let parts = layers(&scene, &custom, &mut data, category, geometry)?;
     notes.extend(parts.notes.iter().cloned());
 
     // Format 4's keys go where format 3's were, so the file still reads top to bottom: the
@@ -289,8 +313,9 @@ enum Context<'a> {
 
 struct Converter<'a> {
     scene: &'a [LayerRef],
-    custom: &'a BTreeMap<String, CustomLayer>,
+    custom: &'a BTreeMap<String, Recipe>,
     data: &'a mut BTreeMap<String, Data>,
+    geometry: Geometry<'a>,
     out: Parts,
     /// Ids that groups of the scene keep: their instance ids.
     reserved: BTreeSet<String>,
@@ -303,37 +328,27 @@ struct Converter<'a> {
     own: bool,
 }
 
-/// The layer a recipe of the layer builder makes (drawn by blocks), with the datasets it named
-/// inline (a path, a WMS, tiles) added to `data`.
-pub fn recipe_layer(recipe: &CustomLayer, id: &str, data: &mut BTreeMap<String, Data>) -> Result<Layer, String> {
-    let empty = BTreeMap::new();
-    let mut c = Converter {
-        scene: &[],
-        custom: &empty,
-        data,
-        out: Parts::default(),
-        reserved: BTreeSet::new(),
-        known: BTreeMap::new(),
-        taken: BTreeSet::new(),
-        own: false,
-    };
-    let mut layer = Layer::default();
-    c.blocks(&mut layer, recipe, id)?;
-    layer.card = card(Context::Button(&LayerButton::default()), Some(recipe));
-    Ok(layer)
-}
-
 /// Turns a format 3 scene (instances and recipes) into format 4's layers and groups.
 /// Datasets that recipes named inline (a path, a WMS, tiles) go into `data`.
 pub fn layers(
     scene: &[LayerRef],
-    custom: &BTreeMap<String, CustomLayer>,
+    custom: &BTreeMap<String, Recipe>,
     data: &mut BTreeMap<String, Data>,
     category: Category,
+    geometry: Geometry,
 ) -> Result<Parts, String> {
     let reserved: BTreeSet<String> = scene.iter().filter(|l| kind(l).is_some()).map(|l| l.id.clone()).collect();
-    let mut c =
-        Converter { scene, custom, data, out: Parts::default(), reserved, known: BTreeMap::new(), taken: BTreeSet::new(), own: false };
+    let mut c = Converter {
+        scene,
+        custom,
+        data,
+        geometry,
+        out: Parts::default(),
+        reserved,
+        known: BTreeMap::new(),
+        taken: BTreeSet::new(),
+        own: false,
+    };
     let shown: BTreeSet<&str> =
         scene.iter().flat_map(|l| l.steps.iter().flat_map(|s| s.sequence.iter().map(|q| q.layer.as_str()))).collect();
     let class = |l: &LayerRef| match l.r#use.strip_prefix(CUSTOM_PREFIX) {
@@ -512,6 +527,10 @@ impl Converter<'_> {
                 self.blocks(&mut layer, recipe, id)?;
                 Some(recipe)
             }
+            None if instance.r#use == "mapdata" => {
+                self.map_data(&mut layer);
+                None
+            }
             None => {
                 layer.package = Some(instance.r#use.clone());
                 layer.sound = sound_of(&instance.r#use, &mut layer.settings);
@@ -528,8 +547,67 @@ impl Converter<'_> {
         Ok(id)
     }
 
+    /// Format 3's map data layer (`mapdata`: one dataset coloured by a column, Next revealing one
+    /// category at a time) as a layer drawn by blocks: one look for the dataset's shapes, painted
+    /// by that column, and a category reveal when it revealed. Its settings are taken out.
+    fn map_data(&mut self, layer: &mut Layer) {
+        let mut take = |key: &str| layer.settings.remove(key);
+        let dataset = take("dataset").and_then(|v| v.as_str().map(str::to_string)).filter(|d| !d.is_empty());
+        let column = take("colorBy").and_then(|v| v.as_str().map(str::to_string)).filter(|c| !c.is_empty());
+        let colour = take("color").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "#4dabf7".into());
+        let scheme = take("scheme").and_then(|v| v.as_str().map(str::to_string)).filter(|s| s != "auto");
+        let colours = take("colors").filter(|v| v.as_object().is_some_and(|o| !o.is_empty()));
+        let reveal = take("reveal").and_then(|v| v.as_bool()).unwrap_or(true);
+        let width = take("width").and_then(|v| v.as_f64()).unwrap_or(2.0);
+        let opacity = take("opacity").and_then(|v| v.as_f64()).unwrap_or(0.9);
+        layer.settings.clear();
+        let Some(dataset) = dataset else { return };
+        let path = self.data.get(&dataset).and_then(|d| d.path.clone());
+        let block = path.as_deref().and_then(|p| (self.geometry)(p)).unwrap_or("fill");
+        let paint = match &column {
+            Some(by) => {
+                let mut paint = serde_json::json!({ "by": by, "kind": "category" });
+                if let Some(scheme) = scheme {
+                    paint["scheme"] = scheme.into();
+                }
+                if let Some(colours) = colours {
+                    paint["colors"] = colours;
+                }
+                paint
+            }
+            None => Value::String(colour),
+        };
+        // One step of the old width was half a millimetre on the table (#850).
+        let mut props = Map::new();
+        props.insert("color".into(), paint.clone());
+        props.insert("opacity".into(), opacity.into());
+        match block {
+            "lines" => {
+                props.insert("width_mm".into(), (width * 0.5).into());
+            }
+            "fill" => {
+                props.insert("stroke".into(), paint);
+                props.insert("stroke_mm".into(), (width * 0.25).into());
+            }
+            _ => {
+                props.insert("radius_mm".into(), (width * 1.5).into());
+            }
+        }
+        layer.look = vec![RecipeBlock { id: "look".into(), block: block.into(), data: Some(dataset.clone()), on: None, props }];
+        if reveal && column.is_some() {
+            layer.motion = vec![RecipeBlock {
+                id: "look-reveal".into(),
+                block: "reveal".into(),
+                data: None,
+                on: Some("look".into()),
+                props: Map::new(),
+            }];
+        }
+        layer.draws = vec![dataset];
+    }
+
     /// A recipe's blocks, with its datasets in the library by data id.
-    fn blocks(&mut self, layer: &mut Layer, recipe: &CustomLayer, recipe_id: &str) -> Result<(), String> {
+    fn blocks(&mut self, layer: &mut Layer, recipe: &Recipe, recipe_id: &str) -> Result<(), String> {
         let mut ids: BTreeMap<String, String> = BTreeMap::new();
         let mut order = Vec::new();
         for entry in &recipe.data {
@@ -726,7 +804,7 @@ fn item_ref(item: &LayerItem) -> LayerRef {
 }
 
 /// What a layer's or group's card says where it is shown.
-fn card(context: Context, recipe: Option<&CustomLayer>) -> Card {
+fn card(context: Context, recipe: Option<&Recipe>) -> Card {
     let recipe_name = recipe.map(|r| r.name.clone()).filter(|n| !n.trim().is_empty());
     let recipe_description = recipe.and_then(|r| some(&r.description));
     let recipe_icon = recipe.and_then(|r| r.icon.clone());
@@ -795,7 +873,7 @@ fn every_layer_has_an_id(site: &mut Map<String, Value>) -> Result<(), String> {
             continue;
         }
         let used = entry.get("use").and_then(Value::as_str).ok_or("a layer entry has no \"use\"")?;
-        let id = crate::LayerRef::default_id(used).to_string();
+        let id = LayerRef::default_id(used).to_string();
         // Keep "use" first and "id" second, so the file still reads well.
         let rest: Vec<(String, Value)> = std::mem::take(entry).into_iter().collect();
         for (key, value) in rest.iter().filter(|(key, _)| key == "use") {
@@ -876,15 +954,162 @@ pub fn analysis_data(data: &mut BTreeMap<String, Data>, layer: &mut Layer) {
     layer.draws.push(id);
 }
 
-/// The sound a layer's package played from its own settings (`sound` and `soundVolume`, #998),
-/// as its Sound tab has it now; those settings are taken out. The wind and the rain play as loud
-/// as their values say; the street life plays while it shows.
+/// The sound a layer's package played from its own settings (`sound` and `soundVolume`, #998;
+/// the isovist's `sound` and `volume`), as its Sound tab has it now; those settings are taken out.
+/// The wind and the rain play as loud as their values say; the street life plays while it shows;
+/// the isovist's soundscape is its built-in sound, on unless it was switched off.
 fn sound_of(package: &str, settings: &mut Map<String, Value>) -> Option<crate::model::Sound> {
+    use crate::model::{Sound, SoundPlay, SoundWhen};
+    if package == "isovist" {
+        let on = settings.remove("sound").and_then(|v| v.as_bool()).unwrap_or(true);
+        let volume = settings.remove("volume").and_then(|v| v.as_f64());
+        return on.then(|| Sound { play: SoundPlay::Builtin("soundscape".into()), when: None, volume, reach_m: None });
+    }
     if !matches!(package, "wind" | "stormwater" | "street-life") {
         return None;
     }
     let file = settings.remove("sound").and_then(|v| v.as_str().map(str::to_string)).filter(|f| !f.trim().is_empty());
     let volume = settings.remove("soundVolume").and_then(|v| v.as_f64());
-    let when = (package != "street-life").then_some(crate::model::SoundWhen::Value);
-    file.map(|file| crate::model::Sound { play: crate::model::SoundPlay::File(file), when, volume, reach_m: None })
+    let when = (package != "street-life").then_some(SoundWhen::Value);
+    file.map(|file| Sound { play: SoundPlay::File(file), when, volume, reach_m: None })
+}
+
+// ---- Format 3 --------------------------------------------------------------------------------
+// The scene of a format 3 table, as this converter reads it. Nothing else reads these.
+
+/// What `use` started with for a recipe saved under `custom` in format 3.
+const CUSTOM_PREFIX: &str = "custom:";
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LayerRef {
+    /// What the instance runs: a core layer id, a relative path to a site-only layer package,
+    /// or `custom:<id>` for a custom layer saved in the site's `custom`.
+    pub r#use: String,
+    /// Names this instance. Unique in the whole scene, items included; steps and the session refer to it.
+    pub id: String,
+    /// Whether the layer starts active.
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub params: Map<String, Value>,
+    /// How the layer is offered on the controller. What is left out comes from the layer package.
+    #[serde(default, skip_serializing_if = "LayerButton::is_empty")]
+    pub button: LayerButton,
+    /// Ids of the layer's controls that the controller and phones do not show. The editor still does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hide: Vec<String>,
+    /// Instances that belong to this layer: shown while it is open, gone when it closes.
+    /// Drawn on top of it, in this order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<LayerItem>,
+    /// How Next moves through the layer, and for a sequence (a slideshow) the steps themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Steps>,
+}
+
+/// An instance owned by a layer (public transport inside a sun study, a data visual on a
+/// slide). It has no button: it comes on and goes off with its layer.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LayerItem {
+    pub r#use: String,
+    pub id: String,
+    /// Whether it comes on when its layer opens.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub params: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hide: Vec<String>,
+    /// For an item of a revealing layer (an X-ray glass, a Reveal line, #606): `1` puts it in the
+    /// surface stack, shown outside the glass or on the other side of the line; `2` (or none) in
+    /// the stack underneath, shown through it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<u8>,
+}
+
+/// How Next moves through a layer (`docs/contracts/present.md`, Steps).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Steps {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<StepMode>,
+    /// After the last step, back to the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#loop: Option<bool>,
+    /// What Next does when a step's sub-steps (category reveals, staged builds) are done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reveal: Option<Reveal>,
+    /// How a sequence goes from one step to the next, unless a step says otherwise (#43).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<StepTransition>,
+    /// How long that transition takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition_s: Option<f64>,
+    /// The steps of a sequence: other instances shown one after another. Only for layers
+    /// whose layer.json says `"sequence": true`, such as the slideshow.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sequence: Vec<SequenceStep>,
+}
+
+/// One step of a sequence. It shows another instance: a layer of the scene (which keeps its
+/// own button) or one of the sequence's own items (which exist only inside it).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SequenceStep {
+    /// The instance id this step shows.
+    pub layer: String,
+    /// Params the instance takes for this step only, such as another hour of the day.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub params: Map<String, Value>,
+    /// How long the step stays in timed mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<StepTransition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition_s: Option<f64>,
+    /// Overrides the sequence's `reveal` for this step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<Reveal>,
+    /// For the controller's info strip. The table never shows them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// What the guide says at this step (#98). Shown on the guide's phone and in the editor,
+    /// never on the table or the visitors' controller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum StepMode {
+    Manual,
+    Timed,
+}
+
+impl LayerRef {
+    /// The id this entry's state is keyed by.
+    pub fn instance_hint(&self) -> &str {
+        &self.id
+    }
+
+    /// The default id for an entry that uses `use`: the last segment of a path, or the custom layer's id.
+    pub fn default_id(r#use: &str) -> &str {
+        let name = r#use.strip_prefix(CUSTOM_PREFIX).unwrap_or(r#use);
+        name.trim_end_matches('/').rsplit('/').next().unwrap_or(name)
+    }
 }

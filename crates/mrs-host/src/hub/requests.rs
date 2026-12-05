@@ -53,16 +53,11 @@ impl Hub {
             }
             return self.set_display(p, Who::of(role, surface));
         }
-        if method.starts_with("custom.")
-            || method == "palette.set"
-            || method == "data.remove"
-            || method == "feed.set"
-            || method == "feed.venues"
-        {
+        if matches!(method, "palette.set" | "data.remove" | "feed.set" | "feed.venues") {
             if !role.may_compose() {
                 return Err("this surface cannot edit the table".into());
             }
-            return self.author(&mut inner, method, p, Who::of(role, surface));
+            return self.library(&mut inner, method, p, Who::of(role, surface));
         }
         if method == "session.language" {
             if !matches!(role, Role::Tv | Role::Dev | Role::Guide) {

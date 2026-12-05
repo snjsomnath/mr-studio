@@ -428,7 +428,7 @@ export function feedEditor(host: FeedDialogHost): HTMLElement {
     );
     section.append(field('Name on the table', named, 'What layers call this dataset: lowercase letters, digits and dashes.'));
     const preset = feedPreset(feed.preset);
-    if (preset) section.append(el('p', 'ed-hint', `Ready-made for ${preset.name}: address, pages, groups and credit are filled in. Fetch a sample, save, then make its layer under Insert, New custom layer (or skip this tab: New custom layer adds this feed and its layer in one click). Photos in the feed are never fetched or shown.`));
+    if (preset) section.append(el('p', 'ed-hint', `Ready-made for ${preset.name}: address, pages, groups and credit are filled in. Fetch a sample, save, then make its layer under Insert, New layer (or skip this tab: New layer adds this feed and its layer in one click). Photos in the feed are never fetched or shown.`));
     const go = el('button', 'ed-button', busy ? 'Fetching…' : read ? 'Fetch the sample again' : 'Fetch a sample');
     go.type = 'button';
     go.disabled = busy || !feed.source;

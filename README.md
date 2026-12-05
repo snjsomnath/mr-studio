@@ -98,13 +98,13 @@ Plus street glow, swaying trees, a magnifier glass and a reveal line people move
 | Sun and daylight | Shadows at any hour, sun hours, seasons, golden hour, the sun at one spot | Sunlight |
 | Wind | Flow between buildings and through trees, live | Wind |
 | Water | Rain running off, gathering and pooling, live | Stormwater |
-| Heat and comfort | The coolest walk by thermal comfort (PET), heat and comfort maps from your rasters | Cool paths, custom layers |
+| Heat and comfort | The coolest walk by thermal comfort (PET), heat and comfort maps from your rasters | Cool paths, layers drawn by blocks |
 | Mobility | Traffic, trams, buses, trains and ferries (live from Västtrafik or simulated), trips over time, walkers and cyclists | Traffic, Public transport, Mobility, Street life |
 | Views and greenery | What a person can see from a spot, how green and how loud that view is, trees | Isovist, Trees |
-| Energy and buildings | Buildings coloured by energy class or any value, lit windows, live numbers and charts on the controller | Map data, custom layers, Building lights, controller pages |
-| Ground and underground | Soil depth, rock surface and geology, a Dig slider, borehole logs, X-ray glass and reveal line | Custom layers (raster look), Magnifier, Reveal line |
-| Waves, radio and sound | Coverage and noise maps that play over time, beams, pulses stopped by buildings, bouncing rays, sound by area | Custom layers (look and motion blocks) |
-| Events and city life | A live events feed with an effect per kind of event, What's on, the table's one play head | Custom layers from a data feed |
+| Energy and buildings | Buildings coloured by energy class or any value, lit windows, live numbers and charts on the controller | Layers drawn by blocks (colour by category, one category at a time), Building lights, controller pages |
+| Ground and underground | Soil depth, rock surface and geology, a Dig slider, borehole logs, X-ray glass and reveal line | Layers drawn by blocks (raster look), Magnifier, Reveal line |
+| Waves, radio and sound | Coverage and noise maps that play over time, beams, pulses stopped by buildings, bouncing rays, sound by area | Layers drawn by blocks (look and motion blocks) |
+| Events and city life | A live events feed with an effect per kind of event, What's on, the table's one play head | Layers drawn by blocks from a data feed |
 | Plans and history | Masterplans that trace themselves in phase by phase, old maps and photos, aerials, planning maps | Masterplan, Picture or video, Base map, Web map (WMS) |
 | Stories and tours | Slideshows, guided tours from the guide's phone, video walks, an opening with music | Slideshow, Video walk, Present |
 | Participation | Phones mark places, routes and areas, field walks with photos and sounds, recorded workshops | Sketch, Field walk, recorded sessions |
@@ -166,7 +166,6 @@ You can also build a table with an AI assistant: the app ships an MCP server for
 | Building lights | Lit windows that come on and go off | `building-lights` |
 | Trees | Tree crowns swaying in a light wind | `trees` |
 | Table grid | A glowing grid on the model's tile seams, to check the projection | `grid` |
-| Map data | A GeoJSON dataset coloured by category, revealed one category at a time | `mapdata` |
 | Masterplan | A plan drawing (SVG or picture) revealed phase by phase; its lines can trace in and turn to colour, and pointing at a phase lights it | `plan` |
 | Magnifier | A glass people move over the table: a larger view of what is under it, or an X-ray of the layers placed inside it | `lens` |
 | Reveal line | A line people move across the table: on one side the layers placed inside it show, such as pipes and tunnels | `swipe` |
@@ -177,7 +176,7 @@ You can also build a table with an AI assistant: the app ships an MCP server for
 | Web map (WMS) | A map from a WMS or ArcGIS service laid over the table | `wms` |
 | Sketch | Places, routes and areas marked from a phone | `sketch` |
 
-Custom layers made in the editor's layer builder (data, look, motion and interaction blocks) are saved in the table itself, not as packages.
+Layers drawn by blocks made in the editor's layer builder (data, look, motion and interaction blocks) are saved in the table itself, not as packages.
 
 ## Documentation
 

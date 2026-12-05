@@ -1,4 +1,5 @@
 import {
+  SOUND_VOLUME,
   Soundscape,
   tableMmPx,
   compassBearing,
@@ -23,13 +24,11 @@ import { greenWord, partColour, streetViewMetadataUrl, throughSource, viewParts 
 
 export interface Params {
   fov: string;
-  sound: boolean;
   radius: number;
   trees: boolean;
   follow: boolean;
   streetview: boolean;
   source: string;
-  volume: number;
   nature: string;
   city: string;
 }
@@ -428,7 +427,8 @@ export default defineLayer<Params>({
       g.stroke();
     }
 
-    // ---- Soundscape: city and nature beds mixed by the green view ----
+    // ---- Soundscape: city and nature beds mixed by the green view. It is the layer's built-in
+    // sound, so it plays when its Sound tab picks "Its own built-in sound", at that volume. ----
     const soundscape = new Soundscape({ audible: hearsSound() });
     ctx.onCleanup(() => soundscape.stop());
     const bed = (file: string) => ({ file: file.trim() ? (file.includes('/') ? file.trim() : `data/sounds/${file.trim()}`) : null });
@@ -446,12 +446,13 @@ export default defineLayer<Params>({
       if (dirty) recompute();
       void askCamera();
       soundscape.audible = hearsSound();
-      soundscape.update(ctx.params.sound && view ? view.stats.gvf : null, { nature: bed(ctx.params.nature), city: bed(ctx.params.city) }, ctx.params.volume, dt);
+      const sound = ctx.sound && 'builtin' in ctx.sound.play ? ctx.sound : null;
+      soundscape.update(sound && view ? view.stats.gvf : null, { nature: bed(ctx.params.nature), city: bed(ctx.params.city) }, sound?.volume ?? SOUND_VOLUME, dt);
       const v = soundscape.volumes;
-      const mix = ctx.params.sound ? `${v.nature.toFixed(2)},${v.city.toFixed(2)}` : 'off';
+      const mix = sound ? `${v.nature.toFixed(2)},${v.city.toFixed(2)}` : 'off';
       if (mix !== mixSent) {
         mixSent = mix;
-        ctx.publish({ mix: ctx.params.sound ? { nature: Number(v.nature.toFixed(2)), city: Number(v.city.toFixed(2)) } : null });
+        ctx.publish({ mix: sound ? { nature: Number(v.nature.toFixed(2)), city: Number(v.city.toFixed(2)) } : null });
       }
       if (since >= 1 / DRAW_FPS || canvas.revision !== drawnRevision) {
         since = 0;

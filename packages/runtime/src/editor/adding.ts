@@ -2,7 +2,7 @@
 // New layer is the one way to make a layer from it (docs/authoring-model.md, "The verbs").
 import type { MediaKind, TestDataDef } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
-import { addTestData, customFromDataset, customFromFeed, customFromPreset, datasetShapes, describeShapes, rasterDatasets, vectorDatasets } from './builder.ts';
+import { addTestData, layerFromDataset, layerFromFeed, layerFromPreset, datasetShapes, describeShapes, rasterDatasets, vectorDatasets } from './builder.ts';
 import { openNewLayer } from './new-layer.ts';
 import type { NewLayerSection } from './new-layer.ts';
 import { ACCEPT, kindOf, mediaChanged, mediaItems, routeOf } from '../media.ts';
@@ -253,9 +253,9 @@ export function newLayer(ed: Editor, start?: NewLayerSection): void {
         return inside ? { id: inside, name: ed.panel.tree.nameOf(inside) } : { name: 'the map at rest' };
       },
       addData: (known) => (known ? bringIn(ed, known) : addData(ed)),
-      fromDataset: (name, raster) => customFromDataset(host, name, raster ? 'raster' : undefined),
-      fromFeed: (name, feed) => customFromFeed(host, name, feed),
-      fromPreset: (id) => customFromPreset(host, id),
+      fromDataset: (name, raster) => layerFromDataset(host, name, raster ? 'raster' : undefined),
+      fromFeed: (name, feed) => layerFromFeed(host, name, feed),
+      fromPreset: (id) => layerFromPreset(host, id),
       placeBySideFile: (path) => placeBySideFile(ed, path),
       testData: async (def: TestDataDef) => {
         const made = await addTestData(host, def).catch((error: Error) => error.message);

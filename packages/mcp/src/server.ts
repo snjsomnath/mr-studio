@@ -50,6 +50,7 @@ import { readRows } from '../../sdk/src/readers.ts';
 import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/venues.ts';
 import { categoryCounts } from '../../sdk/src/feed-groups.ts';
 import { FEED_PRESETS, eventsLayer, feedPreset } from '../../sdk/src/feed-presets.ts';
+import { layerOf } from '../../sdk/src/recipe.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // The package version (the core release it was built with), stamped in by scripts/build.mjs.
@@ -222,21 +223,6 @@ interface ImportReport {
   issues?: { severity: string; message: string; fix?: string }[];
   preview?: unknown;
   [key: string]: unknown;
-}
-
-/** A recipe the SDK hands out (such as the Events layer) as a layer drawn by blocks: its sources become draws by data id. */
-function blocksFromRecipe(recipe: import('../../sdk/src/types.ts').CustomLayer): Layer {
-  const ids = new Map((recipe.data ?? []).map((d) => [d.id, d.dataset ?? d.id]));
-  const rename = (blocks: Layer['look']) => (blocks ?? []).map((b) => ({ ...b, ...(b.data ? { data: ids.get(b.data) ?? b.data } : {}) }));
-  const layer: Layer = { card: { name: recipe.name, ...(recipe.icon ? { icon: recipe.icon } : {}) }, draws: [...new Set(ids.values())] };
-  if (recipe.look?.length) layer.look = rename(recipe.look as Layer['look']);
-  if (recipe.motion?.length) layer.motion = rename(recipe.motion as Layer['look']);
-  if (recipe.interaction?.length) layer.interaction = rename(recipe.interaction as Layer['look']);
-  if (recipe.controls?.length) layer.controls = recipe.controls as Layer['controls'];
-  if (recipe.legend?.length) layer.legend = recipe.legend as Layer['legend'];
-  if (recipe.enter) layer.enter = recipe.enter;
-  if (recipe.attract) layer.attract = recipe.attract as Layer['attract'];
-  return layer;
 }
 
 function layerSummary(l: LayerEntry, catalog: Catalog) {
@@ -577,7 +563,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   const STEP = z.object({
     title: z.string().describe('Short, in the person\'s words; becomes the step title on the controller'),
     want: z.string().optional().describe('What the table shows and people do in this step, in plain words'),
-    use: z.string().optional().describe('The layer, if chosen with explore: "sunlight", "layer:sunlight", "custom:zones"'),
+    use: z.string().optional().describe('The layer, if chosen with explore: "sunlight" or "layer:sunlight" for a package, or the id of a layer of the table drawn by blocks'),
     params: z.record(z.string(), z.unknown()).optional().describe('Settings for this step by control id (edit_layer (action describe))'),
     with: z.array(z.string()).optional().describe('Layers shown inside this one while it is open, e.g. ["transit"]'),
     controller: z.string().optional().describe('What the controller says for this step'),
@@ -1347,7 +1333,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     {
       title: 'List the files in a site',
       description:
-        'What is in the site\'s data/ folder: datasets (GeoJSON, CSV) with feature counts, geometry types, columns (numbers with their range, text with its values when there are few) and bounds; pictures, video and sounds; 3D models. Each file says which site.json keys use it, so unused files and the right column for a custom layer\'s "by" are plain. Use the paths as they are in params, scene, data and recipes.',
+        'What is in the site\'s data/ folder: datasets (GeoJSON, CSV) with feature counts, geometry types, columns (numbers with their range, text with its values when there are few) and bounds; pictures, video and sounds; 3D models. Each file says which site.json keys use it, so unused files and the right column for a layer drawn by blocks\'s "by" are plain. Use the paths as they are in params, scene, data and recipes.',
       inputSchema: {
         site: SITE,
         kind: z.enum(['geojson', 'csv', 'picture', 'video', 'sound', 'model', 'raster', 'other']).optional().describe('Only this kind'),
@@ -1712,7 +1698,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       });
       if (out.isError) return out;
       // Things at times get the Events layer (#842); any other feed is styled like a file of points.
-      const layerRecipe = preset || mappingHasTimes(used) ? blocksFromRecipe(eventsLayer(name, display_name ?? name, preset?.effects ?? {})) : undefined;
+      const layerRecipe = preset || mappingHasTimes(used) ? layerOf(eventsLayer(name, display_name ?? name, preset?.effects ?? {})) : undefined;
       if (!fields) return layerRecipe ? reply(said, { layer_recipe: layerRecipe, next: [`Save layer_recipe with design_look (as its layer) to show it on the table.`] }) : out;
       const placesNext = unknownPlaces?.length ? [`${unknownPlaces.length} places have no position (unknown_places). Ask the person where they are, or for a map link, then call add_feed again with venues. Never guess a position.`] : [];
       return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, ...(layerRecipe ? { layer_recipe: layerRecipe } : {}), next: [...(layerRecipe ? ['Save layer_recipe with design_look (as its layer) to show it on the table.'] : []), ...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
@@ -2172,7 +2158,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     'build_from_data',
     {
       title: 'Build from data',
-      description: 'Turn a dataset into a custom layer and a step of an experience, without code.',
+      description: 'Turn a dataset into a layer drawn by blocks and a step of an experience, without code.',
       argsSchema: { data: z.string().optional() },
     },
     ({ data }) => ({ messages: [{ role: 'user', content: { type: 'text', text: buildFromDataPrompt(data) } }] }),
@@ -2294,11 +2280,11 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       list: async () => ({
         resources: [
           { uri: 'mrstudio://schema/site', name: 'site.json keys', mimeType: 'application/json' },
-          { uri: 'mrstudio://schema/recipe', name: 'Custom layer recipe vocabulary', mimeType: 'application/json' },
+          { uri: 'mrstudio://schema/recipe', name: 'Recipe vocabulary for layers drawn by blocks', mimeType: 'application/json' },
         ],
       }),
     }),
-    { title: 'Schemas', description: 'The keys site.json accepts at each level (from manifest.rs), and the blocks, props, colours, ramps and icons a custom layer recipe may use (from the SDK)', mimeType: 'application/json' },
+    { title: 'Schemas', description: 'The keys site.json accepts at each level (from manifest.rs), and the blocks, props, colours, ramps and icons a layer drawn by blocks may use (from the SDK)', mimeType: 'application/json' },
     async (uri, { name }) => {
       const body = String(name) === 'site' ? (catalog.siteSchema ?? null) : String(name) === 'recipe' ? RECIPE_VOCABULARY : null;
       return { contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(body) }] };
@@ -2310,7 +2296,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     new ResourceTemplate('mrstudio://examples/{id}', {
       list: async () => ({ resources: (catalog.examples ?? []).map((e) => ({ uri: `mrstudio://examples/${e.id}`, name: e.name, mimeType: 'application/json', description: e.about.slice(0, 160) })) }),
     }),
-    { title: 'Example sites', description: 'Real sites and samples in the core repository: their layers, steps and custom layers', mimeType: 'application/json' },
+    { title: 'Example sites', description: 'Real sites and samples in the core repository: their layers, groups and layers drawn by blocks', mimeType: 'application/json' },
     async (uri, { id }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify((catalog.examples ?? []).find((e) => e.id === String(id)) ?? null) }] }),
   );
 

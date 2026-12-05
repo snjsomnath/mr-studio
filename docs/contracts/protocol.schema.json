@@ -1283,7 +1283,7 @@
           }
         }
       },
-      "description": "The table's palette: one of the built-in sets the SDK knows (`night` when missing) and\nthe slots this table overrides, by slot name, as `#rrggbb`. Layers and custom layers\nrefer to slots (`@accent`, `@cat3`), so changing the palette recolours them all."
+      "description": "The table's palette: one of the built-in sets the SDK knows (`night` when missing) and\nthe slots this table overrides, by slot name, as `#rrggbb`. Layers\nrefer to slots (`@accent`, `@cat3`), so changing the palette recolours them all."
     },
     "MeshInfo": {
       "type": "object",
@@ -2711,7 +2711,7 @@
         "id",
         "block"
       ],
-      "description": "One block in a custom layer's recipe. The block names are the SDK's (docs/blocks.md)."
+      "description": "One block of a layer drawn by blocks. The block names are the SDK's (docs/blocks.md)."
     },
     "LegendItem": {
       "type": "object",

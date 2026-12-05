@@ -163,7 +163,7 @@ export const FEATURE_CARDS: FeatureCard[] = [
     fits: (s) => (s.steps && !s.stepNotes ? "the tour has no notes yet; they show on the guide's phone" : s.buttons.length >= 3 && !s.steps ? `${s.buttons.length} layers could become a story the guide steps through` : null),
   },
   {
-    id: 'site:items', name: 'Layers inside a layer', status: 'available', covers: [],
+    id: 'site:sets', name: 'Layers inside a layer', status: 'available', covers: [],
     what: 'A layer that comes on only while another is open, such as trams inside a sun study or field walk spots under an X-ray glass.',
     when: ['context', 'together', 'combine', 'inside', 'while', 'layered'],
     needs: [],

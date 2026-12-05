@@ -138,6 +138,7 @@
     },
     "isovist": {
       "package": "isovist",
+      "sound": { "play": { "builtin": "soundscape" } },
       "draws": [
         "isovist"
       ]

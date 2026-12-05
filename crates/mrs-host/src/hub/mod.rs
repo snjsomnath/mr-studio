@@ -22,10 +22,10 @@ use tokio::sync::{broadcast, Notify};
 
 use crate::layers::{LayerDef, ToolKind};
 
-mod custom;
 mod edit;
 pub mod feeds;
 mod groups;
+mod library;
 mod load;
 mod playback;
 mod privacy;
@@ -693,7 +693,7 @@ pub struct Hub {
     /// The code the guide's phone joins with (#98). Only the operator's screens are told it.
     guide_code: String,
     options: SessionOptions,
-    /// Every layer that can be added to a scene. Replaced whole when a custom layer is
+    /// Every layer that can be added to a scene. Replaced whole when a layer drawn by blocks is
     /// saved or removed; instances keep their index into it, which removal recomputes.
     catalog: RwLock<Arc<Vec<LayerDef>>>,
     inner: Mutex<Inner>,

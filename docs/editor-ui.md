@@ -167,7 +167,7 @@ The Table tab is the one place the table's structure is edited (#1029, [authorin
 
 ## Still to design
 
-- **Custom layer builder**: its Data, Look, Motion and Interaction are the Format pane's tabs of the same names (#1030); its button is the Card tab, like any layer's.
+- **Layer builder**: its Data, Look, Motion and Interaction are the Format pane's tabs of the same names (#1030); its button is the Card tab, like any layer's.
 - **Controller panels and widgets** (#155, #357): select a panel on the controller preview, edit it in the Format pane.
 - **The operator**: running a table at an exhibition (Present controls, a lock so visitors can't reach the editor, idle reset) is a different person from the author, and not designed yet.
 - **One place for messages**: saved state, live data sources, performance warnings (#262), layer buttons that do not fit on the controller (#614) and readiness report in the status bar; a change that can be undone shows one notice with Undo.

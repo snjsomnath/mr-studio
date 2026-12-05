@@ -83,7 +83,7 @@ export default defineLayer<Params>({
       const shape = sideOf({ ...ctx.params, at: shown }, width, height);
       ctx.reveal.set(shape);
       // Then and now (#349): the second layer inside shows on the other side of the line.
-      ctx.reveal.item(1, ctx.params.split ? otherSide(shape) : undefined);
+      ctx.reveal.member(1, ctx.params.split ? otherSide(shape) : undefined);
 
       const key = ctx.params.cover && !ctx.params.split ? JSON.stringify(shape) : '';
       if (key !== coverKey) {

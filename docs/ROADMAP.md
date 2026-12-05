@@ -129,7 +129,6 @@ The core layers in `packages/layers`, with the issue that made each one:
 | Building lights | `building-lights` | none | lit windows |
 | Trees | `trees` | none | swaying crowns |
 | Table grid | `grid` | none | glowing tile seams (#191) |
-| Map data | `mapdata` | none | a dataset revealed by category |
 | Masterplan | `plan` | none | a plan drawing revealed phase by phase (#193); traced opening, turn to colour, placement by corners (#286), pointing lights a phase (#289) |
 | Magnifier | `lens` | none | a magnifier or an X-ray glass, from the mouse, the controller and phones (#287); a hole in the table (#554), a reveal group's member on top shows inside, the other outside (#606, #1028) |
 | Reveal line | `swipe` | none | a line that reveals the layers inside it on one side (#288); a reveal group's member on top shows inside, the other outside (#606, #1028) |

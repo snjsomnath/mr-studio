@@ -216,7 +216,8 @@ test('own class edges and a middle value (#94)', () => {
 });
 
 test('every motion block reaches its look (#980, #984)', () => {
-  for (const name of Object.keys(MOTION_DEFAULTS)) {
+  // A category reveal changes the look's colours in the recipe player (`revealLook`); it is not a motion of the look.
+  for (const name of Object.keys(MOTION_DEFAULTS).filter((n) => n !== 'reveal')) {
     const motion = motionFor({ motion: [{ id: 'm', block: name, on: 'look', props: {} }] }, 'look');
     assert.equal(Object.keys(motion).length, 1, `${name} is not passed to the look`);
   }
@@ -226,4 +227,20 @@ test('direction wedges load the buildings, so they stop at walls (#1002)', async
   const { needsObstacles } = await import('../src/index.ts');
   assert.equal(needsObstacles({ motion: [], look: [{ id: 'a', block: 'points', data: 'd', props: { direction: 'azimuth' } }] } as never), true);
   assert.equal(needsObstacles({ motion: [], look: [{ id: 'a', block: 'points', data: 'd', props: {} }] } as never), false);
+});
+
+test('a category reveal brings out one category at a time in the legend order, the rest faint (#1032)', async () => {
+  const { revealLook, REVEAL_WAITING, resolvePalette } = await import('../src/index.ts');
+  const palette = resolvePalette(undefined);
+  const look = { id: 'look', block: 'fill', data: 'epc', props: { color: { by: 'energy_class', kind: 'category' } } };
+  const rows = ['C', 'A', 'B', 'A'].map((energy_class) => ({ energy_class }));
+  const none = revealLook(look, rows, palette, 0);
+  assert.deepEqual(none.titles, ['A', 'B', 'C']);
+  assert.equal(none.look, look, 'before the first Next every category shows in full');
+  const one = revealLook(look, rows, palette, 1).look.props!.color as { colors: Record<string, string> };
+  const faint = Math.round(REVEAL_WAITING * 255).toString(16).padStart(2, '0');
+  assert.ok(!one.colors.A!.endsWith(faint) && one.colors.A!.length === 7, 'A is out');
+  assert.ok(one.colors.B!.endsWith(faint) && one.colors.C!.endsWith(faint), 'B and C wait');
+  assert.equal(revealLook(look, rows, palette, 3).look, look, 'after the last every category shows');
+  assert.deepEqual(revealLook({ ...look, props: { color: '#ffffff' } }, rows, palette, 1).titles, [], 'one colour has nothing to reveal');
 });

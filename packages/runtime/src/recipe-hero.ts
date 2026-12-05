@@ -1,11 +1,11 @@
-// A custom layer's hero on the controller (#342). A custom layer has no code of its own, so
+// A blocks layer's hero on the controller (#342). A layer drawn by blocks has no code of its own, so
 // without this the centre of the controller stayed empty while it was open. It shows a small
 // map of the layer's data in the table's look (its colours, over the table's buildings), and
 // for a layer of named points, such as places for the place motions, the places by name, the
 // one the table is showing now marked.
 
 import { css, paintScale, readShapes, siteDataUrl, tableFrame, tablePalette } from '@mrstudio/sdk';
-import type { CustomLayer, GeoJsonCollection, PanelContext, PanelHandlers, Shapes } from '@mrstudio/sdk';
+import type { Recipe, GeoJsonCollection, PanelContext, PanelHandlers, Shapes } from '@mrstudio/sdk';
 
 import { dataUrl, loadData } from './recipe-player.ts';
 
@@ -24,25 +24,25 @@ function nameOf(properties: Props): string | undefined {
   return undefined;
 }
 
-/** True when a custom layer can have this hero: it has data of its own to show. */
-export function hasCustomHero(recipe: CustomLayer | undefined): boolean {
+/** True when a layer drawn by blocks can have this hero: it has data of its own to show. */
+export function hasRecipeHero(recipe: Recipe | undefined): boolean {
   // Things that start and end (#917) have What's on instead: a map of every event this week
   // looked busy while the table showed only what was on at the play head.
   if (recipe?.motion?.some((m) => m.block === 'timeline' && m.props?.end_column)) return false;
   return Boolean(recipe?.data?.some((d) => d.dataset || d.path));
 }
 
-export function customHero(ctx: PanelContext, el: HTMLElement, recipe: () => CustomLayer | undefined): PanelHandlers {
-  el.classList.add('custom-hero');
+export function recipeHero(ctx: PanelContext, el: HTMLElement, recipe: () => Recipe | undefined): PanelHandlers {
+  el.classList.add('recipe-hero');
   const canvas = document.createElement('canvas');
-  canvas.className = 'custom-hero-map';
+  canvas.className = 'recipe-hero-map';
   canvas.setAttribute('aria-hidden', 'true');
   const list = document.createElement('ul');
-  list.className = 'custom-hero-places';
+  list.className = 'recipe-hero-places';
   list.setAttribute('aria-label', ctx.say('Places'));
   list.hidden = true;
   const cell = document.createElement('div');
-  cell.className = 'custom-hero-cell';
+  cell.className = 'recipe-hero-cell';
   cell.append(canvas);
   el.append(cell, list);
 

@@ -1,4 +1,4 @@
-// Custom layers drawn from a recipe (site.md, Custom layers; #38, #95). A recipe's look
+// Layers drawn by blocks, from their recipe (site.md, Layers drawn by blocks; #38, #95). A recipe's look
 // blocks style one dataset each, by geometry: `points`, `lines` or `fill`. Every style
 // property is fixed, or driven by a column (L2); colours are palette slots or `#hex` (C8);
 // sizes are millimetres on the physical table (E5), so a look reads the same on every
@@ -36,7 +36,8 @@ import type { PlaceGlow, PlaceStage } from './place-motions.ts';
 import { hexRgba } from './place-paint.ts';
 import { NETWORK_DEFAULTS, networkData, networkLook, networkPosition } from './networks.ts';
 import type { NetworkInputs, NetworkProps } from './networks.ts';
-import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from './types.ts';
+import type { Recipe, LegendItem, RecipeBlock, SiteInfo } from './types.ts';
+import type * as SiteModel from './site-types.ts';
 import { compileExpression, expression } from './expression.ts';
 import type { ExpressionScope } from './expression.ts';
 import { Spreader } from './spread.ts';
@@ -223,12 +224,14 @@ export const MOTION_DEFAULTS = {
   network: NETWORK_DEFAULTS,
   rays: RAYS_DEFAULTS,
   ambience: AMBIENCE_DEFAULTS,
+  /** Next brings out one category of the look at a time (`revealLook`); it has no props of its own. */
+  reveal: {},
 };
 /** Which motions fit which look (L1: verbs fit the form). */
 export const MOTIONS_FOR: Record<GeometryKind, (keyof typeof MOTION_DEFAULTS)[]> = {
-  points: ['pulse', 'attract', 'gravity', 'timeline', 'place', 'sound', 'network', 'rays'],
-  lines: ['draw-in', 'flow', 'particles', 'timeline'],
-  fill: ['pulse', 'timeline', 'ambience'],
+  points: ['pulse', 'attract', 'gravity', 'timeline', 'place', 'sound', 'network', 'rays', 'reveal'],
+  lines: ['draw-in', 'flow', 'particles', 'timeline', 'reveal'],
+  fill: ['pulse', 'timeline', 'ambience', 'reveal'],
   // A raster look with frames plays through them (#979).
   raster: ['timeline'],
 };
@@ -371,7 +374,7 @@ export interface LookMotion {
 }
 
 /** Whether a recipe needs the buildings as obstacles: rings that stop at walls, rays, or direction wedges, which always stop at walls (#980, #981, #982). */
-export function needsObstacles(recipe: Pick<CustomLayer, 'motion'> & Partial<Pick<CustomLayer, 'look'>>): boolean {
+export function needsObstacles(recipe: Pick<Recipe, 'motion'> & Partial<Pick<Recipe, 'look'>>): boolean {
   if ((recipe.look ?? []).some((l) => l.block === 'points' && Boolean(l.props?.direction))) return true;
   return (recipe.motion ?? []).some((m) => m.block === 'rays' || (m.block === 'pulse' && m.props?.blocked === true));
 }
@@ -1307,7 +1310,7 @@ function soundLook(shapes: Shapes, motion: NonNullable<LookMotion['sound']>, pai
 // ---- Whole recipes ---------------------------------------------------------------------
 
 /** The motion blocks acting on a look block, as compileLook takes them. */
-export function motionFor(recipe: Pick<CustomLayer, 'motion'>, look: string, overrides: Record<string, Record<string, unknown>> = {}): LookMotion {
+export function motionFor(recipe: Pick<Recipe, 'motion'>, look: string, overrides: Record<string, Record<string, unknown>> = {}): LookMotion {
   const motion: LookMotion = {};
   for (const block of recipe.motion ?? []) {
     if (block.on !== look) continue;
@@ -1332,7 +1335,7 @@ export function motionFor(recipe: Pick<CustomLayer, 'motion'>, look: string, ove
  * Control values as overrides of block props: a control whose `bind` is
  * `look.<block>.<prop>` or `motion.<block>.<prop>` sets that prop.
  */
-export function boundOverrides(recipe: Pick<CustomLayer, 'controls'>, params: Record<string, unknown>): { look: Record<string, Record<string, unknown>>; motion: Record<string, Record<string, unknown>> } {
+export function boundOverrides(recipe: Pick<Recipe, 'controls'>, params: Record<string, unknown>): { look: Record<string, Record<string, unknown>>; motion: Record<string, Record<string, unknown>> } {
   const out = { look: {} as Record<string, Record<string, unknown>>, motion: {} as Record<string, Record<string, unknown>> };
   for (const control of recipe.controls ?? []) {
     const [stage, block, prop] = (control.bind ?? '').split('.');
@@ -1354,7 +1357,7 @@ export interface ShapeFilter {
  * `filter.<look>.<column>`. A choice keeps the features with that value (an empty choice keeps
  * all); a slider keeps those at or above its value.
  */
-export function boundFilters(recipe: Pick<CustomLayer, 'controls'>, params: Record<string, unknown>): Record<string, ShapeFilter[]> {
+export function boundFilters(recipe: Pick<Recipe, 'controls'>, params: Record<string, unknown>): Record<string, ShapeFilter[]> {
   const out: Record<string, ShapeFilter[]> = {};
   for (const control of recipe.controls ?? []) {
     const [stage, block, ...rest] = (control.bind ?? '').split('.');
@@ -1367,6 +1370,27 @@ export function boundFilters(recipe: Pick<CustomLayer, 'controls'>, params: Reco
     } else if (value !== undefined && value !== null && value !== '') (out[block] ??= []).push({ column, is: String(value) });
   }
   return out;
+}
+
+/** How strongly a category still to come shows during a category reveal. */
+export const REVEAL_WAITING = 0.18;
+
+/**
+ * A category reveal (the `reveal` motion block, on a look painted by a category column): Next
+ * brings out one category more each time, in the legend's order (energy classes A to G), while
+ * the ones still to come stay faint. Before the first Next, and after the last, every category
+ * shows in full. The look comes back with each category's colour pinned (so no colour moves as
+ * categories come out), and the categories, which are the layer's own steps' titles.
+ */
+export function revealLook(look: RecipeBlock, rows: readonly Record<string, unknown>[], palette: ResolvedPalette, revealed: number): { look: RecipeBlock; titles: string[] } {
+  const paint = look.props?.color as Paint | undefined;
+  if (!paint || typeof paint !== 'object' || paint.kind !== 'category') return { look, titles: [] };
+  const legend = paintScale(paint, rows, palette).legend.filter((row) => row.label !== 'Others');
+  const titles = legend.map((row) => row.label);
+  if (revealed <= 0 || revealed >= titles.length) return { look, titles };
+  const faint = Math.round(REVEAL_WAITING * 255).toString(16).padStart(2, '0');
+  const colors = Object.fromEntries(legend.map((row, i) => [row.label, i < revealed ? row.color : `${row.color}${faint}`]));
+  return { look: { ...look, props: { ...look.props, color: { ...paint, colors } } }, titles };
 }
 
 /** The shapes that pass every rule. The same object when there are no rules, so nothing is copied. */
@@ -1459,4 +1483,35 @@ function legendHeading(block: RecipeBlock): string {
   if (typeof own === 'string' && own.trim()) return own.trim();
   const words = block.id.replace(/[-_]+/g, ' ').trim();
   return words ? words[0]!.toUpperCase() + words.slice(1) : '';
+}
+
+/**
+ * The blocks of a layer drawn by blocks, from a recipe (the builder's working copy, or a
+ * ready-made layer such as Events): its sources become the data ids it draws, and its blocks name
+ * those ids. The card is left out: its words live in the Card tab. Every block list is present,
+ * empty when it has none, so a patch with it replaces the layer's lists whole.
+ */
+export function blocksOf(recipe: Recipe): Required<Pick<SiteModel.Layer, 'draws' | 'look' | 'motion' | 'interaction' | 'controls' | 'legend'>> & Pick<SiteModel.Layer, 'enter' | 'attract'> {
+  const ids = new Map((recipe.data ?? []).map((d) => [d.id, d.dataset ?? d.id]));
+  const rename = (blocks: RecipeBlock[] | undefined) => (blocks ?? []).map((b) => ({ ...b, ...(b.data ? { data: ids.get(b.data) ?? b.data } : {}) }));
+  return {
+    draws: [...new Set(ids.values())],
+    look: rename(recipe.look),
+    motion: rename(recipe.motion),
+    interaction: rename(recipe.interaction),
+    controls: recipe.controls ?? [],
+    legend: recipe.legend ?? [],
+    ...(recipe.enter ? { enter: recipe.enter } : {}),
+    ...(recipe.attract ? { attract: recipe.attract } : {}),
+  };
+}
+
+/** A new layer drawn by blocks, from a recipe: its blocks and its card (name, words, icon). */
+export function layerOf(recipe: Recipe): SiteModel.Layer {
+  const card: SiteModel.Card = { name: recipe.name };
+  if (recipe.description) card.description = recipe.description;
+  if (recipe.icon) card.icon = recipe.icon;
+  const layer: SiteModel.Layer = { card };
+  for (const [key, value] of Object.entries(blocksOf(recipe))) if (!Array.isArray(value) || value.length) (layer as Record<string, unknown>)[key] = value;
+  return layer;
 }

@@ -6,7 +6,7 @@ rebuilding ECOM and Cultural Gravity from them.
 
 Everything here is in `@mrstudio/sdk` under `packages/sdk/src/blocks/`, is plain TypeScript with no
 map library and no DOM (except `canvasSurface`), and is covered by `packages/sdk/test/blocks.test.ts`.
-Layers and custom layers (the layer builder) put them together. The building blocks demo layer
+Layers (the layer builder) put them together. The building blocks demo layer
 that first showed them was removed in #739; its two scenes live on in the history of
 `packages/layers/blocks-demo`.
 
@@ -84,7 +84,7 @@ constant or a function of the shape, which is how data drives the picture. Block
 | Rings | `drawRings`, `drawGlow` | Rings travelling outward or inward, or rippling in place; a soft catchment disc |
 | Travelling lights | `pathHeads`, `drawDots` | Lights along lines as a pure function of time, by period or by speed, any number per line |
 | Place motions | `PLACE_MOTIONS`, `placeData` | 22 motions for places (place-motions.ts) on the place data standard (places.ts): weight, activity over time, flows, links. Each has knobs, a ? help setup and draws in design units of 1.25 table mm. Plus seven event effects (#830, event-effects.ts): concert light, paint and colour, snow and Santa, crowd wave, festoon lights, tour travellers, and Each kind its own. They play within a venue's reach and follow the look's Time motion with start and end (prelude, start moment, wind-down); on points without times each place plays them in turn |
-| Test data | `TEST_DATA`, `makeTestData` | Random points, places (with activity, flows and links tables), lines or areas inside a table's extent, with columns to style by (test-data.ts). The New custom layer dialog offers them (#308) |
+| Test data | `TEST_DATA`, `makeTestData` | Random points, places (with activity, flows and links tables), lines or areas inside a table's extent, with columns to style by (test-data.ts). The New layer dialog offers them (#308) |
 | Street network | `StreetNetwork` | Lines snapped into a graph; shortest routes (`route`), a tree of routes to one place (`treeTo`, `follow`) and the nodes that reach it. Crowds walk the streets, not across buildings (M8) |
 | Particles | `Swarm`, `pullTowards`, `gravity`, `followField`, `pickWeighted`, `aroundRing`, `particleAlpha` | A crowd that is spawned, steered and retired. Steering is pluggable: to a target, by the pull of all attractors, or along any field |
 | Raster look with Dig | `rasterProps`, `rasterPicture`, `rasterSample` (raster-look.ts) | A GeoTIFF of values (soil depth, rock surface) coloured by value with the palette's ramps; `hide_below` and `hide_above` cut the ground away, a glowing line is traced along the cut (`contourLines`, `cutStrokes`, #1019), and a slider bound to `look.<id>.hide_below` is the Dig (#601) |
@@ -165,7 +165,7 @@ does now.
 
 ### Reveals, table pads and drawings (#286-#289)
 
-- **`reveal.ts`**: the shapes a revealing layer shows its items through (`RevealShape`: a circle, one
+- **`reveal.ts`**: the shapes a reveal's drawing shows the reveal's members through (`RevealShape`: a circle, one
   side of a line, nowhere) and `revealPath`, `revealPolygon`, `revealContains`, `revealUniform` to draw,
   clip and test with them, and `otherSide` for the second map of a then-and-now line (#349). The
   runtime does the clipping (docs/contracts/layer.md, Reveals).
@@ -222,7 +222,7 @@ composition. Old line counts are from `main`.
 | Grid and battery rings, outward when giving, inward when taking, each against its own busiest hour | `nodePulse` + `drawRings` |
 | Node icons with gauge fill steps | `drawSpots`; pictograms from `ICONS`/`fillIcon` (marks.ts) |
 | The table's clock, an hour every few seconds, scrubbed from the controller | `Clock`, ticked in `ctx.onFrame`, seeked from the `hour` control |
-| All of the above without code: buildings and nodes, flows by hour, rings, the battery gauge, the clock | A custom layer's `network` motion (#280, networks.ts): nodes from the look's points, `links` and `series` CSVs (or a list of flows held on each link, such as `flow_hourly`, #373), links routed along `streets`, Play and Time on the controller |
+| All of the above without code: buildings and nodes, flows by hour, rings, the battery gauge, the clock | A blocks layer's `network` motion (#280, networks.ts): nodes from the look's points, `links` and `series` CSVs (or a list of flows held on each link, such as `flow_hourly`, #373), links routed along `streets`, Play and Time on the controller |
 | Introduction: lines arrive one at a time, captions, held hours | `Sequence` + `stagger` feeding `reveal` on `drawPaths` |
 | Timeline strip with day and night | `timeline(clock)` published; drawn by the dashboard's timeline widget |
 | Bottom ribbon: demand, solar, battery, grid, share bar | `stat`, `bars`, `shares` published; drawn by dashboard widgets |

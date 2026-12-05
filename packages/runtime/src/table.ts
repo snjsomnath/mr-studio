@@ -43,7 +43,7 @@ export class TableView {
   private calibrated: boolean;
   /** What each layer has drawn, so its intensity can be applied to all of it. */
   private drawn = new Map<string, Drawn>();
-  /** Layers whose drawing is clipped to a revealing layer's shape (#287): the items of a Magnifier or a Reveal line. */
+  /** Layers whose drawing is clipped to a revealing layer's shape (#287): the members of a Magnifier's or a Reveal line's reveal. */
   private clippable = new Set<string>();
   /** The shape each clipped layer shows through; absent shows everything. */
   private clips = new Map<string, RevealShape>();
