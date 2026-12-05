@@ -703,8 +703,9 @@ body[data-role='phone'] .control-presets > * {
 .entity-badge {
   flex: 0 0 auto;
   display: grid;
-  place-items: center;
+  justify-content: center;
   align-content: center;
+  text-align: center;
   width: 5.5rem;
   min-height: 5.5rem;
   padding: 0.375rem;
@@ -763,11 +764,14 @@ body[data-role='phone'] .control-presets > * {
 }
 
 .entity-compare-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem;
   font-size: 1.0625rem;
+}
+
+.entity-compare-top > * {
+  align-self: baseline;
 }
 
 .entity-compare-label {
