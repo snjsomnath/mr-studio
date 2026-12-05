@@ -62,6 +62,9 @@ impl Hub {
                     Value::Null => None,
                     value => Some(serde_json::from_value(value.clone()).map_err(|e| format!("palette: {e}"))?),
                 };
+                if let Some((name, lo, hi)) = palette.as_ref().and_then(|p| p.variant_problems().into_iter().next()) {
+                    return Err(format!("palette.{name}: a number from {lo} to {hi}"));
+                }
                 let value = palette.as_ref().map(serde_json::to_value).transpose().map_err(|e| format!("palette: {e}"))?;
                 self.saving_later(who, "Changed the palette", vec![("palette", value)])?;
                 self.info.write().palette = palette.clone();
@@ -221,6 +224,9 @@ mod tests {
         assert_eq!(hub.site().palette.unwrap().slots["accent"], "#ff8800");
         assert_eq!(Site::load(&hub.site.dir).unwrap().manifest.palette.unwrap().set.as_deref(), Some("night"));
         assert!(dev("palette.set", json!({ "palette": { "slots": { "accent": "orange" } } })).is_err());
+        // The table style's variants (Design › Table styles) are kept within their limits.
+        dev("palette.set", json!({ "palette": { "set": "quiet", "lines": 0.75, "pace": 0.7 } })).unwrap();
+        assert!(dev("palette.set", json!({ "palette": { "glow": 5 } })).is_err());
         dev("palette.set", json!({ "palette": null })).unwrap();
         assert!(Site::load(&hub.site.dir).unwrap().manifest.palette.is_none());
     }

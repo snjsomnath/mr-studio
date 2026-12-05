@@ -1,17 +1,33 @@
 /** The Look tab of the layer builder (#542, from builder.ts): a card per look, with its colour, size, shape and legend. */
-import { CATEGORY_SCHEMES, LOOK_DEFAULTS, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, schemeFor, paintScale, rasterSample } from '@mrstudio/sdk';
-import type { GeometryKind, Paint, RecipeBlock, Size } from '@mrstudio/sdk';
+import { CATEGORY_SCHEMES, STYLED_PROPS, guessDataKind, looksFor, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, schemeFor, paintScale, rasterSample } from '@mrstudio/sdk';
+import type { DataClues, GeometryKind, LookPreset, Paint, Recipe, RecipeBlock, Size } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { mediaItems } from '../media.ts';
 import { addDrawingButton } from './drawing-add.ts';
 import { icon } from './icons.ts';
 import { middleInput, stopsInput } from './number-inputs.ts';
-import { KIND_ICON, KIND_LABEL, PRESETS, SHAPE_LABEL, SHAPE_SVG, button, colourPicker, field, formatValue, niceStep, round3, segmented, slider, swatches, toggle } from './builder.ts';
+import { KIND_ICON, KIND_LABEL, SHAPE_LABEL, SHAPE_SVG, button, colourPicker, field, formatValue, lookBlock, niceStep, round3, segmented, slider, swatches, toggle } from './builder.ts';
+import { lookGallery, styleLine } from './look-gallery.ts';
 import type { BuilderContext } from './builder.ts';
 
 /** Draws the tab for the builder in `b`. */
 export function buildLookTab(b: BuilderContext): HTMLElement[] {
-  const { recipe, palette, save, shapes, rasterField, legendBox, drawLegend, show } = b;
+  const { recipe, palette, save, shapes, rasterField, legendBox, drawLegend, show, host, id } = b;
+  /** The look block with `preset` in place of its look, and the motion that look brings in place of its own. */
+  const withLook = (target: Recipe, block: RecipeBlock, preset: LookPreset, columns: { name: string; kind: 'number' | 'category' }[]): void => {
+    const made = lookBlock(preset, block.id, block.data ?? '', columns);
+    const own = target.look!.find((l) => l.id === block.id)!;
+    own.block = preset.block;
+    own.props = made.look.props;
+    target.motion = (target.motion ?? []).filter((m) => m.on !== block.id);
+    if (made.motion) target.motion.push(made.motion);
+  };
+  /** What the data says about itself, for the looks that fit it. */
+  const cluesOf = (block: RecipeBlock, columns: { name: string; kind: 'number' | 'category' }[], range?: [number, number]): DataClues => {
+    const data = recipe.data!.find((d) => d.id === block.data);
+    const name = [data?.dataset ?? '', data?.path ?? '', recipe.name ?? ''].join(' ');
+    return { name, block: block.block as GeometryKind, columns, ...(range ? { range } : {}), ...(block.props?.unit ? { unit: String(block.props.unit) } : {}) };
+  };
   // -- Look
   const lookTab = (): HTMLElement[] => {
     const nodes: HTMLElement[] = [];
@@ -45,9 +61,11 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
       if (kinds.length > 1) {
         kindRow.append(
           segmented(kinds.map((k) => [k, KIND_LABEL[k]] as const), block.block as GeometryKind, (k) => {
-            block.block = k;
-            block.props = { ...LOOK_DEFAULTS[k], ...PRESETS[k][0]!.props };
-            recipe.motion = recipe.motion!.filter((m) => m.on !== block.id);
+            // Drawn as another geometry: the first look for that geometry and this kind of data.
+            const rowsOf = s ? (k === 'points' ? s.spots : k === 'lines' ? s.paths : s.areas).map((x) => x.properties) : [];
+            const columns = profileColumns(rowsOf);
+            const clues = { ...cluesOf(block, columns), block: k };
+            withLook(recipe, block, looksFor(k, guessDataKind(clues)).fits[0] ?? looksFor(k).fits[0]!, columns);
             save();
             show('look');
           }, 'Draw as'),
@@ -61,24 +79,51 @@ export function buildLookTab(b: BuilderContext): HTMLElement[] {
 
   const lookFields = (block: RecipeBlock, props: Record<string, any>, columns: { name: string; kind: 'number' | 'category' }[], rows: readonly Record<string, unknown>[] = [], range?: [number, number]): HTMLElement[] => {
     const kind = block.block as GeometryKind;
+    // A style prop changed by hand: the look is drawn exactly as set from now on (Design › Table styles).
     const set = (key: string, value: unknown) => {
       props[key] = value;
+      if (STYLED_PROPS.includes(key) && props.own_style !== true) {
+        props.own_style = true;
+        status.replaceWith((status = drawStatus()));
+      }
       save();
     };
-    const nodes: HTMLElement[] = [];
-    const presets = el('div', 'lb-presets');
-    for (const preset of PRESETS[kind]) {
-      const b = button('lb-preset', preset.name);
-      b.addEventListener('click', () => {
-        block.props = { ...LOOK_DEFAULTS[kind], ...preset.props };
-        recipe.motion = recipe.motion!.filter((m) => m.on !== block.id);
-        if (preset.motion) recipe.motion!.push({ id: `${block.id}-${preset.motion.block}`, block: preset.motion.block, on: block.id, props: { ...preset.motion.props } });
+    const drawStatus = () =>
+      styleLine(block, palette(), rows, () => {
+        delete props.own_style;
         save();
         show('look');
       });
-      presets.append(b);
-    }
-    nodes.push(presets);
+    let status = drawStatus();
+    // Another table style picked: the line names the new one (and stops listening once the pane is gone).
+    const stop = host.store.onCatalog((layer) => {
+      if (!status.isConnected) return stop();
+      if (layer === '' && !host.store.previewing) status.replaceWith((status = drawStatus()));
+    });
+    const nodes: HTMLElement[] = [];
+    const typed = columns.map((c) => ({ name: c.name, kind: c.kind }));
+    // The Look gallery: hover shows a look on the map at once (this page only), a click keeps it.
+    nodes.push(
+      lookGallery({
+        block,
+        clues: cluesOf(block, typed, range),
+        columns: typed,
+        palette: palette(),
+        preview: (preset) => {
+          if (!preset) return host.store.previewRecipe(id, null);
+          const tried = structuredClone(recipe);
+          withLook(tried, block, preset, typed);
+          host.store.previewRecipe(id, tried);
+        },
+        pick: (preset) => {
+          withLook(recipe, block, preset, typed);
+          host.store.previewRecipe(id, structuredClone(recipe));
+          save();
+          show('look');
+        },
+      }),
+      status,
+    );
     nodes.push(paintField('Colour', props.color as Paint, (paint) => set('color', paint), columns, rows));
     if (kind === 'points') {
       // The mark (#95): a plain shape, or a pictogram on a dark disc.

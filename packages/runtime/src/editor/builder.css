@@ -130,24 +130,76 @@
   margin-bottom: 8px;
 }
 
-.lb-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 8px;
+/* The Look gallery (Format › Look): looks for the data's kind first, hover shows one on the map. */
+.lb-gallery {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
 }
 
-.ed .lb-preset {
-  padding: 3px 8px;
+.lb-gallery h4 {
+  margin: 0;
+}
+
+.lb-looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px;
+}
+
+.ed .lb-look {
+  display: grid;
+  gap: 3px;
+  padding: 3px 3px 5px;
   border: 1px solid var(--ed-line);
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--ed-panel);
   font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
 }
 
-.ed .lb-preset:hover {
+.lb-look svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.ed .lb-look:hover,
+.ed .lb-look:focus-visible {
   border-color: var(--ed-accent);
   color: var(--ed-accent);
+}
+
+.ed .lb-look[aria-pressed='true'] {
+  border-color: var(--ed-accent);
+  box-shadow: 0 0 0 1px var(--ed-accent);
+  font-weight: 600;
+}
+
+.lb-more-looks summary {
+  font-size: 12px;
+  color: var(--ed-text-2);
+  cursor: pointer;
+  margin: 2px 0 6px;
+}
+
+.lb-style-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.lb-style-follows {
+  color: #127a4a;
+}
+
+.lb-style-own {
+  color: var(--ed-text-2);
 }
 
 .lb-slider {
@@ -659,7 +711,9 @@
   color: var(--ed-muted, #667);
 }
 
-.lb-interaction .lb-hint {
+.lb-interaction .lb-hint,
+.lb-gallery .lb-hint,
+.lb-style-line .lb-hint {
   margin-left: 0;
 }
 

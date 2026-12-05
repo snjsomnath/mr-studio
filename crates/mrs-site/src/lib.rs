@@ -275,6 +275,9 @@ impl Site {
                     ));
                 }
             }
+            for (name, lo, hi) in palette.variant_problems() {
+                out.push(format!("palette.{name}: a number from {lo} to {hi}"));
+            }
         }
         out.extend(self.model_problems());
         out.extend(self.service_problems());

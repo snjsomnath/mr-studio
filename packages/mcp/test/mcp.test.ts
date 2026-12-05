@@ -471,6 +471,17 @@ describe('server over stdio', () => {
     // #985: a column the data does not have is warned, with the near name.
     const miswritten = await call(client, 'design_look', { site: 'tasks-863', id: 'zones-typo', place: false, layer: { card: { name: 'Land use typo' }, draws: ['zones'], look: [{ id: 'f', block: 'fill', data: 'zones', props: { color: { by: 'Use', kind: 'category' } } }] } });
     assert.match(miswritten.text, /no column 'Use' \(did you mean 'use'\?\)/, miswritten.text);
+    // A standard look by name (Format › Look's gallery): its props, its column from the data, and the table style.
+    const styled = await call(client, 'design_look', { site: 'tasks-863', id: 'zones-look', place: false, layer: { card: { name: 'Zones' }, draws: ['zones'], look: [{ id: 'f', data: 'zones', preset: 'by-category', props: { opacity: 0.4 } }] } });
+    assert.equal(styled.isError, false, styled.text);
+    const stored = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8')).layers['zones-look'].look[0];
+    assert.equal(stored.block, 'fill');
+    assert.deepEqual(stored.props.color, { by: 'use', kind: 'category' });
+    assert.equal(stored.props.opacity, 0.4, 'props given win over the look');
+    assert.equal(stored.props.preset, 'by-category');
+    assert.match((await call(client, 'design_look', { site: 'tasks-863', id: 'zones-bad', place: false, layer: { draws: ['zones'], look: [{ id: 'f', data: 'zones', preset: 'signl' }] } })).text, /no look 'signl'/);
+    assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { palette: { set: 'quiet', lines: 1.4 } } })).isError, false);
+    assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { palette: { glow: 7 } } })).isError, true, 'a variant past its limit is refused');
     assert.equal((await call(client, 'check_table', { site: 'tasks-863' })).isError, false);
     // #858: near misses get a "did you mean", readiness hints name the tool call, failed saves say so.
     const typo = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'sunlite' });

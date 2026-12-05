@@ -10,7 +10,7 @@
 import type { CommandId } from './commands-list.ts';
 
 /** A piece of a ribbon group the editor draws itself: a gallery or a list that changes with the table. */
-export type WidgetId = 'themes' | 'help.guides' | 'help.news' | 'help.diagnostics';
+export type WidgetId = 'themes' | 'table.styles' | 'table.variants' | 'help.guides' | 'help.news' | 'help.diagnostics';
 
 /** One thing in a group: a command, large (icon over its name) or small (three to a column), or a widget. */
 export type LayoutItem = CommandId | { command: CommandId; large?: boolean } | { widget: WidgetId };
@@ -73,11 +73,14 @@ export const RIBBON: LayoutTab[] = [
   {
     id: 'design',
     label: 'Design',
-    tip: 'How the controller looks, the map’s colours, and the table’s size, place and welcome',
+    tip: 'The table style every look follows, how the controller looks, and the table’s size, place and welcome',
     groups: [
+      // Themes and Variants, as PowerPoint's Design tab: a style, then its lines, glow, backdrop and pace.
+      { name: 'Table styles', items: [{ widget: 'table.styles' }], keep: true },
+      { name: 'Variants', items: [{ widget: 'table.variants' }, 'map.palette'], keep: true },
       { name: 'Controller theme', items: [{ widget: 'themes' }] },
       { name: 'Controller', items: ['buttons.icons', 'buttons.labelled', 'dialog.pages'] },
-      { name: 'Map', items: [large('map.basemap'), large('map.palette')] },
+      { name: 'Map', items: [large('map.basemap')] },
       { name: 'Table', items: ['dialog.place', 'dialog.welcome', 'dialog.starters'], keep: true },
     ],
   },

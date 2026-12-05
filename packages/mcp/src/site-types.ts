@@ -584,12 +584,22 @@ export interface Label {
   side?: ButtonSide | null;
 }
 
-/** The table's palette: one of the built-in sets the SDK knows (`night` when missing) and
- * the slots this table overrides, by slot name, as `#rrggbb`. Layers
- * refer to slots (`@accent`, `@cat3`), so changing the palette recolours them all. */
+/** The table style (Design › Table styles): one of the built-in sets the SDK knows (`night`
+ * when missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's
+ * variants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so
+ * changing the palette recolours them all; every look that follows the style takes the
+ * variants (`packages/sdk/src/table-style.ts`). */
 export interface Palette {
   set?: string | null;
   slots?: Record<string, string>;
+  /** Line widths, point sizes and outlines, a factor from 0.5 to 2. */
+  lines?: number | null;
+  /** Glows, a factor from 0 (none) to 2. */
+  glow?: number | null;
+  /** How far Base dims while a layer is open, 0 (not at all) to 0.8. */
+  backdrop?: number | null;
+  /** How fast things move, a factor from 0.5 to 2. */
+  pace?: number | null;
 }
 
 /** One outside service (#278). Exactly one of `run` and `url`. Contract in docs/contracts/site.md. */

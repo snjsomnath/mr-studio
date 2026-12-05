@@ -469,7 +469,8 @@ export class Editor {
     });
     // A layer drawn by blocks was saved or removed: it is offered on the ribbon (the builder in the inspector keeps its own copy).
     store.onCatalog(() => {
-      if (!this.wizard) renderRibbon(this, this.instances());
+      // A look or a style tried on hover changes the map only; the ribbon under the pointer stays.
+      if (!this.wizard && !store.previewing) renderRibbon(this, this.instances());
     });
     // A button that moved, was renamed or hidden can come after the scene event: the list follows it.
     const buttons = new Map(Object.entries(store.state.layers).map(([id, state]) => [id, JSON.stringify(state.button ?? {})]));
