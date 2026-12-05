@@ -49,6 +49,16 @@ impl Hub {
         let summary = match method {
             "layer.create" => {
                 let layer: Layer = parse(p, "layer")?;
+                if let Some(package) = &layer.package {
+                    let catalog = self.catalog();
+                    let def = catalog
+                        .iter()
+                        .find(|d| &d.source == package)
+                        .ok_or_else(|| format!("there is no layer package '{package}'"))?;
+                    if let Some(name) = def.missing_data(&self.info.read().data).map_err(|e| e.to_string())? {
+                        return Err(format!("this site has no '{name}' dataset, which the layer needs"));
+                    }
+                }
                 let at: Option<At> = optional(p, "at")?;
                 let place: Place = optional(p, "place")?.unwrap_or_default();
                 let (id, summary) = edit::layer_create(&mut model, p["id"].as_str(), layer, at, place)?;
@@ -105,7 +115,7 @@ impl Hub {
             }
             other => return Err(format!("unknown method '{other}'")),
         };
-        let changes = Site::model_keys(&model)?;
+        let changes = Site::changed_keys(&inner.model, &model)?;
         self.saving_later(who, summary, changes)?;
         self.play(inner, model).map_err(|e| format!("{e:#}"))?;
         Ok(answer)

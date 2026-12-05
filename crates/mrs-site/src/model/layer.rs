@@ -181,6 +181,23 @@ impl Card {
         if self.icon.as_deref().is_some_and(|icon| !crate::is_instance_id(icon)) {
             return Some("an icon is a name in lowercase letters, digits and dashes".into());
         }
+        use crate::LayerButton as B;
+        if length(&self.description) > B::MAX_DESCRIPTION {
+            return Some(format!("a description is at most {} characters", B::MAX_DESCRIPTION));
+        }
+        if self.info.len() > B::MAX_INFO {
+            return Some(format!("How this works has at most {} boxes", B::MAX_INFO));
+        }
+        for info in &self.info {
+            let title = info.title.trim().chars().count();
+            if title == 0 || title > B::MAX_INFO_TITLE {
+                return Some(format!("a How this works heading is 1 to {} characters", B::MAX_INFO_TITLE));
+            }
+            let text = info.text.trim().chars().count();
+            if text == 0 || text > B::MAX_INFO_TEXT {
+                return Some(format!("a How this works box holds 1 to {} characters", B::MAX_INFO_TEXT));
+            }
+        }
         None
     }
 }

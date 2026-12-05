@@ -65,9 +65,23 @@ impl Hub {
     /// shows it, it leaves the group.
     pub(super) fn switch_layer(&self, inner: &mut Inner, at: usize, active: bool) {
         if active {
+            // Opened from its own button, a layer a group shows leaves the group, with its own settings back.
+            if inner.scene[at].state.by.is_some() {
+                let def = &self.catalog()[inner.scene[at].def];
+                let mut params = def.defaults();
+                params.extend(def.validate(&inner.scene[at].saved.params, false).unwrap_or_default());
+                inner.scene[at].state.params = params;
+            }
             self.open_layer(inner, at, None, &Place::default());
         } else {
             self.close_layer(inner, at);
+            // Closed by a person, a layer of At rest goes off too, until Reset.
+            if inner.scene[at].state.active {
+                let instance = &mut inner.scene[at];
+                instance.state.active = false;
+                instance.state.step = None;
+                self.emit_layer(&instance.id, &instance.state);
+            }
         }
     }
 
@@ -144,7 +158,7 @@ impl Hub {
         let place = inner.groups[g].state.places[k].clone();
         if let Ok(at) = inner.position(&r) {
             let instance = &inner.scene[at];
-            // Drawn once: a layer on at rest, or open on its own, is not taken over.
+            // Drawn once: a layer on at rest is not taken over; one open on its own joins the group.
             if instance.state.active && instance.state.by.as_deref() != Some(gid.as_str()) && instance.state.rest.is_some() {
                 return;
             }

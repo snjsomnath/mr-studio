@@ -482,6 +482,16 @@ impl Site {
             .collect())
     }
 
+    /// The keys of `model_keys` whose value differs between `before` and `after`: what an edit
+    /// changed, so a save never writes back a key it did not touch.
+    pub fn changed_keys(
+        before: &SiteManifest,
+        after: &SiteManifest,
+    ) -> Result<Vec<(&'static str, Option<serde_json::Value>)>, String> {
+        let old = Self::model_keys(before)?;
+        Ok(Self::model_keys(after)?.into_iter().zip(old).filter(|(new, old)| new.1 != old.1).map(|(new, _)| new).collect())
+    }
+
     /// The library (`data`) as site.json has it now, with its web feeds replaced by `feeds` (#820).
     pub fn data_with_feeds(&self, feeds: &BTreeMap<String, Feed>) -> Result<Option<serde_json::Value>, SiteError> {
         let manifest: SiteManifest = serde_json::from_value(self.read_document()?).map_err(|e| self.parse_error(e))?;

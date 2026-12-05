@@ -520,16 +520,9 @@
           ],
           "description": "How the projected table opens when it starts and after the controller's Reset: the place\nbuilding itself from its streets, buildings and trees (the default, #697), the layers fading\nin one after another, or the zoom in from the city around it (#446)."
         },
-        "intro_sound": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/IntroSound"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The music the opening plays on the table's speakers (#784): the grand reveal (the default),\na startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`."
+        "sound": {
+          "$ref": "#/$defs/TableSound",
+          "description": "The table's mix (docs/authoring-model.md, Sound): master volume, the opening's music,\nquiet when idle, and how far At rest sounds duck while something is open."
         },
         "intro_length": {
           "anyOf": [
@@ -696,6 +689,48 @@
         }
       ],
       "description": "The projected table's opening (present.md, Opening)."
+    },
+    "TableSound": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "volume": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Master volume of every layer's sound, 0 to 1. Default 1.",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "intro": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntroSound"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,\nor a sunrise of two chords. Its volume is `display.sounds`."
+        },
+        "quiet_when_idle": {
+          "type": "boolean",
+          "description": "At rest sounds go silent while the table is idle: since it went home, nobody has opened anything."
+        },
+        "duck": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "How loud At rest sounds stay while something is open, 0 to 1. Default 0.25.",
+          "minimum": 0.0,
+          "maximum": 1.0
+        }
+      },
+      "description": "The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent."
     },
     "IntroSound": {
       "oneOf": [
@@ -1307,33 +1342,53 @@
           },
           "description": "Ids of the controls the controller and phones leave out."
         },
-        "parent": {
+        "by": {
           "type": [
             "string",
             "null"
           ],
-          "description": "For an item: the layer it belongs to. It has no button and comes on with that layer."
+          "description": "The group showing it now (a set, a reveal or a slideshow). Absent while it shows on its own."
         },
-        "stack": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint8",
-          "minimum": 0,
-          "maximum": 255,
-          "description": "For an item of a revealing layer (#606): 1 the surface stack, 2 (or none) the stack underneath."
+        "place": {
+          "$ref": "#/$defs/Place",
+          "description": "The settings of the place it shows in now: opacity, volume."
         },
-        "steps": {
+        "rest": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Steps"
+              "$ref": "#/$defs/Rest"
             },
             {
               "type": "null"
             }
           ],
-          "description": "How Next moves through the layer, and a sequence's steps, as site.json has them."
+          "description": "Where it sits at rest: in Base (`base`) or At rest (`at_rest`). It has no button there."
+        },
+        "top": {
+          "type": "boolean",
+          "description": "It is in the controller's list."
+        },
+        "shape_of": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The drawing of a reveal (its line or lens): that reveal's id."
+        },
+        "covers_map": {
+          "type": "boolean",
+          "description": "It covers the whole table: Base hides under it."
+        },
+        "sound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sound"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it plays (its Sound tab)."
         },
         "step": {
           "anyOf": [
@@ -1344,18 +1399,7 @@
               "type": "null"
             }
           ],
-          "description": "Where Next is, while the layer is on: a sequence's current step, or the sub-steps a\nlayer reported (`layer.substeps`)."
-        },
-        "shown_by": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "For the layer a sequence is showing as its current step: that sequence."
-        },
-        "rest": {
-          "type": "boolean",
-          "description": "Part of the map at rest although its package is not a base or ambient layer: a layer\nof the scene that site.json starts on and gives no button, such as a Map data layer\ncolouring the streets (#204). It has no button on the controller and stays on while\nthe button layers open and close."
+          "description": "Where Next is in the layer's own steps (a masterplan's phases), while it is on."
         },
         "selection": {
           "description": "The entity picked on the table or the controller (#279): `{ set, id }`. Cleared when the layer goes off."
@@ -1533,37 +1577,32 @@
       ],
       "description": "One box of a layer's \"How this works\" (#1024): a heading and plain text, where links and\nDOIs become links."
     },
-    "Steps": {
+    "Place": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StepMode"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "loop": {
+        "on": {
           "type": [
             "boolean",
             "null"
           ],
-          "description": "After the last step, back to the first."
+          "description": "In a set, Base or At rest: whether it starts on. Default on."
         },
-        "reveal": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Reveal"
-            },
-            {
-              "type": "null"
-            }
+        "opacity": {
+          "type": [
+            "number",
+            "null"
           ],
-          "description": "What Next does when a step's sub-steps (category reveals, staged builds) are done."
+          "format": "double",
+          "description": "In a set: how opaque a supporting layer is, 0 to 1."
+        },
+        "seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "In a slideshow: how long it stays up when the slideshow runs on a timer."
         },
         "transition": {
           "anyOf": [
@@ -1574,32 +1613,60 @@
               "type": "null"
             }
           ],
-          "description": "How a sequence goes from one step to the next, unless a step says otherwise (#43)."
+          "description": "In a slideshow: how it comes in, unless the slideshow says otherwise."
         },
         "transition_s": {
           "type": [
             "number",
             "null"
           ],
-          "format": "double",
-          "description": "How long that transition takes."
+          "format": "double"
         },
-        "sequence": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/SequenceStep"
-          },
-          "description": "The steps of a sequence: other instances shown one after another. Only for layers\nwhose layer.json says `\"sequence\": true`, such as the slideshow."
+        "then": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reveal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "In a slideshow: what Next does after its own steps, unless the slideshow says otherwise."
+        },
+        "volume": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "How loud its sound plays here, 0 to 1."
+        },
+        "time": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TableTime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "In a slideshow: the table time it sets as it comes in (a slide at nine in the morning)."
+        },
+        "switchable": {
+          "type": "boolean",
+          "description": "In a set: visitors may switch it on and off from their phones."
         }
       },
-      "description": "How Next moves through a layer (`docs/contracts/present.md`, Steps)."
+      "description": "Settings that belong to where an item sits, never to the item."
     },
-    "StepMode": {
+    "StepTransition": {
       "type": "string",
       "enum": [
-        "manual",
-        "timed"
-      ]
+        "cut",
+        "fade",
+        "dip"
+      ],
+      "description": "How a sequence goes from one step to the next (#43). `Fade` cross-fades the two layers;\n`Dip` fades the old one out to the empty map, then the new one in."
     },
     "Reveal": {
       "oneOf": [
@@ -1615,95 +1682,152 @@
         }
       ]
     },
-    "StepTransition": {
-      "type": "string",
-      "enum": [
-        "cut",
-        "fade",
-        "dip"
-      ],
-      "description": "How a sequence goes from one step to the next (#43). `Fade` cross-fades the two layers;\n`Dip` fades the old one out to the empty map, then the new one in."
-    },
-    "SequenceStep": {
+    "TableTime": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "layer": {
-          "type": "string",
-          "description": "The instance id this step shows."
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`YYYY-MM-DD`.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
-        "params": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Params the instance takes for this step only, such as another hour of the day."
-        },
-        "duration_s": {
+        "hour": {
           "type": [
             "number",
             "null"
           ],
           "format": "double",
-          "description": "How long the step stays in timed mode."
+          "description": "Hours from midnight in the table's time zone, 0 to 24.",
+          "minimum": 0.0,
+          "maximum": 24.0
+        }
+      },
+      "description": "The table's time: its date and hour, which layers with a date or hour clock follow."
+    },
+    "Rest": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "base",
+          "description": "Under everything, always (the base map)."
         },
-        "transition": {
+        {
+          "type": "string",
+          "const": "at_rest",
+          "description": "Plays while the table is idle and steps aside when anything opens."
+        }
+      ],
+      "description": "Where a layer sits at rest."
+    },
+    "Sound": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "play": {
+          "$ref": "#/$defs/SoundPlay"
+        },
+        "when": {
           "anyOf": [
             {
-              "$ref": "#/$defs/StepTransition"
+              "$ref": "#/$defs/SoundWhen"
             },
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "When it plays. Default `showing`."
         },
-        "transition_s": {
+        "volume": {
           "type": [
             "number",
             "null"
           ],
-          "format": "double"
+          "format": "double",
+          "description": "0 to 1. Default 0.6.",
+          "minimum": 0.0,
+          "maximum": 1.0
         },
-        "next": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Reveal"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Overrides the sequence's `reveal` for this step."
-        },
-        "title": {
+        "reach_m": {
           "type": [
-            "string",
+            "number",
             "null"
           ],
-          "description": "For the controller's info strip. The table never shows them."
-        },
-        "description": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "source": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "notes": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "What the guide says at this step (#98). Shown on the guide's phone and in the editor,\nnever on the table or the visitors' controller."
+          "format": "double",
+          "description": "For point sounds: how far from a point it is heard, in metres."
         }
       },
       "required": [
-        "layer"
+        "play"
       ],
-      "description": "One step of a sequence. It shows another instance: a layer of the scene (which keeps its\nown button) or one of the sequence's own items (which exist only inside it)."
+      "description": "A layer's sound. The table plays a file itself; a column or built-in is played by the layer's code."
+    },
+    "SoundPlay": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "column"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "builtin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "builtin"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "What a layer plays: a sound file (a path in the table, `data/sounds/…`), a column of the data\nit draws naming a file per feature, or a built-in sound of its package."
+    },
+    "SoundWhen": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "showing",
+          "description": "Loops while the layer shows."
+        },
+        {
+          "type": "string",
+          "const": "value",
+          "description": "Loops while it shows, as loud as the layer's values say (the wind's speed, the rain)."
+        },
+        {
+          "type": "string",
+          "const": "motion",
+          "description": "A feature's sound plays on a motion event."
+        },
+        {
+          "type": "string",
+          "const": "tap",
+          "description": "A feature's sound plays when it is tapped."
+        }
+      ]
     },
     "StepState": {
       "type": "object",
@@ -1718,44 +1842,16 @@
           "format": "uint",
           "minimum": 0
         },
-        "sub": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SubSteps"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "playing": {
           "type": "boolean",
-          "description": "Moving on by itself: timed mode, or sub-steps played one after another."
-        },
-        "title": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "description": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "source": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "Played one after another by themselves."
         },
         "titles": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "For sub-steps: what each one is called, for the controller's legend."
+          "description": "What each step is called, for the controller's legend."
         }
       },
       "required": [
@@ -1763,26 +1859,7 @@
         "count",
         "playing"
       ],
-      "description": "Where Next is in a layer (`docs/contracts/present.md`, Steps). For a sequence, `index`\nand `count` count its steps and `sub` is the shown layer's sub-steps. For any other\nlayer they count its sub-steps: `index` is how many are revealed, 0 to `count`."
-    },
-    "SubSteps": {
-      "type": "object",
-      "properties": {
-        "index": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0
-        },
-        "count": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0
-        }
-      },
-      "required": [
-        "index",
-        "count"
-      ]
+      "description": "Where Next is in a layer's own steps (`docs/contracts/present.md`, Steps): `index` of\n`count` revealed, 0 to `count`."
     },
     "LayerHealth": {
       "type": "object",

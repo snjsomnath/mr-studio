@@ -1,30 +1,31 @@
-//! Tests of the scene as the session plays it: entities, actions, Reset, phones switching,
-//! At rest and buttons.
+//! Tests of the session as site.json format 4 plays it: entities, actions, Reset, phones
+//! switching, Base and At rest, cards, and the editing commands.
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::super::*;
     use crate::hub::test_support::*;
+
+    /// A scratch hub with a site layer package `id` written into it first.
+    fn hub_with_package(name: &str, id: &str, manifest: Value) -> Hub {
+        scratch_hub_with(name, |dir| {
+            let package = dir.join("layers").join(id);
+            std::fs::create_dir_all(&package).unwrap();
+            std::fs::write(package.join("layer.json"), manifest.to_string()).unwrap();
+        })
+    }
 
     #[test]
     fn an_entity_is_picked_changed_reset_and_saved() {
-        let hub = scratch_hub("entities");
-        let dir = hub.site.dir.clone();
-        // A site layer with buildings to pick, added to the scene.
-        let package = dir.join("layers/members");
-        std::fs::create_dir_all(&package).unwrap();
         let manifest = json!({ "api": 1, "id": "members", "name": "Members", "requires": { "data": ["buildings"] },
             "entities": [{ "id": "buildings", "dataset": "buildings", "key": "id", "group": "kind", "controls": [
                 { "id": "in", "type": "toggle", "label": "In", "default": false, "phone": true },
                 { "id": "pv", "type": "range", "label": "PV", "min": 0, "max": 80, "step": 5, "default": 0 }
             ] }] });
-        std::fs::write(package.join("layer.json"), manifest.to_string()).unwrap();
-        let site = Site::load(&dir).unwrap();
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let catalog = crate::layers::load_catalog(&site, &root.join("packages/layers"), true).unwrap();
-        let hub = Hub::new(&site, catalog, 4170, None, SessionOptions::default()).unwrap();
+        let hub = hub_with_package("entities", "members", manifest);
+        let dir = hub.site.dir.clone();
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("scene.add", json!({ "use": "./layers/members" })).unwrap();
+        dev("layer.create", json!({ "id": "members", "layer": { "package": "./layers/members" }, "at": { "in": "top" } })).unwrap();
         dev("layer.activate", json!({ "layer": "members", "active": true })).unwrap();
 
         // Picked on the table, the same for everyone.
@@ -41,16 +42,9 @@ mod tests {
         );
         assert!(dev("layer.entity", json!({ "layer": "members", "set": "buildings", "ids": ["3"], "values": { "pv": "lots" } })).is_err());
         // A phone may change only what is marked for phones.
-        assert!(hub
-            .request(Role::Phone, 7, "layer.entity", &json!({ "layer": "members", "set": "buildings", "id": "5", "values": { "pv": 10 } }))
-            .is_err());
-        hub.request(
-            Role::Phone,
-            7,
-            "layer.entity",
-            &json!({ "layer": "members", "set": "buildings", "id": "5", "values": { "in": true } }),
-        )
-        .unwrap();
+        let phone = |p: Value| hub.request(Role::Phone, 7, "layer.entity", &p);
+        assert!(phone(json!({ "layer": "members", "set": "buildings", "id": "5", "values": { "pv": 10 } })).is_err());
+        phone(json!({ "layer": "members", "set": "buildings", "id": "5", "values": { "in": true } })).unwrap();
         // Reset puts one back; back to its defaults, it has no values of its own.
         dev("layer.entity", json!({ "layer": "members", "set": "buildings", "ids": ["4", "5"], "reset": true })).unwrap();
         dev("layer.entity", json!({ "layer": "members", "set": "buildings", "ids": ["3"], "values": { "in": false } })).unwrap();
@@ -58,11 +52,9 @@ mod tests {
 
         // Kept in site.json from the editor, with a step in the history to undo.
         let entities = layer(&hub, "members")["params"]["entities"].clone();
-        dev("scene.set", json!({ "layer": "members", "params": { "entities": entities } })).unwrap();
-        let saved = saved_session(&dir);
-        let entry = saved["layers"].as_array().unwrap().iter().find(|l| l["use"] == "./layers/members").unwrap().clone();
-        assert_eq!(entry["params"]["entities"]["buildings"]["3"]["pv"], json!(40.0));
-        assert_eq!(hub.history_list()["revisions"][0]["summary"], json!("Changed Members: entities"));
+        dev("layer.update", json!({ "layer": "members", "patch": { "settings": { "entities": entities } } })).unwrap();
+        assert_eq!(saved_site(&dir)["layers"]["members"]["settings"]["entities"]["buildings"]["3"]["pv"], json!(40.0));
+        assert_eq!(hub.history_list()["revisions"][0]["summary"], json!("Changed settings of members"));
 
         // A visitor's changes since then go with Reset, and so does the pick.
         dev("layer.entity", json!({ "layer": "members", "set": "buildings", "ids": ["9"], "values": { "pv": 80 } })).unwrap();
@@ -74,19 +66,12 @@ mod tests {
 
     #[test]
     fn a_controller_stage_presses_named_actions_and_sends_tools() {
-        let hub = scratch_hub("stage");
-        let dir = hub.site.dir.clone();
-        let package = dir.join("layers/planner");
-        std::fs::create_dir_all(&package).unwrap();
         let manifest = json!({ "api": 1, "id": "planner", "name": "Planner", "stage": "custom",
             "tools": [{ "id": "route", "type": "line" }], "actions": [{ "id": "travel", "label": "Travel" }] });
-        std::fs::write(package.join("layer.json"), manifest.to_string()).unwrap();
-        let site = Site::load(&dir).unwrap();
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let catalog = crate::layers::load_catalog(&site, &root.join("packages/layers"), true).unwrap();
-        let hub = Hub::new(&site, catalog, 4170, None, SessionOptions::default()).unwrap();
+        let hub = hub_with_package("stage", "planner", manifest);
+        let dir = hub.site.dir.clone();
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("scene.add", json!({ "use": "./layers/planner" })).unwrap();
+        dev("layer.create", json!({ "id": "planner", "layer": { "package": "./layers/planner" }, "at": { "in": "top" } })).unwrap();
         hub.request(Role::Tv, 3, "layer.activate", &json!({ "layer": "planner", "active": true })).unwrap();
         let mut events = hub.subscribe();
         // The controller's stage sends a route and presses an action with no button of its own.
@@ -108,11 +93,10 @@ mod tests {
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
         dev("layer.activate", json!({ "layer": "sunlight", "active": true })).unwrap();
         dev("layer.set", json!({ "layer": "sunlight", "params": { "hour": 9 } })).unwrap();
-        dev("layer.activate", json!({ "layer": "trees", "active": false })).unwrap();
         hub.request(Role::Tv, 0, "layers.reset", &json!({})).unwrap();
         let sun = layer(&hub, "sunlight");
-        assert_eq!((sun["active"].clone(), sun["params"]["hour"].clone()), (json!(false), json!(15)));
-        assert_eq!(layer(&hub, "trees")["active"], true, "the map at rest comes back");
+        assert_eq!((sun["active"].clone(), sun["params"]["hour"].as_f64()), (json!(false), Some(15.0)));
+        assert_eq!(layer(&hub, "trees")["active"], true, "At rest comes back");
         assert!(hub.request(Role::Phone, 0, "layers.reset", &json!({})).is_err(), "not from a phone");
     }
 
@@ -132,93 +116,132 @@ mod tests {
         assert!(phone("layer.activate", json!({ "layer": "wind", "active": false })).is_err());
         dev("site.tv", json!({ "tv": { "phone_switch": null } })).unwrap();
         phone("layer.activate", json!({ "layer": "wind", "active": false })).unwrap();
-        // While a slideshow shows its steps, phones leave the layers alone.
-        dev(
-            "scene.set",
-            json!({ "layer": "slideshow", "steps": { "mode": "manual", "sequence": [{ "layer": "sunlight", "title": "Sun" }] } }),
-        )
-        .unwrap();
-        dev("layer.activate", json!({ "layer": "slideshow", "active": true })).unwrap();
+        // While a slideshow plays, phones leave the layers alone.
+        dev("group.make", json!({ "kind": "slideshow", "members": ["sunlight", "mobility"], "id": "tour" })).unwrap();
+        dev("group.activate", json!({ "group": "tour", "active": true })).unwrap();
         let refused = phone("layer.activate", json!({ "layer": "wind", "active": true })).unwrap_err();
         assert!(refused.contains("slideshow"), "{refused}");
     }
 
     #[test]
-    fn a_layer_on_at_start_without_a_button_is_part_of_the_map_at_rest() {
+    fn base_and_at_rest_are_lists_and_a_layer_is_drawn_once() {
         let hub = scratch_hub("rest");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        // The sample's wind starts off: it is a button layer.
+        assert_eq!(layer(&hub, "basemap")["rest"], "base");
+        assert_eq!(layer(&hub, "trees")["rest"], "at_rest");
+        assert_eq!(layer(&hub, "wind")["rest"], Value::Null, "the controller's layers start closed");
+        assert_eq!(layer(&hub, "wind")["top"], true);
+        // Something opens: At rest steps aside, Base stays.
+        dev("layer.activate", json!({ "layer": "wind", "active": true })).unwrap();
+        assert_eq!(layer(&hub, "basemap")["active"], true);
+        // Alt-drag wind into At rest too: still one layer, now part of the map at rest.
+        dev("group.move", json!({ "ref": "wind", "from": { "in": "top" }, "to": { "in": "at_rest" }, "reuse": true })).unwrap();
+        let scene = hub.welcome(0)["state"]["scene"].clone();
+        assert_eq!(scene.as_array().unwrap().iter().filter(|x| *x == "wind").count(), 1, "{scene}");
+        assert_eq!(layer(&hub, "wind")["rest"], "at_rest");
+        // Taken out of At rest again: a layer of the controller.
+        dev("place.remove", json!({ "ref": "wind", "at": { "in": "at_rest" } })).unwrap();
         assert_eq!(layer(&hub, "wind")["rest"], Value::Null);
-        dev("scene.add", json!({ "use": "wind", "id": "breeze", "active": true })).unwrap();
-        assert_eq!(layer(&hub, "breeze")["rest"], true, "on at start and no button: the map at rest (#204)");
-        dev("scene.set", json!({ "layer": "breeze", "button": { "name": "Breeze" } })).unwrap();
-        assert_eq!(layer(&hub, "breeze")["rest"], Value::Null, "a button makes it a layer of the controller");
-        dev("scene.set", json!({ "layer": "breeze", "button": { "name": null }, "active": false })).unwrap();
-        assert_eq!(layer(&hub, "breeze")["rest"], Value::Null, "off at start: still a layer to open");
-        // An item comes on with its layer, never at rest.
-        dev("scene.add", json!({ "use": "trees", "parent": "slideshow", "id": "slide-trees" })).unwrap();
-        assert_eq!(layer(&hub, "slide-trees")["rest"], Value::Null);
+        assert!(saved_site(&hub.site.dir)["at_rest"].as_array().unwrap().iter().all(|m| m["ref"] != "wind"));
     }
 
     #[test]
-    fn a_button_carries_a_credit_line_and_a_legend_setting() {
+    fn a_card_carries_a_credit_line_a_legend_setting_and_how_it_works() {
         let hub = scratch_hub("credit-659");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("scene.set", json!({ "layer": "wind", "button": { "credit": "Data by SMHI", "legend": "compact" } })).unwrap();
+        let card = |patch: Value| dev("layer.update", json!({ "layer": "wind", "patch": { "card": patch } }));
+        card(json!({ "credit": "Data by SMHI", "legend": "compact" })).unwrap();
         assert_eq!(layer(&hub, "wind")["button"]["credit"], "Data by SMHI");
         assert_eq!(layer(&hub, "wind")["button"]["legend"], "compact");
-        assert!(dev("scene.set", json!({ "layer": "wind", "button": { "legend": "tiny" } })).is_err());
-        assert!(dev("scene.set", json!({ "layer": "wind", "button": { "credit": "x".repeat(201) } })).is_err());
-        dev("scene.set", json!({ "layer": "wind", "button": { "credit": null, "legend": null } })).unwrap();
+        assert!(card(json!({ "legend": "tiny" })).is_err());
+        assert!(card(json!({ "credit": "x".repeat(201) })).is_err());
+        card(json!({ "credit": null, "legend": null })).unwrap();
         assert_eq!(layer(&hub, "wind")["button"]["credit"], Value::Null);
         // How this works, written in the editor (#1024).
         let info = json!([{ "title": "What you are seeing", "text": "Air" }, { "title": "Built on", "text": "doi:10.1/x" }]);
-        dev("scene.set", json!({ "layer": "wind", "button": { "info": info } })).unwrap();
+        card(json!({ "info": info })).unwrap();
         assert_eq!(layer(&hub, "wind")["button"]["info"][1]["title"], "Built on");
-        assert!(dev("scene.set", json!({ "layer": "wind", "button": { "info": [{ "title": "", "text": "x" }] } })).is_err());
-        assert!(dev("scene.set", json!({ "layer": "wind", "button": { "info": [{ "text": "x" }] } })).is_err());
-        dev("scene.set", json!({ "layer": "wind", "button": { "info": null } })).unwrap();
+        assert!(card(json!({ "info": [{ "title": "", "text": "x" }] })).is_err());
+        assert!(card(json!({ "info": [{ "text": "x" }] })).is_err());
+        card(json!({ "info": null })).unwrap();
         assert_eq!(layer(&hub, "wind")["button"]["info"], Value::Null);
     }
 
     #[test]
-    fn items_of_a_revealing_layer_go_in_a_stack() {
-        let hub = scratch_hub("stacks-606");
+    fn a_reveal_draws_over_its_members_and_skips_one_that_is_off() {
+        let hub = scratch_hub("reveal");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("scene.add", json!({ "use": "lens", "id": "glass", "button": { "name": "Glass" } })).unwrap();
-        dev("scene.add", json!({ "use": "trees", "parent": "glass", "id": "surface", "stack": 1 })).unwrap();
-        dev("scene.add", json!({ "use": "wind", "parent": "glass", "id": "under" })).unwrap();
-        assert_eq!(layer(&hub, "surface")["stack"], 1);
-        assert_eq!(layer(&hub, "under")["stack"], Value::Null, "underneath is the default");
-        let saved = || saved_session(&hub.site.dir);
-        let items = |site: Value| site["layers"].as_array().unwrap().iter().find(|l| l["id"] == "glass").unwrap()["items"].clone();
-        assert_eq!(items(saved())[0]["stack"], 1);
-        // Moved underneath, and the surface again; a layer of the scene has no stack.
-        dev("scene.set", json!({ "layer": "surface", "stack": 2 })).unwrap();
-        assert_eq!(items(saved())[0].get("stack"), None);
-        dev("scene.set", json!({ "layer": "under", "stack": 1 })).unwrap();
-        assert_eq!(layer(&hub, "under")["stack"], 1);
-        assert!(dev("scene.set", json!({ "layer": "glass", "stack": 1 })).is_err());
-        assert!(dev("scene.set", json!({ "layer": "under", "stack": 3 })).is_err());
+        dev("group.make", json!({ "kind": "reveal", "members": ["wind", "mobility"], "id": "glass", "settings": { "shape": "lens" } }))
+            .unwrap();
+        let scene: Vec<String> = serde_json::from_value(hub.welcome(0)["state"]["scene"].clone()).unwrap();
+        let at = |id: &str| scene.iter().position(|x| x == id).unwrap();
+        assert!(at("glass") > at("wind") && at("glass") > at("mobility"), "the drawing goes over its members: {scene:?}");
+        assert_eq!(layer(&hub, "glass")["shape_of"], "glass");
+        assert!(dev("layer.activate", json!({ "layer": "glass", "active": true })).is_err(), "a reveal opens as a group");
+        dev("place.set", json!({ "at": { "in": "glass", "index": 1 }, "patch": { "on": false } })).unwrap();
+        dev("group.activate", json!({ "group": "glass", "active": true })).unwrap();
+        assert_eq!(layer(&hub, "glass")["active"], true);
+        assert_eq!(layer(&hub, "wind")["by"], "glass");
+        assert_eq!(layer(&hub, "mobility")["active"], false, "off in its place");
+        // The live settings of a reveal are its drawing's.
+        dev("group.set", json!({ "group": "glass", "settings": { "size": 30 } })).unwrap();
+        dev("group.activate", json!({ "group": "glass", "active": false })).unwrap();
+        assert_eq!(layer(&hub, "wind")["active"], false);
     }
 
     #[test]
-    fn a_table_starts_and_resets_with_no_button_layer_open() {
+    fn a_set_opens_its_layers_and_the_guide_switches_the_others() {
+        let hub = scratch_hub("set");
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        dev("group.make", json!({ "kind": "set", "members": ["wind", "mobility", "isovist"], "id": "air" })).unwrap();
+        dev("place.set", json!({ "at": { "in": "air", "index": 2 }, "patch": { "on": false, "switchable": true, "opacity": 0.5 } }))
+            .unwrap();
+        dev("group.activate", json!({ "group": "air", "active": true })).unwrap();
+        assert_eq!(layer(&hub, "wind")["active"], true);
+        assert_eq!(layer(&hub, "mobility")["active"], true);
+        assert_eq!(layer(&hub, "isovist")["active"], false, "starts off");
+        dev("group.switch", json!({ "group": "air", "ref": "isovist", "on": true })).unwrap();
+        assert_eq!(layer(&hub, "isovist")["active"], true);
+        assert_eq!(layer(&hub, "isovist")["place"]["opacity"], 0.5);
+        assert!(dev("group.switch", json!({ "group": "air", "ref": "wind", "on": false })).is_err(), "the main layer stays");
+        dev("group.activate", json!({ "group": "air", "active": false })).unwrap();
+        assert_eq!(layer(&hub, "isovist")["active"], false);
+        assert_eq!(group(&hub, "air")["on"], Value::Null, "switches go when it closes");
+    }
+
+    #[test]
+    fn the_table_starts_and_resets_with_nothing_of_the_controller_open() {
         let hub = scratch_hub("rest-419");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        // Saved on, with a button: offered on the controller, not opened (#419).
-        dev("scene.add", json!({ "use": "wind", "id": "gust", "button": { "name": "Gust" }, "active": true })).unwrap();
-        assert_eq!(layer(&hub, "gust")["active"], false);
-        // Added from the editor with a button: not saved on.
-        dev("scene.add", json!({ "use": "mapdata", "id": "roads-map", "button": { "side": "right" } })).unwrap();
-        let saved = saved_session(&hub.site.dir);
-        let entry = saved["layers"].as_array().unwrap().iter().find(|l| l["id"] == "roads-map").unwrap().clone();
-        assert_eq!(entry["active"], false, "{entry}");
-        // Opened, then Reset (or Present): closed again; the map at rest stays.
-        dev("layer.activate", json!({ "layer": "gust", "active": true })).unwrap();
+        dev("layer.activate", json!({ "layer": "wind", "active": true })).unwrap();
         dev("layers.reset", json!({})).unwrap();
-        assert_eq!(layer(&hub, "gust")["active"], false);
+        assert_eq!(layer(&hub, "wind")["active"], false);
         assert_eq!(layer(&hub, "basemap")["active"], true);
-        assert_eq!(layer(&hub, "sketch")["active"], true, "on at start with no button: map at rest");
+        assert_eq!(layer(&hub, "sketch")["active"], true, "At rest comes back");
+    }
+
+    #[test]
+    fn editing_commands_change_site_json_and_the_session_plays_it() {
+        let hub = scratch_hub("edits");
+        let dir = hub.site.dir.clone();
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        // A layer reused in a slideshow is one layer: opening the slideshow shows it.
+        dev("group.make", json!({ "kind": "slideshow", "members": ["sunlight", "wind"], "id": "story" })).unwrap();
+        dev("group.move", json!({ "ref": "trees", "from": { "in": "at_rest" }, "to": { "in": "story", "index": 0 }, "reuse": true }))
+            .unwrap();
+        assert_eq!(saved_site(&dir)["groups"]["story"]["members"][0]["ref"], "trees");
+        // Duplicate it: a copy with copies of its members, right after it.
+        let copy = dev("group.duplicate", json!({ "group": "story" })).unwrap()["id"].as_str().unwrap().to_string();
+        let saved = saved_site(&dir);
+        assert_eq!(saved["groups"][&copy]["card"]["name"], Value::Null, "an unnamed group's copy stays unnamed");
+        assert_eq!(saved["groups"][&copy]["members"].as_array().unwrap().len(), 3);
+        // Remove the copy: its copied layers go with it.
+        dev("group.remove", json!({ "group": copy })).unwrap();
+        assert_eq!(saved_site(&dir)["layers"].as_object().unwrap().len(), saved["layers"].as_object().unwrap().len() - 3);
+        // Undo brings it back, through the same play.
+        let change = hub.history().lock().undo().unwrap();
+        hub.reload(&Site::load(&dir).unwrap(), &change).unwrap();
+        assert!(group(&hub, &copy).is_object());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

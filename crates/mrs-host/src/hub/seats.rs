@@ -325,24 +325,24 @@ mod tests {
         assert!(joined.kick.is_none());
         assert_eq!(hub.welcome(0)["state"]["participants"].as_array().unwrap().len(), 0);
 
-        // A two-step tour with notes; the notes are kept in site.json.
-        let steps = json!({ "mode": "manual", "sequence": [
-            { "layer": "sunlight", "params": { "hour": 9 }, "title": "Morning", "notes": "Point at the long shadows on the square." },
-            { "layer": "wind", "title": "Wind" }
-        ] });
-        dev("scene.set", json!({ "layer": "slideshow", "steps": steps })).unwrap();
+        // A two-slide tour with notes; the notes are the slide's card, kept in site.json.
+        dev("group.move", json!({ "ref": "sunlight", "to": { "in": "slideshow" }, "reuse": true })).unwrap();
+        dev("group.move", json!({ "ref": "wind", "to": { "in": "slideshow" }, "reuse": true })).unwrap();
+        dev("layer.update", json!({ "layer": "sunlight", "patch": { "card": { "notes": "Point at the long shadows on the square." } } }))
+            .unwrap();
         let saved = Site::load(&hub.site.dir).unwrap().manifest;
         assert!(serde_json::to_string(&saved.layers).unwrap().contains("long shadows"));
 
         // The guide opens the tour, steps through it and ends it; it cannot edit the table.
         let guide = |method: &str, p: Value| hub.request(Role::Guide, joined.surface, method, &p);
-        guide("layer.activate", json!({ "layer": "slideshow", "active": true })).unwrap();
-        assert_eq!(layer(&hub, "slideshow")["steps"]["sequence"][0]["notes"], "Point at the long shadows on the square.");
-        guide("layer.step", json!({ "layer": "slideshow", "to": "next" })).unwrap();
+        guide("group.activate", json!({ "group": "slideshow", "active": true })).unwrap();
+        let notes = &hub.welcome(joined.surface)["state"]["library"]["layers"]["sunlight"]["card"]["notes"];
+        assert_eq!(notes, "Point at the long shadows on the square.");
+        guide("group.step", json!({ "group": "slideshow", "to": "next" })).unwrap();
         assert_eq!(layer(&hub, "wind")["active"], true);
         guide("layers.reset", json!({})).unwrap();
-        assert_eq!(layer(&hub, "slideshow")["active"], false);
-        assert!(guide("scene.set", json!({ "layer": "slideshow", "steps": { "sequence": [] } })).is_err());
+        assert_eq!(group(&hub, "slideshow")["active"], false);
+        assert!(guide("place.set", json!({ "at": { "in": "slideshow", "index": 0 }, "patch": { "on": false } })).is_err());
         assert!(guide("site.sources", json!({})).is_err());
     }
 
