@@ -1379,7 +1379,7 @@ mod tests {
         assert_eq!(set["facts"], json!(["use", "population"]));
         assert_eq!(set["name"], json!("Zone"));
         // A headline (#1045) takes the colour of the look it is tapped on; compare rides on its fact.
-        let epc: mrs_site::CustomLayer = serde_json::from_value(json!({
+        let epc: mrs_site::Recipe = serde_json::from_value(json!({
             "name": "EPC",
             "data": [{ "id": "epc", "dataset": "epc" }],
             "look": [{ "id": "fill", "block": "fill", "data": "epc", "props": { "color": { "by": "energy_class", "kind": "category", "scheme": "epc" } } }],
