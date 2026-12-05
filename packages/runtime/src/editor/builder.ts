@@ -53,6 +53,7 @@ import { PALETTE_THEME, paletteThemeChoice } from './palette-theme.ts';
 import { buildInteractionTab } from './builder-interaction.ts';
 import { buildLookTab } from './builder-look.ts';
 import { buildMotionTab } from './builder-motion.ts';
+import { idFromName } from '../media.ts';
 import './builder.css';
 
 /** What a builder tab needs from the layer it edits (#542). */
@@ -414,7 +415,7 @@ async function makeLayer(host: BuilderHost, id: string, recipe: Recipe): Promise
 
 /** An id for a new layer from its name, free in the catalogue. */
 export function freeId(store: Store, name: string): string {
-  const base = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'layer').slice(0, 32);
+  const base = (idFromName(name) || 'layer').slice(0, 32);
   const taken = (id: string) => store.manifests.some((m) => m.id === id) || id in store.state.layers;
   for (let n = 1; ; n++) {
     const id = n === 1 ? base : `${base}-${n}`;

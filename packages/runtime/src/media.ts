@@ -108,6 +108,11 @@ export function fileTitle(path: string): string {
   return words.replace(/^./, (c) => c.toUpperCase());
 }
 
+/** An id in plain letters from a name: letters with marks keep their letter (Göteborg & Co → goteborg-co). */
+export function idFromName(name: string): string {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 export function sizeOf(bytes: number | undefined): string {
   if (bytes === undefined) return '';
   if (bytes < 1024) return `${bytes} B`;
