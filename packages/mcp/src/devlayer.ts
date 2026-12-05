@@ -6,7 +6,7 @@ import { join, relative } from 'node:path';
 
 import type { LayerManifest, PanelSpec } from '../../sdk/src/types.ts';
 import type { SiteManifest } from './site.ts';
-import { nearDataset, pointAtExisting } from './capabilities.ts';
+import { KNOWN, knownOfSite, layerNeeds, missingKnown, type Analysis } from './analyses.ts';
 
 /** One thing `@mrstudio/sdk` exports, as its source declares it. */
 export interface SdkExport {
@@ -138,7 +138,7 @@ function walk(dir: string, re: RegExp): string[] {
  * coordinates, no talking to surfaces behind the host's back, only the SDK from the core), what it
  * requires of the site, and whether its build is current.
  */
-export function checkLayerPackage(dir: string, site: { manifest: Partial<SiteManifest> | null; kernels: string[]; api?: number }): { manifest: LayerManifest | null; issues: LayerIssue[] } {
+export function checkLayerPackage(dir: string, site: { manifest: Partial<SiteManifest> | null; kernels: string[]; analyses?: Analysis[]; api?: number }): { manifest: LayerManifest | null; issues: LayerIssue[] } {
   const issues: LayerIssue[] = [];
   const add = (level: LayerIssue['level'], rule: string, message: string, file?: string, line?: number) => issues.push({ level, rule, message, ...(file ? { file } : {}), ...(line ? { line } : {}) });
   const id = dir.split(/[\\/]/).pop()!;
@@ -249,15 +249,19 @@ export function checkLayerPackage(dir: string, site: { manifest: Partial<SiteMan
 
   // What it needs of the site.
   const req = manifest.requires ?? {};
-  const data = new Set([...Object.keys(site.manifest?.data ?? {}), ...(['buildings', 'trees', 'terrain', 'mesh'] as const).filter((k) => site.manifest?.scene?.[k])]);
-  for (const d of req.data ?? []) {
-    if (data.has(d)) continue;
-    const near = nearDataset(d, data, site.manifest?.data ?? {});
-    add('error', 'requires', near ? `needs dataset '${d}': ${pointAtExisting(d, near, site.manifest?.data?.[near])}` : `needs dataset '${d}', which the site does not have yet (scene.${d} or data.${d}); bring it in with add_files (target ${['buildings', 'trees', 'walkways', 'trips', 'terrain'].includes(d) ? d : `data:${d}`})`, 'layer.json');
+  for (const retired of ['data', 'kernels']) {
+    if ((req as Record<string, unknown>)[retired] !== undefined) add('error', 'requires', `requires.${retired} is gone: name the known data the layer needs in "needs" ({ "streets": [] }), or the analysis it draws in "analysis"`, 'layer.json');
+  }
+  if (manifest.analysis !== undefined && !(site.analyses ?? []).some((a) => a.kind === manifest.analysis)) {
+    add('error', 'analysis', `analysis '${manifest.analysis}' is not one this app runs (${(site.analyses ?? []).map((a) => a.kind).join(', ')})`, 'layer.json');
+  }
+  for (const k of Object.keys(manifest.needs ?? {})) if (!(k in KNOWN)) add('error', 'needs', `needs names '${k}', which is not known data (${Object.keys(KNOWN).join(', ')})`, 'layer.json');
+  const has = knownOfSite(site.manifest);
+  for (const k of missingKnown(layerNeeds(manifest, site.analyses ?? []), has)) {
+    add('error', 'needs', `needs ${KNOWN[k].words}, which the site does not have yet: ${KNOWN[k].how}`, 'layer.json');
   }
   const services = new Set((Array.isArray(site.manifest?.services) ? site.manifest.services : []).map((s) => s?.id));
   for (const s of req.services ?? []) if (!services.has(s)) add('error', 'requires', `calls service '${s}', which site.json "services" does not declare; add it with add_service`, 'layer.json');
-  for (const k of req.kernels ?? []) if (!site.kernels.includes(k)) add('error', 'requires', `needs kernel '${k}', which this core does not have (${site.kernels.join(', ')})`, 'layer.json');
 
   // The build.
   const dist = join(dir, 'dist', 'index.js');

@@ -467,6 +467,12 @@ impl Site {
                 .iter()
                 .filter_map(|(id, d)| (d.source == model::DataSource::File).then(|| d.path.clone().map(|p| (id.clone(), p))).flatten()),
         );
+        // Known data is also found by its kind, whatever its id.
+        for (_, d) in m.data.iter().filter(|(id, d)| d.known.is_some_and(|k| k.id() != id.as_str())) {
+            if let (Some(kind), Some(path)) = (d.known, &d.path) {
+                data.entry(kind.id().to_string()).or_insert_with(|| path.clone());
+            }
+        }
         data
     }
 
@@ -864,9 +870,9 @@ mod tests {
         let data = site.info().data;
         assert_eq!(data["buildings"], "data/buildings.geojson");
         assert_eq!(data["trees"], "data/trees.geojson");
-        assert_eq!(data["roads"], "data/roads.geojson");
-        site.manifest.data.insert("roads".into(), model::Data::file("../elsewhere.geojson"));
-        assert!(site.problems().iter().any(|p| p.starts_with("data.roads")));
+        assert_eq!(data["streets"], "data/streets.geojson");
+        site.manifest.data.insert("streets".into(), model::Data::file("../elsewhere.geojson"));
+        assert!(site.problems().iter().any(|p| p.starts_with("data.streets")));
     }
 
     fn site(data: &str) -> Site {

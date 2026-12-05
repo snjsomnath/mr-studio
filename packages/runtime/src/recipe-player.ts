@@ -336,7 +336,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         return { datasets: [...datasets], shapesOnly: [...shapesOnly], csvs: [...csvs] };
       };
       const isTable = (name: string) => /\.csv$/i.test(siteFile(name, ctx.site) ?? '');
-      const networks = () => [...new Set((recipe.motion ?? []).filter((m) => m.block === 'gravity').map((m) => String(m.props?.network ?? 'roads')))];
+      const networks = () => [...new Set((recipe.motion ?? []).filter((m) => m.block === 'gravity').map((m) => String(m.props?.network ?? 'streets')))];
       let looks: CompiledLook[] = [];
       // Sounds play on the table itself; the editor's preview shows the rings silently unless
       // the author asked to listen there (#150).
@@ -471,7 +471,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         looks = (recipe.look ?? [])
           .map((block) => {
             const motion = motionFor(recipe, block.id, overrides.motion);
-            if (motion.gravity) motion.gravity = { ...motion.gravity, streets: streets.get(String(motion.gravity.network ?? 'roads')) };
+            if (motion.gravity) motion.gravity = { ...motion.gravity, streets: streets.get(String(motion.gravity.network ?? 'streets')) };
             if (motion.sound) motion.sound = { ...motion.sound, stage: sounds };
             if (motion.ambience) motion.ambience = { ...motion.ambience, stage: ambience, at: () => pointerAt, mix: sendMix };
             // Waves and rays meet the buildings (#980, #981); rays aim at targets or follow the pointer.

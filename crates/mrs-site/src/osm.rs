@@ -40,13 +40,13 @@ impl OsmLayer {
             Target::Trees => Ok(Self::Trees),
             Target::Walkways => Ok(Self::Walkways),
             Target::Water => Ok(Self::Water),
-            Target::Data(name) if name == "roads" || name == "streets" => Ok(Self::Streets),
+            Target::Streets => Ok(Self::Streets),
             Target::Trips => Err("OpenStreetMap has no trips; they come from a travel survey or a simulation".into()),
             Target::Terrain => Err("OpenStreetMap has no ground heights; use a terrain GeoTIFF".into()),
             Target::Context => {
                 Err("bring buildings around the table in from a file; fetching them from OpenStreetMap is not built yet".into())
             }
-            Target::Data(name) => Err(format!("OpenStreetMap can fill buildings, trees, water, walkways and roads, not '{name}'")),
+            Target::Data(name) => Err(format!("OpenStreetMap can fill buildings, trees, water, streets and walkways, not '{name}'")),
         }
     }
 
@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn targets_and_queries() {
-        assert_eq!(OsmLayer::for_target(&Target::Data("roads".into())), Ok(OsmLayer::Streets));
+        assert_eq!(OsmLayer::for_target(&Target::Streets), Ok(OsmLayer::Streets));
         assert!(OsmLayer::for_target(&Target::Trips).unwrap_err().contains("no trips"));
         assert!(OsmLayer::for_target(&Target::Terrain).is_err());
         let [s, w, n, e] = bounds(&sample());

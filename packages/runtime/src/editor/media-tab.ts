@@ -1,3 +1,4 @@
+import { knownNeeds } from '@mrstudio/sdk';
 import type { LayerManifest, MediaKind, TextControl } from '@mrstudio/sdk';
 
 import { el, layerButton } from '../controls.ts';
@@ -473,7 +474,7 @@ export class MediaTab {
           out.push({ id, name, how: control.label });
         }
       }
-      if (entry.kind === 'file' && entry.item.name && manifest.requires?.data?.includes(entry.item.name) && !out.some((u) => u.id === id)) {
+      if (entry.kind === 'file' && entry.item.name && (knownNeeds(manifest) as string[]).includes(entry.item.name) && !out.some((u) => u.id === id)) {
         out.push({ id, name, how: 'Needs it' });
       }
     }

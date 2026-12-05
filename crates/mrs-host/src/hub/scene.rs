@@ -17,7 +17,7 @@ mod tests {
 
     #[test]
     fn an_entity_is_picked_changed_reset_and_saved() {
-        let manifest = json!({ "api": 1, "id": "members", "name": "Members", "requires": { "data": ["buildings"] },
+        let manifest = json!({ "api": 1, "id": "members", "name": "Members", "needs": { "buildings": [] },
             "entities": [{ "id": "buildings", "dataset": "buildings", "key": "id", "group": "kind", "controls": [
                 { "id": "in", "type": "toggle", "label": "In", "default": false, "phone": true },
                 { "id": "pv", "type": "range", "label": "PV", "min": 0, "max": 80, "step": 5, "default": 0 }

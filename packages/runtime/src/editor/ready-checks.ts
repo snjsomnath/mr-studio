@@ -1,7 +1,7 @@
 // The editor's checks before presenting (#540): what is not ready yet, a fix for each, and the
 // question before Present. Moved from editor.ts as functions of the one editor state; no change in
 // behaviour.
-import { readiness } from '@mrstudio/sdk';
+import { knownNeeds, readiness } from '@mrstudio/sdk';
 import type { ReadyCheck } from '@mrstudio/sdk';
 import { defaultSideOf, el, isAmbient, layerButton } from '../controls.ts';
 import { targetFor } from './importer.ts';
@@ -23,7 +23,7 @@ export function readyChecks(ed: Editor): ReadyCheck[] {
     welcome: site.branding.welcome,
     layers: ed.instances().map(({ id, manifest, state }) => {
       const b = layerButton(id, manifest, state, defaultSideOf(ed.store, id) ?? defaultSide);
-      return { id, name: b.name, ambient: isAmbient(manifest), parent: state.parent ?? null, hidden: Boolean(state.button?.hidden), side: b.side, needs: manifest.requires?.data ?? [], noWords: !b.description, icon: b.icon };
+      return { id, name: b.name, ambient: isAmbient(manifest), parent: state.parent ?? null, hidden: Boolean(state.button?.hidden), side: b.side, needs: knownNeeds(manifest), noWords: !b.description, icon: b.icon };
     }),
   });
 }

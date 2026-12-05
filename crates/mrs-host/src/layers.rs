@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use anyhow::{anyhow, bail, Context as _};
+use mrs_site::model::known::{KnownKind, Needs};
 use mrs_site::Site;
 use serde_json::{Map, Value};
 
@@ -139,6 +140,9 @@ pub struct LayerDef {
     /// Visitors' phones may turn the layer on and off (#335). `phone_switch: false` in
     /// layer.json holds a heavy or private layer back. Default true.
     pub phone_switch: bool,
+    /// The known data it needs (docs/authoring-model.md): its own `needs`, plus the needs of the
+    /// analysis it draws (`analysis`).
+    pub needs: Needs,
 }
 
 /// The most voices a layer's sound bed has (#282): a bed is a few slow layers, never a band.
@@ -344,7 +348,30 @@ impl LayerDef {
             tools.push(Tool { id: tid, kind });
         }
         let phone_switch = manifest["phone_switch"].as_bool().unwrap_or(true);
-        Ok(Self { source: id.clone(), id, manifest, controls, tools, entity_sets, actions, phone_switch })
+        for retired in ["data", "kernels"] {
+            if !manifest["requires"][retired].is_null() {
+                bail!("requires.{retired} is gone: name the known data the layer needs in \"needs\", or the analysis it draws in \"analysis\"");
+            }
+        }
+        let mut needs = mrs_site::model::known::parse_needs(&manifest["needs"]).map_err(|e| anyhow!(e))?;
+        match &manifest["analysis"] {
+            Value::Null => {}
+            Value::String(kind) => {
+                let analysis =
+                    mrs_site::model::analysis::get(kind).ok_or_else(|| anyhow!("analysis '{kind}' is not an analysis this app runs"))?;
+                for (known, columns) in &analysis.needs {
+                    let list = needs.entry(*known).or_default();
+                    list.extend(columns.iter().filter(|c| !list.contains(c)).cloned().collect::<Vec<_>>());
+                }
+            }
+            other => bail!("analysis is {other}; write the kind of analysis the layer draws, such as \"sunlight\""),
+        }
+        // Surfaces read one list: the analysis's needs are written into the manifest they get.
+        let mut manifest = manifest;
+        if !needs.is_empty() {
+            manifest["needs"] = serde_json::to_value(&needs)?;
+        }
+        Ok(Self { source: id.clone(), id, manifest, controls, tools, entity_sets, actions, phone_switch, needs })
     }
 
     pub fn tool(&self, id: &str) -> Option<&Tool> {
@@ -390,15 +417,9 @@ impl LayerDef {
         self.controls.iter().find(|c| c.id == id)
     }
 
-    /// The first dataset in `requires.data` that `data` does not have.
-    pub fn missing_data(&self, data: &std::collections::BTreeMap<String, String>) -> anyhow::Result<Option<String>> {
-        for name in self.manifest["requires"]["data"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
-            let name = name.as_str().ok_or_else(|| anyhow!("layer '{}': requires.data must be dataset names", self.id))?;
-            if !data.contains_key(name) {
-                return Ok(Some(name.to_string()));
-            }
-        }
-        Ok(None)
+    /// The first kind of known data in `needs` that the table's datasets (`Site::data`) lack.
+    pub fn missing_known(&self, data: &std::collections::BTreeMap<String, String>) -> Option<KnownKind> {
+        self.needs.keys().copied().find(|k| *k != KnownKind::Table && !data.contains_key(k.id()))
     }
 
     pub fn defaults(&self) -> Map<String, Value> {
@@ -938,8 +959,8 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
     let data = site.data();
     for (used, _) in site.uses() {
         let Some(def) = defs.iter().find(|d| d.source == used) else { continue };
-        if let Some(name) = def.missing_data(&data)? {
-            tracing::warn!("layer '{}' needs the dataset '{name}', which this site does not have yet", def.id);
+        if let Some(known) = def.missing_known(&data) {
+            tracing::warn!("layer '{}' needs {}, which this site does not have yet", def.id, known.words());
         }
         // A layer that calls a service the site does not declare (#278) still starts; its calls are refused.
         for wanted in def.manifest["requires"]["services"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
@@ -1071,11 +1092,21 @@ mod tests {
         assert!(site.manifest.layers.values().any(|l| l.package.as_deref() == Some("cars")));
         let catalog = load_catalog(&site, &repo.join("packages/layers"), true).unwrap();
         // Traffic needs streets; without them the table opens, and Traffic says what it lacks.
-        site.manifest.data.remove("roads");
+        site.manifest.data.remove("streets");
         let data = site.data();
         assert!(load_catalog(&site, &repo.join("packages/layers"), true).is_ok());
         let cars = catalog.iter().find(|d| d.id == "cars").unwrap();
-        assert_eq!(cars.missing_data(&data).unwrap().as_deref(), Some("roads"));
+        assert_eq!(cars.missing_known(&data), Some(KnownKind::Streets));
+        // A layer that draws an analysis needs what the analysis needs.
+        let coolpaths = catalog.iter().find(|d| d.id == "coolpaths").unwrap();
+        assert_eq!(coolpaths.needs[&KnownKind::Buildings], vec!["height".to_string()]);
+        assert!(coolpaths.needs.contains_key(&KnownKind::Walkways));
+        assert!(LayerDef::parse(json!({ "api": 1, "id": "t", "requires": { "data": ["streets"] } }))
+            .unwrap_err()
+            .to_string()
+            .contains("needs"));
+        assert!(LayerDef::parse(json!({ "api": 1, "id": "t", "analysis": "rainbow" })).is_err());
+        assert!(LayerDef::parse(json!({ "api": 1, "id": "t", "needs": { "roads": [] } })).is_err());
     }
 
     #[test]

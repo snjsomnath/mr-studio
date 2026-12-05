@@ -245,7 +245,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     const csvs = datasets.filter((d) => /\.csv$/i.test(d.path));
     // Tables named after the places come first: test places bring `test-places-activity` and the like (#308).
     const own = (table: string) => (dataset ? [`${dataset}-${table}`, `${dataset}_${table}`] : []);
-    if (def.uses?.includes('streets')) choose('Streets', 'streets', datasets, null, ['roads', 'walkways', 'streets']);
+    if (def.uses?.includes('streets')) choose('Streets', 'streets', datasets, null, ['streets', 'walkways']);
     if (def.uses?.includes('buildings')) choose('Buildings', 'buildings', datasets, null, ['buildings', 'buildings_2d']);
     if (def.data === 'targets' || def.data === 'raster' || def.data === 'links') choose(def.data === 'links' ? 'Stars' : 'Targets', 'targets', datasets, 'None', []);
     if (def.data === 'activity' || def.data === 'audio') choose('Activity', 'activity', csvs, 'Ambient (no file)', [...own('activity'), 'activity']);
@@ -282,7 +282,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     rows.push(el('p', 'lb-hint', 'A table with from and to columns naming the points by id (or name), or lines with from and to.'));
     choose('Series', 'series', csvs, 'None: each link keeps its value', own('series'));
     rows.push(el('p', 'lb-hint', 'Long format: id, time, then a column per series. Links take flow (positive runs from → to); points take level, 0 to 1, for their gauge.'));
-    choose('Links follow', 'streets', datasets.filter((d) => !/\.csv$/i.test(d.path) && d.name !== dataset), 'Straight lines', ['roads', 'walkways', 'streets']);
+    choose('Links follow', 'streets', datasets.filter((d) => !/\.csv$/i.test(d.path) && d.name !== dataset), 'Straight lines', ['streets', 'walkways']);
     rows.push(field('Each step takes', slider(p.step_s ?? 2, 0.5, 10, 0.5, ' s', (v) => set('step_s', v))));
     rows.push(field('Busiest width', slider(p.width_mm ?? 3, 1, 8, 0.5, ' mm', (v) => set('width_mm', v))));
     rows.push(field('Lights per link', slider(p.heads ?? 2, 0, 6, 1, '', (v) => set('heads', v))));
@@ -350,8 +350,8 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
               // The streets the crowd walks on: a dataset of lines.
               const streets = el('select');
               const lines = vectorDatasets(host.store);
-              const preferred = ['roads', 'walkways', 'streets'].find((n) => lines.some((d) => d.name === n));
-              if (!p.network || !lines.some((d) => d.name === p.network)) p.network = preferred ?? lines[0]?.name ?? 'roads';
+              const preferred = ['streets', 'walkways'].find((n) => lines.some((d) => d.name === n));
+              if (!p.network || !lines.some((d) => d.name === p.network)) p.network = preferred ?? lines[0]?.name ?? 'streets';
               for (const d of lines) streets.append(Object.assign(el('option'), { value: d.name, textContent: d.name, selected: d.name === p.network }));
               streets.addEventListener('change', () => set('network', streets.value));
               rows.push(field('Streets', streets));

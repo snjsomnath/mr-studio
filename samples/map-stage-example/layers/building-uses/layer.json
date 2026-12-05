@@ -5,7 +5,7 @@
   "description": "Plan what each building becomes: tap it on the controller's map and choose",
   "icon": "building",
   "category": "analysis",
-  "requires": { "data": ["buildings"] },
+  "needs": { "buildings": [] },
   "entities": [
     {
       "id": "buildings", "dataset": "buildings", "key": "id", "name": "Building", "facts": ["height"],

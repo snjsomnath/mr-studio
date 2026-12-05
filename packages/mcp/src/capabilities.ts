@@ -8,6 +8,8 @@
 // constraints below. Planned items come from docs/ROADMAP.md and are never `available`.
 
 import type { Catalog, LayerEntry, RoadmapRow } from './core.ts';
+import { KNOWN, layerNeeds } from './analyses.ts';
+import { knownNeeds } from '../../sdk/src/types.ts';
 
 export type CapabilityKind = 'layer' | 'block' | 'kernel' | 'site' | 'constraint';
 
@@ -57,7 +59,6 @@ export interface Capability {
 
 /** Things MR Studio deliberately does not do, so a model never promises them (docs/experience-design.md, Constraints). */
 /** Kernels that compute on the site's buildings, so a layer using one needs buildings (#853). */
-const KERNELS_ON_BUILDINGS = ['sunlight', 'wind', 'stormwater'];
 
 const CONSTRAINTS: Omit<Capability, 'questions' | 'interactions' | 'requires' | 'uses' | 'pairs_with' | 'examples' | 'issues' | 'surfaces'>[] = [
   {
@@ -113,12 +114,14 @@ function layerCapability(l: LayerEntry, catalog: Catalog, roadmap: RoadmapRow[])
   const tools = m.tools ?? [];
   const panels = m.panels ?? [];
   const requires: Requirement[] = [];
-  for (const d of m.requires?.data ?? []) requires.push({ kind: 'data', what: d, how: `a '${d}' dataset in the site (scene.${d} or data.${d}): bring the file in with add_files (target ${['buildings', 'trees', 'walkways', 'trips', 'terrain'].includes(d) ? d : `data:${d}`}), or the editor's Add data` });
-  for (const k of m.requires?.kernels ?? []) if (!catalog.kernels.includes(k)) requires.push({ kind: 'kernel', what: k, how: 'not in this core' });
-  // The sun, wind and rain kernels work on the site's buildings: without them sunlight casts no
-  // shadow, wind flows unbroken and rain has no roofs (#853). layer.json names only the kernel.
-  if ((m.requires?.kernels ?? []).some((k: string) => KERNELS_ON_BUILDINGS.includes(k)) && !requires.some((r) => r.kind === 'data' && r.what === 'buildings'))
-    requires.push({ kind: 'data', what: 'buildings', how: "the site's buildings (scene.buildings): fetch them for the place (start_table with a place, or the editor's Your place), or bring a file in with add_files (target buildings)" });
+  // The known data it needs: its own `needs` and its analysis's (crates/mrs-site/analyses.json).
+  const needs = layerNeeds(m, catalog.analyses);
+  for (const k of knownNeeds({ needs })) {
+    const columns = needs[k] ?? [];
+    requires.push({ kind: 'data', what: k, how: `${KNOWN[k].words}${columns.length ? ` with ${columns.join(', ')}` : ''}: ${KNOWN[k].how}, or the editor's Add data` });
+  }
+  const analysis = catalog.analyses.find((a) => a.kind === m.analysis);
+  if (analysis?.kernel && !catalog.kernels.includes(analysis.kernel)) requires.push({ kind: 'kernel', what: analysis.kernel, how: 'not in this core' });
   for (const s of m.requires?.services ?? []) requires.push({ kind: 'service', what: s, how: `a service '${s}' under "services" in site.json` });
   const keys = new Set<string>();
   for (const c of controls) if (c.type === 'text') for (const s of c.sources ?? []) keys.add(s);
@@ -145,7 +148,7 @@ function layerCapability(l: LayerEntry, catalog: Catalog, roadmap: RoadmapRow[])
 
   const built = roadmap.find((r) => r.package === l.id);
   const evidence = l.origin === 'core' ? [`packages/layers/${l.id}/layer.json`, `packages/layers/${l.id}/src/index.ts`] : [`${l.use}/layer.json`];
-  const uses = [...(m.requires?.kernels ?? []).map((k: string) => `kernel:${k}`), ...(tools.length ? ['block:phone-tools'] : [])];
+  const uses = [...(analysis ? [`analysis:${analysis.kind}`] : []), ...(analysis?.kernel ? [`kernel:${analysis.kernel}`] : []), ...(tools.length ? ['block:phone-tools'] : [])];
   const examples = (catalog.examples ?? []).filter((e) => e.layers.includes(l.use)).map((e) => e.path);
   const missingKernel = requires.some((r) => r.kind === 'kernel');
   const status: CapabilityStatus = missingKernel ? 'planned' : requires.some((r) => r.kind !== 'key') ? 'needs_setup' : 'available';
@@ -220,7 +223,7 @@ export function buildCapabilities(catalog: Catalog, extraLayers: LayerEntry[] = 
   // "Isovist and view sheds"), or every kernel it names is built and a core layer uses one.
   const norm = (t: string) => t.toLowerCase().replace(/[^a-z]/g, '');
   const builtNames = catalog.layers.map((l) => norm(String(l.manifest.name ?? ''))).filter(Boolean);
-  const usedKernels = new Set(catalog.layers.flatMap((l) => l.manifest.requires?.kernels ?? []));
+  const usedKernels = new Set(catalog.layers.flatMap((l) => catalog.analyses.find((a) => a.kind === l.manifest.analysis)?.kernel ?? []));
   const covered = (r: RoadmapRow) => {
     if (r.built || r.package) return true;
     if (builtNames.some((n) => norm(r.layer) === n || norm(r.layer).startsWith(`${n}and`))) return true;

@@ -23,7 +23,7 @@ export interface ControllerMapData {
 export type ControllerMapMode = 'pick' | 'line' | 'polygon' | 'none';
 
 export interface ControllerMapOptions {
-  /** Datasets drawn bottom first. Default: the site's `roads` and `buildings`, when it has them. */
+  /** Datasets drawn bottom first. Default: the site's `streets` and `buildings`, when it has them. */
   data?: ControllerMapData[];
   mode?: ControllerMapMode;
   /** For `line` and `polygon`: finish by itself once this many corners are placed, such as 2 for a route from A to B. */
@@ -96,7 +96,7 @@ export function controllerMap(el: HTMLElement, ctx: Pick<PanelContext, 'site' | 
   let removed = false;
 
   const layers: { spec: ControllerMapData; polygons: Placed<XY[][]>[]; lines: Placed<XY[]>[]; points: Placed<XY>[] }[] = [];
-  const wanted = options.data ?? ['roads', 'buildings'].filter((name) => ctx.site.data?.[name]).map((name) => ({ name }));
+  const wanted = options.data ?? ['streets', 'buildings'].filter((name) => ctx.site.data?.[name]).map((name) => ({ name }));
   void Promise.all(
     wanted.map(async (spec) => {
       const json = await readSiteData(ctx.site, spec.name);

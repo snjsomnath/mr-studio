@@ -119,7 +119,7 @@ impl Hub {
                 let mut users: Vec<String> = Vec::new();
                 for instance in &inner.scene {
                     let Some(def) = catalog.get(instance.def) else { continue };
-                    let needs = def.manifest["requires"]["data"].as_array().is_some_and(|d| d.iter().any(|v| v.as_str() == Some(&name)));
+                    let needs = def.needs.keys().any(|k| k.id() == name);
                     let names = instance.state.params.values().any(|v| v.as_str() == Some(&name));
                     let draws =
                         def.manifest["custom"]["data"].as_array().is_some_and(|d| d.iter().any(|v| v["dataset"].as_str() == Some(&name)));
@@ -320,7 +320,7 @@ mod tests {
         assert!(!Site::load(&hub.site.dir).unwrap().manifest.data.contains_key("walkways"));
         assert!(hub.site.dir.join("data/walkways.geojson").exists(), "the file stays, for undo");
         assert!(dev("data.remove", json!({ "name": "walkways" })).unwrap_err().contains("no dataset"));
-        assert!(hub.request(Role::Phone, 0, "data.remove", &json!({ "name": "roads" })).is_err());
+        assert!(hub.request(Role::Phone, 0, "data.remove", &json!({ "name": "streets" })).is_err());
     }
 
     #[test]
