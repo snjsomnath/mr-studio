@@ -9,7 +9,7 @@ export interface SiteJson {
   timezone?: string | null;
   table?: Table | null;
   scene: SceneSpec;
-  /** Named datasets for layers (`requires.data`), as site-relative paths. */
+  /** Named datasets, as site-relative paths. `streets` and `walkways` are known data, which layers name in `needs`. */
   data?: Record<string, string>;
   basemap?: Basemap;
   layers?: LayerRef[];
@@ -117,7 +117,7 @@ export interface SceneSpec {
    * table's edge. Nothing draws them. */
   context?: WindContext | null;
   /** What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast
-   * or drains away. Left out, the site's `roads`, `streets` and `walkways` datasets are read
+   * or drains away. Left out, the site's `streets` and `walkways` are read
    * as OpenStreetMap surfaces; `[]` reads none. */
   surfaces?: SurfaceSource[] | null;
 }
@@ -197,7 +197,7 @@ export interface WindContext {
 
 /** One source of ground surfaces or soils (#624). Exactly one of `data` and `path`. */
 export interface SurfaceSource {
-  /** A dataset of the site, by its name in `data` (or `roads`, `trees`… of the scene). */
+  /** A dataset of the site, by its name in `data` (or `buildings`, `trees`… of the scene). */
   data?: string | null;
   /** Or a file in the site folder: GeoJSON, or a GeoTIFF of class codes. */
   path?: string | null;

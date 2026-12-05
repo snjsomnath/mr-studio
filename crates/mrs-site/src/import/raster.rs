@@ -20,6 +20,7 @@ pub(super) fn terrain(site: &Site, bytes: &[u8], crs: Option<u32>, flatten: bool
         preview: None,
         path: None,
         layers: Vec::new(),
+        reruns: Vec::new(),
     };
     let done = |mut report: Report, issues: Vec<Issue>, content: Option<Vec<u8>>, terrain_crs: Option<String>| {
         report.ok = content.is_some() && !issues.iter().any(|i| i.severity == Severity::Blocker);

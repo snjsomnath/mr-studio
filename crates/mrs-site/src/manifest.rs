@@ -316,7 +316,7 @@ pub struct SceneSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<WindContext>,
     /// What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast
-    /// or drains away. Left out, the site's `roads`, `streets` and `walkways` datasets are read
+    /// or drains away. Left out, the site's `streets` and `walkways` are read
     /// as OpenStreetMap surfaces; `[]` reads none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surfaces: Option<Vec<SurfaceSource>>,
@@ -326,7 +326,7 @@ pub struct SceneSpec {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SurfaceSource {
-    /// A dataset of the site, by its name in `data` (or `roads`, `trees`… of the scene).
+    /// A dataset of the site, by its name in `data` (or `buildings`, `trees`… of the scene).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
     /// Or a file in the site folder: GeoJSON, or a GeoTIFF of class codes.
@@ -848,7 +848,7 @@ pub struct SiteManifest {
     #[serde(default)]
     pub table: Option<Table>,
     pub scene: SceneSpec,
-    /// Named datasets for layers (`requires.data`), as site-relative paths.
+    /// Named datasets, as site-relative paths. `streets` and `walkways` are known data, which layers name in `needs`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub data: BTreeMap<String, String>,
     #[serde(default)]

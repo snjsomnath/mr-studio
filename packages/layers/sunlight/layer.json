@@ -6,7 +6,7 @@
   "about": {"purpose": "Shows shadows at any moment, the golden hour of a morning or evening, or sun hours over a day: the clearest way to discuss overshadowing and the light of a place.", "questions": ["Does a courtyard or school yard get enough sun under Boverket's guidance or BRE?", "How does a proposal change sun and shade on squares and courtyards?", "Which places get sun in the morning, at lunch, in winter?", "Where does the evening sun still reach, and where is the warm light at golden hour?"], "pairs_with": ["plan", "swipe", "coolpaths", "lens"], "limits": ["Shadows fall on the ground; sun on facades is planned", "Buildings and trees added or taken away from phones last until Sunlight closes; they are not saved", "Uses the site's buildings and trees for shadows"]},
   "icon": "sun",
   "attract": { "effect": "sun" },
-  "requires": { "kernels": ["sunlight"] },
+  "analysis": "sunlight",
   "controls": [
     {
       "id": "mode", "type": "select", "label": "Show", "help": "Shadows at one moment, the hours of direct sun over a day, or the three seasons side by side.", "default": "instant", "tier": "primary",

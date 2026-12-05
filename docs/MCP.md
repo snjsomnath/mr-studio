@@ -12,7 +12,7 @@ The server writes `site.json`, never layer code. When a project needs a new laye
 
 | Tool | Does |
 | --- | --- |
-| `explore` | Start here. With a goal in plain words, it ranks everything MR Studio can and cannot do: layers, building blocks, kernels, site features, planned work and constraints. Each comes with why it matched, its status from the code (`available`, `needs_setup`, `planned`, `unsupported`), what it needs, and what the table, controller and phones do. Other actions: `overview`; `describe` (one capability or layer in full, with its controls); `suggest` (features that fit an idea and a table, each with the call that switches it on, #477); `layers` (every layer, plus planned ones); and `whats_new` (the changelog) |
+| `explore` | Start here. With a goal in plain words, it ranks everything MR Studio can and cannot do: layers, building blocks, kernels, site features, planned work and constraints. Each comes with why it matched, its status from the code (`available`, `needs_setup`, `planned`, `unsupported`), what it needs, and what the table, controller and phones do. Other actions: `overview`; `describe` (one capability or layer in full, with its controls); `suggest` (features that fit an idea and a table, each with the call that switches it on, #477); `layers` (every layer with the known data it needs, the analyses with what the table still lacks for each, plus planned ones); and `whats_new` (the changelog) |
 | `plan_experience` | Checks a whole experience plan against the catalogue: title, goal, audience and steps, plus layers at rest and other needs. For each step it gives the layer that serves it, alternatives, setup still needed, `suggested_params`, constraints and gaps. Each step is `buildable`, `needs_setup`, `needs_development` or `unsupported`. With `build: true` it writes the buildable part in one validated change: a layer per step, items inside them, layers at rest, and a guided tour for two or more steps. Gaps are never written |
 | `start_table` | A new table: `site.json`, `data/`, `requests/` and a README for a place and size. `fetch` brings OpenStreetMap buildings, trees, paths or streets, and free elevation, in the same call |
 | `get_table` | Reads a table. `summary` (the default) gives the scene with ids, overrides and problems. Other parts: `settings`, `files` (each dataset's features, geometry, columns and values, and what uses it), `layer:<id>` (with a custom layer's recipe) and `full` |
@@ -59,7 +59,7 @@ The tools listed above replaced the 42 of earlier versions in 0.76 (#863).
 ```sh
 mrstudio data add <site> --target buildings --file buildings.geojson            # check only
 mrstudio data add <site> --target buildings --file buildings.geojson --write    # save and wire site.json
-mrstudio data add <site> --target data:roads --osm --write                       # OpenStreetMap for the table's area
+mrstudio data add <site> --target streets --osm --write                       # OpenStreetMap for the table's area
 mrstudio data add <site> --target terrain --elevation --write                    # free elevation
 mrstudio data media <site> overlay.png                                           # data/media/overlay.png
 mrstudio data sound <site> birds.mp3                                             # data/sounds/birds.mp3
@@ -77,7 +77,7 @@ The server describes one core version. It looks, in order, for:
 2. A checkout above the project folder, the working folder or the server file itself (so running it from this repository is always current).
 3. The snapshot built into `dist/mrstudio-mcp.mjs`: the layers, docs and block status of the commit it was built from.
 
-Layers are read from `packages/layers/*/layer.json`, docs from `docs/`, the changelog from `CHANGELOG.md` and `changes/`, site settings from the structs in `crates/mrs-site/src/manifest.rs`, kernels from `crates/mrs-engine/src/kernels/`, a block counts as built only when its API appears in the SDK, runtime or dashboard source, and what each layer is for (purpose, questions it answers, what it pairs with, limits) from the `about` in its `layer.json`. The capability catalogue is built from all of these; a roadmap row counts as planned only while nothing in the code covers it. A new core layer, doc or site setting shows up without touching the server.
+Layers are read from `packages/layers/*/layer.json`, docs from `docs/`, the changelog from `CHANGELOG.md` and `changes/`, site settings from the structs in `crates/mrs-site/src/manifest.rs`, kernels from `crates/mrs-engine/src/kernels/`, the analyses and the known data each needs from `crates/mrs-site/analyses.json` (a layer needs its own `needs` plus its analysis's), a block counts as built only when its API appears in the SDK, runtime or dashboard source, and what each layer is for (purpose, questions it answers, what it pairs with, limits) from the `about` in its `layer.json`. The capability catalogue is built from all of these; a roadmap row counts as planned only while nothing in the code covers it. A new core layer, doc or site setting shows up without touching the server.
 
 ### Keeping it current
 
@@ -316,7 +316,7 @@ From a rough idea and a spreadsheet of points to a table ready for a workshop. T
 What it wrote, in short:
 
 ```jsonc
-"data": { "roads": "data/roads.geojson", "spots": "data/spots.csv" },
+"data": { "streets": "data/streets.geojson", "spots": "data/spots.csv" },
 "custom": {
   "spots": { "name": "Suggested spots", "icon": "pin",
     "data": [ { "id": "spots", "dataset": "spots" } ],

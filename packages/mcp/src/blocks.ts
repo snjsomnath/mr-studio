@@ -293,7 +293,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'site-datasets', group: 'data', name: 'Site datasets',
     description: 'GeoJSON or JSON files in the site folder, declared by the layer and loaded by name.',
-    usage: "requires.data in layer.json, loadSiteData(ctx.site, name)",
+    usage: "needs in layer.json for known data, loadSiteData(ctx.site, name)",
     detect: 'export async function loadSiteData',
   },
   {

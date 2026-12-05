@@ -1,6 +1,7 @@
 //! MR Studio site packages: `site.json`, validation and scene baking.
 //! Contract in `docs/contracts/site.md`.
 
+pub mod analysis;
 pub mod autosave;
 mod bake;
 pub mod create;
@@ -14,6 +15,7 @@ mod geotiff;
 mod gisfile;
 pub mod history;
 pub mod import;
+pub mod known;
 pub mod library;
 mod manifest;
 pub mod media;
@@ -1130,9 +1132,9 @@ mod tests {
         let data = site.info().data;
         assert_eq!(data["buildings"], "data/buildings.geojson");
         assert_eq!(data["trees"], "data/trees.geojson");
-        assert_eq!(data["roads"], "data/roads.geojson");
-        site.manifest.data.insert("roads".into(), "../elsewhere.geojson".into());
-        assert!(site.problems().iter().any(|p| p.starts_with("data.roads")));
+        assert_eq!(data["streets"], "data/streets.geojson");
+        site.manifest.data.insert("streets".into(), "../elsewhere.geojson".into());
+        assert!(site.problems().iter().any(|p| p.starts_with("data.streets")));
     }
 
     fn site(data: &str) -> Site {

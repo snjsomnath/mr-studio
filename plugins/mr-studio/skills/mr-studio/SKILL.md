@@ -116,7 +116,7 @@ Lines coloured by a type:
 
 ```json
 { "name": "Streets by type",
-  "data": [{ "id": "s", "dataset": "roads" }],
+  "data": [{ "id": "s", "dataset": "streets" }],
   "look": [{ "id": "streets", "block": "lines", "data": "s", "props": { "color": { "by": "kind", "kind": "category" }, "width_mm": 1 } }] }
 ```
 

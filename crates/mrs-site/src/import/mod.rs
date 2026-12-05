@@ -51,6 +51,8 @@ pub enum Target {
     Water,
     /// Footprints around the table that only shape the wind: `scene.context` (#488).
     Context,
+    /// The street network: the `streets` dataset (traffic, street glow, street life).
+    Streets,
     /// Paths people walk: the `walkways` dataset (cool paths).
     Walkways,
     /// The mobility layer's `trips.json`: the `trips` dataset.
@@ -62,20 +64,21 @@ pub enum Target {
 }
 
 impl Target {
-    /// `buildings`, `trees`, `walkways`, `trips`, or `data:<name>`.
+    /// `buildings`, `trees`, `streets`, `walkways`, `trips`, or `data:<name>`.
     pub fn parse(text: &str) -> Result<Self, String> {
         Ok(match text {
             "buildings" => Self::Buildings,
             "trees" => Self::Trees,
             "water" => Self::Water,
             "context" => Self::Context,
+            "streets" => Self::Streets,
             "walkways" => Self::Walkways,
             "trips" => Self::Trips,
             "terrain" => Self::Terrain,
             other => {
                 let name = other.strip_prefix("data:").ok_or_else(|| {
                     format!(
-                        "'{other}' is not something a table can take; use buildings, trees, water, context, walkways, trips, terrain or data:<name>"
+                        "'{other}' is not something a table can take; use buildings, trees, water, context, streets, walkways, trips, terrain or data:<name>"
                     )
                 })?;
                 if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-') {
@@ -86,6 +89,7 @@ impl Target {
                     "trees" => Self::Trees,
                     "water" => Self::Water,
                     "context" => Self::Context,
+                    "streets" => Self::Streets,
                     "walkways" => Self::Walkways,
                     "trips" => Self::Trips,
                     "terrain" => Self::Terrain,
@@ -102,10 +106,25 @@ impl Target {
             Self::Trees => "trees",
             Self::Water => "water",
             Self::Context => "context",
+            Self::Streets => "streets",
             Self::Walkways => "walkways",
             Self::Trips => "trips",
             Self::Terrain => "terrain",
             Self::Data(name) => name,
+        }
+    }
+
+    /// The kind of known data it fills, if it is known data.
+    pub fn known(&self) -> Option<crate::known::Known> {
+        use crate::known::Known;
+        match self {
+            Self::Buildings => Some(Known::Buildings),
+            Self::Trees => Some(Known::Trees),
+            Self::Water => Some(Known::Water),
+            Self::Streets => Some(Known::Streets),
+            Self::Walkways => Some(Known::Walkways),
+            Self::Terrain => Some(Known::Terrain),
+            Self::Context | Self::Trips | Self::Data(_) => None,
         }
     }
 
@@ -125,6 +144,7 @@ impl Target {
             Self::Trees => ("tree", "trees"),
             Self::Water => ("water area", "water areas"),
             Self::Context => ("building around the table", "buildings around the table"),
+            Self::Streets => ("street", "streets"),
             Self::Walkways => ("path", "paths"),
             Self::Trips => ("trip", "trips"),
             Self::Terrain => ("terrain", "terrain"),
@@ -137,7 +157,7 @@ impl Target {
         match self {
             Self::Buildings | Self::Water | Self::Context => Some(Shape::Area),
             Self::Trees => Some(Shape::Point),
-            Self::Walkways => Some(Shape::Line),
+            Self::Streets | Self::Walkways => Some(Shape::Line),
             Self::Trips | Self::Terrain | Self::Data(_) => None,
         }
     }
@@ -237,6 +257,9 @@ pub struct Report {
     /// The layers of a zipped shapefile or GeoPackage (#600), for the author to choose from.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<LayerChoice>,
+    /// The analyses that read this known data, by name: they run again on it once it is saved.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reruns: Vec<&'static str>,
 }
 
 /// One layer of a file that holds several (#600).
@@ -275,6 +298,7 @@ impl Report {
             preview: None,
             path: None,
             layers: Vec::new(),
+            reruns: Vec::new(),
         }
     }
 }
@@ -343,6 +367,7 @@ fn inspect_file(
             preview: None,
             path: None,
             layers: Vec::new(),
+            reruns: Vec::new(),
         },
         content: None,
         terrain_crs: None,
@@ -664,6 +689,7 @@ fn inspect_file(
             preview: Some(preview),
             path: None,
             layers: Vec::new(),
+            reruns: Vec::new(),
         },
         content: Some(content),
         terrain_crs: None,

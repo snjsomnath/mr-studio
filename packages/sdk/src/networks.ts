@@ -84,7 +84,7 @@ export interface NetworkProps {
 export const NETWORK_DEFAULTS: NetworkProps = {
   links: null,
   series: null,
-  streets: 'roads',
+  streets: 'streets',
   flow: 'flow',
   gauge: 'level',
   step_s: 2,

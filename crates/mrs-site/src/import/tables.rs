@@ -18,6 +18,7 @@ pub(super) fn trips(site: &Site, target: &Target, text: &str, mut issues: Vec<Is
         preview: None,
         path: None,
         layers: Vec::new(),
+        reruns: Vec::new(),
     };
     let value: Value = match serde_json::from_str(text) {
         Ok(value) => value,
@@ -172,6 +173,7 @@ pub(super) fn table(site: &Site, target: &Target, text: &str, mut issues: Vec<Is
         preview: None,
         path: None,
         layers: Vec::new(),
+        reruns: Vec::new(),
     };
     let content = ok.then(|| out.into_bytes());
     Prepared {

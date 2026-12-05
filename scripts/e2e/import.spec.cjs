@@ -30,7 +30,7 @@ test.describe('import and new tables', () => {
   test('in Your place each row explains its file, and offers OpenStreetMap where it has the data', async ({ studio }) => {
     const adder = await studio.open('/edit?setup=1', { width: 1440, height: 900 });
     await adder.locator('.wz-step button', { hasText: 'Data' }).click();
-    const streets = adder.locator('.wz-place[data-target="data:roads"]');
+    const streets = adder.locator('.wz-place[data-target="streets"]');
     await streets.getByRole('button', { name: 'What a streets file looks like' }).click();
     await streets.locator('.im-example', { hasText: 'LineString' }).waitFor();
     assert.equal(await streets.getByRole('button', { name: 'From OpenStreetMap' }).count(), 1);

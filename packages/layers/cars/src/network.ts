@@ -26,10 +26,10 @@ export const BUS_STREETS: StreetGraphSpec = { include: { highway: [...BUS_ROADS]
 
 /**
  * The streets cars and buses drive, as graphs built in the data worker and kept per file (#484);
- * when the data has no classes, buses drive the cars' streets. Null without a `roads` dataset.
+ * when the data has no classes, buses drive the cars' streets. Null without `streets`.
  */
 export async function carNetworks(site: SiteInfo): Promise<{ cars: StreetGraph; buses: StreetGraph } | null> {
-  const roads = await readSiteGeometry(site, 'roads');
+  const roads = await readSiteGeometry(site, 'streets');
   if (!roads) return null;
   const classed = roads.lines.some((l) => typeof l.properties.highway === 'string');
   const [cars, buses] = await Promise.all([readStreetGraph(site, CAR_STREETS), readStreetGraph(site, classed ? BUS_STREETS : CAR_STREETS)]);

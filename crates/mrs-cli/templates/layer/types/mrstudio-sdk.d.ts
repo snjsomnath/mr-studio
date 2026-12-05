@@ -948,7 +948,7 @@ declare module "@mrstudio/sdk/types" {
     export interface EntitySet {
         /** The set's id, unique in the layer: `params.entities[id]`. */
         id: string;
-        /** A dataset from site.json `data` (also `buildings`, the scene's footprints). Name it in `requires.data`. */
+        /** A dataset from site.json `data`, or known data by its kind (`buildings`, `streets`…). Name known data the layer cannot do without in `needs`. */
         dataset: string;
         /** The feature property that names each entity: unique, a string or a number. `#` is the feature's place in the dataset. */
         key: string;
@@ -996,7 +996,7 @@ declare module "@mrstudio/sdk/types" {
      * "BRUNNS_ID", from: "FRANDJUP", to: "TILLDJUP", material: "JORD_BERG" }`.
      */
     export interface EntityLog {
-        /** A dataset from site.json `data`. Name it in `requires.data`. */
+        /** A dataset from site.json `data`, or known data by its kind. Name known data the layer cannot do without in `needs`. */
         dataset: string;
         /** The column of the log that holds the entity's key. */
         key: string;
@@ -1038,6 +1038,39 @@ declare module "@mrstudio/sdk/types" {
         /** A live preview beside the controls: `phone-spot` is the phone's Mark a spot sheet. */
         preview?: 'phone-spot';
     }
+    /** A kind of known data (docs/authoring-model.md): data that describes the place itself, one slot each. */
+    export type KnownKind = 'buildings' | 'terrain' | 'trees' | 'streets' | 'walkways' | 'water' | 'table';
+    /** What an analysis or a layer needs: each kind of known data, with the columns it must have, such as `{ buildings: ['height'] }`. */
+    export type Needs = Partial<Record<KnownKind, string[]>>;
+    /** The kinds of known data a layer needs, the table's outline left out (every table has it). */
+    export function knownNeeds(manifest: {
+        needs?: Needs;
+    }): KnownKind[];
+    /** The analyses the app runs (crates/mrs-site/src/analysis.rs). */
+    export type AnalysisKind = 'sunlight' | 'wind' | 'stormwater' | 'coolpaths' | 'isovist';
+    /** One need a table does not meet yet, as `GET /api/analyses` names it. */
+    export interface Unmet {
+        known: KnownKind;
+        /** The missing column, when the data itself is there. */
+        column?: string;
+        /** "Needs building footprints". */
+        words: string;
+        /** Ways to meet it, in the editor's words. */
+        fixes: string[];
+    }
+    /** An analysis as one table sees it (`GET /api/analyses`). */
+    export interface AnalysisReadiness {
+        kind: AnalysisKind;
+        name: string;
+        /** The question it answers, for New layer's "from a question". */
+        question: string;
+        needs: Needs;
+        /** Known data it reads when the table has it. */
+        uses: KnownKind[];
+        kernel?: string;
+        ready: boolean;
+        unmet: Unmet[];
+    }
     export interface LayerManifest {
         api: number;
         id: string;
@@ -1054,13 +1087,15 @@ declare module "@mrstudio/sdk/types" {
         phone_switch?: boolean;
         /** The layer may share the table with a second open layer (#473). Default true; false for one that fills the table, such as the slideshow. */
         combine?: boolean;
-        /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. */
+        /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. `services`: outside services it calls with `ctx.service(id)`. */
         requires?: {
-            kernels?: string[];
-            data?: string[];
             services?: string[];
             app?: string;
         };
+        /** The known data the layer needs, each kind with the columns it must have: `{ "streets": [] }`. The host refuses to add the layer to a table that lacks one. */
+        needs?: Needs;
+        /** The analysis the layer draws (`sunlight`, `wind`, `stormwater`, `coolpaths`, `isovist`): the layer needs what the analysis needs. */
+        analysis?: AnalysisKind;
         /** For people choosing layers, read by the MCP server's find_capabilities: what it is for, the questions it answers, what it goes well with and its limits. */
         about?: {
             purpose?: string;
@@ -3622,8 +3657,8 @@ declare module "@mrstudio/sdk/data" {
     /** Whether the site provides a named dataset. */
     export function hasSiteData(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): boolean;
     /**
-     * Loads a named dataset from the site package as JSON. The name comes from the
-     * layer's `requires.data`; the site maps it to a file under `data` in site.json.
+     * Loads a named dataset from the site package as JSON. The name is a kind of
+     * known data (`buildings`, `streets`…) or one of site.json `data`, which maps it to a file.
      */
     export function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string, signal?: AbortSignal): Promise<T>;
     /**
@@ -4003,13 +4038,13 @@ declare module "@mrstudio/sdk/site-geometry" {
      */
     export function readSiteGeometry(site: SiteInfo, name: string): Promise<SiteGeometry | null>;
     /**
-     * The site's streets as lines in table metres, from its `roads` dataset, read in the data worker
+     * The site's streets as lines in table metres, from its `streets` known data, read in the data worker
      * and kept. A site without one has no streets: nothing is made up, because a made-up grid on a
-     * real place would put traffic through its buildings. Layers that need streets say so in `requires.data`.
+     * real place would put traffic through its buildings. Layers that need streets say so in `needs`.
      */
     export function streetLines(site: SiteInfo): Promise<Placed<XY[]>[]>;
     /**
-     * A street graph of a site's lines (the `roads` dataset unless named), as `new StreetGraph(lines,
+     * A street graph of a site's lines (the `streets` unless named), as `new StreetGraph(lines,
      * specOptions(spec))` would make it: built in the SDK's data worker and kept until the file
      * changes, so a second layer, or the same layer turned off and on, gets it at once. Layers
      * share the graph: read it, don't change it. Null when the site hasn't got the dataset.
@@ -6918,7 +6953,7 @@ declare module "@mrstudio/sdk/controller-map" {
     /** What a tap does: `pick` gives a point, `line` and `polygon` add corners until `points` are placed or `finish()`. */
     export type ControllerMapMode = 'pick' | 'line' | 'polygon' | 'none';
     export interface ControllerMapOptions {
-        /** Datasets drawn bottom first. Default: the site's `roads` and `buildings`, when it has them. */
+        /** Datasets drawn bottom first. Default: the site's `streets` and `buildings`, when it has them. */
         data?: ControllerMapData[];
         mode?: ControllerMapMode;
         /** For `line` and `polygon`: finish by itself once this many corners are placed, such as 2 for a route from A to B. */
@@ -7278,7 +7313,7 @@ declare module "@mrstudio/sdk/readiness" {
         /** Hidden from the controller. */
         hidden?: boolean;
         side?: 'left' | 'right';
-        /** Site data it reads (`requires.data`). */
+        /** Known data it needs (layer.json `needs`, with its analysis's). */
         needs?: string[];
         /** Visitors see no words about it: it holds the author's own data and none were written (#586). */
         noWords?: boolean;

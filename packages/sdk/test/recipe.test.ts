@@ -157,7 +157,7 @@ test('crowds draw for points with streets, and particles for lines', () => {
   for (let t = 0; t < 2; t += 0.1) points.draw(view, t, 1);
   const lines = compileLook({ id: 'l', block: 'lines' }, shapes, palette, 0.5, { particles: { per_line: 3 } })!;
   lines.draw(view, 1, 1);
-  assert.deepEqual(motionFor({ motion: [{ id: 'g', block: 'gravity', on: 'p', props: { network: 'roads' } }] }, 'p'), { gravity: { network: 'roads' } });
+  assert.deepEqual(motionFor({ motion: [{ id: 'g', block: 'gravity', on: 'p', props: { network: 'streets' } }] }, 'p'), { gravity: { network: 'streets' } });
 });
 
 test('core layers read the table palette cheaply and see it change', async () => {

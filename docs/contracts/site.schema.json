@@ -42,7 +42,7 @@
       "$ref": "#/$defs/SceneSpec"
     },
     "data": {
-      "description": "Named datasets for layers (`requires.data`), as site-relative paths.",
+      "description": "Named datasets, as site-relative paths. `streets` and `walkways` are known data, which layers name in `needs`.",
       "type": "object",
       "additionalProperties": {
         "type": "string"
@@ -505,7 +505,7 @@
           ]
         },
         "surfaces": {
-          "description": "What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast\nor drains away. Left out, the site's `roads`, `streets` and `walkways` datasets are read\nas OpenStreetMap surfaces; `[]` reads none.",
+          "description": "What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast\nor drains away. Left out, the site's `streets` and `walkways` are read\nas OpenStreetMap surfaces; `[]` reads none.",
           "type": [
             "array",
             "null"
@@ -736,7 +736,7 @@
       "type": "object",
       "properties": {
         "data": {
-          "description": "A dataset of the site, by its name in `data` (or `roads`, `trees`… of the scene).",
+          "description": "A dataset of the site, by its name in `data` (or `buildings`, `trees`… of the scene).",
           "type": [
             "string",
             "null"

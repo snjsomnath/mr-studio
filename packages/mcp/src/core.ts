@@ -15,6 +15,7 @@ import type { SiteJson } from './site-types.ts';
 import { parseSdk, type SdkExport } from './devlayer.ts';
 
 import { BLOCKS, type BlockDef } from './blocks.ts';
+import { readAnalyses, type Analysis } from './analyses.ts';
 
 export interface LayerEntry {
   id: string;
@@ -62,6 +63,8 @@ export interface Catalog {
   root: string | null;
   layers: LayerEntry[];
   kernels: string[];
+  /** The analyses the app runs and the known data each needs (crates/mrs-site/analyses.json). */
+  analyses: Analysis[];
   plannedKernels: string[];
   blocks: Block[];
   roadmap: RoadmapRow[];
@@ -266,6 +269,7 @@ export function loadLive(root: string): Catalog {
     root,
     layers,
     kernels,
+    analyses: readAnalyses(root),
     plannedKernels: plannedKernelsFrom(roadmap, kernels, layers.map((l) => l.id)),
     blocks,
     roadmap,

@@ -51,6 +51,7 @@ pub fn apply(site: &Site, mut prepared: Prepared) -> Result<(Site, Report), Site
         Ok(updated) => {
             forget_old_versions(&site.dir, &relative, &[before.as_str(), after.as_str()]);
             prepared.report.path = Some(relative);
+            prepared.report.reruns = prepared.target.known().map(crate::analysis::reading).unwrap_or_default();
             Ok((updated, prepared.report))
         }
         Err(e) => {

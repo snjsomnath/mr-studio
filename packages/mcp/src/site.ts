@@ -10,6 +10,7 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:pa
 
 import { readLayerDir, type Catalog, type LayerEntry } from './core.ts';
 import { checkSiteShape } from './schema.ts';
+import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
 import type { LayerItem, LayerRef, SiteJson } from './site-types.ts';
 import { checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
@@ -456,10 +457,9 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
       else issues.push(...checkParams(layer, ref.params, `${at}.params`).issues);
     }
     const req = layer.manifest.requires ?? {};
-    for (const k of req.kernels ?? []) if (!catalog.kernels.includes(k)) err(at, `layer '${layer.id}' needs kernel '${k}', which this core does not have`);
-    // Only data the site does not have is worth saying (#321): a note on every layer hid the real ones.
-    for (const d of req.data ?? []) {
-      if (!siteData.has(d)) warn(at, `layer '${layer.id}' reads site data '${d}', which this site does not have yet; it draws little or nothing until '${d}' is added (scene.${d} or data.${d})`);
+    // Only known data the site does not have is worth saying (#321): a note on every layer hid the real ones.
+    for (const k of missingKnown(layerNeeds(layer.manifest, catalog.analyses), knownOfSite(manifest))) {
+      warn(at, `layer '${layer.id}' needs ${KNOWN[k].words}, which this site does not have yet; it draws little or nothing until they are added: ${KNOWN[k].how}`);
     }
     const services = new Set((Array.isArray(manifest.services) ? manifest.services : []).map((s) => s?.id));
     for (const svc of req.services ?? []) if (!services.has(svc)) warn(at, `layer '${layer.id}' calls service '${svc}', which the site's "services" does not declare`);
