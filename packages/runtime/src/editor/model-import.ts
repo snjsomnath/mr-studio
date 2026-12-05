@@ -349,6 +349,11 @@ export class ModelImporter {
     this.render();
   }
 
+  /** Starts placing a file chosen elsewhere, such as dropped with the data in the setup guide. */
+  take(file: File): void {
+    void this.open(file);
+  }
+
   /** Whether a model is being placed, which a redraw of the page around must keep. */
   get pending(): boolean {
     return this.loaded !== null || this.busy !== '';

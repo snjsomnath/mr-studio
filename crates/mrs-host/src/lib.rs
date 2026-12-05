@@ -18,6 +18,7 @@ pub mod kept;
 pub mod layers;
 mod model;
 mod osm_fetch;
+mod places;
 pub mod rasters;
 mod recording_pictures;
 pub mod relay;
@@ -955,6 +956,7 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/analyses", get(list_analyses))
         .route("/api/starter", get(starter_pack))
         .route("/api/site/place", post(place_site))
+        .route("/api/places", get(places::search))
         .route("/api/site/thumbnail", post(save_thumbnail))
         .route("/api/layers/{id}/view", get(layer_view).put(save_layer_view))
         .route("/api/recording/picture", axum::routing::put(recording_pictures::save))

@@ -693,3 +693,171 @@ body[data-role='edit'] .ed-surface .table-frame {
   gap: 8px;
   margin-top: 12px;
 }
+
+/* ---- Table first, then the place (change 1 of the editor redesign) ---- */
+
+.wz-section {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wz-section:first-of-type {
+  margin-top: 4px;
+}
+
+.wz-tables {
+  margin: 0 0 10px;
+}
+
+.wz-table-chip {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+.wz-more {
+  margin: 4px 0 10px;
+}
+
+.wz-more > summary {
+  margin-bottom: 10px;
+  color: var(--ed-text-2);
+  cursor: pointer;
+}
+
+.wz-search-row {
+  display: flex;
+  gap: 6px;
+}
+
+.wz-search-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.wz-found-status {
+  margin: 6px 0 0;
+}
+
+.wz-found {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ed-line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.wz-found-place {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--ed-line);
+  background: none;
+  color: var(--ed-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wz-found li:last-child .wz-found-place {
+  border-bottom: 0;
+}
+
+.wz-found-place:hover,
+.wz-found-place:focus-visible {
+  background: var(--ed-accent-soft, #e8edfc);
+}
+
+/* ---- One drop for the Data step ---- */
+
+.wz-drop {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1.5px dashed #b9c3d6;
+  border-radius: 8px;
+  background: #fafbfd;
+}
+
+.wz-drop.is-over {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent-soft, #e8edfc);
+}
+
+.wz-drop-head {
+  display: flex;
+  gap: 12px;
+}
+
+.wz-drop-head > div {
+  flex: 1;
+}
+
+.wz-drop-head p {
+  margin: 2px 0 0;
+  color: var(--ed-text-2);
+  font-size: 13px;
+}
+
+.wz-drop-head .ed-button {
+  flex: none;
+  align-self: start;
+}
+
+.wz-drop-done {
+  margin: 10px 0 0;
+}
+
+.wz-drop-done p {
+  margin: 0 0 6px;
+}
+
+.wz-sort {
+  width: 100%;
+  margin: 10px 0 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.wz-sort td {
+  padding: 5px 6px;
+  border-top: 1px solid var(--ed-line);
+  vertical-align: middle;
+}
+
+.wz-sort-file {
+  max-width: 11em;
+  overflow: hidden;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wz-sort-kind {
+  width: 13em;
+}
+
+.wz-sort-words {
+  color: var(--ed-text-2);
+}
+
+.wz-sort tr.is-done .wz-sort-words {
+  color: #1d7a46;
+}
+
+.wz-sort tr.is-failed .wz-sort-words {
+  color: #a1261b;
+}
+
+.wz-drop .wz-report-actions {
+  margin-top: 10px;
+}
+
+.wz-other[hidden],
+.wz-ground[hidden],
+.wz-scale-row[hidden] {
+  display: none;
+}
