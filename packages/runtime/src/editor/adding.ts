@@ -266,7 +266,7 @@ export function newLayer(ed: Editor, start?: NewLayerSection): void {
       shapes: (name) => datasetShapes(ed.store, name),
       describe: describeShapes,
       extent: () => ({ width: ed.store.state.site.extent.width_m, height: ed.store.state.site.extent.height_m }),
-      placeWords: () => placeWords(ed),
+      placeWords: (many) => placeWords(ed, many),
       trip: (runs) => oneTrip(runs),
     },
     start,

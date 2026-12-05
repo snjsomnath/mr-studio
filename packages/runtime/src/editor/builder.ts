@@ -4,7 +4,7 @@
 // recipe player) and saves its blocks at once (`layer.update`), so the table, the editor's map
 // and the projector all restyle live and there is no separate preview.
 
-import type { NewPlace } from './placing.ts';
+import { createAt, type NewPlace } from './placing.ts';
 import { setting } from './settings-list.ts';
 import {
   blocksOf,
@@ -411,7 +411,7 @@ export async function dataClues(store: Store, dataset: string, block: GeometryKi
 /** A layer drawn by blocks from a recipe, put on the controller's list and selected. False when the host refused it. */
 async function makeLayer(host: BuilderHost, id: string, recipe: Recipe): Promise<boolean> {
   const place = host.place?.() ?? { at: { in: 'top' } };
-  const made = await host.send('layer.create', { id, layer: layerOf(recipe), at: place.at, ...(place.like ? { like: place.like } : {}) });
+  const made = await host.send('layer.create', { id, layer: layerOf(recipe), ...createAt(place) });
   if (made == null) return false;
   host.placed?.(place);
   host.added(made.id ?? id);

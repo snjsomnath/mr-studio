@@ -30,6 +30,49 @@ interface Row {
 /** Kept across the page's reload after the last file, so the author sees what came in. */
 const DONE_KEY = 'mrs-drop-done';
 
+/**
+ * A 3D model in the drop waits out the reload in IndexedDB (a File cannot go in session
+ * storage), and opens in the 3D model row when the page is back: its size and fit are set
+ * there, with the buildings that came in the same drop to snap to.
+ */
+const STASH = { db: 'mrs-drop', store: 'model', key: 'file' } as const;
+
+function stashDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(STASH.db, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(STASH.store);
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+}
+
+/** Keeps the model's file (or clears it, with null) until the page is back. */
+export async function stashModel(file: File | null): Promise<void> {
+  const db = await stashDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STASH.store, 'readwrite');
+    if (file) tx.objectStore(STASH.store).put({ name: file.name, type: file.type, blob: file }, STASH.key);
+    else tx.objectStore(STASH.store).delete(STASH.key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+/** The model kept before the reload, taken out once. */
+export async function takeModel(): Promise<File | null> {
+  const db = await stashDb();
+  const kept = await new Promise<{ name: string; type: string; blob: Blob } | undefined>((resolve, reject) => {
+    const get = db.transaction(STASH.store, 'readonly').objectStore(STASH.store).get(STASH.key);
+    get.onsuccess = () => resolve(get.result);
+    get.onerror = () => reject(get.error);
+  });
+  db.close();
+  if (!kept) return null;
+  await stashModel(null);
+  return new File([kept.blob], kept.name, { type: kept.type });
+}
+
 /** The kinds a row's menu offers for a file of this name. */
 function kindsFor(name: string): SlotKind[] {
   const lower = name.toLowerCase();
@@ -126,6 +169,7 @@ export class DropAll {
       if (row.kind === 'skip') continue;
       if (row.kind === 'model') {
         model = row.file.name;
+        await stashModel(row.file).catch(() => (model = `!${row.file.name}`));
         continue;
       }
       row.state = 'reading';
@@ -256,6 +300,7 @@ export class DropAll {
         saved = JSON.parse(text);
         sessionStorage.removeItem(DONE_KEY);
         this.saved = saved;
+        if (saved?.model && !saved.model.startsWith('!')) void this.reopen();
       }
     } catch {
       // As above.
@@ -268,8 +313,22 @@ export class DropAll {
     const bad = saved.done.filter((d) => !d.ok);
     if (good.length) box.append(el('p', 'wz-summary', `Brought in ${good.length} file${good.length === 1 ? '' : 's'}: ${good.map((d) => `${d.file} as ${SLOT_WORDS[d.kind].toLowerCase()}`).join(', ')}.`));
     for (const d of bad) box.append(el('p', 'wz-issue is-blocker', `${d.file}: ${d.words}`));
-    if (saved.model) box.append(el('p', 'wz-issue is-note', `Now the 3D model: choose ${saved.model} in the 3D model row below, to set its size and fit it to the buildings.`));
+    const model = saved.model?.replace(/^!/, '');
+    if (model && this.opened) box.append(el('p', 'wz-issue is-note', `Now the 3D model: ${model} is open in the 3D model row below. Set its size and fit it to the buildings, then Add to the table.`));
+    else if (model) box.append(el('p', 'wz-issue is-note', `Now the 3D model: choose ${model} in the 3D model row below, to set its size and fit it to the buildings.`));
     return box;
+  }
+
+  /** Whether the dropped model came back after the reload and opened in its row. */
+  private opened = false;
+
+  /** Opens the dropped model in the 3D model row, once the page is back. */
+  private async reopen(): Promise<void> {
+    const file = await takeModel().catch(() => null);
+    if (!file) return;
+    this.opened = true;
+    this.host.model(file);
+    this.render();
   }
 
   private saved: { done: { file: string; kind: SlotKind; ok: boolean; words: string }[]; model: string | null } | null = null;

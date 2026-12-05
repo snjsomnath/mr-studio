@@ -60,7 +60,15 @@ impl Hub {
                 }
                 let at: Option<At> = optional(p, "at")?;
                 let place: Place = optional(p, "place")?.unwrap_or_default();
-                let (id, summary) = edit::layer_create(&mut model, p["id"].as_str(), layer, at, place, p["like"].as_str())?;
+                // `like_labels: false` (several made in one trip): the neighbour's rail, not its labels.
+                let like = p["like"].as_str().map(|r| edit::Beside { r#ref: r, labels: p["like_labels"].as_bool() != Some(false) });
+                let (id, summary) = edit::layer_create(&mut model, p["id"].as_str(), layer, at, place, like)?;
+                // `side`: at the end of a rail picked by its heading in the tree.
+                if let Some(side) = optional::<mrs_site::ButtonSide>(p, "side")? {
+                    if let Some(t) = model.top.iter_mut().find(|t| t.r#ref == id) {
+                        t.side = Some(side);
+                    }
+                }
                 answer = json!({ "id": id });
                 summary
             }

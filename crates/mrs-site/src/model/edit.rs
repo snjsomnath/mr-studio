@@ -189,6 +189,21 @@ fn patched<T: serde::Serialize + serde::de::DeserializeOwned>(value: &T, patch: 
     serde_json::from_value(json).map_err(|e| format!("{what}: {e}"))
 }
 
+/// The button of the controller's list a new layer is put beside (`layer.create`'s `like`).
+#[derive(Debug, Clone, Copy)]
+pub struct Beside<'a> {
+    pub r#ref: &'a str,
+    /// Whether it takes the neighbour's labels too. Layers made several in one trip take only
+    /// its rail: they are often made into a slideshow or set next, which gets a label of its own.
+    pub labels: bool,
+}
+
+impl<'a> Beside<'a> {
+    pub fn of(r#ref: &'a str) -> Self {
+        Self { r#ref, labels: true }
+    }
+}
+
 /// `layer.create`: adds a layer to the library and, with `at`, places it there.
 pub fn layer_create(
     m: &mut SiteManifest,
@@ -196,7 +211,7 @@ pub fn layer_create(
     layer: Layer,
     at: Option<At>,
     place: Place,
-    like: Option<&str>,
+    like: Option<Beside>,
 ) -> Result<(String, String), String> {
     let wanted = id
         .map(str::to_string)
@@ -216,9 +231,15 @@ pub fn layer_create(
     if let Some(at) = at {
         // Put beside a button of the controller's list (`like`), it takes that button's labels and
         // rail, as a new slide takes the place of the one picked: no labelling after adding.
-        let neighbour = like.and_then(|r| m.top.iter().find(|t| t.r#ref == r)).filter(|_| at.slot == Slot::Top);
+        let neighbour =
+            like.and_then(|b| m.top.iter().find(|t| t.r#ref == b.r#ref).map(|n| (n, b.labels))).filter(|_| at.slot == Slot::Top);
         let entry = match neighbour {
-            Some(n) => Entry::Top(TopItem { r#ref: id.clone(), labels: n.labels.clone(), side: n.side, hidden: false }),
+            Some((n, true)) => Entry::Top(TopItem { r#ref: id.clone(), labels: n.labels.clone(), side: n.side, hidden: false }),
+            // Its rail only: a labelled neighbour's rail is its label's.
+            Some((n, false)) => {
+                let side = n.side.or_else(|| n.labels.iter().find_map(|l| m.labels.iter().find(|x| &x.name == l).and_then(|x| x.side)));
+                Entry::Top(TopItem { r#ref: id.clone(), labels: Vec::new(), side, hidden: false })
+            }
             None => Entry::Member(Member { r#ref: id.clone(), place }),
         };
         put(m, &at.slot, at.index, entry)?;
@@ -880,14 +901,19 @@ mod tests {
     fn a_new_layer_beside_a_button_takes_its_labels_and_rail() {
         let mut m = table();
         let layer = || Layer { package: Some("stormwater".into()), ..Layer::default() };
-        let (id, _) = layer_create(&mut m, None, layer(), Some(at("top", Some(2))), Place::default(), Some("wind")).unwrap();
+        let (id, _) = layer_create(&mut m, None, layer(), Some(at("top", Some(2))), Place::default(), Some(Beside::of("wind"))).unwrap();
         assert_eq!(top(&m), ["sun", "wind", "stormwater", "trees"], "right after the button picked");
         assert_eq!(m.top[2].labels, ["Simulations"], "under the same label, with no labelling after");
         let (other, _) = layer_create(&mut m, None, layer(), Some(at("top", None)), Place::default(), None).unwrap();
         assert!(m.top.last().is_some_and(|t| t.r#ref == other && t.labels.is_empty()), "without a neighbour: the end, unlabelled");
-        let (_, _) = layer_create(&mut m, None, layer(), Some(at("base", None)), Place::default(), Some("wind")).unwrap();
+        let (_, _) = layer_create(&mut m, None, layer(), Some(at("base", None)), Place::default(), Some(Beside::of("wind"))).unwrap();
         assert_eq!(m.base.len(), 2, "a neighbour on the controller's list means nothing in Base");
         assert_ne!(id, other);
+        let only_rail = Some(Beside { r#ref: "wind", labels: false });
+        let (third, _) = layer_create(&mut m, None, layer(), Some(at("top", Some(2))), Place::default(), only_rail).unwrap();
+        let t = m.top.iter().find(|t| t.r#ref == third).unwrap();
+        assert!(t.labels.is_empty(), "made several in one trip: no label, they are often grouped next");
+        assert_eq!(t.side, Some(ButtonSide::Left), "but on the rail of the neighbour's label");
     }
 
     #[test]
