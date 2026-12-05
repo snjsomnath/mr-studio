@@ -712,6 +712,10 @@ export interface LayerState {
   health?: LayerHealth;
   /** The layer's play head (#373), kept by the host: read it with `ctx.clock.now()`. Absent until the table sets one. */
   clock?: LayerClock;
+  /** What the layer plays (its Sound tab). The table plays a file sound itself; see `LayerModule.loudness`. */
+  sound?: import('./sound.ts').LayerSound;
+  /** The volume the place it shows in sets, 0 to 1, while a group shows it. */
+  volume?: number;
 }
 
 /**

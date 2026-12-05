@@ -9,6 +9,7 @@ import { meter } from './perf.ts';
 import { entitiesOnTable } from './entities.ts';
 import { language, say } from './i18n.ts';
 import { recipeModule } from './recipe-player.ts';
+import { SoundPlayer } from './sound-player.ts';
 import { layerModule, siteModuleProblem } from './registry.ts';
 import { changedKeys } from './store.ts';
 import type { Store } from './store.ts';
@@ -285,6 +286,10 @@ export class LayerManager {
   private trouble = new Map<string, Trouble>();
   /** Layers starting now, with the first data problem heard while they did. */
   private starting = new Map<string, string | null>();
+  /** Every layer's looping sound (docs/authoring-model.md, Sound). */
+  private readonly sound = new SoundPlayer();
+  /** Nobody has opened anything since the table went home (at start, or the idle reset). */
+  private idle = true;
 
   constructor(store: Store, connection: Connection, view: TableView) {
     this.store = store;
@@ -315,8 +320,32 @@ export class LayerManager {
       if (p.from !== store.surface && this.cueFor(p)) this.cues.play(p.geometry, p.participant?.colour, p.participant?.avatar);
       running.handlers.tool?.(p);
     });
+    connection.on('table.intro', () => (this.idle = true));
     requestAnimationFrame(this.frame);
     meter.start();
+  }
+
+  /** Plays every layer's sound: open layers at their place's volume, At rest under them, ducked. */
+  private playSound(dt: number): void {
+    const { scene, layers, site, session } = this.store.state;
+    const open = scene.some((id) => this.opensOver(id));
+    if (open) this.idle = false;
+    const entries = [];
+    for (const id of scene) {
+      const state = layers[id];
+      if (!state?.sound) continue;
+      const module = layerModule(state.layer) as LayerModule | undefined;
+      entries.push({
+        id,
+        sound: state.sound,
+        on: state.active,
+        atRest: this.atRest(id),
+        place: state.volume,
+        loudness: module?.loudness?.(state.params),
+      });
+    }
+    const mix = (site.table as { sound?: import('@mrstudio/sdk').TableSound } | null | undefined)?.sound;
+    this.sound.update(entries, { mix, open, idle: this.idle, muted: session.sound === false }, dt);
   }
 
   /** A top-level `base` or `ambient` layer, or one site.json starts on without a button: part of the map at rest. */
@@ -924,6 +953,7 @@ export class LayerManager {
     const dt = Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     this.stepFades(dt, now);
+    this.playSound(dt);
     for (const [id, running] of this.running) {
       if (running.ready) for (const callback of running.frames) this.guard(id, () => callback(dt));
     }

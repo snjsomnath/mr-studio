@@ -799,6 +799,82 @@ declare module "@mrstudio/sdk/feed-map" {
         }[];
     } | null | undefined, feeds: Record<string, SiteFeed> | null | undefined): string[];
 }
+declare module "@mrstudio/sdk/sound" {
+    /** What a layer plays: a sound file in the library, a column naming a file per feature, or a built-in. */
+    export type SoundPlay = {
+        file: string;
+    } | {
+        column: string;
+    } | {
+        builtin: string;
+    };
+    /**
+     * When a layer's sound plays.
+     * - `showing`: loops while the layer shows.
+     * - `value`: loops while it shows, as loud as the layer's values say (`LayerModule.loudness`):
+     *   the wind's speed, the rain.
+     * - `motion`: a feature's sound plays on a motion event (a point's pulse).
+     * - `tap`: a feature's sound plays when it is tapped.
+     */
+    export type SoundWhen = 'showing' | 'value' | 'motion' | 'tap';
+    /** A layer's sound: its Sound tab. */
+    export interface LayerSound {
+        play: SoundPlay;
+        /** Default `showing`. */
+        when?: SoundWhen;
+        /** 0 to 1, default 0.6. */
+        volume?: number;
+        /** For point sounds: how far from a point it is heard, in metres. */
+        reach_m?: number;
+    }
+    /** The table's mix (`table.sound`): Present › Sound and quality. */
+    export interface TableSound {
+        /** Master volume of the table's speakers, 0 to 1. Default 1. */
+        volume?: number;
+        /** The opening's music. Default `reveal`. */
+        intro?: 'reveal' | 'bloom' | 'sunrise' | 'none';
+        /** At rest sounds go silent while the table is idle (nobody has used it since the last reset). Default false. */
+        quiet_when_idle?: boolean;
+        /** How loud At rest sounds stay while something is open, 0 to 1. Default 0.25. */
+        duck?: number;
+    }
+    export const SOUND_VOLUME = 0.6;
+    export const SOUND_DUCK = 0.25;
+    /** Whether a layer's sound loops on its own (a file played while it shows), so the table plays it without the layer's code. */
+    export function loops(sound: LayerSound | undefined | null): sound is LayerSound & {
+        play: {
+            file: string;
+        };
+    };
+    /** One layer as the sound player sees it. */
+    export interface Sounding {
+        sound: LayerSound | undefined | null;
+        /** On now: open, in a member that is showing, or on in At rest (even while its drawing steps aside). */
+        on: boolean;
+        /** Part of At rest, and not opened on its own. */
+        atRest: boolean;
+        /** The volume its place sets (`place.volume`), 0 to 1. */
+        place?: number;
+        /** For `when: value`: how loud the layer's values say, 0 to 1. */
+        loudness?: number;
+    }
+    /** The table at this moment, as the mix sees it. */
+    export interface MixNow {
+        mix: TableSound | undefined | null;
+        /** Something other than At rest is open. */
+        open: boolean;
+        /** Nobody has used the table since it went home. */
+        idle: boolean;
+        /** The table's one mute (the ♪ on the controller). */
+        muted: boolean;
+    }
+    /**
+     * How loud a layer's sound plays now, 0 to 1: its own volume, times its place, times how loud its
+     * values say, times the table's master volume. At rest sounds duck while something is open and
+     * keep playing; they go quiet while idle when the mix says so.
+     */
+    export function soundLevel(layer: Sounding, now: MixNow): number;
+}
 declare module "@mrstudio/sdk/types" {
     import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
     import type { PeriodUnit } from "@mrstudio/sdk/period";
@@ -1550,6 +1626,10 @@ declare module "@mrstudio/sdk/types" {
         health?: LayerHealth;
         /** The layer's play head (#373), kept by the host: read it with `ctx.clock.now()`. Absent until the table sets one. */
         clock?: LayerClock;
+        /** What the layer plays (its Sound tab). The table plays a file sound itself; see `LayerModule.loudness`. */
+        sound?: import("@mrstudio/sdk/sound").LayerSound;
+        /** The volume the place it shows in sets, 0 to 1, while a group shows it. */
+        volume?: number;
     }
     /**
      * Where a layer's time is (#373): `value`, in the units of its `clock` time control, at the host's
@@ -3240,6 +3320,12 @@ declare module "@mrstudio/sdk/layer" {
          * connection (#42). Errors are ignored: the layer shows its own when it is turned on.
          */
         prefetch?(site: SiteInfo, params: P): Promise<void> | void;
+        /**
+         * How loud the layer's sound plays for its values, 0 to 1, when its Sound tab says
+         * `when: "value"` (the wind's speed, the rain). The table plays the sound itself; this only
+         * says how loud. Without it, full volume.
+         */
+        loudness?(params: P): number;
     }
     /** Declares a layer. The default export of every layer package. */
     export function defineLayer<P = Params>(layer: LayerModule<P>): LayerModule<P>;
@@ -7368,4 +7454,5 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/glyphs";
     export * from "@mrstudio/sdk/spread";
     export * from "@mrstudio/sdk/event-time";
+    export * from "@mrstudio/sdk/sound";
 }
