@@ -81,7 +81,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'choropleth', group: 'visual', name: 'Choropleth',
     description: 'Polygons from a dataset filled by a property through a colormap, with a legend.',
-    usage: "a custom layer's Look block: zones coloured by a column, with class breaks (design_look)",
+    usage: "a Look block of a layer drawn by blocks: zones coloured by a column, with class breaks (design_look)",
     detect: 'addChoropleth|Choropleth|export function paintScale',
     unlocks: ['Building heights and age', 'Green and blue areas', 'Carbon and materials'],
   },
@@ -102,19 +102,19 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'marks', group: 'visual', name: 'Marks, icons and arrows',
     description: 'Point shapes (circle, square, diamond, triangle, ring, icon), a built-in icon set, and arrows at line ends or along lines.',
-    usage: "the custom layer builder's Look block (design_look), or traceShape/fillIcon/arrowMarks from @mrstudio/sdk",
+    usage: "a Look block of a layer drawn by blocks (design_look), or traceShape/fillIcon/arrowMarks from @mrstudio/sdk",
     detect: 'export function traceShape',
   },
   {
     id: 'place-motions', group: 'visual', name: 'Place motions',
     description: 'A gallery of 22 looping animations for places (pulses, circular waves, cultural gravity, lit blocks) driven by a table of places, plus seven event effects (#830: light-cones, paint, snow, crowd-wave, festoon, tours, and event-mix with effects {kind: effect} by effects_by) that follow a Time motion with start and end: a prelude while an event is coming up, a start moment and a wind-down.',
-    usage: "a custom layer's Motion block, or placeMotion(id) from @mrstudio/sdk",
+    usage: "a Motion block of a layer drawn by blocks, or placeMotion(id) from @mrstudio/sdk",
     detect: 'export const PLACE_MOTIONS',
   },
   {
     id: 'network-flows', group: 'visual', name: 'Network of flows',
     description: 'Nodes joined by links whose flows follow a time series (#280): links widen and carry travelling lights as busy as the flow, rings travel out of nodes that give and into nodes that take, gauges fill from a level series, and links without a line of their own follow the streets. One shared play head walks the series; the controller gets Play and Time. Fits energy communities, district heating, stormwater pipes and commuter flows.',
-    usage: "a custom layer's 'network' motion on a points look (props links, series, streets, flow, gauge, step_s, width_mm, heads, speed_mm, rings, gauges; design_look), or networkData + networkLook from @mrstudio/sdk. Data: links CSV from,to; series CSV time,id or from,to, flow, level; or, with no series, a list of flows on each link named by flow (e.g. flow_hourly: [3,5,2]) plays one step each. The builder's 'Energy network' test data shows the shape",
+    usage: "a 'network' motion of a layer drawn by blocks on a points look (props links, series, streets, flow, gauge, step_s, width_mm, heads, speed_mm, rings, gauges; design_look), or networkData + networkLook from @mrstudio/sdk. Data: links CSV from,to; series CSV time,id or from,to, flow, level; or, with no series, a list of flows on each link named by flow (e.g. flow_hourly: [3,5,2]) plays one step each. The builder's 'Energy network' test data shows the shape",
     detect: 'export function networkData',
     unlocks: ['Energy communities (ECOM, #192)', 'District heating and pipe networks', 'Commuter flows between places'],
   },
@@ -141,12 +141,12 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'custom-layer', group: 'visual', name: 'Custom layer recipe',
     description: "A layer made without code: data, look (points, lines, zones, rasters coloured by data), motion and interaction blocks, saved in the site and played by the runtime.",
-    usage: "design_look, then edit_layer (action add) with use 'custom:<id>' (docs/contracts/site.md, Custom layers)",
+    usage: "design_look, which saves a layer drawn by blocks and puts it on the controller (docs/contracts/site.md, Layers)",
     detect: 'export function compileLook',
   },
   {
     id: 'expressions', group: 'data', name: 'Safe expressions',
-    description: "A small formula language in JSON (#669), no code: work out a value from a feature's columns or the layer's live values (\"kWh per m²\", \"newer than the year on the slider\"), pick a colour by thresholds, or keep only some features. Panels take { \"expr\": [...] } wherever a value can be bound; custom layer looks take 'columns' and 'where'.",
+    description: "A small formula language in JSON (#669), no code: work out a value from a feature's columns or the layer's live values (\"kWh per m²\", \"newer than the year on the slider\"), pick a colour by thresholds, or keep only some features. Panels take { \"expr\": [...] } wherever a value can be bound; looks of layers drawn by blocks take 'columns' and 'where'.",
     usage: "panel props { \"expr\": [\"/\", [\"bind\", \"shared.kwh\"], [\"bind\", \"site.area\"]] }; look props columns { name: expr } and where: expr (docs/contracts/expressions.md); evaluateExpression() in a layer",
     detect: 'export function compileExpression',
   },
@@ -177,7 +177,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'icon-files', group: 'visual', name: "The table's own pictograms",
     description: "SVG files in the table folder (data/media/icons/*.svg) used as point pictograms on the table (#674), beside the 12 built-in ones. Checked against the drawings' safe list, drawn once into a mask and tinted by the look's colour, so they follow the palette and cost one image draw per point. The styler's Pictogram row lists them. An SVG with {{column}} placeholders is a marker template: filled per point (as escaped text), {{color}} is the look's colour, drawn once per distinct filling.",
-    usage: "custom layer look 'points' with shape 'icon' and icon 'data/media/icons/bench.svg'",
+    usage: "a look 'points' with shape 'icon' and icon 'data/media/icons/bench.svg'",
     detect: 'export function drawIconFile',
   },
   {
@@ -219,7 +219,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
-    usage: "a custom layer look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",
+    usage: "a look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",
     detect: 'export function rasterPicture',
   },
   {
@@ -401,7 +401,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'feed-groups', group: 'data', name: 'Category map',
-    description: "Folds a feed's own categories into a few groups the table shows (#826), set in site.json feeds.<name>.groups: tried in order, each with a colour (palette slot or hex) and an optional season (MM-DD/MM-DD, wrapping the new year) outside which its items fall to the next group or the other group. Points carry group and group_colour; a category paint by group uses those colours, and effects and filters key on group.",
+    description: "Folds a feed's own categories into a few groups the table shows (#826), set in site.json data.<name>.feed.groups: tried in order, each with a colour (palette slot or hex) and an optional season (MM-DD/MM-DD, wrapping the new year) outside which its items fall to the next group or the other group. Points carry group and group_colour; a category paint by group uses those colours, and effects and filters key on group.",
     usage: "groupOf(categories, groups, at, zone) → group | null; inSeason('11-15/01-06', ms); categoryCounts(items); itemsToGeojson(items, window, { groups, other_group, other_colour }); add_feed groups",
     detect: 'export function groupOf',
   },
@@ -431,7 +431,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'feed-mapping', group: 'data', name: 'Field mapping for feeds',
-    description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Insert › Data feed or by add_feed, and saved in site.json feeds.<name>.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
+    description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Insert › Data feed or by add_feed, and saved in site.json data.<name>.feed.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
     usage: "guessMapping(rows); mapRows(rows, mapping, { zone }) → items; itemsToGeojson(items); feedToGeojson(feed, text) (what the table does for a recipe's feed dataset); add_feed in the MCP",
     detect: 'export function guessMapping',
   },
@@ -450,7 +450,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'step-transitions', group: 'interaction', name: 'Step transitions',
     description: 'How a slideshow or sequence moves from one step to the next: a cut, a fade or a dip to black, with its length.',
-    usage: "set_steps with 'transition' on the sequence or a step; stepTransition(steps, index) from @mrstudio/sdk",
+    usage: "edit_layer action group: a slideshow's settings.transition, or a member's place.transition; stepTransition(steps, index) from @mrstudio/sdk",
     detect: 'export function stepTransition',
   },
   {
@@ -488,7 +488,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'guided-tour', group: 'interaction', name: 'Guided tour',
     description: "A slideshow of layers with presenter notes on each step, driven from the guide's phone; visitors never see the notes.",
-    usage: "set_steps with a sequence whose steps carry 'notes'",
+    usage: "edit_layer action set: card.notes on each slide of a slideshow",
     detect: "guide's phone",
   },
   {

@@ -19,9 +19,9 @@ import { readAnalyses, type Analysis } from './analyses.ts';
 
 export interface LayerEntry {
   id: string;
-  /** "core" for a layer shipped in the app, "site" for a site-only package, "custom" for a custom layer saved in site.json. */
+  /** "core" for a layer shipped in the app, "site" for a site-only package, "custom" for a layer of the site drawn by blocks. */
   origin: 'core' | 'site' | 'custom';
-  /** The value to put in site.json `use`: "sunlight", "./layers/artwork" or "custom:heat-walk". */
+  /** How site.json names it: a package ("sunlight", "./layers/artwork"), or the id of a layer of the site drawn by blocks. */
   use: string;
   manifest: LayerManifest;
 }
@@ -47,10 +47,12 @@ export interface Example {
   id: string;
   path: string;
   name: string;
-  /** The layer uses in its scene, items included. */
+  /** The packages its layers use. */
   layers: string[];
+  /** Slides in its slideshows. */
   steps: number;
-  custom: string[];
+  /** Its layers drawn by blocks. */
+  blocks: string[];
   about: string;
 }
 
@@ -231,15 +233,16 @@ export function loadLive(root: string): Catalog {
       if (!existsSync(path)) continue;
       try {
         const m = readJson<SiteJson>(path);
-        const uses = (Array.isArray(m.layers) ? m.layers : []).flatMap((l) => [l?.use, ...(Array.isArray(l?.items) ? l.items.map((i) => i?.use) : [])]).filter((u: unknown): u is string => typeof u === 'string');
+        const library = m.layers && typeof m.layers === 'object' && !Array.isArray(m.layers) ? Object.entries(m.layers) : [];
+        const uses = library.map(([, l]) => l?.package).filter((u: unknown): u is string => typeof u === 'string');
         const readme = join(root, base, name, 'README.md');
         examples.push({
           id: name,
           path: `${base}/${name}`,
           name: String(m.name ?? name),
           layers: [...new Set<string>(uses)],
-          steps: (Array.isArray(m.layers) ? m.layers : []).filter((l) => Array.isArray(l?.steps?.sequence)).reduce((n, l) => n + (l.steps?.sequence?.length ?? 0), 0),
-          custom: Object.keys(m.custom ?? {}),
+          steps: Object.values(m.groups ?? {}).filter((g) => g?.kind === 'slideshow').reduce((n, g) => n + (g.members?.length ?? 0), 0),
+          blocks: library.filter(([, l]) => !l?.package).map(([id]) => id),
           about: existsSync(readme) ? readFileSync(readme, 'utf8').split(/\r?\n\r?\n/).find((p) => p.trim() && !p.startsWith('#'))?.trim().slice(0, 400) ?? '' : '',
         });
       } catch {

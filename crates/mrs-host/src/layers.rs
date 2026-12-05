@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use anyhow::{anyhow, bail, Context as _};
-use mrs_site::known::{Known, Needs};
+use mrs_site::model::known::{KnownKind, Needs};
 use mrs_site::Site;
 use serde_json::{Map, Value};
 
@@ -353,12 +353,12 @@ impl LayerDef {
                 bail!("requires.{retired} is gone: name the known data the layer needs in \"needs\", or the analysis it draws in \"analysis\"");
             }
         }
-        let mut needs = mrs_site::known::parse_needs(&manifest["needs"]).map_err(|e| anyhow!(e))?;
+        let mut needs = mrs_site::model::known::parse_needs(&manifest["needs"]).map_err(|e| anyhow!(e))?;
         match &manifest["analysis"] {
             Value::Null => {}
             Value::String(kind) => {
                 let analysis =
-                    mrs_site::analysis::get(kind).ok_or_else(|| anyhow!("analysis '{kind}' is not an analysis this app runs"))?;
+                    mrs_site::model::analysis::get(kind).ok_or_else(|| anyhow!("analysis '{kind}' is not an analysis this app runs"))?;
                 for (known, columns) in &analysis.needs {
                     let list = needs.entry(*known).or_default();
                     list.extend(columns.iter().filter(|c| !list.contains(c)).cloned().collect::<Vec<_>>());
@@ -418,8 +418,8 @@ impl LayerDef {
     }
 
     /// The first kind of known data in `needs` that the table's datasets (`Site::data`) lack.
-    pub fn missing_known(&self, data: &std::collections::BTreeMap<String, String>) -> Option<Known> {
-        self.needs.keys().copied().find(|k| *k != Known::Table && !data.contains_key(k.id()))
+    pub fn missing_known(&self, data: &std::collections::BTreeMap<String, String>) -> Option<KnownKind> {
+        self.needs.keys().copied().find(|k| *k != KnownKind::Table && !data.contains_key(k.id()))
     }
 
     pub fn defaults(&self) -> Map<String, Value> {
@@ -891,7 +891,8 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
         }
     }
     // The site's custom layers: recipes that the runtime draws from the blocks they list.
-    for (id, recipe) in &site.manifest.custom {
+    let plan = site.manifest.plan().map_err(|e| anyhow::anyhow!(e))?;
+    for (id, recipe) in &plan.custom {
         if defs.iter().any(|d| &d.id == id) {
             bail!("the custom layer '{id}' has the id of a core layer; give it another id");
         }
@@ -1087,18 +1088,18 @@ mod tests {
     fn a_table_missing_a_layers_data_still_opens() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut site = Site::load(repo.join("sites/sample")).unwrap();
-        assert!(site.manifest.layers.iter().any(|l| l.r#use == "cars"));
+        assert!(site.manifest.layers.values().any(|l| l.package.as_deref() == Some("cars")));
         let catalog = load_catalog(&site, &repo.join("packages/layers"), true).unwrap();
         // Traffic needs streets; without them the table opens, and Traffic says what it lacks.
         site.manifest.data.remove("streets");
         let data = site.data();
         assert!(load_catalog(&site, &repo.join("packages/layers"), true).is_ok());
         let cars = catalog.iter().find(|d| d.id == "cars").unwrap();
-        assert_eq!(cars.missing_known(&data), Some(Known::Streets));
+        assert_eq!(cars.missing_known(&data), Some(KnownKind::Streets));
         // A layer that draws an analysis needs what the analysis needs.
         let coolpaths = catalog.iter().find(|d| d.id == "coolpaths").unwrap();
-        assert_eq!(coolpaths.needs[&Known::Buildings], vec!["height".to_string()]);
-        assert!(coolpaths.needs.contains_key(&Known::Walkways));
+        assert_eq!(coolpaths.needs[&KnownKind::Buildings], vec!["height".to_string()]);
+        assert!(coolpaths.needs.contains_key(&KnownKind::Walkways));
         assert!(LayerDef::parse(json!({ "api": 1, "id": "t", "requires": { "data": ["streets"] } }))
             .unwrap_err()
             .to_string()
@@ -1158,11 +1159,14 @@ mod tests {
         assert!(LayerDef::parse(json!({ "api": 1, "id": "t", "requires": { "app": "soon" } })).is_err());
         assert!(LayerDef::parse(json!({ "api": 1, "id": "t", "requires": { "app": ">=0.1" } })).is_ok());
         // In the scene, named either way, it is the same layer, listed once.
-        site.manifest.layers.push(serde_json::from_value(json!({ "use": "./layers/rings", "id": "rings" })).unwrap());
+        let package_layer = |path: &str| mrs_site::model::Layer { package: Some(path.into()), ..Default::default() };
+        site.manifest.layers.insert("rings".into(), package_layer("./layers/rings"));
+        site.manifest.top.push(mrs_site::model::TopItem::new("rings"));
         let catalog = load_catalog(&site, &repo.join("packages/layers"), true).unwrap();
         assert_eq!(catalog.iter().filter(|d| d.id == "rings").count(), 1);
         // A broken layer the scene uses stops the table, with the reason.
-        site.manifest.layers.push(serde_json::from_value(json!({ "use": "./layers/broken", "id": "broken" })).unwrap());
+        site.manifest.layers.insert("broken".into(), package_layer("./layers/broken"));
+        site.manifest.top.push(mrs_site::model::TopItem::new("broken"));
         assert!(load_catalog(&site, &repo.join("packages/layers"), true).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }

@@ -20,10 +20,10 @@ impl Hub {
                     return Err(format!("'{id}' is the id of a core layer; give the custom layer another id"));
                 }
                 let def = crate::layers::custom_def(&id, &recipe).map_err(|e| format!("{e:#}"))?;
-                let mut saved = self.site.saved_custom().map_err(|e| e.to_string())?;
+                let mut saved = self.site.saved_plan().map_err(|e| e.to_string())?.custom;
                 let name = recipe.name.clone();
                 saved.insert(id.clone(), recipe);
-                self.saving(who, format!("Saved the custom layer {name}"), || self.site.save_custom(&saved))?;
+                self.saving(who, format!("Saved the custom layer {name}"), || self.site.save_custom(&saved, &self.category()))?;
                 let manifest = def.manifest.clone();
                 let mut next = (*catalog).clone();
                 let at = match next.iter().position(|d| d.source == source) {
@@ -65,9 +65,9 @@ impl Hub {
                 if let Some(used) = inner.scene.iter().find(|i| i.def == at) {
                     return Err(format!("'{}' on the table uses it; remove that first", used.id));
                 }
-                let mut saved = self.site.saved_custom().map_err(|e| e.to_string())?;
+                let mut saved = self.site.saved_plan().map_err(|e| e.to_string())?.custom;
                 let name = saved.remove(id).map_or_else(|| id.to_string(), |r| r.name);
-                self.saving(who, format!("Deleted the custom layer {name}"), || self.site.save_custom(&saved))?;
+                self.saving(who, format!("Deleted the custom layer {name}"), || self.site.save_custom(&saved, &self.category()))?;
                 let mut next = (*catalog).clone();
                 next.remove(at);
                 for instance in &mut inner.scene {
@@ -164,8 +164,8 @@ impl Hub {
                     Some(feed) => feeds.insert(name.clone(), feed),
                     None => feeds.remove(&name),
                 };
-                let value = (!feeds.is_empty()).then(|| serde_json::to_value(&feeds)).transpose().map_err(|e| format!("feeds: {e}"))?;
-                self.saving_later(who, summary, vec![("feeds", value)])?;
+                let value = self.site.data_with_feeds(&feeds).map_err(|e| format!("feeds: {e}"))?;
+                self.saving_later(who, summary, vec![("data", value)])?;
                 let info = {
                     let mut info = self.info.write();
                     info.feeds = feeds;
@@ -198,13 +198,13 @@ impl Hub {
                 let relative = feed.venues.clone().unwrap_or_else(|| format!("data/{name}-venues.csv"));
                 let path = self.site.resolve(&relative).ok_or("the venue list must be inside the table")?;
                 feed.venues = Some(relative);
-                let value = serde_json::to_value(&feeds).map_err(|e| format!("feeds: {e}"))?;
+                let value = self.site.data_with_feeds(&feeds).map_err(|e| format!("feeds: {e}"))?;
                 self.saving(who, format!("Placed the venues of the feed {name}"), || {
                     if let Some(dir) = path.parent() {
                         std::fs::create_dir_all(dir).map_err(|source| SiteError::Io { path: dir.to_path_buf(), source })?;
                     }
                     mrs_site::files::replace(&path, csv).map_err(|source| SiteError::Io { path: path.clone(), source })?;
-                    self.site.save_keys(&[("feeds", Some(value))])
+                    self.site.save_keys(&[("data", value)])
                 })?;
                 let info = {
                     let mut info = self.info.write();
@@ -248,12 +248,12 @@ mod tests {
         dev("custom.save", json!({ "id": "heat-walk", "recipe": recipe("#ff8800") })).unwrap();
         assert_eq!(layer(&hub, "heat-walk")["params"]["width"], 6.0);
         let saved = Site::load(&hub.site.dir).unwrap();
-        assert_eq!(saved.manifest.custom["heat-walk"].look[0].props["color"], "#ff8800");
+        assert_eq!(saved.manifest.layers["heat-walk"].look[0].props["color"], "#ff8800");
 
         assert!(dev("custom.remove", json!({ "id": "heat-walk" })).unwrap_err().contains("uses it"));
         dev("scene.remove", json!({ "layer": "heat-walk" })).unwrap();
         dev("custom.remove", json!({ "id": "heat-walk" })).unwrap();
-        assert!(Site::load(&hub.site.dir).unwrap().manifest.custom.is_empty());
+        assert!(!Site::load(&hub.site.dir).unwrap().manifest.layers.contains_key("heat-walk"));
         assert!(dev("custom.save", json!({ "id": "sunlight", "recipe": recipe("#ffffff") })).unwrap_err().contains("core layer"));
         assert!(dev("custom.save", json!({ "id": "bad", "recipe": { "name": "Bad", "data": [ { "id": "x", "dataset": "nothing" } ] } }))
             .is_err());
@@ -303,7 +303,7 @@ mod tests {
         dev("feed.set", json!({ "name": "events", "feed": feed })).unwrap();
         assert_eq!(hub.site().feeds["events"].mapping.as_ref().unwrap().title.as_deref(), Some("title.rendered"));
         let saved = Site::load(&hub.site.dir).unwrap();
-        assert_eq!(saved.manifest.feeds["events"].list.as_deref(), Some("events"));
+        assert_eq!(saved.manifest.data["events"].feed.as_ref().unwrap().list.as_deref(), Some("events"));
         let pictures = json!({ "source": "goteborg-co", "mapping": { "keep": ["featured_image.url"] } });
         assert!(dev("feed.set", json!({ "name": "events", "feed": pictures })).unwrap_err().contains("pictures"));
         assert!(dev("feed.set", json!({ "name": "buildings", "feed": { "source": "x" } })).unwrap_err().contains("from a file"));
@@ -321,10 +321,12 @@ mod tests {
         assert!(problem.contains("colour") && problem.contains("season") && problem.contains("twice"), "{problem}");
         assert!(hub.request(Role::Phone, 0, "feed.set", &json!({ "name": "x", "feed": { "source": "x" } })).is_err());
         // A feed a custom layer reads stays until the layer goes.
-        assert!(dev("feed.set", json!({ "name": "events", "feed": null })).unwrap_err().contains("no dataset 'events'"));
+        assert!(dev("feed.set", json!({ "name": "events", "feed": null }))
+            .unwrap_err()
+            .contains("draws 'events', which is not in the library"));
         dev("custom.remove", json!({ "id": "events" })).unwrap();
         dev("feed.set", json!({ "name": "events", "feed": null })).unwrap();
-        assert!(Site::load(&hub.site.dir).unwrap().manifest.feeds.is_empty() && hub.site().feeds.is_empty());
+        assert!(!Site::load(&hub.site.dir).unwrap().manifest.data.contains_key("events") && hub.site().feeds.is_empty());
         assert!(dev("feed.set", json!({ "name": "events", "feed": null })).is_err());
     }
 
@@ -337,7 +339,10 @@ mod tests {
         assert_eq!(dev("feed.venues", json!({ "name": "malmo", "venues": venues })).unwrap()["venues"], "data/malmo-venues.csv");
         let csv = std::fs::read_to_string(hub.site.dir.join("data/malmo-venues.csv")).unwrap();
         assert_eq!(csv, "name,aliases,lon,lat\nMalmö Opera,\"Malmö Opera, Stora scenen\",13.000100,55.596000\n\"Moriska \"\"Paviljongen\"\"\",,12.990000,55.590000\n");
-        assert_eq!(Site::load(&hub.site.dir).unwrap().manifest.feeds["malmo"].venues.as_deref(), Some("data/malmo-venues.csv"));
+        assert_eq!(
+            Site::load(&hub.site.dir).unwrap().manifest.data["malmo"].feed.as_ref().unwrap().venues.as_deref(),
+            Some("data/malmo-venues.csv")
+        );
         assert!(dev("feed.venues", json!({ "name": "malmo", "venues": [{ "name": "x", "lon": 200, "lat": 1 }] })).is_err());
         assert!(dev("feed.venues", json!({ "name": "other", "venues": [] })).is_err());
     }

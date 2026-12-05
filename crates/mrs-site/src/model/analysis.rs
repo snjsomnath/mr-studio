@@ -1,4 +1,4 @@
-//! Analyses (docs/authoring-model.md, "Known data and analyses"): calculations the engine or a
+//! Analyses (docs/authoring-model.md, "KnownKind data and analyses"): calculations the engine or a
 //! layer runs on known data, with settings such as the date, the wind direction or the rain. Each
 //! declares the known data it needs, and the known data it uses when the table has it. The editor,
 //! the readiness check, the host and the MCP server all read this one list.
@@ -7,23 +7,23 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use crate::known::{Known, Needs, Unmet};
+use super::known::{KnownKind, Needs, Unmet};
 use crate::Site;
 
 /// One kind of analysis, as `analyses.json` declares it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Analysis {
+pub struct AnalysisDef {
     /// `sunlight`, `wind`, `stormwater`, `coolpaths`, `isovist`: its word in site.json and layer.json.
     pub kind: String,
     pub name: String,
     /// The question it answers, for New layer's "from a question".
     pub question: String,
-    /// Known data it cannot run without, with the columns each must have.
+    /// KnownKind data it cannot run without, with the columns each must have.
     pub needs: Needs,
-    /// Known data it reads when the table has it, and does without otherwise.
+    /// KnownKind data it reads when the table has it, and does without otherwise.
     #[serde(default)]
-    pub uses: Vec<Known>,
+    pub uses: Vec<KnownKind>,
     /// The engine kernel that runs it, when it runs in the engine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel: Option<String>,
@@ -31,20 +31,20 @@ pub struct Analysis {
 
 #[derive(Deserialize)]
 struct File {
-    analyses: Vec<Analysis>,
+    analyses: Vec<AnalysisDef>,
 }
 
 /// Every analysis this app can run, from `analyses.json` (one list for Rust, the host and the MCP server).
-pub fn all() -> &'static [Analysis] {
-    static ALL: OnceLock<Vec<Analysis>> = OnceLock::new();
+pub fn all() -> &'static [AnalysisDef] {
+    static ALL: OnceLock<Vec<AnalysisDef>> = OnceLock::new();
     ALL.get_or_init(|| {
-        let file: File = serde_json::from_str(include_str!("../analyses.json")).expect("analyses.json is valid");
+        let file: File = serde_json::from_str(include_str!("../../analyses.json")).expect("analyses.json is valid");
         file.analyses
     })
 }
 
 /// The analysis of a kind.
-pub fn get(kind: &str) -> Option<&'static Analysis> {
+pub fn get(kind: &str) -> Option<&'static AnalysisDef> {
     all().iter().find(|a| a.kind == kind)
 }
 
@@ -52,7 +52,7 @@ pub fn get(kind: &str) -> Option<&'static Analysis> {
 #[derive(Debug, Clone, Serialize)]
 pub struct Readiness {
     #[serde(flatten)]
-    pub analysis: &'static Analysis,
+    pub analysis: &'static AnalysisDef,
     pub ready: bool,
     pub unmet: Vec<Unmet>,
 }
@@ -71,7 +71,7 @@ impl Site {
 }
 
 /// The analyses that read a kind of known data, needed or used: they run again when it changes.
-pub fn reading(known: Known) -> Vec<&'static str> {
+pub fn reading(known: KnownKind) -> Vec<&'static str> {
     all().iter().filter(|a| a.needs.contains_key(&known) || a.uses.contains(&known)).map(|a| a.name.as_str()).collect()
 }
 
@@ -92,8 +92,8 @@ mod tests {
             }
             assert!(!a.needs.is_empty(), "{} needs known data", a.kind);
         }
-        assert!(reading(Known::Buildings).contains(&"Sunlight"));
-        assert!(reading(Known::Walkways).contains(&"Cool paths"));
-        assert!(!reading(Known::Walkways).contains(&"Wind"));
+        assert!(reading(KnownKind::Buildings).contains(&"Sunlight"));
+        assert!(reading(KnownKind::Walkways).contains(&"Cool paths"));
+        assert!(!reading(KnownKind::Walkways).contains(&"Wind"));
     }
 }

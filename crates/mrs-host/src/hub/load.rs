@@ -89,16 +89,19 @@ impl Hub {
         let has = |k: &str| keys.iter().any(|x| x == k || x == "*");
         let mut inner = self.inner.lock();
         let old_catalog = self.catalog();
-        let catalog = if has("custom") {
+        // The things of the authoring model are played through today's session (see mrs_site::expand).
+        let scene_changed = mrs_site::SCENE_KEYS.iter().any(|k| has(k));
+        let plan = site.manifest.plan().map_err(|e| anyhow::anyhow!(e))?;
+        let catalog = if scene_changed {
             let mut next: Vec<LayerDef> = old_catalog.iter().filter(|d| !d.source.starts_with(mrs_site::CUSTOM_PREFIX)).cloned().collect();
-            for (id, recipe) in &site.manifest.custom {
+            for (id, recipe) in &plan.custom {
                 next.push(crate::layers::custom_def(id, recipe)?);
             }
             Arc::new(next)
         } else {
             old_catalog.clone()
         };
-        let mut scene = Self::build_scene(&catalog, &site.manifest.layers)?;
+        let mut scene = Self::build_scene(&catalog, &plan.layers)?;
         // A layer whose entry did not change keeps what it is doing now.
         let mut fresh = Vec::new();
         for (n, instance) in scene.iter_mut().enumerate() {
@@ -159,7 +162,7 @@ impl Hub {
                 self.switch(&mut inner.scene, at, true);
             }
         }
-        if has("layers") || has("custom") {
+        if scene_changed {
             self.emit("state.scene", json!({ "scene": inner.order(), "layers": inner.layers() }));
         }
         Ok(())

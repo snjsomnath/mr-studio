@@ -1,4 +1,4 @@
-//! Known data (docs/authoring-model.md, "Known data and analyses"): data that describes the place
+//! KnownKind data (docs/authoring-model.md, "KnownKind data and analyses"): data that describes the place
 //! itself, whose meaning the table knows. Each kind has one slot. Analyses and layers that read it
 //! declare it in `needs`, and `Site::unmet` says what is missing and how to fix it.
 
@@ -12,7 +12,7 @@ use crate::Site;
 /// A kind of known data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-pub enum Known {
+pub enum KnownKind {
     /// Building footprints, with heights: they cast shadows, block wind and views.
     Buildings,
     /// Ground elevation.
@@ -29,45 +29,52 @@ pub enum Known {
     Table,
 }
 
-impl Known {
-    pub const ALL: [Known; 7] =
-        [Known::Buildings, Known::Terrain, Known::Trees, Known::Streets, Known::Walkways, Known::Water, Known::Table];
+impl KnownKind {
+    pub const ALL: [KnownKind; 7] = [
+        KnownKind::Buildings,
+        KnownKind::Terrain,
+        KnownKind::Trees,
+        KnownKind::Streets,
+        KnownKind::Walkways,
+        KnownKind::Water,
+        KnownKind::Table,
+    ];
 
     /// Its word in site.json, layer.json and host requests.
     pub fn id(self) -> &'static str {
         match self {
-            Known::Buildings => "buildings",
-            Known::Terrain => "terrain",
-            Known::Trees => "trees",
-            Known::Streets => "streets",
-            Known::Walkways => "walkways",
-            Known::Water => "water",
-            Known::Table => "table",
+            KnownKind::Buildings => "buildings",
+            KnownKind::Terrain => "terrain",
+            KnownKind::Trees => "trees",
+            KnownKind::Streets => "streets",
+            KnownKind::Walkways => "walkways",
+            KnownKind::Water => "water",
+            KnownKind::Table => "table",
         }
     }
 
-    pub fn parse(text: &str) -> Option<Known> {
-        Known::ALL.into_iter().find(|k| k.id() == text)
+    pub fn parse(text: &str) -> Option<KnownKind> {
+        KnownKind::ALL.into_iter().find(|k| k.id() == text)
     }
 
     /// What people call it, for "Needs …".
     pub fn words(self) -> &'static str {
         match self {
-            Known::Buildings => "building footprints",
-            Known::Terrain => "terrain",
-            Known::Trees => "trees",
-            Known::Streets => "streets",
-            Known::Walkways => "walkways",
-            Known::Water => "water",
-            Known::Table => "the table's outline",
+            KnownKind::Buildings => "building footprints",
+            KnownKind::Terrain => "terrain",
+            KnownKind::Trees => "trees",
+            KnownKind::Streets => "streets",
+            KnownKind::Walkways => "walkways",
+            KnownKind::Water => "water",
+            KnownKind::Table => "the table's outline",
         }
     }
 
     /// The columns of this kind that a need may name, with what people call them.
     pub fn columns(self) -> &'static [(&'static str, &'static str)] {
         match self {
-            Known::Buildings => &[("height", "building heights")],
-            Known::Trees => &[("height", "tree heights")],
+            KnownKind::Buildings => &[("height", "building heights")],
+            KnownKind::Trees => &[("height", "tree heights")],
             _ => &[],
         }
     }
@@ -75,12 +82,12 @@ impl Known {
 
 /// What an analysis or a layer needs: each kind of known data, with the columns it must have.
 /// In JSON: `{ "buildings": ["height"], "walkways": [] }`.
-pub type Needs = BTreeMap<Known, Vec<String>>;
+pub type Needs = BTreeMap<KnownKind, Vec<String>>;
 
 /// One need a table does not meet yet.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Unmet {
-    pub known: Known,
+    pub known: KnownKind,
     /// The column that is missing, when the data itself is there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub column: Option<String>,
@@ -101,8 +108,8 @@ pub fn parse_needs(value: &serde_json::Value) -> Result<Needs, String> {
         };
     };
     for (kind, columns) in map {
-        let known = Known::parse(kind)
-            .ok_or_else(|| format!("needs names '{kind}', which is not known data ({})", Known::ALL.map(Known::id).join(", ")))?;
+        let known = KnownKind::parse(kind)
+            .ok_or_else(|| format!("needs names '{kind}', which is not known data ({})", KnownKind::ALL.map(KnownKind::id).join(", ")))?;
         let mut list = Vec::new();
         for c in columns.as_array().ok_or_else(|| format!("needs.{kind} is a list of columns"))? {
             let c = c.as_str().ok_or_else(|| format!("needs.{kind} is a list of columns"))?;
@@ -116,13 +123,13 @@ pub fn parse_needs(value: &serde_json::Value) -> Result<Needs, String> {
     Ok(out)
 }
 
-fn fixes(known: Known, column: Option<&str>) -> Vec<&'static str> {
+fn fixes(known: KnownKind, column: Option<&str>) -> Vec<&'static str> {
     match (known, column) {
-        (Known::Buildings, Some("height")) => {
+        (KnownKind::Buildings, Some("height")) => {
             vec!["Pick the column with heights", "Work them out from storeys", "Use OpenStreetMap levels", "Give every building one height"]
         }
-        (Known::Trees, Some("height")) => vec!["Pick the column with heights", "Give every tree one height"],
-        (Known::Buildings | Known::Trees | Known::Streets | Known::Walkways | Known::Water, None) => {
+        (KnownKind::Trees, Some("height")) => vec!["Pick the column with heights", "Give every tree one height"],
+        (KnownKind::Buildings | KnownKind::Trees | KnownKind::Streets | KnownKind::Walkways | KnownKind::Water, None) => {
             vec!["Add a file", "Fetch from OpenStreetMap"]
         }
         _ => vec!["Add a file"],
@@ -132,33 +139,40 @@ fn fixes(known: Known, column: Option<&str>) -> Vec<&'static str> {
 impl Site {
     /// The file that fills a kind of known data, relative to the site folder; `None` when the
     /// table has none. The table itself always has its outline and has no file.
-    pub fn known_path(&self, known: Known) -> Option<String> {
+    pub fn known_path(&self, known: KnownKind) -> Option<String> {
         let scene = &self.manifest.scene;
         match known {
-            Known::Buildings => scene.buildings.as_ref().map(|b| b.path.clone()),
-            Known::Terrain => scene.terrain.as_ref().map(|t| t.path.clone()),
-            Known::Trees => scene.trees.as_ref().map(|t| t.path.clone()),
-            Known::Water => scene.water.as_ref().map(|w| w.path.clone()),
-            Known::Streets | Known::Walkways => self.manifest.data.get(known.id()).cloned(),
-            Known::Table => None,
+            KnownKind::Buildings => scene.buildings.as_ref().map(|b| b.path.clone()),
+            KnownKind::Terrain => scene.terrain.as_ref().map(|t| t.path.clone()),
+            KnownKind::Trees => scene.trees.as_ref().map(|t| t.path.clone()),
+            KnownKind::Water => scene.water.as_ref().map(|w| w.path.clone()),
+            KnownKind::Streets | KnownKind::Walkways => self.known_data(known).and_then(|d| d.path.clone()),
+            KnownKind::Table => None,
         }
     }
 
+    /// The library's dataset of a kind of known data: the one marked `known`, else the one with
+    /// the kind's id.
+    pub fn known_data(&self, known: KnownKind) -> Option<&super::Data> {
+        let data = &self.manifest.data;
+        data.values().find(|d| d.known == Some(known)).or_else(|| data.get(known.id()))
+    }
+
     /// Whether the table has this kind of known data.
-    pub fn has_known(&self, known: Known) -> bool {
-        known == Known::Table || self.known_path(known).is_some_and(|p| self.dir.join(p).exists())
+    pub fn has_known(&self, known: KnownKind) -> bool {
+        known == KnownKind::Table || self.known_path(known).is_some_and(|p| self.dir.join(p).exists())
     }
 
     /// Whether the known data of a kind has a column. A 3D model of the site gives buildings their heights.
-    fn has_column(&self, known: Known, column: &str) -> bool {
+    fn has_column(&self, known: KnownKind, column: &str) -> bool {
         let scene = &self.manifest.scene;
         let (path, property) = match (known, column) {
-            (Known::Buildings, "height") if scene.mesh.is_some() => return true,
-            (Known::Buildings, "height") => match &scene.buildings {
+            (KnownKind::Buildings, "height") if scene.mesh.is_some() => return true,
+            (KnownKind::Buildings, "height") => match &scene.buildings {
                 Some(b) => (b.path.as_str(), b.height_property.as_str()),
                 None => return false,
             },
-            (Known::Trees, "height") => match &scene.trees {
+            (KnownKind::Trees, "height") => match &scene.trees {
                 Some(t) => (t.path.as_str(), t.height_property.as_str()),
                 None => return false,
             },
@@ -173,7 +187,7 @@ impl Site {
         })
     }
 
-    /// The needs this table does not meet, in the order of `Known`.
+    /// The needs this table does not meet, in the order of `KnownKind`.
     pub fn unmet(&self, needs: &Needs) -> Vec<Unmet> {
         let mut out = Vec::new();
         for (&known, columns) in needs {
@@ -205,8 +219,8 @@ mod tests {
     #[test]
     fn needs_parse_known_kinds_and_their_columns() {
         let needs = parse_needs(&json!({ "buildings": ["height"], "walkways": [] })).unwrap();
-        assert_eq!(needs[&Known::Buildings], vec!["height".to_string()]);
-        assert!(needs[&Known::Walkways].is_empty());
+        assert_eq!(needs[&KnownKind::Buildings], vec!["height".to_string()]);
+        assert!(needs[&KnownKind::Walkways].is_empty());
         assert!(parse_needs(&json!({ "roads": [] })).unwrap_err().contains("not known data"));
         assert!(parse_needs(&json!({ "walkways": ["height"] })).unwrap_err().contains("column 'height'"));
         assert!(parse_needs(&json!(null)).unwrap().is_empty());

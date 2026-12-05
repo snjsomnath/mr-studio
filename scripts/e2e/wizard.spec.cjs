@@ -91,12 +91,12 @@ test.describe('setup guide', () => {
     // The sample has most layers already; Movement adds the one it lacks, Street life, at rest.
     await guide.locator('.wz-starter[data-starter="movement"]').click();
     await guide.locator('.wz-starter[data-starter="movement"][aria-checked="true"]').waitFor();
-    await until(() => studio.savedLayers().some((l) => l.use === 'street-life'), 'Movement adding Street life');
+    await until(() => studio.savedLayers().some((l) => l.package === 'street-life'), 'Movement adding Street life');
     // Another pick takes back what the first added, and keeps the table's own layers.
     await guide.locator('.wz-starter[data-starter="story"]').click();
     await guide.locator('.wz-starter[data-starter="story"][aria-checked="true"]').waitFor();
-    await until(() => !studio.savedLayers().some((l) => l.use === 'street-life') && savedTv().theme_name === 'paper', 'Story taking Street life back and setting its theme');
-    assert.ok(studio.savedLayers().some((l) => l.use === 'wind'), 'the table keeps its own layers');
+    await until(() => !studio.savedLayers().some((l) => l.package === 'street-life') && savedTv().theme_name === 'paper', 'Story taking Street life back and setting its theme');
+    assert.ok(studio.savedLayers().some((l) => l.package === 'wind'), 'the table keeps its own layers');
     await studio.shot(guide, 'wizard');
     await guide.locator('.wz-starter[data-starter="blank"]').click();
     await guide.locator('.wz-starter[data-starter="blank"][aria-checked="true"]').waitFor();

@@ -1,4 +1,4 @@
-// What a custom layer recipe may say, taken from the SDK the recipe player draws with
+// What a layer drawn by blocks may say, taken from the SDK the recipe player draws with
 // (packages/sdk/src/recipe.ts, palette.ts, marks.ts, place-motions.ts) and the controller's
 // icon set. The bundle carries the vocabulary of the commit it was built from, so the server
 // refuses exactly what the player would ignore or draw wrongly (#321).
@@ -20,7 +20,8 @@ const meant = (known: readonly string[], key: string): string => {
   const near = didYouMean(known, key, 1)[0];
   return near ? ` (did you mean '${near}'?)` : '';
 };
-import type { CustomLayer, Palette } from './site-types.ts';
+import type { Layer, Palette } from './site-types.ts';
+import type { CustomLayer } from '../../sdk/src/types.ts';
 import { resolvePalette } from '../../sdk/src/palette.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,6 +32,30 @@ import type { Issue } from './site.ts';
 type Look = keyof typeof LOOK_DEFAULTS;
 
 const RAMPS = [...new Set(PALETTE_SETS.flatMap((set) => Object.keys(set.ramps)))];
+
+/**
+ * A layer drawn by blocks in the shape the recipe player reads: its draws and inputs become
+ * sources named by their data ids, its card gives the name.
+ */
+/** The file a data library entry reads (`{ source: "file", path }`), if it reads one. */
+export function fileOf(entry: unknown): string | undefined {
+  if (typeof entry === 'string') return entry;
+  const path = (entry as { path?: unknown } | null)?.path;
+  return typeof path === 'string' ? path : undefined;
+}
+
+export function asRecipe(layer: Layer, id: string): CustomLayer {
+  const ids = [...new Set([...(layer.draws ?? []), ...(layer.inputs ?? [])])];
+  const out: CustomLayer = { name: layer.card?.name ?? id, data: ids.map((d) => ({ id: d, dataset: d })) };
+  if (layer.card?.description) out.description = layer.card.description;
+  if (layer.card?.icon) out.icon = layer.card.icon;
+  for (const stage of ['look', 'motion', 'interaction'] as const) if (layer[stage]?.length) out[stage] = layer[stage] as CustomLayer['look'];
+  if (layer.controls?.length) out.controls = layer.controls as CustomLayer['controls'];
+  if (layer.legend?.length) out.legend = layer.legend as CustomLayer['legend'];
+  if (layer.enter) out.enter = layer.enter;
+  if (layer.attract) out.attract = layer.attract;
+  return out;
+}
 
 /** The recipe vocabulary, for the schema resource and for messages. */
 export const RECIPE_VOCABULARY = {
@@ -201,7 +226,7 @@ export function legendFor(recipe: CustomLayer, dir: string, siteData: Record<str
   for (const block of blocks) {
     if (!block || !(block.block in LOOK_DEFAULTS)) continue;
     const entry = data.find((d) => d?.id === block.data);
-    const path = entry?.dataset ? siteData[entry.dataset] : entry?.path;
+    const path = entry?.dataset ? fileOf(siteData[entry.dataset]) : entry?.path;
     if (typeof path !== 'string' || !existsSync(join(dir, path))) continue;
     const geo = readGeo(join(dir, path));
     if (!geo) continue;
@@ -260,7 +285,7 @@ export function checkRecipeData(recipe: CustomLayer, at: string, dir: string, si
     if (columnsOf.has(lookId)) return columnsOf.get(lookId)!;
     const look = looks.find((l) => l?.id === lookId);
     const entry = data.find((d) => d?.id === look?.data);
-    const path = entry?.dataset ? siteData[entry.dataset] : entry?.path;
+    const path = entry?.dataset ? fileOf(siteData[entry.dataset]) : entry?.path;
     let found: string[] | null = null;
     if (look?.block !== 'raster' && typeof path === 'string' && /\.(geo)?json$|\.csv$/i.test(path) && existsSync(join(dir, path))) {
       const geo = readGeo(join(dir, path));

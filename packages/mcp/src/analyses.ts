@@ -45,14 +45,14 @@ export function layerNeeds(m: Pick<LayerManifest, 'needs' | 'analysis'>, analyse
   return out;
 }
 
-/** The kinds of known data a site.json has: the scene's buildings, terrain, trees and water, and the `streets` and `walkways` datasets. */
+/** The kinds of known data a site.json has: the scene's buildings, terrain, trees and water, and the library's `streets` and `walkways` (marked `known`, or by that id). */
 export function knownOfSite(m: { scene?: object; data?: object } | null | undefined): Set<KnownKind> {
   const out = new Set<KnownKind>(['table']);
   const scene = (m?.scene ?? {}) as Record<string, unknown>;
   const data = (m?.data ?? {}) as Record<string, unknown>;
   for (const k of ['buildings', 'terrain', 'trees', 'water'] as const) if (scene[k]) out.add(k);
   if (scene.mesh) out.add('buildings');
-  for (const k of ['streets', 'walkways'] as const) if (data[k]) out.add(k);
+  for (const k of ['streets', 'walkways'] as const) if (data[k] || Object.values(data).some((d) => (d as { known?: string } | null)?.known === k)) out.add(k);
   return out;
 }
 

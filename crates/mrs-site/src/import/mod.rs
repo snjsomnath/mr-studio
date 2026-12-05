@@ -115,8 +115,8 @@ impl Target {
     }
 
     /// The kind of known data it fills, if it is known data.
-    pub fn known(&self) -> Option<crate::known::Known> {
-        use crate::known::Known;
+    pub fn known(&self) -> Option<crate::model::KnownKind> {
+        use crate::model::KnownKind as Known;
         match self {
             Self::Buildings => Some(Known::Buildings),
             Self::Trees => Some(Known::Trees),

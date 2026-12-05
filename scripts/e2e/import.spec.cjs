@@ -24,7 +24,7 @@ test.describe('import and new tables', () => {
     await dialog.getByRole('button', { name: /^Add (to|and show on) the table$/ }).click();
     await adder.waitForFunction(() => !document.querySelector('dialog.im-dialog'));
     await adder.locator('.ed-tree .ed-row[data-context="home"]').waitFor();
-    assert.equal(studio.saved().data.places, 'data/places.geojson');
+    assert.deepEqual(studio.saved().data.places, { source: 'file', path: 'data/places.geojson' });
   });
 
   test('in Your place each row explains its file, and offers OpenStreetMap where it has the data', async ({ studio }) => {

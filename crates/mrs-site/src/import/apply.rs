@@ -51,7 +51,7 @@ pub fn apply(site: &Site, mut prepared: Prepared) -> Result<(Site, Report), Site
         Ok(updated) => {
             forget_old_versions(&site.dir, &relative, &[before.as_str(), after.as_str()]);
             prepared.report.path = Some(relative);
-            prepared.report.reruns = prepared.target.known().map(crate::analysis::reading).unwrap_or_default();
+            prepared.report.reruns = prepared.target.known().map(crate::model::analysis::reading).unwrap_or_default();
             Ok((updated, prepared.report))
         }
         Err(e) => {
@@ -201,7 +201,13 @@ pub(super) fn point_at(document: &mut Value, target: &Target, path: &str, height
             if !document["data"].is_object() {
                 document["data"] = json!({});
             }
-            document["data"][other.name()] = json!(path);
+            // One dataset of the library (format 4): what it already says, now from this file.
+            let entry = &mut document["data"][other.name()];
+            if !entry.is_object() {
+                *entry = json!({});
+            }
+            entry["source"] = json!("file");
+            entry["path"] = json!(path);
         }
     }
 }

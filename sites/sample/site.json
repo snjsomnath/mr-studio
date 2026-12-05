@@ -1,5 +1,5 @@
 {
-  "format": 3,
+  "format": 4,
   "id": "sample",
   "name": "Sample district",
   "origin": {
@@ -35,88 +35,136 @@
       "crown_radius_m": 3.5
     }
   },
+  "branding": {
+    "title": "MR Studio",
+    "languages": [
+      "en",
+      "sv"
+    ],
+    "translations": {
+      "sv": {
+        "Sample district": "Exempelstadsdelen"
+      }
+    }
+  },
   "data": {
-    "streets": "data/streets.geojson",
-    "transit": "data/transit.geojson",
-    "slideshow": "data/slideshow/slideshow.json",
-    "walkways": "data/walkways.geojson",
-    "trips": "data/trips.json",
-    "trip_cells": "data/trip-cells.geojson"
+    "streets": {
+      "source": "file",
+      "path": "data/streets.geojson",
+      "known": "streets"
+    },
+    "slideshow": {
+      "source": "file",
+      "path": "data/slideshow/slideshow.json"
+    },
+    "transit": {
+      "source": "file",
+      "path": "data/transit.geojson"
+    },
+    "trip_cells": {
+      "source": "file",
+      "path": "data/trip-cells.geojson"
+    },
+    "trips": {
+      "source": "file",
+      "path": "data/trips.json"
+    },
+    "walkways": {
+      "source": "file",
+      "path": "data/walkways.geojson",
+      "known": "walkways"
+    }
   },
   "basemap": {
     "background": "#0b0e14",
     "style": null
   },
-  "layers": [
-    {
-      "use": "basemap",
-      "id": "basemap",
-      "active": true
+  "layers": {
+    "basemap": {
+      "package": "basemap"
     },
-    {
-      "use": "sunlight",
-      "id": "sunlight",
-      "active": false,
-      "params": {
+    "building-lights": {
+      "package": "building-lights"
+    },
+    "cars": {
+      "package": "cars"
+    },
+    "coolpaths": {
+      "package": "coolpaths"
+    },
+    "isovist": {
+      "package": "isovist"
+    },
+    "mobility": {
+      "package": "mobility"
+    },
+    "sketch": {
+      "package": "sketch"
+    },
+    "sunlight": {
+      "package": "sunlight",
+      "settings": {
         "date": "2026-06-21",
         "hour": 15,
         "relight": true
       }
     },
-    {
-      "use": "building-lights",
-      "id": "building-lights",
-      "active": true
+    "transit": {
+      "package": "transit"
     },
-    {
-      "use": "cars",
-      "id": "cars",
-      "active": true
+    "trees": {
+      "package": "trees"
     },
+    "wind": {
+      "package": "wind"
+    }
+  },
+  "groups": {
+    "slideshow": {
+      "kind": "slideshow",
+      "members": []
+    }
+  },
+  "base": [
     {
-      "use": "transit",
-      "id": "transit",
-      "active": true
-    },
-    {
-      "use": "trees",
-      "id": "trees",
-      "active": true
-    },
-    {
-      "use": "slideshow",
-      "id": "slideshow",
-      "active": false
-    },
-    {
-      "use": "sketch",
-      "id": "sketch",
-      "active": true
-    },
-    {
-      "use": "coolpaths",
-      "id": "coolpaths",
-      "active": false
-    },
-    {
-      "use": "isovist",
-      "id": "isovist",
-      "active": false
-    },
-    {
-      "use": "mobility",
-      "id": "mobility",
-      "active": false
-    },
-    {
-      "use": "wind",
-      "id": "wind",
-      "active": false
+      "ref": "basemap"
     }
   ],
-  "branding": {
-    "title": "MR Studio",
-    "languages": ["en", "sv"],
-    "translations": { "sv": { "Sample district": "Exempelstadsdelen" } }
-  }
+  "at_rest": [
+    {
+      "ref": "building-lights"
+    },
+    {
+      "ref": "cars"
+    },
+    {
+      "ref": "transit"
+    },
+    {
+      "ref": "trees"
+    },
+    {
+      "ref": "sketch"
+    }
+  ],
+  "top": [
+    {
+      "ref": "wind"
+    },
+    {
+      "ref": "mobility"
+    },
+    {
+      "ref": "isovist"
+    },
+    {
+      "ref": "coolpaths"
+    },
+    {
+      "ref": "slideshow"
+    },
+    {
+      "ref": "sunlight"
+    }
+  ]
 }

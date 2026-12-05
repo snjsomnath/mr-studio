@@ -687,7 +687,8 @@ fn random_u64() -> u64 {
 impl Hub {
     /// `join_base` is the address phones reach the host at, without a path.
     pub fn new(site: &Site, catalog: Vec<LayerDef>, port: u16, join_base: Option<String>, options: SessionOptions) -> anyhow::Result<Self> {
-        let scene = Self::build_scene(&catalog, &site.manifest.layers)?;
+        let plan = site.manifest.plan().map_err(|e| anyhow::anyhow!(e))?;
+        let scene = Self::build_scene(&catalog, &plan.layers)?;
         let code = format!("{:04}", random_u64() % 10_000);
         let join_url = join_base.map(|base| format!("{}/phone?c={code}", base.trim_end_matches('/')));
         let language = offered(&site.manifest.branding)[0].clone();
@@ -760,6 +761,15 @@ impl Hub {
         }
         hub.start_playback().map_err(|e| anyhow::anyhow!("the recording could not be opened: {e}"))?;
         Ok(hub)
+    }
+
+    /// Where each layer package says it belongs (`category` in layer.json), for saving the
+    /// session as format 4 (see mrs_site::convert).
+    fn category(&self) -> impl Fn(&str) -> Option<String> + use<> {
+        let catalog = self.catalog();
+        move |used: &str| {
+            catalog.iter().find(|d| d.source == used || d.id == used).and_then(|d| d.manifest["category"].as_str().map(str::to_string))
+        }
     }
 
     // ---- History (#72) ----------------------------------------------------------

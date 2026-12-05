@@ -880,16 +880,29 @@ pub struct SiteManifest {
     #[serde(default)]
     pub table: Option<Table>,
     pub scene: SceneSpec,
-    /// Named datasets, as site-relative paths. `streets` and `walkways` are known data, which layers name in `needs`.
+    /// The table's library: every dataset, by id (docs/authoring-model.md, "Data").
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub data: BTreeMap<String, String>,
+    pub data: BTreeMap<String, crate::model::Data>,
     #[serde(default)]
     pub basemap: Basemap,
-    #[serde(default)]
-    pub layers: Vec<LayerRef>,
-    /// Custom layers saved in this site, by id. A scene uses one as `custom:<id>`.
+    /// Every layer, by id. Each is defined once; everything else refers to it by id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub custom: BTreeMap<String, CustomLayer>,
+    pub layers: BTreeMap<String, crate::model::Layer>,
+    /// Every layer set, reveal and slideshow, by id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub groups: BTreeMap<String, crate::model::Group>,
+    /// Base: drawn under everything (the base map).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub base: Vec<crate::model::Member>,
+    /// At rest: plays while the table is idle and steps aside when anything opens.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub at_rest: Vec<crate::model::Member>,
+    /// The controller's list, in rail order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub top: Vec<crate::model::TopItem>,
+    /// The labels the controller's list uses, in the order their groups of buttons sit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<crate::model::Label>,
     /// The table's colours (#93): a built-in set and the slots this table changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub palette: Option<Palette>,
@@ -899,10 +912,6 @@ pub struct SiteManifest {
     /// starts beside the table (a Python model in its own venv) or addresses it forwards to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<Service>,
-    /// Datasets that come from a web feed instead of a file (#820), by name: the host fetches
-    /// them through a connection in Sources, on a timer, and keeps the last good answer.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub feeds: BTreeMap<String, Feed>,
     /// How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best", "sounds": 0..1 }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<Value>,
