@@ -33,5 +33,6 @@
   "Saving…": "Sparar…",
   "Saved as the fieldwalk data: {n} spots.": "Sparad som datan fieldwalk: {n} platser.",
   "Walk saved at": "Vandringen sparad vid",
-  "The walk's revision when it was last saved as data, so the controller can say it is saved.": "Vandringens version när den senast sparades som data, så att kontrollen kan säga att den är sparad."
+  "The walk's revision when it was last saved as data, so the controller can say it is saved.": "Vandringens version när den senast sparades som data, så att kontrollen kan säga att den är sparad.",
+  "Spots people marked on a walk around the place, with their photos, sounds and how they felt about them.": "Platser som besökarna markerat på en promenad runt platsen, med foton, ljud och vad de kände där."
 }

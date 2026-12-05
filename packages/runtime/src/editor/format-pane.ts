@@ -16,6 +16,7 @@ import { renderCanvas } from './canvas.ts';
 import { button, openHelp, troubleText } from './editor.ts';
 import { treeRow } from './layer-rows.ts';
 import { openDialog } from './dialogs.ts';
+import { infoSection } from './info-boxes.ts';
 
 /**
  * How a layer is offered on the controller: its name, a line of description, an icon
@@ -111,7 +112,8 @@ export function buttonSection(ed: Editor, id: string, manifest: LayerManifest): 
   fold.addEventListener('toggle', () => opened(ed, 'button', fold.open));
   const summary = el('summary', undefined, 'Button on the controller');
   fold.append(summary, preview, field('Name', name), field('Description', description), field('Credit line', credit), field('Group', group), known, field('Legend', legend), row, iconRow);
-  section.append(fold);
+  // How this works (#1024): the boxes visitors read, under the button.
+  section.append(fold, infoSection(ed, id, manifest));
 
   const previous = ed.sync.get(id);
   const seen: Record<'name' | 'description' | 'group' | 'credit', string> = { name: '', description: '', group: '', credit: '' };

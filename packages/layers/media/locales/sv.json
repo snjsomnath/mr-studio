@@ -13,5 +13,6 @@
   "A quarter turn anticlockwise": "Ett kvarts varv moturs",
   "Place on the map by its edges (west, south, east, north in degrees), empty to fit the table": "Placera på kartan efter kanterna (väst, syd, öst, nord i grader), tomt för att fylla bordet",
   "Video plays again from the start": "Videon börjar om från början",
-  "Opacity": "Opacitet"
+  "Opacity": "Opacitet",
+  "A picture or video laid over the table, such as a simulation, an old photo or a rendering.": "En bild eller film över bordet, till exempel en simulering, ett gammalt foto eller en visualisering."
 }

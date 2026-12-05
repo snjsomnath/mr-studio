@@ -7,5 +7,7 @@
   "Line width": "Linjebredd",
   "Glow width": "Glödens bredd",
   "Reveal one kind of street at a time when it opens": "Visa en sorts gata i taget när lagret öppnas",
-  "Opacity": "Opacitet"
+  "Opacity": "Opacitet",
+  "The street network, each street coloured by its kind.": "Gatunätet, varje gata färgad efter sitt slag.",
+  "Street kinds come from the table's road data.": "Gatornas slag kommer från bordets vägdata."
 }

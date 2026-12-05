@@ -190,6 +190,11 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       tip: () => (ed.store.state.session.phones_paused ? 'The phones look but change nothing. Press to let them change the table again.' : undefined),
       run: () => void ed.connection.request('phones.pause', { paused: ed.store.state.session.phones_paused !== true }).catch(() => {}),
     },
+    // Show how it works on opening (#1023): a table setting, on unless switched off.
+    'present.how': {
+      pressed: () => ed.store.state.site.tv?.show_how !== false,
+      run: () => void ed.send('site.tv', { tv: { show_how: ed.store.state.site.tv?.show_how === false ? null : false } }),
+    },
     'dialog.guide': { run: () => openDialog(ed, 'guide') },
     'present.chapter': {
       disabled: () => (ed.store.state.session.recording ? undefined : 'Starts when a recording runs'),
@@ -317,6 +322,8 @@ export function renderRibbon(ed: Editor, _instances?: unknown): void {
   // The button style is a setting of the table, edited only here (docs/editor-ui.md).
   const buttons = groups.find((g) => g.dataset.group === 'Controller');
   if (buttons) setting('controller.buttons', 'ribbon:design', buttons);
+  const how = groups.flatMap((g) => [...g.querySelectorAll<HTMLElement>('[data-command="present.how"]')])[0];
+  if (how) setting('controller.how', 'ribbon:present', how);
   ed.ribbon.replaceChildren(...groups);
 }
 

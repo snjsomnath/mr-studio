@@ -3,7 +3,7 @@
   "id": "trees",
   "name": "Trees",
   "description": "Tree crowns that sway in a light wind",
-  "about": {"purpose": "Adds swaying tree crowns, making green structure visible and the model feel alive.", "questions": ["Where are the trees, and where are they missing?"], "pairs_with": ["sunlight", "coolpaths", "building-lights"], "limits": ["Needs a trees dataset"]},
+  "about": {"purpose": "Adds swaying tree crowns, making green structure visible and the model feel alive.", "questions": ["Where are the trees, and where are they missing?"], "pairs_with": ["sunlight", "coolpaths", "building-lights"], "limits": ["Needs a trees dataset"], "seeing": "Tree crowns, swaying in a light wind.", "method": "Drawn from the table's tree data."},
   "icon": "tree",
   "category": "ambient",
   "needs": { "trees": [] },

@@ -79,6 +79,7 @@ pub(super) fn tv_words(key: &str) -> &str {
         "attract_s" => "welcome loop",
         "phone_switch" => "phones switching layers",
         "two_layers" => "two layers at once",
+        "show_how" => "show how each layer works",
         "pages" => "pages",
         "rotate_s" => "page time",
         other => other,
@@ -136,7 +137,7 @@ impl Hub {
                 "about" => value.is_object() && value.to_string().len() <= 8_000,
                 "idle_reset_s" => value.as_f64().is_some_and(|s| (0.0..=3600.0).contains(&s)),
                 "attract_s" => value.as_f64().is_some_and(|s| (2.0..=30.0).contains(&s)),
-                "phone_switch" | "two_layers" => value.is_boolean(),
+                "phone_switch" | "two_layers" | "show_how" => value.is_boolean(),
                 // Hand-made pages (#155): the editor checks the grid and the budget with the
                 // dashboard's own rules; the host keeps the shape and the size in bounds.
                 "pages" => valid_pages(value),

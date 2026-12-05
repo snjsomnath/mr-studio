@@ -42,8 +42,9 @@ test('a command that opens a dialog says so with …, and only those do', () => 
   for (const [id, info] of Object.entries(COMMANDS)) assert.equal(info.label.endsWith('…'), id.startsWith('dialog.'), id);
 });
 
-test('tabs hold commands, never fields: no setting is placed on the ribbon but the Design galleries', () => {
-  for (const { id, home } of placements) if (home.startsWith('ribbon:')) assert.equal(home, 'ribbon:design', id);
+test('tabs hold commands, never fields: no setting is placed on the ribbon but the Design galleries and Present’s one switch', () => {
+  // Show how it works (#1023) is a pressed button on Present, where Sanjay asked for it.
+  for (const { id, home } of placements) if (home.startsWith('ribbon:')) assert.ok(home === 'ribbon:design' || (home === 'ribbon:present' && id === 'controller.how'), id);
 });
 
 test('every setting is declared and edited in its one home only (rule 1)', () => {

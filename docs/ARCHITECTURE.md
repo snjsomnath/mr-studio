@@ -54,6 +54,7 @@ Every screen, including a phone, is a *surface*: a web page that speaks one WebS
 5. **Nothing site-specific in core.** Paths, bounds, branding and datasets live in `sites/<id>`.
 6. **Contracts are versioned.** `site.json` has `format`, layer manifests have `api`, the wire protocol has `protocol`.
 7. **Building blocks before ports.** A layer is a short composition of shared primitives, not a port of an old layer. When a layer from the old app is wanted (cultural gravity, ECOM, street life), first ask which reusable blocks it is made of, build those in the SDK or the engine, and then assemble the layer from them. The blocks fall into three groups: visuals (field overlays, markers, animated paths, glows, legends, charts), data sources (site datasets, live feeds, services, kernel streams) and interactions (a pointer on the table driving a person marker or a magnifier, phone tools, drawing). A primitive earns its place when a second layer can use it unchanged; the sunlight layer's soft field overlay, table decoration and sun position helper are the first examples.
+8. **One authoring model.** What an author builds is data, layers, groups (layer sets and arrangements) and labels, as defined in [authoring-model.md](authoring-model.md) (agreed 2026-12-05). The code, `site.json`, host requests, MCP tools and the editor use its words and give each concept one definition and one home; something used in two places is referenced by id, never copied.
 
 ## Workspace
 
@@ -93,6 +94,7 @@ docs/contracts/   the interface contracts below
 | Model surface: digital twin, projector cameras, calibration | [contracts/model.md](contracts/model.md) | `@mrstudio/runtime` |
 | TV dashboard: panels, widgets, density budget, themes | [contracts/dashboard.md](contracts/dashboard.md), design in [DASHBOARD.md](DASHBOARD.md) | `@mrstudio/dashboard` |
 | Visualisation philosophy: what goes on which surface, encodings, colour, motion, learnings from the table | design in [visualisation.md](visualisation.md) (living document) | all layers |
+| Authoring model: data, known data and analyses, layers, groups, labels, the card, naming and module layout | guiding model in [authoring-model.md](authoring-model.md) (agreed 2026-12-05, not built yet) | all packages and crates |
 | Editor UI: layout, ribbon tabs, one home per setting, right-click, help, wizard | rules in [editor-ui.md](editor-ui.md) (agreed 2026-11-24) | `@mrstudio/runtime` editor |
 
 ## Key decisions

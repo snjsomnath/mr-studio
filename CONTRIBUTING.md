@@ -34,6 +34,11 @@ Making a table for your own place needs none of this: start from the
   the MCP server.
 - **A change to what the SDK exports** regenerates the types that layer packages are checked
   against: `pnpm --filter @mrstudio/sdk types`.
+- **Old words of the authoring model only go down** (on the `authoring-model` branch).
+  `node scripts/check-retired.mjs` counts the format 3 words listed in `scripts/retired-words.json`
+  in source, docs and the MCP server, and CI fails when a count goes up. A pull request that removes uses runs it with `--update` to lock the lower count
+  in; `--where <word>` lists what is left. See "Keeping legacy out" in
+  [docs/authoring-model.md](docs/authoring-model.md).
 - **Tests are fixed, not skipped.** A check that fails is not disabled to get a green run.
 - **An issue is closed with a comment that shows the result**, with a screenshot.
 - **Screenshots link by commit SHA or `main`, never by a PR branch.** A pull request's branch is

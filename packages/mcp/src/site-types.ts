@@ -260,12 +260,22 @@ export interface LayerButton {
   credit?: string | null;
   /** How the controller shows the layer's legend (#660). Without it, `auto`. */
   legend?: LegendMode | null;
+  /** "How this works", written for this table (#1024): boxes of a heading and text, such as
+   * "What you are seeing" or "Built on". When there are any, they replace the layer's own. */
+  info?: InfoBox[];
 }
 
 export type ButtonSide = 'left' | 'right';
 
 /** How much of a layer's legend the controller shows (#660). */
 export type LegendMode = 'auto' | 'full' | 'compact' | 'off';
+
+/** One box of a layer's "How this works" (#1024): a heading and plain text, where links and
+ * DOIs become links. */
+export interface InfoBox {
+  title: string;
+  text: string;
+}
 
 /** An instance owned by a layer (public transport inside a sun study, a data visual on a
  * slide). It has no button: it comes on and goes off with its layer. */

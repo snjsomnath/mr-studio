@@ -3,7 +3,7 @@
   "id": "building-lights",
   "name": "Building lights",
   "description": "Lit windows along the facades that come on and go off",
-  "about": {"purpose": "Makes the model feel inhabited at dusk and night, and sets a mood between analyses.", "questions": ["How does the place feel after dark?"], "pairs_with": ["street-life", "trees", "sunlight"], "limits": ["Needs building footprints", "Windows are suggested, not real occupancy data"]},
+  "about": {"purpose": "Makes the model feel inhabited at dusk and night, and sets a mood between analyses.", "questions": ["How does the place feel after dark?"], "pairs_with": ["street-life", "trees", "sunlight"], "limits": ["Needs building footprints", "Windows are suggested, not real occupancy data"], "seeing": "Lit windows in the buildings as the evening falls.", "method": "Windows are suggested from the building footprints. They are not real occupancy data."},
   "icon": "lightbulb",
   "category": "ambient",
   "needs": { "buildings": [] },
