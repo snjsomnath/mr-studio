@@ -7,6 +7,7 @@
 pub mod analysis;
 mod check;
 pub mod data;
+pub mod edit;
 pub mod group;
 pub mod known;
 pub mod label;
@@ -14,8 +15,8 @@ pub mod layer;
 mod placement;
 
 pub use data::{Cells, Data, DataSource, Height, Keep, STOREY_M};
-pub use group::{Group, GroupKind, Member, Place};
+pub use group::{Group, GroupKind, Member, Place, TableTime};
 pub use known::{KnownKind, Needs, Unmet};
 pub use label::{Label, TopItem};
-pub use layer::{Card, Layer};
+pub use layer::{Card, Layer, Sound, SoundPlay, SoundWhen};
 pub use placement::*;

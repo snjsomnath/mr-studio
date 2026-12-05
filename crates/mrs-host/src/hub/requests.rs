@@ -23,11 +23,11 @@ impl Hub {
         }
         // In the log in the order the requests are handled (#521).
         self.record_request(&inner, role, surface, method, p);
-        if method.starts_with("scene.") {
+        if super::edit::EDITING.contains(&method) {
             if !role.may_compose() {
-                return Err("this surface cannot edit the scene".into());
+                return Err("this surface cannot edit the table".into());
             }
-            return self.compose(&mut inner, method, p, Who::of(role, surface));
+            return self.edit(&mut inner, method, p, Who::of(role, surface));
         }
         if method == "site.tv" {
             if !role.may_compose() {
@@ -141,7 +141,17 @@ impl Hub {
         if watching
             && matches!(
                 method,
-                "layer.activate" | "layer.set" | "layer.action" | "tool.input" | "layer.entity" | "layer.select" | "layer.step"
+                "layer.activate"
+                    | "layer.set"
+                    | "layer.action"
+                    | "tool.input"
+                    | "layer.entity"
+                    | "layer.select"
+                    | "layer.step"
+                    | "group.activate"
+                    | "group.step"
+                    | "group.switch"
+                    | "group.set"
             )
         {
             return Err("watching: every seat at the table is taken".into());
@@ -156,6 +166,10 @@ impl Hub {
                     | "layer.entity"
                     | "layer.select"
                     | "layer.step"
+                    | "group.activate"
+                    | "group.step"
+                    | "group.switch"
+                    | "group.set"
                     | "participant.profile"
             )
             && self.awaits_consent(&inner, surface)
@@ -166,7 +180,17 @@ impl Hub {
             && *self.phones_paused.read()
             && matches!(
                 method,
-                "layer.activate" | "layer.set" | "layer.action" | "tool.input" | "layer.entity" | "layer.select" | "layer.step"
+                "layer.activate"
+                    | "layer.set"
+                    | "layer.action"
+                    | "tool.input"
+                    | "layer.entity"
+                    | "layer.select"
+                    | "layer.step"
+                    | "group.activate"
+                    | "group.step"
+                    | "group.switch"
+                    | "group.set"
             )
         {
             return Err("the phones are paused for a moment".into());
@@ -242,40 +266,29 @@ impl Hub {
             if !role.may_activate() {
                 return Err("phones cannot turn layers on or off".into());
             }
-            self.reset(&mut inner.scene);
+            self.reset(&mut inner);
             // The table plays its opening zoom again (#446).
             self.emit("table.intro", json!({}));
             return Ok(json!({}));
         }
-        let layer = p["layer"].as_str().ok_or("missing layer")?;
+        if method.starts_with("group.") {
+            return self.play_request(&mut inner, role, surface, method, p);
+        }
+        // A reveal's own tools and live settings name the reveal: they go to its drawing.
+        let layer = p["layer"].as_str().or_else(|| p["group"].as_str().filter(|_| method == "tool.input")).ok_or("missing layer")?;
         let index = inner.position(layer)?;
         if method == "layer.activate" {
             if role == Role::Phone {
-                self.phone_may_switch(&inner.scene, index)?;
+                self.phone_may_switch(&inner, Some(index))?;
             } else if !role.may_activate() {
                 return Err("phones cannot turn layers on or off".into());
             }
             let active = p["active"].as_bool().ok_or("missing active")?;
-            if let Some(parent) = inner.scene[index].parent.clone() {
-                if active && !inner.scene[inner.position(&parent)?].state.active {
-                    return Err(format!("'{layer}' comes on with '{parent}'; open that layer first"));
-                }
+            if inner.scene[index].state.shape_of.is_some() {
+                return Err(format!("'{layer}' is the drawing of a reveal; open the reveal with group.activate"));
             }
-            // Opened from its own button, a layer a sequence is showing leaves the sequence.
-            if active && inner.scene[index].state.shown_by.is_some() {
-                self.release(&mut inner.scene, index, false);
-            }
-            self.switch(&mut inner.scene, index, active);
-            // The controller says which phone did it, in that phone's colour (#335). The layers a
-            // phone closes to make way (`cue: false`) are not worth a word.
-            if role == Role::Phone && p["cue"].as_bool() != Some(false) {
-                let mut event = json!({ "layer": layer, "active": active });
-                if let Some(seat) = inner.seats.iter().find(|s| s.participant.surface == surface) {
-                    event["participant"] = json!({ "slot": seat.participant.slot, "colour": seat.participant.colour, "avatar": seat.participant.avatar, "mood": seat.participant.mood, "name": seat.participant.name });
-                }
-                self.note_phone(&inner.seats, surface, if active { "turned on" } else { "turned off" }, json!({ "layer": layer }));
-                self.emit("phone.switched", event);
-            }
+            self.switch_layer(&mut inner, index, active);
+            self.phone_switched(&inner, role, surface, p, layer, active);
             return Ok(json!({}));
         }
         match method {
@@ -287,26 +300,25 @@ impl Hub {
                 if !inner.scene[index].state.active {
                     return Err(format!("'{layer}' is off; open it first"));
                 }
-                self.advance(&mut inner.scene, index, to, Instant::now())?;
+                self.own_step(&mut inner, index, to, Instant::now())?;
                 return Ok(json!({}));
             }
             "layer.play" => {
                 let playing = p["playing"].as_bool().ok_or("missing playing")?;
-                let now = Instant::now();
-                let scene = &mut inner.scene;
-                let step = scene[index].state.step.as_mut().ok_or_else(|| format!("'{layer}' has no steps to play"))?;
+                let instance = &mut inner.scene[index];
+                let step = instance.state.step.as_mut().ok_or_else(|| format!("'{layer}' has no steps to play"))?;
                 step.playing = playing;
-                self.plan(scene, index, now);
-                self.emit_layer(&scene[index].id, &scene[index].state);
+                self.plan_own(instance, Instant::now());
+                self.emit_layer(&inner.scene[index].id, &inner.scene[index].state);
                 return Ok(json!({}));
             }
-            "layer.substeps" => {
+            "layer.steps" => {
                 if !role.may_publish() {
-                    return Err("only the table reports a layer's sub-steps".into());
+                    return Err("only the table reports a layer's steps".into());
                 }
                 let count = p["count"].as_u64().ok_or("missing count")? as usize;
-                if count > MAX_SUB_STEPS {
-                    return Err(format!("a layer has at most {MAX_SUB_STEPS} sub-steps"));
+                if count > MAX_OWN_STEPS {
+                    return Err(format!("a layer has at most {MAX_OWN_STEPS} steps of its own"));
                 }
                 let titles: Vec<String> = match &p["titles"] {
                     Value::Null => Vec::new(),
@@ -315,39 +327,27 @@ impl Hub {
                     }
                     _ => return Err("titles is a list of words".into()),
                 };
-                let scene = &mut inner.scene;
-                if !scene[index].state.active {
+                if !inner.scene[index].state.active {
                     return Err(format!("'{layer}' is off"));
                 }
-                // Every view of the table running the layer reports its sub-steps as it starts. The same
-                // sub-steps again (a projector and an editor, or a view joining late) keep the reveal where it is.
-                if scene[index].state.step.as_ref().is_some_and(|s| s.count == count && s.titles == titles) {
+                let now = Instant::now();
+                // Every view of the table running the layer reports its steps as it starts. The same
+                // steps again (a projector and an editor, or a view joining late) keep the reveal where it is.
+                if inner.scene[index].state.step.as_ref().is_some_and(|s| s.count == count && s.titles == titles) {
                     return Ok(json!({}));
                 }
                 // The same number with names now (the host counted a drawing's phases before the
                 // table read their names, #421): keep the reveal, take the names.
-                if let Some(step) = scene[index].state.step.as_mut().filter(|s| s.count == count && s.titles.is_empty()) {
+                if let Some(step) = inner.scene[index].state.step.as_mut().filter(|s| s.count == count && s.titles.is_empty()) {
                     step.titles = titles;
-                    self.emit_layer(&scene[index].id, &scene[index].state);
-                    self.mirror(scene, index, Instant::now());
+                    self.emit_layer(&inner.scene[index].id, &inner.scene[index].state);
+                    self.mirror(&mut inner, index, now);
                     return Ok(json!({}));
                 }
-                let timed = scene[index].saved.steps.as_ref().and_then(|s| s.mode) == Some(StepMode::Timed);
-                scene[index].state.step = (count > 0).then_some(StepState {
-                    index: 0,
-                    count,
-                    sub: None,
-                    playing: timed,
-                    title: None,
-                    description: None,
-                    source: None,
-                    titles,
-                    due: None,
-                });
-                let now = Instant::now();
-                self.plan(scene, index, now);
-                self.emit_layer(&scene[index].id, &scene[index].state);
-                self.mirror(scene, index, now);
+                inner.scene[index].state.step = (count > 0).then_some(StepState { index: 0, count, playing: false, titles, due: None });
+                self.plan_own(&mut inner.scene[index], now);
+                self.emit_layer(&inner.scene[index].id, &inner.scene[index].state);
+                self.mirror(&mut inner, index, now);
                 return Ok(json!({}));
             }
             _ => {}
@@ -556,6 +556,76 @@ impl Hub {
         }
         if let (Role::Phone, Some((what, detail))) = (role, noted) {
             self.note_phone(&inner.seats, surface, what, detail);
+        }
+        Ok(json!({}))
+    }
+}
+
+impl Hub {
+    /// The controller says which phone opened or closed something, in that phone's colour
+    /// (#335). The items a phone closes to make way (`cue: false`) are not worth a word.
+    fn phone_switched(&self, inner: &Inner, role: Role, surface: u64, p: &Value, id: &str, active: bool) {
+        if role != Role::Phone || p["cue"].as_bool() == Some(false) {
+            return;
+        }
+        let mut event = json!({ "layer": id, "active": active });
+        if let Some(seat) = inner.seats.iter().find(|s| s.participant.surface == surface) {
+            event["participant"] = json!({ "slot": seat.participant.slot, "colour": seat.participant.colour, "avatar": seat.participant.avatar, "mood": seat.participant.mood, "name": seat.participant.name });
+        }
+        self.note_phone(&inner.seats, surface, if active { "turned on" } else { "turned off" }, json!({ "layer": id }));
+        self.emit("phone.switched", event);
+    }
+
+    /// The playing requests of groups: `group.activate`, `group.step`, `group.play`,
+    /// `group.switch` and `group.set`.
+    fn play_request(&self, inner: &mut Inner, role: Role, surface: u64, method: &str, p: &Value) -> Result<Value, String> {
+        let id = p["group"].as_str().ok_or("missing group")?.to_string();
+        let g = inner.group(&id)?;
+        match method {
+            "group.activate" => {
+                let active = p["active"].as_bool().ok_or("missing active")?;
+                if role == Role::Phone {
+                    self.phone_may_switch(inner, None)?;
+                } else if !role.may_activate() {
+                    return Err("phones cannot open or close groups".into());
+                }
+                if active && !inner.groups[g].state.active {
+                    self.open_group(inner, g, None);
+                } else if !active && inner.groups[g].state.active {
+                    self.close_group(inner, g);
+                }
+                self.phone_switched(inner, role, surface, p, &id, active);
+            }
+            "group.step" => {
+                let to = StepTo::parse(&p["to"])?;
+                if to == StepTo::Auto {
+                    return Err("missing to".into());
+                }
+                self.group_step(inner, g, to, Instant::now())?;
+            }
+            "group.play" => {
+                if !role.may_activate() {
+                    return Err("phones cannot start or hold a slideshow".into());
+                }
+                self.play_group(inner, g, p["playing"].as_bool().ok_or("missing playing")?)?;
+            }
+            "group.switch" => {
+                let r = p["ref"].as_str().ok_or("missing ref")?;
+                let on = p["on"].as_bool().ok_or("missing on")?;
+                self.switch_member(inner, g, r, on, role == Role::Phone)?;
+            }
+            "group.set" => {
+                // A reveal's live settings (where the line or the glass is) are its drawing's.
+                if inner.groups[g].state.kind != GroupKind::Reveal {
+                    return Err(format!("'{id}' is not a reveal; a set or slideshow has no live settings"));
+                }
+                let at = inner.position(&id)?;
+                let patch = p["settings"].as_object().ok_or("missing settings")?;
+                let checked = self.catalog()[inner.scene[at].def].validate(patch, role == Role::Phone)?;
+                inner.scene[at].state.params.extend(checked);
+                self.emit_layer(&id, &inner.scene[at].state);
+            }
+            other => return Err(format!("unknown method '{other}'")),
         }
         Ok(json!({}))
     }

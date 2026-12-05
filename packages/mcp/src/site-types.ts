@@ -69,9 +69,9 @@ export interface Table {
    * building itself from its streets, buildings and trees (the default, #697), the layers fading
    * in one after another, or the zoom in from the city around it (#446). */
   intro?: Intro | null;
-  /** The music the opening plays on the table's speakers (#784): the grand reveal (the default),
-   * a startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`. */
-  intro_sound?: IntroSound | null;
+  /** The table's mix (docs/authoring-model.md, Sound): master volume, the opening's music,
+   * quiet when idle, and how far At rest sounds duck while something is open. */
+  sound?: TableSound;
   /** How long the opening lasts (#775): short, normal (the default) or long. The music keeps
    * time with it, so its big moment still lands as the dark lifts. */
   intro_length?: IntroLength | null;
@@ -108,6 +108,19 @@ export type GlowColours = 'edges' | 'one';
 
 /** The projected table's opening (present.md, Opening). */
 export type Intro = 'build' | 'fade' | 'zoom';
+
+/** The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent. */
+export interface TableSound {
+  /** Master volume of every layer's sound, 0 to 1. Default 1. */
+  volume?: number | null;
+  /** The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,
+   * or a sunrise of two chords. Its volume is `display.sounds`. */
+  intro?: IntroSound | null;
+  /** At rest sounds go silent while the table is idle: since it went home, nobody has opened anything. */
+  quiet_when_idle?: boolean;
+  /** How loud At rest sounds stay while something is open, 0 to 1. Default 0.25. */
+  duck?: number | null;
+}
 
 /** The opening's music (present.md, Opening), made live on the table, timed to the build. */
 export type IntroSound = 'reveal' | 'bloom' | 'sunrise';
@@ -409,6 +422,8 @@ export interface Layer {
   hide_controls?: string[];
   /** It covers the whole table (a picture, a video, an aerial photo): Base hides under it. */
   covers_map?: boolean;
+  /** What it plays: its Sound tab (docs/authoring-model.md, Sound). */
+  sound?: Sound | null;
   card?: Card;
 }
 
@@ -439,6 +454,29 @@ export type Transition = 'cut' | 'fade';
 export interface Attract {
   effect: string;
 }
+
+/** A layer's sound. The table plays a file itself; a column or built-in is played by the layer's code. */
+export interface Sound {
+  play: SoundPlay;
+  /** When it plays. Default `showing`. */
+  when?: SoundWhen | null;
+  /** 0 to 1. Default 0.6. */
+  volume?: number | null;
+  /** For point sounds: how far from a point it is heard, in metres. */
+  reach_m?: number | null;
+}
+
+/** What a layer plays: a sound file (a path in the table, `data/sounds/…`), a column of the data
+ * it draws naming a file per feature, or a built-in sound of its package. */
+export type SoundPlay = {
+  file: string;
+} | {
+  column: string;
+} | {
+  builtin: string;
+};
+
+export type SoundWhen = 'showing' | 'value' | 'motion' | 'tap';
 
 /** What people read about a layer or a group. Where the item sits decides how it is used:
  * at the top level it is the controller button; inside a slideshow, the slide's title,
@@ -504,6 +542,12 @@ export interface Place {
   transition_s?: number | null;
   /** In a slideshow: what Next does after its own steps, unless the slideshow says otherwise. */
   then?: Reveal | null;
+  /** How loud its sound plays here, 0 to 1. */
+  volume?: number | null;
+  /** In a slideshow: the table time it sets as it comes in (a slide at nine in the morning). */
+  time?: TableTime | null;
+  /** In a set: visitors may switch it on and off from their phones. */
+  switchable?: boolean;
 }
 
 /** How a sequence goes from one step to the next (#43). `Fade` cross-fades the two layers;
@@ -511,6 +555,14 @@ export interface Place {
 export type StepTransition = 'cut' | 'fade' | 'dip';
 
 export type Reveal = 'stop' | 'then-next';
+
+/** The table's time: its date and hour, which layers with a date or hour clock follow. */
+export interface TableTime {
+  /** `YYYY-MM-DD`. */
+  date?: string | null;
+  /** Hours from midnight in the table's time zone, 0 to 24. */
+  hour?: number | null;
+}
 
 /** One entry of `top`, the controller's list, in rail order. */
 export interface TopItem {

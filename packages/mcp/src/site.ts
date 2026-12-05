@@ -546,6 +546,11 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
       if (p.seconds != null && !(isNum(p.seconds) && p.seconds > 0)) err(`${here}.place.seconds`, 'must be a positive number of seconds');
       if (p.transition != null && !TRANSITIONS.includes(p.transition)) err(`${here}.place.transition`, "is 'cut', 'fade' or 'dip'");
       if (p.transition_s != null && !(isNum(p.transition_s) && p.transition_s >= 0 && p.transition_s <= 10)) err(`${here}.place.transition_s`, 'must be 0 to 10 seconds');
+      if (p.volume != null && !(isNum(p.volume) && p.volume >= 0 && p.volume <= 1)) err(`${here}.place.volume`, 'is 0 to 1');
+      if (p.time?.hour != null && !(isNum(p.time.hour) && p.time.hour >= 0 && p.time.hour < 24)) err(`${here}.place.time.hour`, 'is 0 to 24');
+      if (p.time?.date != null && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.time.date))) err(`${here}.place.time.date`, 'is a date like 2026-06-21');
+      if (p.time && group.kind !== 'slideshow') err(`${here}.place.time`, 'only a slideshow sets the table time as a member comes in');
+      if (p.switchable && group.kind !== 'set') err(`${here}.place.switchable`, 'only a member of a set can be switched from the phones');
     });
     const settings = group.settings ?? {};
     if (group.kind === 'reveal' && settings.top != null && !members.some((m) => m.ref === settings.top)) err(`${at}.settings.top`, `'${String(settings.top)}' is not one of its members`);

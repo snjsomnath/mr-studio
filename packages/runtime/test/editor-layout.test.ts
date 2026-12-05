@@ -9,7 +9,8 @@ import { RIBBON, commandOf } from '../src/editor/layout.ts';
 import { SETTINGS } from '../src/editor/settings-list.ts';
 
 const EDITOR = new URL('../src/editor/', import.meta.url);
-const sources = readdirSync(EDITOR)
+// The editor's files, those in its folders (tree/, library/, group/) too.
+const sources = (readdirSync(EDITOR, { recursive: true }) as string[])
   .filter((f) => f.endsWith('.ts') && f !== 'settings-list.ts')
   .map((f) => ({ file: f, text: readFileSync(new URL(f, EDITOR), 'utf8') }));
 

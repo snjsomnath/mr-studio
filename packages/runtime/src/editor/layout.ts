@@ -39,11 +39,12 @@ export const RIBBON: LayoutTab[] = [
   {
     id: 'home',
     label: 'Home',
-    tip: 'Work on what is selected: hide it, move it, rename, duplicate or remove it',
+    tip: 'Work on what is picked: arrange it into sets, reveals and slideshows, move it, label it, duplicate or delete it',
     groups: [
       // Adding is Insert's (rule 10, #460): Home works on what is already there.
-      { name: 'Layer', items: ['layer.duplicate', 'layer.remove'] },
-      { name: 'Selection', items: ['layer.toggle', 'layer.up', 'layer.down', 'layer.rename', 'layer.reset'], keep: true },
+      { name: 'Selection', items: ['layer.duplicate', 'layer.remove', 'layer.rename', 'place.up', 'place.down', 'layer.reset'], keep: true },
+      { name: 'Arrange', items: [large('group.arrange'), 'group.set', 'group.reveal', 'group.slideshow', 'group.ungroup', 'group.change', 'group.use', 'group.separate'], keep: true },
+      { name: 'Organise', items: ['label.set', 'layer.lock', 'place.toggle'] },
       { name: 'Find', items: [large('commands.search')] },
     ],
   },
@@ -52,7 +53,7 @@ export const RIBBON: LayoutTab[] = [
     label: 'Insert',
     tip: 'Add layers, data, pictures, video, sound and 3D models',
     groups: [
-      { name: 'Layers', items: [large('layer.new'), large('layer.custom'), 'dialog.inside', 'layer.forget'] },
+      { name: 'Layers', items: [large('layer.new'), large('layer.custom')] },
       { name: 'Your data', items: [large('data.file'), large('data.open')] },
       { name: 'Media', items: ['media.picture', 'media.video', 'media.sound', 'media.model'] },
       { name: 'Draw elsewhere', items: [large('dialog.starter')] },

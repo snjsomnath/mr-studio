@@ -43,7 +43,7 @@ import {
   type SiteManifest,
 } from './site.ts';
 import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from './site-types.ts';
-import { freeId, groupsOf, ID, itemIds, layersOf, place, placesText, removeItem, spotsOf, unplace, whereText, type Where } from './model.ts';
+import { duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
 import { readRows } from '../../sdk/src/readers.ts';
@@ -179,6 +179,7 @@ const ANNOTATIONS: Record<string, ToolAnnotations> = {
   set_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   move_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   remove_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  copy_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   set_group: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   save_blocks_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   validate_site: { readOnlyHint: true, openWorldHint: false },
@@ -709,7 +710,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Update site settings',
       description:
-        `Change site settings other than the scene. Settable in this core: ${editable.join(', ')}. Among them: table (size, tile_cm, front, ribbons, glow: the ambient glow around the model, intro: build (the default), fade or zoom, how the table opens, intro_sound: reveal (the default), bloom or sunrise, the opening's music, intro_length: short, normal (the default) or long, how long the opening lasts), scene sources (buildings, terrain, trees, cell_m), basemap (style, black and white, brightness), branding (title, logo, welcome line, languages, translations), palette, display (quality, sounds: the interface sounds' volume 0 to 1) and tv (including about: the table's Credits page, { title, text, credits: [{ role, name, note }] }, the people who made this table; a layer's own credit is its card.credit, set with the layer tools). Objects are merged one level deep; null removes a key. The change is refused if it makes the site invalid. Use the layer tools for the scene.`,
+        `Change site settings other than the scene. Settable in this core: ${editable.join(', ')}. Among them: table (size, tile_cm, front, ribbons, glow: the ambient glow around the model, intro: build (the default), fade or zoom, how the table opens, sound: the table's mix { volume: master 0 to 1, intro: the opening's music, reveal (the default), bloom, sunrise or none, quiet_when_idle: At rest sounds go silent while nobody uses the table, duck: how loud At rest sounds stay while something is open, 0.25 by default }, intro_length: short, normal (the default) or long, how long the opening lasts), scene sources (buildings, terrain, trees, cell_m), basemap (style, black and white, brightness), branding (title, logo, welcome line, languages, translations), palette, display (quality, sounds: the interface sounds' volume 0 to 1) and tv (including about: the table's Credits page, { title, text, credits: [{ role, name, note }] }, the people who made this table; a layer's own credit is its card.credit, set with the layer tools). Objects are merged one level deep; null removes a key. The change is refused if it makes the site invalid. Use the layer tools for the scene.`,
       inputSchema: {
         site: SITE,
         set: z.record(z.string(), z.unknown()).describe('e.g. { "branding": { "title": "Harbour 2040" }, "basemap": { "background": "#101418" } }'),
@@ -834,7 +835,15 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   }
 
   /** Card fields, merged: null removes one. A string says what is wrong. */
-  const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', 'legend', 'info'];
+  const SOUND = z
+  .object({
+    play: z.union([z.object({ file: z.string() }), z.object({ column: z.string() }), z.object({ builtin: z.string() })]),
+    when: z.enum(['showing', 'value', 'motion', 'tap']).optional(),
+    volume: z.number().min(0).max(1).optional(),
+    reach_m: z.number().positive().optional(),
+  })
+  .describe("A layer's sound: play { file: 'data/sounds/wind.mp3' } | { column } | { builtin }, when showing (loops while it shows) | value (as loud as its values say) | motion | tap, volume 0 to 1 (default 0.6). null removes it");
+const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', 'legend', 'info'];
   function mergeCard(old: Card | undefined, change: Record<string, unknown>): Card | string {
     const next: Record<string, unknown> = { ...(old ?? {}) };
     for (const [k, v] of Object.entries(change)) {
@@ -908,9 +917,10 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         hidden: z.boolean().optional(),
         on: z.boolean().optional(),
         opacity: z.number().min(0).max(1).nullable().optional(),
+        sound: SOUND.nullable().optional(),
       },
     },
-    async ({ site, id, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity }) =>
+    async ({ site, id, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }) =>
       editScene(site, (m) => {
         const layer = layersOf(m)[id];
         const group = groupsOf(m)[id];
@@ -941,6 +951,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           if (!layer) return 'Only a layer has controls to hide.';
           if (hide_controls.length) layer.hide_controls = [...new Set(hide_controls)];
           else delete layer.hide_controls;
+        }
+        if (sound !== undefined) {
+          if (!layer) return 'Only a layer has a sound; a group plays its members\' sounds.';
+          if (sound === null) delete layer.sound;
+          else layer.sound = sound as Layer['sound'];
         }
         const top = (m.top ?? []).find((t) => t.ref === id);
         if (labels !== undefined || side !== undefined || hidden !== undefined) {
@@ -1011,6 +1026,34 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   );
 
   tool(
+    'copy_layer',
+    {
+      title: 'Duplicate a layer or group, or make it separate',
+      description:
+        "copy: duplicate makes a deep copy under new ids, named \"<name> copy\", just after the original (in from, or its first place); a group's copy holds copies of its members, so editing it never changes the original. separate makes the item in from (top, at_rest, base or a group id) a copy of its own, so it can be changed there alone; its other places keep the original, and a group's copy shares its members. Same as the editor's Duplicate and Make separate.",
+      inputSchema: { site: SITE, id: z.string(), copy: z.enum(['duplicate', 'separate']), from: WHERE.optional() },
+    },
+    async ({ site, id, copy, from }) =>
+      editScene(site, (m) => {
+        if (!itemIds(m).includes(id)) return notFound(m, id);
+        const source = from === undefined ? undefined : whereOf(m, from);
+        if (noPlace(source)) return source.error;
+        const spots = spotsOf(m, id);
+        const spot = source === undefined ? undefined : spots.find((s) => whereText(s.where) === whereText(source));
+        if (source !== undefined && !spot) return `'${id}' is not in ${whereText(source)}.`;
+        const name = itemName(m, id);
+        if (copy === 'duplicate') {
+          const made = duplicateItem(m, id, spot);
+          return { message: `Duplicated ${name} as '${made}'.`, id: made };
+        }
+        if (!spot) return spots.length > 1 ? `'${id}' sits in ${placesText(m, id)}; say which with from.` : `'${id}' is used in one place only; there is nothing to make separate.`;
+        if (spots.length < 2) return `'${id}' is used in one place only; there is nothing to make separate.`;
+        const made = separateItem(m, id, spot);
+        return { message: `Made ${name} in ${whereText(spot.where)} separate, as '${made}'.`, id: made };
+      }),
+  );
+
+  tool(
     'remove_layer',
     {
       title: 'Remove a layer or group',
@@ -1036,7 +1079,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Make or change a group',
       description:
-        "Make, change or (group null) remove a group: a set (a main layer with others shown under it live, such as trees under the wind; layers only), a reveal (1 or 2 members shown through a lens or across a line: settings shape lens or line, top the member on top) or a slideshow (members shown one at a time with Next; settings advance tap or timer, loop, transition cut, fade or dip, transition_s, then stop or then-next). members are [{ ref, place }] in order; a slideshow place has seconds, transition, transition_s and then; a set place on and opacity. Each slide's title, caption, source and the guide's notes are its member's card (set_layer). where puts a new group on top (default), at_rest or base (a set only) or nowhere. Removing a group keeps its members in the library.",
+        "Make, change or (group null) remove a group: a set (a main layer with others shown under it live, such as trees under the wind; layers only), a reveal (1 or 2 members shown through a lens or across a line: settings shape lens or line, top the member on top) or a slideshow (members shown one at a time with Next; settings advance tap or timer, loop, transition cut, fade or dip, transition_s, then stop or then-next). members are [{ ref, place }] in order; a slideshow place has seconds, transition, transition_s, then and time { date, hour } (the table time it sets as it comes in); a set place on, opacity and switchable (visitors may switch it from their phones); any place volume (0 to 1, how loud its sound plays there). A layer's own steps (a masterplan's phases) play before the slideshow's Next moves on. Each slide's title, caption, source and the guide's notes are its member's card (set_layer). where puts a new group on top (default), at_rest or base (a set only) or nowhere. Removing a group keeps its members in the library.",
       inputSchema: {
         site: SITE,
         id: z.string(),
@@ -1881,10 +1924,10 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Add, change, place or remove a layer or group',
       description:
-        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. describe: a layer's controls, ranges, options and defaults; read it before setting settings.",
+        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. duplicate: a deep copy named \"<name> copy\" just after it (in from, or its first place). separate: the item in from becomes a copy of its own, so it can change there alone. describe: a layer's controls, ranges, options and defaults; read it before setting settings.",
       inputSchema: {
         site: z.string().optional().describe('Table folder; needed for every action but describe'),
-        action: z.enum(['add', 'set', 'move', 'remove', 'group', 'describe']),
+        action: z.enum(['add', 'set', 'move', 'remove', 'group', 'duplicate', 'separate', 'describe']),
         layer: z.string(),
         id: z.string().optional().describe('For add: its id in the library'),
         settings: z.record(z.string(), z.unknown()).optional(),
@@ -1903,15 +1946,17 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         on: z.boolean().optional(),
         opacity: z.number().min(0).max(1).nullable().optional(),
         group: z.record(z.string(), z.unknown()).nullable().optional(),
+        sound: SOUND.nullable().optional(),
       },
     },
-    async ({ site, action, layer, id, settings, replace_settings, card, hide_controls, where, parent, to, from, position, also, labels, side, hidden, on, opacity, group }, extra) => {
+    async ({ site, action, layer, id, settings, replace_settings, card, hide_controls, where, parent, to, from, position, also, labels, side, hidden, on, opacity, group, sound }, extra) => {
       if (action === 'describe') return inner('describe_layer', { layer, site }, extra);
       if (!site) return fail('Give site: the table folder.', undefined, { code: 'invalid_params', next: [] });
       if (action === 'add') return inner('add_layer', { site, use: layer, id, where, parent, position, settings, card, labels: labels ?? undefined, on }, extra);
-      if (action === 'set') return inner('set_layer', { site, id: layer, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity }, extra);
+      if (action === 'set') return inner('set_layer', { site, id: layer, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }, extra);
       if (action === 'move') return to === undefined ? fail('Give to: top, at_rest, base or a group id.', undefined, { code: 'invalid_params', next: [] }) : inner('move_layer', { site, id: layer, to, from, position, also }, extra);
       if (action === 'group') return group === undefined ? fail('Give group: { kind, members, settings, card }, or null to remove it.', undefined, { code: 'invalid_params', next: [] }) : inner('set_group', { site, id: layer, group, where }, extra);
+      if (action === 'duplicate' || action === 'separate') return inner('copy_layer', { site, id: layer, copy: action, from }, extra);
       return inner('remove_layer', { site, id: layer, from }, extra);
     },
   );
@@ -1978,7 +2023,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'table_settings',
     {
       title: 'Change table settings',
-      description: impl.get('update_site') ? `Change the table's settings other than the scene, in sections: ${editable.join(', ')}. branding: title, logo, welcome (the controller's line), languages (["sv", "en"]: the first is where visitors start), translations ({ "sv": { "<English words>": "<Swedish>" } } for the table's own words, button names included). table: size, front, ribbons (strips in the projector's margin), glow, intro, intro_sound, intro_length. basemap: style, black and white, brightness. palette, display, tv (with about.credits). Objects merge one level deep; null removes a key. Refused, with nothing written, if it would make the table invalid. Full list: read_doc "contracts/site".` : '',
+      description: impl.get('update_site') ? `Change the table's settings other than the scene, in sections: ${editable.join(', ')}. branding: title, logo, welcome (the controller's line), languages (["sv", "en"]: the first is where visitors start), translations ({ "sv": { "<English words>": "<Swedish>" } } for the table's own words, button names included). table: size, front, ribbons (strips in the projector's margin), glow, intro, sound (the mix: volume, intro music, quiet_when_idle, duck), intro_length. basemap: style, black and white, brightness. palette, display, tv (with about.credits). Objects merge one level deep; null removes a key. Refused, with nothing written, if it would make the table invalid. Full list: read_doc "contracts/site".` : '',
       inputSchema: { site: SITE, set: z.record(z.string(), z.unknown()).describe('e.g. { "branding": { "languages": ["sv", "en"] } }') },
     },
     async (args, extra) => inner('update_site', args, extra),

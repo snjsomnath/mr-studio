@@ -108,7 +108,7 @@ test.describe('table and layers', () => {
     const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
     await projected.locator('canvas.table-model').waitFor();
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tree .ed-row').first().waitFor();
+    await editor.locator('.tt-row').first().waitFor();
     await editor.getByRole('tab', { name: 'Present' }).click();
     const calibrate = editor.locator('.ed-ribbon [data-command="present.calibrate"]');
     await calibrate.click();
@@ -224,8 +224,14 @@ test.describe('table and layers', () => {
     // It loops: Next on the last step is the first again.
     await tv.keyboard.press('ArrowRight');
     await strip.locator('.step-count', { hasText: '1 of 2' }).waitFor();
-    // Marking the Wind's own button while its slide is on show, and opening it from there, come back
-    // with the group player (#1028): until then the format 4 bridge plays a reused slide as a copy.
+    // The Wind is also on the controller (one layer, reused): while its slide is on show its button is
+    // marked, and opening it from there takes it out of the slideshow, which closes (#1028).
+    await tv.keyboard.press('ArrowRight');
+    await strip.locator('.step-count', { hasText: '2 of 2' }).waitFor();
+    await tv.locator('.layer-button.is-shown', { hasText: 'Wind' }).waitFor();
+    await tv.locator('.layer-button.is-shown', { hasText: 'Wind' }).click();
+    await tv.locator('.layer-button[aria-pressed="true"]', { hasText: 'Wind' }).waitFor();
+    await tv.locator('.layer-button[aria-pressed="false"]', { hasText: 'Slideshow' }).waitFor();
   });
 
   test('the legend zone reveals one use at a time, the rest faint (#76)', async ({ studio }) => {

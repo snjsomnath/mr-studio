@@ -1199,7 +1199,7 @@ mod tests {
             ribbons: Default::default(),
             glow: None,
             intro: None,
-            intro_sound: None,
+            sound: Default::default(),
             intro_length: None,
         });
         let area = rect(-5.0, -5.0, 110.0, 80.0);

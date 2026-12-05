@@ -96,7 +96,7 @@ A sequence the guide steps through from the controller, with notes only the guid
 - **Table:** one layer per step, with transitions.
 - **Controller:** step titles and descriptions, Next.
 - **Phones:** the guide's phone with presenter notes; visitors may follow along.
-- **Capabilities:** `layer:slideshow`, `layer:media`, `block:guided-tour`, `block:step-transitions`
+- **Capabilities:** `site:slideshow`, `layer:media`, `block:guided-tour`, `block:step-transitions`
 
 ### data-story: Tell a story from your data
 

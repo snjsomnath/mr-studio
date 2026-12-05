@@ -1,9 +1,11 @@
 //! Session state. The hub is the only authority over it: surfaces send requests,
 //! the hub validates, updates and broadcasts.
 //!
-//! The scene is the ordered list of layer instances, bottom first. It starts as the
-//! `layers` list of `site.json`, each layer followed by its items, and the `scene.*`
-//! requests edit both together.
+//! The session plays site.json format 4 as it is (docs/authoring-model.md): one instance per
+//! layer, drawn once wherever it sits, in drawing order (`scene`), and one player state per group
+//! (`groups`). Base and At rest are on at rest; the controller's list opens one item at a time.
+//! The editing requests (`layer.*`, `group.*`, `place.set`, `label.update`) change the format 4
+//! things and save them; the session then plays them as they are.
 
 use parking_lot::{Mutex, RwLock};
 use std::hash::{BuildHasher, Hasher};
@@ -11,7 +13,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mrs_site::history::{By, Change, History, Revision};
-use mrs_site::{is_instance_id, LayerButton, LayerItem, LayerRef, Reveal, Site, SiteError, SiteInfo, StepMode, Steps};
+use mrs_site::model::{Group, GroupKind, Place, Sound};
+use mrs_site::{is_instance_id, LayerButton, Reveal, Site, SiteError, SiteInfo, SiteManifest};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -20,7 +23,9 @@ use tokio::sync::{broadcast, Notify};
 use crate::layers::{LayerDef, ToolKind};
 
 mod custom;
+mod edit;
 pub mod feeds;
+mod groups;
 mod load;
 mod playback;
 mod privacy;
@@ -34,7 +39,6 @@ mod steps;
 mod test_support;
 mod tools;
 
-use scene::*;
 use seats::*;
 use settings::*;
 use tools::*;
@@ -60,12 +64,12 @@ pub const AVATARS: [&str; 12] =
 pub const MOODS: [&str; 8] = ["curious", "cosmic", "sunny", "merry", "brave", "gentle", "lucky", "swift"];
 /// The longest name a visitor may give their phone, in characters.
 const NAME_CHARS: usize = 32;
-/// How long a sequence step stays in timed mode when it gives no `duration_s`.
-const STEP_SECONDS: f64 = 8.0;
-/// The pause between sub-steps while a layer plays them (the Chalmers demo's).
-const SUB_STEP_SECONDS: f64 = 1.4;
-/// The most sub-steps a layer may report.
-const MAX_SUB_STEPS: usize = 64;
+/// How long a slide stays up on a slideshow's timer when its place gives no `seconds`.
+const SLIDE_SECONDS: f64 = 8.0;
+/// The pause between a layer's own steps while they play (the Chalmers demo's).
+const OWN_STEP_SECONDS: f64 = 1.4;
+/// The most steps of its own a layer may report.
+const MAX_OWN_STEPS: usize = 64;
 
 /// How the session treats phones. The defaults are the contract's numbers.
 #[derive(Debug, Clone)]
@@ -201,28 +205,30 @@ pub struct LayerState {
     /// Ids of the controls the controller and phones leave out.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hide: Vec<String>,
-    /// For an item: the layer it belongs to. It has no button and comes on with that layer.
+    /// The group showing it now (a set, a reveal or a slideshow). Absent while it shows on its own.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent: Option<String>,
-    /// For an item of a revealing layer (#606): 1 the surface stack, 2 (or none) the stack underneath.
+    pub by: Option<String>,
+    /// The settings of the place it shows in now: opacity, volume.
+    #[serde(skip_serializing_if = "Place::is_empty")]
+    pub place: Place,
+    /// Where it sits at rest: in Base (`base`) or At rest (`at_rest`). It has no button there.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub stack: Option<u8>,
-    /// How Next moves through the layer, and a sequence's steps, as site.json has them.
+    pub rest: Option<Rest>,
+    /// It is in the controller's list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub top: bool,
+    /// The drawing of a reveal (its line or lens): that reveal's id.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub steps: Option<Steps>,
-    /// Where Next is, while the layer is on: a sequence's current step, or the sub-steps a
-    /// layer reported (`layer.substeps`).
+    pub shape_of: Option<String>,
+    /// It covers the whole table: Base hides under it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub covers_map: bool,
+    /// What it plays (its Sound tab).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<Sound>,
+    /// Where Next is in the layer's own steps (a masterplan's phases), while it is on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<StepState>,
-    /// For the layer a sequence is showing as its current step: that sequence.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shown_by: Option<String>,
-    /// Part of the map at rest although its package is not a base or ambient layer: a layer
-    /// of the scene that site.json starts on and gives no button, such as a Map data layer
-    /// colouring the streets (#204). It has no button on the controller and stays on while
-    /// the button layers open and close.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub rest: bool,
     /// The entity picked on the table or the controller (#279): `{ set, id }`. Cleared when the layer goes off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<Value>,
@@ -257,6 +263,12 @@ pub fn protocol_schema() -> Value {
     let site = generator.subschema_for::<SiteInfo>();
     let layer = generator.subschema_for::<LayerState>();
     let participant = generator.subschema_for::<Participant>();
+    let group = generator.subschema_for::<GroupState>();
+    let top = generator.subschema_for::<Vec<mrs_site::model::TopItem>>();
+    let members = generator.subschema_for::<Vec<mrs_site::model::Member>>();
+    let labels = generator.subschema_for::<Vec<mrs_site::model::Label>>();
+    let library_layer = generator.subschema_for::<mrs_site::model::Layer>();
+    let library_group = generator.subschema_for::<Group>();
     let defs: Map<String, Value> = generator.take_definitions(true).into_iter().collect();
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -270,9 +282,22 @@ pub fn protocol_schema() -> Value {
             "site": site,
             "scene": { "type": "array", "items": { "type": "string" } },
             "layers": { "type": "object", "additionalProperties": layer },
+            "groups": { "type": "object", "additionalProperties": group },
+            "top": top,
+            "base": members.clone(),
+            "at_rest": members,
+            "labels": labels,
+            "library": {
+                "type": "object",
+                "properties": {
+                    "layers": { "type": "object", "additionalProperties": library_layer },
+                    "groups": { "type": "object", "additionalProperties": library_group },
+                },
+                "required": ["layers", "groups"],
+            },
             "participants": { "type": "array", "items": participant },
         },
-        "required": ["protocol", "session", "site", "scene", "layers", "participants"],
+        "required": ["protocol", "session", "site", "scene", "layers", "groups", "top", "base", "at_rest", "labels", "library", "participants"],
         "$defs": defs,
     })
 }
@@ -300,24 +325,15 @@ pub struct LayerHealth {
 /// The longest reason a layer's trouble keeps.
 const MAX_HEALTH_REASON: usize = 300;
 
-/// Where Next is in a layer (`docs/contracts/present.md`, Steps). For a sequence, `index`
-/// and `count` count its steps and `sub` is the shown layer's sub-steps. For any other
-/// layer they count its sub-steps: `index` is how many are revealed, 0 to `count`.
+/// Where Next is in a layer's own steps (`docs/contracts/present.md`, Steps): `index` of
+/// `count` revealed, 0 to `count`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StepState {
     pub index: usize,
     pub count: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sub: Option<SubSteps>,
-    /// Moving on by itself: timed mode, or sub-steps played one after another.
+    /// Played one after another by themselves.
     pub playing: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    /// For sub-steps: what each one is called, for the controller's legend.
+    /// What each step is called, for the controller's legend.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub titles: Vec<String>,
     /// When a playing layer moves on next.
@@ -325,23 +341,80 @@ pub struct StepState {
     due: Option<Instant>,
 }
 
+/// Where a layer sits at rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Rest {
+    /// Under everything, always (the base map).
+    Base,
+    /// Plays while the table is idle and steps aside when anything opens.
+    AtRest,
+}
+
+/// One group as the session plays it (docs/contracts/session.md, Groups).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct GroupState {
+    pub kind: GroupKind,
+    pub active: bool,
+    /// Its members, by layer or group id, in order.
+    pub members: Vec<String>,
+    /// The settings of each member's place, in the same order.
+    pub places: Vec<Place>,
+    /// Its own settings, as site.json has them (`advance`, `loop`, `shape`, `top`…).
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub settings: Map<String, Value>,
+    /// How the controller offers it, from its card and its place in the controller's list.
+    pub button: LayerButton,
+    /// The guide's notes about it (#98).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    /// The slideshow showing it, for a group inside one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// It is in the controller's list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub top: bool,
+    /// A slideshow's place: which member shows and how far Next has gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<GroupStep>,
+    /// A set's supporting members switched on or off live, by id.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub on: Map<String, Value>,
+}
+
+/// Where a slideshow is: member `index` of `count` shows, and `own` is how far its own steps have gone.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct GroupStep {
+    pub index: usize,
+    pub count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own: Option<OwnSteps>,
+    /// Moving on by itself on its timer.
+    pub playing: bool,
+    /// The showing member's own steps' names, for the controller's legend.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub titles: Vec<String>,
+    #[serde(skip)]
+    due: Option<Instant>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct SubSteps {
+pub struct OwnSteps {
     pub index: usize,
     pub count: usize,
 }
 
-/// Where a `layer.step` goes.
+/// Where a `layer.step` or `group.step` goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StepTo {
     Next,
-    /// Next as the timer sends it: it never stops at the end of a step's sub-steps.
+    /// Next as the timer sends it: it never stops at the end of a member's own steps.
     Auto,
-    /// To the next step, whatever sub-steps are left.
+    /// To the next member, whatever own steps are left.
     Skip,
     Previous,
     First,
-    /// Every sub-step revealed.
+    /// Every own step revealed.
     All,
     At(usize),
 }
@@ -446,46 +519,32 @@ pub struct Hold {
     epoch: u64,
 }
 
-/// One layer, or one item of a layer, in the scene.
+/// One layer of the session, drawn once wherever it sits, or the drawing of a reveal.
 #[derive(Debug, Clone)]
 struct Instance {
     id: String,
     /// Index into the catalogue.
     def: usize,
-    /// The layer that owns this item. `None` for a layer of the scene.
-    parent: Option<String>,
-    /// For an item of a revealing layer (#606): the stack it is in, as site.json has it.
-    stack: Option<u8>,
-    /// The entry as site.json holds it, without its items (they follow it in the scene).
-    /// For an item, `active` says whether it comes on with its layer. Live changes
-    /// (`layer.set`, `layer.activate`) do not touch it.
-    saved: LayerRef,
+    /// What site.json says about it. Live changes (`layer.set`, `layer.activate`) do not touch it.
+    saved: Saved,
     state: LayerState,
 }
 
-impl Instance {
-    /// Works out `state.rest` again after its entry's `active`, `button` or parent changed.
-    fn sync_rest(&mut self) {
-        self.state.rest = self.parent.is_none() && self.saved.active && self.saved.button.is_empty();
-    }
+/// An instance as site.json has it: its settings, the controls it hides, how the controller
+/// offers it, and for Base and At rest whether it starts on.
+#[derive(Debug, Clone, PartialEq)]
+struct Saved {
+    params: Map<String, Value>,
+    hide: Vec<String>,
+    button: LayerButton,
+    on: bool,
+}
 
-    /// Puts an item in a stack (#606), for the state and for site.json alike.
-    fn set_stack(&mut self, stack: Option<u8>) {
-        self.stack = stack;
-        self.state.stack = stack;
-    }
-
-    fn item(&self) -> LayerItem {
-        let s = &self.saved;
-        LayerItem {
-            r#use: s.r#use.clone(),
-            id: s.id.clone(),
-            active: s.active,
-            params: s.params.clone(),
-            hide: s.hide.clone(),
-            stack: self.stack,
-        }
-    }
+/// One group of the session.
+#[derive(Debug, Clone)]
+struct GroupRun {
+    id: String,
+    state: GroupState,
 }
 
 /// A phone that only watches (#462): no seat, but a request allowance like a seated one.
@@ -498,6 +557,10 @@ struct Watcher {
 struct Inner {
     /// Bottom first.
     scene: Vec<Instance>,
+    groups: Vec<GroupRun>,
+    /// The table's things as site.json format 4 has them now: the editing requests change them,
+    /// and the session plays them.
+    model: SiteManifest,
     seats: Vec<Seat>,
     /// Phones that joined when every seat was taken (#462): they look, change nothing, and
     /// join again for a seat when one frees up.
@@ -508,6 +571,28 @@ struct Inner {
 impl Inner {
     fn layers(&self) -> Map<String, Value> {
         self.scene.iter().map(|i| (i.id.clone(), json!(i.state))).collect()
+    }
+
+    fn groups(&self) -> Map<String, Value> {
+        self.groups.iter().map(|g| (g.id.clone(), json!(g.state))).collect()
+    }
+
+    /// The whole of what plays, as `state.scene` and the welcome carry it.
+    fn played(&self) -> Value {
+        json!({
+            "scene": self.order(),
+            "layers": self.layers(),
+            "groups": self.groups(),
+            "top": self.model.top,
+            "base": self.model.base,
+            "at_rest": self.model.at_rest,
+            "labels": self.model.labels,
+            "library": { "layers": self.model.layers, "groups": self.model.groups },
+        })
+    }
+
+    fn group(&self, id: &str) -> Result<usize, String> {
+        self.groups.iter().position(|g| g.id == id).ok_or_else(|| format!("unknown group '{id}'"))
     }
 
     fn order(&self) -> Vec<&str> {
@@ -687,8 +772,7 @@ fn random_u64() -> u64 {
 impl Hub {
     /// `join_base` is the address phones reach the host at, without a path.
     pub fn new(site: &Site, catalog: Vec<LayerDef>, port: u16, join_base: Option<String>, options: SessionOptions) -> anyhow::Result<Self> {
-        let plan = site.manifest.plan().map_err(|e| anyhow::anyhow!(e))?;
-        let scene = Self::build_scene(&catalog, &plan.layers)?;
+        let (scene, groups) = Self::build(&catalog, &site.manifest)?;
         let code = format!("{:04}", random_u64() % 10_000);
         let join_url = join_base.map(|base| format!("{}/phone?c={code}", base.trim_end_matches('/')));
         let language = offered(&site.manifest.branding)[0].clone();
@@ -737,7 +821,14 @@ impl Hub {
             guide_code,
             options,
             catalog: RwLock::new(Arc::new(catalog)),
-            inner: Mutex::new(Inner { scene, seats: Vec::new(), watching: Vec::new(), next_surface: 1 }),
+            inner: Mutex::new(Inner {
+                scene,
+                groups,
+                model: site.manifest.clone(),
+                seats: Vec::new(),
+                watching: Vec::new(),
+                next_surface: 1,
+            }),
             events,
             history: Arc::new(Mutex::new(History::open(&site.dir))),
             recorded: Mutex::new(Vec::new()),
@@ -750,26 +841,16 @@ impl Hub {
             recording: Mutex::new(None),
             playback: Mutex::new(None),
         };
-        // A sequence that starts on shows its first step.
+        // At rest's groups (an attract loop) open as the table starts.
         {
             let mut inner = hub.inner.lock();
-            for at in 0..inner.scene.len() {
-                if inner.scene[at].state.active && hub.is_sequence(&inner.scene[at]) {
-                    hub.switch(&mut inner.scene, at, true);
-                }
+            for g in 0..inner.groups.len() {
+                inner.groups[g].state.active = false;
             }
+            hub.open_at_rest(&mut inner);
         }
         hub.start_playback().map_err(|e| anyhow::anyhow!("the recording could not be opened: {e}"))?;
         Ok(hub)
-    }
-
-    /// Where each layer package says it belongs (`category` in layer.json), for saving the
-    /// session as format 4 (see mrs_site::convert).
-    fn category(&self) -> impl Fn(&str) -> Option<String> + use<> {
-        let catalog = self.catalog();
-        move |used: &str| {
-            catalog.iter().find(|d| d.source == used || d.id == used).and_then(|d| d.manifest["category"].as_str().map(str::to_string))
-        }
     }
 
     // ---- History (#72) ----------------------------------------------------------
@@ -897,20 +978,6 @@ impl Hub {
             .unwrap_or_else(|| self.catalog()[instance.def].manifest["name"].as_str().map_or_else(|| instance.id.clone(), str::to_string))
     }
 
-    fn label_of(&self, scene: &[Instance], id: &str) -> String {
-        scene.iter().find(|i| i.id == id).map_or_else(|| id.to_string(), |i| self.label(i))
-    }
-
-    /// A control's label from layer.json, or its id.
-    fn control_label(&self, instance: &Instance, control: &str) -> String {
-        let manifest = &self.catalog()[instance.def].manifest;
-        manifest["controls"]
-            .as_array()
-            .and_then(|c| c.iter().find(|c| c["id"] == control))
-            .and_then(|c| c["label"].as_str())
-            .map_or_else(|| control.to_string(), |l| l.to_lowercase())
-    }
-
     /// The layer catalogue as it is now.
     fn catalog(&self) -> Arc<Vec<LayerDef>> {
         self.catalog.read().clone()
@@ -1014,5 +1081,9 @@ impl Hub {
     /// Called under the lock, so events are broadcast in the order changes were applied.
     fn emit_layer(&self, layer: &str, state: &LayerState) {
         self.emit("state.layer", json!({ "layer": layer, "state": state }));
+    }
+
+    fn emit_group(&self, group: &str, state: &GroupState) {
+        self.emit("state.group", json!({ "group": group, "state": state }));
     }
 }

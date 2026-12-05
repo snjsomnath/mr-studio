@@ -63,7 +63,7 @@ export class Rehearsal {
     this.started = performance.now();
     this.spots = fieldSpots().then((ids) => (ids ? new Set(ids) : null));
     this.stop = store.onLayer((id: string, state: LayerState) => {
-      if (state.active && !state.parent) this.opened.add(id);
+      if (state.active && state.top) this.opened.add(id);
     });
 
     const stage = el('div', 'ed-rehearse');

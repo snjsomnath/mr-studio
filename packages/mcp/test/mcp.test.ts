@@ -57,6 +57,7 @@ const via: Record<string, (a: any) => [string, Record<string, unknown>]> = {
   move_layer: ({ id, ...a }) => ['edit_layer', { action: 'move', layer: id, ...a }],
   remove_layer: ({ id, ...a }) => ['edit_layer', { action: 'remove', layer: id, ...a }],
   set_group: ({ id, ...a }) => ['edit_layer', { action: 'group', layer: id, ...a }],
+  copy_layer: ({ id, copy, ...a }) => ['edit_layer', { action: copy, layer: id, ...a }],
   list_versions: (a) => ['history', a],
   restore_version: (a) => ['history', { action: 'restore', ...a }],
   find_related_issues: (a) => ['request_feature', { action: 'search', ...a }],
@@ -428,6 +429,9 @@ describe('server over stdio', () => {
     assert.deepEqual(site.top.map((t: any) => t.ref), ['wind', 'sunlight']);
     assert.deepEqual(site.top[0].labels, ['Climate'], 'a move within the list keeps its labels');
     assert.equal(site.layers.sunlight.settings.hour, 9);
+    // A layer's sound is one Sound, the same for every layer (#1028).
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'wind', sound: { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 } }); assert.equal(r.isError, false, r.text); }
+    assert.deepEqual(JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8')).layers.wind.sound, { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 });
     const bad = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlight', settings: { nope: 1 } });
     assert.equal(bad.isError, true);
     // A slideshow of two layers, then the same layer reused in a second place.
@@ -614,6 +618,28 @@ describe('server over stdio', () => {
     assert.equal(saved.layers.sunlight.card.notes, 'Ask who walks here at nine.');
     assert.ok(saved.top.some((t: any) => t.ref === 'tour'));
     assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'tour', to: 'tour', also: true })).isError, true, 'a group never holds itself');
+    // Make separate: the slideshow's sunlight becomes its own layer; the set keeps the original.
+    assert.equal((await call(client, 'copy_layer', { site: 'harbour', id: 'sunlight', copy: 'separate' })).isError, true, 'used twice: say which place');
+    const apart = await call(client, 'copy_layer', { site: 'harbour', id: 'sunlight', copy: 'separate', from: 'tour' });
+    assert.equal(apart.isError, false, apart.text);
+    saved = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
+    const own = saved.groups.tour.members[0].ref;
+    assert.notEqual(own, 'sunlight');
+    assert.deepEqual(saved.layers[own], saved.layers.sunlight);
+    assert.ok(saved.groups['sun-and-trees'].members.some((m: any) => m.ref === 'sunlight'));
+    // Duplicate: a deep copy of the slideshow, its slides copied too, just after it.
+    const twin = await call(client, 'copy_layer', { site: 'harbour', id: 'tour', copy: 'duplicate' });
+    assert.equal(twin.isError, false, twin.text);
+    saved = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
+    const at = saved.top.findIndex((t: any) => t.ref === 'tour');
+    const copy = saved.top[at + 1].ref;
+    assert.equal(saved.groups[copy].kind, 'slideshow');
+    assert.ok(saved.groups[copy].members.every((m: any, i: number) => m.ref !== saved.groups.tour.members[i].ref));
+    assert.match(saved.groups[copy].card?.name ?? copy, /copy|tour/);
+    assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: copy })).isError, false);
+    // Put the slideshow's original sunlight back for the checks below.
+    assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'sunlight', to: 'tour', position: 0, also: true })).isError, false);
+    assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: own })).isError, false);
     // A picture that is not in the site is refused (#321).
     const pic = await call(client, 'add_layer', { site: 'harbour', use: 'media', id: 'pic', settings: { file: 'data/media/missing.mp4' } });
     assert.equal(pic.isError, true, pic.text);

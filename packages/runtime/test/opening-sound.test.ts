@@ -7,8 +7,8 @@ import { openingSoundOf } from '../src/ui-sounds.ts';
 test('the opening music is the grand reveal unless the table picks another (#784)', () => {
   assert.equal(DEFAULT_OPENING_SOUND, 'reveal');
   assert.equal(openingSoundOf(null), 'reveal');
-  assert.equal(openingSoundOf({ intro_sound: 'bloom' }), 'bloom');
-  assert.equal(openingSoundOf({ intro_sound: 'fanfare' }), 'reveal', 'an unknown name plays the default');
+  assert.equal(openingSoundOf({ sound: { intro: 'bloom' } }), 'bloom');
+  assert.equal(openingSoundOf({ sound: { intro: 'fanfare' } }), 'reveal', 'an unknown name plays the default');
   assert.deepEqual([...OPENING_SOUNDS].sort(), ['bloom', 'reveal', 'sunrise']);
   assert.equal(isOpeningSound('sunrise'), true);
 });

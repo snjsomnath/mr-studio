@@ -388,7 +388,7 @@ impl Hub {
         let mut session = self.session();
         session.recording = None;
         let keep = self.recording.lock().as_ref().is_some_and(|r| r.catalogue.keep_names);
-        json!({ "session": session, "scene": inner.order(), "layers": inner.layers(), "participants": seats(inner, keep) })
+        json!({ "session": session, "scene": inner.order(), "layers": inner.layers(), "groups": inner.groups(), "participants": seats(inner, keep) })
     }
 
     /// Writes a checkpoint now, while the hub's lock is held so it falls between two log lines.
@@ -417,9 +417,25 @@ impl Hub {
             }
             s.shared = saved["shared"].as_object().cloned().unwrap_or_default();
             s.step = serde_json::from_value(saved["step"].clone()).unwrap_or(None);
-            s.shown_by = saved["shown_by"].as_str().map(str::to_string);
+            s.by = saved["by"].as_str().map(str::to_string);
             s.selection = saved.get("selection").filter(|v| !v.is_null()).cloned();
             s.clock = serde_json::from_value(saved["clock"].clone()).unwrap_or(None);
+        }
+        for run in inner.groups.iter_mut() {
+            let Some(saved) = state["groups"].get(&run.id) else { continue };
+            let s = &mut run.state;
+            s.active = saved["active"].as_bool().unwrap_or(s.active);
+            s.by = saved["by"].as_str().map(str::to_string);
+            s.on = saved["on"].as_object().cloned().unwrap_or_default();
+            s.step = saved.get("step").filter(|v| !v.is_null()).map(|step| GroupStep {
+                index: step["index"].as_u64().unwrap_or(0) as usize,
+                count: step["count"].as_u64().unwrap_or(0) as usize,
+                own: serde_json::from_value(step["own"].clone()).unwrap_or(None),
+                // A checkpoint stands still: playback moves it on by its log.
+                playing: false,
+                titles: serde_json::from_value(step["titles"].clone()).unwrap_or_default(),
+                due: None,
+            });
         }
         let session = &state["session"];
         if let Some(language) = session["language"].as_str() {
@@ -433,7 +449,7 @@ impl Hub {
         if let Some(seed) = session["seed"].as_u64() {
             *self.seed.write() = seed as u32;
         }
-        self.emit("state.scene", json!({ "scene": inner.order(), "layers": inner.layers() }));
+        self.emit("state.scene", inner.played());
         drop(inner);
         if state.get("participants").is_some() {
             self.restore_seats(&state["participants"]);
@@ -616,11 +632,13 @@ impl Hub {
                 "protocol": PROTOCOL,
                 "session": session,
                 "site": info,
-                "scene": inner.order(),
-                "layers": inner.layers(),
                 "participants": seats(&inner, keep_names),
             },
         });
+        let mut start = start;
+        if let (Some(state), Value::Object(played)) = (start["state"].as_object_mut(), inner.played()) {
+            state.extend(played);
+        }
         write_json(&dir.join("start.json"), &start).map_err(io)?;
         let catalogue = Catalogue {
             format: RECORDING_FORMAT,

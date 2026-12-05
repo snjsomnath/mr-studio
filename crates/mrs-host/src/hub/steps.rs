@@ -1,10 +1,8 @@
-//! Slideshows and steps: sequences, sub-steps, the tick that moves playing ones on,
-//! and going home when the table is left alone.
+//! A layer's own steps (a masterplan's phases), the tick that moves playing layers and
+//! slideshows on, and going home when the table is left alone.
 
 use super::*;
 
-/// The positions of a layer and its items: the layer at `at`, then everything with it as parent.
-/// The layer the sequence `id` is showing as its current step.
 /// How many phase groups a drawing has: distinct `data-mrs-phase` marks, which the import
 /// puts on each one (crates/mrs-site/src/plan.rs).
 pub(super) fn count_phases(svg: &str) -> usize {
@@ -39,9 +37,9 @@ pub(super) fn mark_phases(file: &std::path::Path, text: String) -> String {
 }
 
 impl Hub {
-    /// The sub-steps of a layer whose layer.json says `"sub_steps": "drawing"`: one per phase
-    /// group of its drawing (`data-mrs-phase`, as the import marked them), and one more for the
-    /// finale when `finale` is on. None when `reveal` is off or the drawing can't be read.
+    /// The steps of a layer whose layer.json says `"sub_steps": "drawing"`: one per phase group
+    /// of its drawing (`data-mrs-phase`, as the import marked them), and one more for the finale
+    /// when `finale` is on. None when `reveal` is off or the drawing can't be read.
     pub(super) fn drawing_steps(&self, instance: &Instance) -> Option<StepState> {
         if self.catalog()[instance.def].manifest["sub_steps"] != "drawing" {
             return None;
@@ -68,139 +66,21 @@ impl Hub {
             return None;
         }
         let finale = params.get("finale").and_then(Value::as_bool) == Some(true);
-        let count = (phases + usize::from(finale)).min(MAX_SUB_STEPS);
-        let timed = instance.saved.steps.as_ref().and_then(|s| s.mode) == Some(StepMode::Timed);
-        Some(StepState {
-            index: 0,
-            count,
-            sub: None,
-            playing: timed,
-            title: None,
-            description: None,
-            source: None,
-            titles: Vec::new(),
-            due: None,
-        })
+        let count = (phases + usize::from(finale)).min(MAX_OWN_STEPS);
+        Some(StepState { index: 0, count, playing: false, titles: Vec::new(), due: None })
     }
 
-    /// A layer whose package is a sequence (the slideshow) and that has steps to show.
-    pub(super) fn is_sequence(&self, instance: &Instance) -> bool {
-        self.catalog()[instance.def].manifest["sequence"] == true && instance.saved.steps.as_ref().is_some_and(|s| !s.sequence.is_empty())
-    }
-
-    /// Shows step `to` of the sequence at `at`: the step's layer comes on with the step's
-    /// params, and the layer the sequence showed before goes off.
-    pub(super) fn show_step(&self, scene: &mut [Instance], at: usize, to: usize, now: Instant) {
-        let id = scene[at].id.clone();
-        let steps = scene[at].saved.steps.clone().unwrap_or_default();
-        let Some(step) = steps.sequence.get(to) else { return };
-        if let Some(old) = shown(scene, &id) {
-            self.release(scene, old, true);
-        }
-        let playing = match &scene[at].state.step {
-            Some(state) => state.playing,
-            None => steps.mode == Some(StepMode::Timed),
-        };
-        scene[at].state.step = Some(StepState {
-            index: to,
-            count: steps.sequence.len(),
-            sub: None,
-            playing,
-            title: step.title.clone(),
-            description: step.description.clone(),
-            source: step.source.clone(),
-            titles: Vec::new(),
-            due: None,
-        });
-        self.plan(scene, at, now);
-        self.emit_layer(&id, &scene[at].state);
-        if let Some(n) = scene.iter().position(|i| i.id == step.layer) {
-            let mut params = self.catalog()[scene[n].def].defaults();
-            params.extend(scene[n].saved.params.clone());
-            params.extend(step.params.clone());
-            scene[n].state.params = params;
-            scene[n].state.shown_by = Some(id);
-            scene[n].state.step = None;
-            self.switch(scene, n, true);
-        }
-    }
-
-    /// Takes a layer back from the sequence that showed it: its own params again, and off
-    /// with `off`.
-    pub(super) fn release(&self, scene: &mut [Instance], n: usize, off: bool) {
-        let mut params = self.catalog()[scene[n].def].defaults();
-        params.extend(scene[n].saved.params.clone());
-        scene[n].state.params = params;
-        scene[n].state.shown_by = None;
-        scene[n].state.step = None;
-        if off {
-            self.switch(scene, n, false);
-        } else {
-            self.emit_layer(&scene[n].id, &scene[n].state);
-        }
-    }
-
-    /// Moves a layer's steps. A sequence walks the shown layer's sub-steps first, then moves
-    /// to its next step unless the step says to stop. Any other layer walks its sub-steps.
-    pub(super) fn advance(&self, scene: &mut [Instance], at: usize, to: StepTo, now: Instant) -> Result<(), String> {
-        let id = scene[at].id.clone();
-        let Some(state) = scene[at].state.step.clone() else {
+    /// Moves a layer through its own steps (`layer.step`).
+    pub(super) fn own_step(&self, inner: &mut Inner, at: usize, to: StepTo, now: Instant) -> Result<(), String> {
+        let id = inner.scene[at].id.clone();
+        let Some(state) = inner.scene[at].state.step.clone() else {
             return Err(format!("'{id}' has no steps"));
         };
-        let looping = scene[at].saved.steps.as_ref().and_then(|s| s.r#loop).unwrap_or(true);
-        if self.is_sequence(&scene[at]) {
-            let steps = scene[at].saved.steps.clone().unwrap_or_default();
-            let shown = shown(scene, &id);
-            let sub = shown.and_then(|n| scene[n].state.step.as_ref().map(|s| (n, s.index, s.count)));
-            let reveal = steps.sequence.get(state.index).and_then(|s| s.next).or(steps.reveal).unwrap_or(Reveal::ThenNext);
-            let target = match to {
-                StepTo::Next | StepTo::Auto => match sub {
-                    Some((n, index, count)) if index < count => {
-                        self.set_sub(scene, n, index + 1, now);
-                        None
-                    }
-                    Some((_, _, count)) if count > 0 && reveal == Reveal::Stop && to == StepTo::Next => None,
-                    _ => Some(state.index + 1),
-                },
-                StepTo::Skip => Some(state.index + 1),
-                StepTo::Previous => Some(if state.index == 0 {
-                    if looping {
-                        state.count - 1
-                    } else {
-                        0
-                    }
-                } else {
-                    state.index - 1
-                }),
-                StepTo::First => Some(0),
-                StepTo::All => {
-                    if let Some((n, _, count)) = sub {
-                        self.set_sub(scene, n, count, now);
-                    }
-                    None
-                }
-                StepTo::At(n) if n >= state.count => return Err(format!("'{id}' has {} steps", state.count)),
-                StepTo::At(n) => Some(n),
-            };
-            match target {
-                Some(n) if n >= state.count && !looping => {
-                    // The end: a playing sequence stops there.
-                    if let Some(step) = scene[at].state.step.as_mut() {
-                        step.playing = false;
-                        step.due = None;
-                    }
-                    self.emit_layer(&id, &scene[at].state);
-                }
-                Some(n) => self.show_step(scene, at, n % state.count.max(1), now),
-                None => {}
-            }
-            return Ok(());
-        }
         let index = match to {
             StepTo::Next | StepTo::Auto | StepTo::Skip if state.index < state.count => state.index + 1,
-            StepTo::Next | StepTo::Skip if looping => 0,
-            StepTo::Next | StepTo::Auto | StepTo::Skip => {
-                if let Some(step) = scene[at].state.step.as_mut() {
+            StepTo::Next | StepTo::Skip => 0,
+            StepTo::Auto => {
+                if let Some(step) = inner.scene[at].state.step.as_mut() {
                     step.playing = false;
                 }
                 state.index
@@ -210,58 +90,29 @@ impl Hub {
             StepTo::All => state.count,
             StepTo::At(n) => n.min(state.count),
         };
-        self.set_sub(scene, at, index, now);
+        self.set_own(inner, at, index, now);
         Ok(())
     }
 
-    /// Reveals the first `index` sub-steps of a layer, and tells the sequence showing it.
-    pub(super) fn set_sub(&self, scene: &mut [Instance], n: usize, index: usize, now: Instant) {
-        if let Some(step) = scene[n].state.step.as_mut() {
+    /// Reveals the first `index` of a layer's own steps, and tells the slideshow showing it.
+    pub(super) fn set_own(&self, inner: &mut Inner, at: usize, index: usize, now: Instant) {
+        if let Some(step) = inner.scene[at].state.step.as_mut() {
             step.index = index;
         }
-        self.plan(scene, n, now);
-        self.emit_layer(&scene[n].id, &scene[n].state);
-        self.mirror(scene, n, now);
+        self.plan_own(&mut inner.scene[at], now);
+        self.emit_layer(&inner.scene[at].id, &inner.scene[at].state);
+        self.mirror(inner, at, now);
     }
 
-    /// Copies a shown layer's sub-steps into the sequence showing it, for the controller.
-    pub(super) fn mirror(&self, scene: &mut [Instance], n: usize, now: Instant) {
-        let Some(by) = scene[n].state.shown_by.clone() else { return };
-        let Some(at) = scene.iter().position(|i| i.id == by) else { return };
-        let sub = scene[n].state.step.as_ref().map(|s| SubSteps { index: s.index, count: s.count });
-        let titles = scene[n].state.step.as_ref().map(|s| s.titles.clone()).unwrap_or_default();
-        if let Some(step) = scene[at].state.step.as_mut() {
-            step.sub = sub;
-            step.titles = titles;
-        }
-        self.plan(scene, at, now);
-        self.emit_layer(&by, &scene[at].state);
+    /// When a layer playing its own steps reveals the next one. A slideshow showing it plays them instead.
+    pub(super) fn plan_own(&self, instance: &mut Instance, now: Instant) {
+        let shown = instance.state.by.is_some();
+        let Some(step) = instance.state.step.as_mut() else { return };
+        let left = step.index < step.count;
+        step.due = (step.playing && !shown && left).then(|| now + Duration::from_secs_f64(OWN_STEP_SECONDS));
     }
 
-    /// Sets when a playing layer moves on: the next sub-step after a short pause, otherwise
-    /// the next step after the step's duration.
-    pub(super) fn plan(&self, scene: &mut [Instance], at: usize, now: Instant) {
-        let sequence = self.is_sequence(&scene[at]);
-        let duration = scene[at]
-            .state
-            .step
-            .as_ref()
-            .and_then(|s| scene[at].saved.steps.as_ref()?.sequence.get(s.index)?.duration_s)
-            .filter(|d| d.is_finite() && *d > 0.0)
-            .unwrap_or(STEP_SECONDS);
-        let Some(step) = scene[at].state.step.as_mut() else { return };
-        let left = match (sequence, step.sub) {
-            (true, Some(sub)) => sub.index < sub.count,
-            (true, None) => false,
-            (false, _) => step.index < step.count,
-        };
-        let seconds = if left { SUB_STEP_SECONDS } else { duration };
-        // Sub-steps are played by the sequence showing the layer, not by the layer itself.
-        let shown = scene[at].state.shown_by.is_some();
-        step.due = (step.playing && !shown && (sequence || left)).then(|| now + Duration::from_secs_f64(seconds));
-    }
-
-    /// Moves on every playing layer whose time has come. The host calls it a few times a second.
+    /// Moves on every playing layer and slideshow whose time has come. The host calls it a few times a second.
     /// True when the idle reset put the table back to rest on this tick: the visit is over.
     pub fn tick(&self) -> bool {
         self.tick_at(Instant::now())
@@ -269,16 +120,30 @@ impl Hub {
 
     pub(super) fn tick_at(&self, now: Instant) -> bool {
         let mut inner = self.inner.lock();
-        let scene = &mut inner.scene;
-        let home = self.idle_reset(scene, now);
-        let due: Vec<String> = scene
+        let home = self.idle_reset(&mut inner, now);
+        let due = |step: Option<Instant>| step.is_some_and(|d| d <= now);
+        let layers: Vec<String> = inner
+            .scene
             .iter()
-            .filter(|i| i.state.active && i.state.step.as_ref().is_some_and(|s| s.playing && s.due.is_some_and(|d| d <= now)))
+            .filter(|i| i.state.active && i.state.step.as_ref().is_some_and(|s| s.playing && due(s.due)))
             .map(|i| i.id.clone())
             .collect();
-        for id in due {
-            if let Some(at) = scene.iter().position(|i| i.id == id) {
-                if let Err(e) = self.advance(scene, at, StepTo::Auto, now) {
+        for id in layers {
+            if let Ok(at) = inner.position(&id) {
+                if let Err(e) = self.own_step(&mut inner, at, StepTo::Auto, now) {
+                    tracing::warn!("{id}: {e}");
+                }
+            }
+        }
+        let groups: Vec<String> = inner
+            .groups
+            .iter()
+            .filter(|g| g.state.active && g.state.step.as_ref().is_some_and(|s| s.playing && due(s.due)))
+            .map(|g| g.id.clone())
+            .collect();
+        for id in groups {
+            if let Ok(g) = inner.group(&id) {
+                if let Err(e) = self.group_step(&mut inner, g, StepTo::Auto, now) {
                     tracing::warn!("{id}: {e}");
                 }
             }
@@ -295,10 +160,10 @@ impl Hub {
     /// The table's curtain closes first (#775): the screens are told, and the table goes home
     /// under it on the first tick after it has closed, so the projector never cuts from the last
     /// visitor's layer. True when the table went home.
-    pub(super) fn idle_reset(&self, scene: &mut [Instance], now: Instant) -> bool {
+    pub(super) fn idle_reset(&self, inner: &mut Inner, now: Instant) -> bool {
         let closed = self.curtain_due.lock().take_if(|due| *due <= now).is_some();
         if closed {
-            self.reset(scene);
+            self.reset(inner);
             self.emit("table.intro", json!({}));
             return true;
         }
@@ -316,43 +181,12 @@ impl Hub {
             }
             *last = now;
         }
-        let catalog = self.catalog();
-        let open = scene.iter().any(|i| i.parent.is_none() && i.state.active && !at_rest(&catalog[i.def], i));
-        if open {
+        if inner.anything_open() {
             tracing::info!("nobody used the table for {seconds} s: back to the welcome");
             self.emit("table.curtain", json!({ "ms": CURTAIN_MS }));
             *self.curtain_due.lock() = Some(now + Duration::from_millis(CURTAIN_MS));
         }
         false
-    }
-
-    /// Reads the `steps` of a `scene.set`; null clears them. Steps that show other layers are
-    /// only for a sequence layer, and each step's params are checked against the layer it
-    /// shows. Whether each step's layer may be shown is checked with the rest of the site.
-    pub(super) fn clean_steps(&self, scene: &[Instance], index: usize, value: &Value) -> Result<Option<Steps>, String> {
-        if value.is_null() {
-            return Ok(None);
-        }
-        if scene[index].parent.is_some() {
-            return Err("an item has no steps: it comes on with its layer".into());
-        }
-        let mut steps: Steps = serde_json::from_value(value.clone()).map_err(|e| format!("steps: {e}"))?;
-        let def = &self.catalog()[scene[index].def];
-        if !steps.sequence.is_empty() && def.manifest["sequence"] != true {
-            return Err(format!("only a sequence, such as the slideshow, has steps that show other layers; '{}' is not one", def.id));
-        }
-        for step in &mut steps.sequence {
-            if step.params.is_empty() {
-                continue;
-            }
-            let shown = scene
-                .iter()
-                .find(|i| i.id == step.layer)
-                .ok_or_else(|| format!("a step shows '{}', which is not in the scene", step.layer))?;
-            step.params =
-                self.catalog()[shown.def].validate(&step.params, false).map_err(|e| format!("a step showing '{}': {e}", step.layer))?;
-        }
-        Ok(Some(steps))
     }
 }
 
@@ -360,20 +194,6 @@ impl Hub {
 mod tests {
     use super::*;
     use crate::hub::test_support::*;
-
-    #[test]
-    fn a_sequence_that_opens_on_one_of_its_own_items_shows_it() {
-        let hub = scratch_hub("first-item");
-        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("scene.add", json!({ "use": "trees", "parent": "slideshow", "id": "slide-trees" })).unwrap();
-        dev("scene.set", json!({ "layer": "slideshow", "steps": { "sequence": [{ "layer": "slide-trees" }, { "layer": "sunlight" }] } }))
-            .unwrap();
-        dev("layer.activate", json!({ "layer": "slideshow", "active": true })).unwrap();
-        let trees = layer(&hub, "slide-trees");
-        assert_eq!((trees["active"].clone(), trees["shown_by"].clone()), (json!(true), json!("slideshow")));
-        dev("layer.activate", json!({ "layer": "slideshow", "active": false })).unwrap();
-        assert_eq!(layer(&hub, "slide-trees")["active"], false);
-    }
 
     #[test]
     fn the_table_goes_home_only_when_nobody_anywhere_has_done_anything() {
@@ -418,19 +238,27 @@ mod tests {
         assert!(open(&hub));
     }
 
+    fn with_plan(dir: &std::path::Path, name: &str, svg: &str) {
+        std::fs::write(dir.join(format!("data/{name}.svg")), svg).unwrap();
+        let path = dir.join("site.json");
+        let mut site: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        site["data"][name] = json!({ "source": "file", "path": format!("data/{name}.svg") });
+        std::fs::write(&path, serde_json::to_string_pretty(&site).unwrap()).unwrap();
+    }
+
     #[test]
     fn a_masterplan_steps_through_its_phases_without_a_table_window() {
         let hub = scratch_hub_with("plan-steps", |dir| {
-            let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g data-mrs-phase="0" data-mrs-name="Roads"><path d="M0 0L1 1"/></g><g data-mrs-phase="1" data-mrs-name="Parks"><path d="M0 0L2 2"/></g><g data-mrs-phase="2" data-mrs-name="Homes"><path d="M0 0L3 3"/></g></svg>"#;
-            std::fs::write(dir.join("data/plan.svg"), svg).unwrap();
-            let path = dir.join("site.json");
-            let mut site: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            site["data"]["plan"] = json!({ "source": "file", "path": "data/plan.svg" });
-            std::fs::write(&path, serde_json::to_string_pretty(&site).unwrap()).unwrap();
+            with_plan(
+                dir,
+                "plan",
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g data-mrs-phase="0" data-mrs-name="Roads"><path d="M0 0L1 1"/></g><g data-mrs-phase="1" data-mrs-name="Parks"><path d="M0 0L2 2"/></g><g data-mrs-phase="2" data-mrs-name="Homes"><path d="M0 0L3 3"/></g></svg>"#,
+            );
         });
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
         let tv = |method: &str, p: Value| hub.request(Role::Tv, 0, method, &p);
-        dev("scene.add", json!({ "use": "plan", "id": "vision", "button": { "name": "Vision" } })).unwrap();
+        dev("layer.create", json!({ "id": "vision", "layer": { "package": "plan", "card": { "name": "Vision" } }, "at": { "in": "top" } }))
+            .unwrap();
         assert!(tv("layer.step", json!({ "layer": "vision", "to": "next" })).is_err(), "off: no steps yet");
         // On, and with no table window open, the phases are already steps (#421).
         tv("layer.activate", json!({ "layer": "vision", "active": true })).unwrap();
@@ -438,7 +266,7 @@ mod tests {
         tv("layer.step", json!({ "layer": "vision", "to": "next" })).unwrap();
         assert_eq!(layer(&hub, "vision")["step"]["index"], 1);
         // A table window then reports the same phases with names: the reveal stays.
-        dev("layer.substeps", json!({ "layer": "vision", "count": 3, "titles": ["Roads", "Parks", "Homes"] })).unwrap();
+        dev("layer.steps", json!({ "layer": "vision", "count": 3, "titles": ["Roads", "Parks", "Homes"] })).unwrap();
         assert_eq!(layer(&hub, "vision")["step"]["index"], 1);
         assert_eq!(layer(&hub, "vision")["step"]["titles"], json!(["Roads", "Parks", "Homes"]));
         tv("layer.step", json!({ "layer": "vision", "to": "all" })).unwrap();
@@ -455,16 +283,15 @@ mod tests {
     fn a_drawing_copied_in_by_hand_is_marked_into_phases() {
         // Campus Vision (#617): the SVG was copied into data/ without the import, so no marks.
         let hub = scratch_hub_with("plan-unmarked", |dir| {
-            let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="projektgräns"><path d="M0 0L1 1"/></g><g id="LEVANDE-CAMPUS"><path d="M0 0L2 2"/></g><g id="Gröna-mötesplatser"><path d="M0 0L3 3"/></g></svg>"#;
-            std::fs::write(dir.join("data/campus.svg"), svg).unwrap();
-            let path = dir.join("site.json");
-            let mut site: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            site["data"]["campus"] = json!({ "source": "file", "path": "data/campus.svg" });
-            std::fs::write(&path, serde_json::to_string_pretty(&site).unwrap()).unwrap();
+            with_plan(
+                dir,
+                "campus",
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="projektgräns"><path d="M0 0L1 1"/></g><g id="LEVANDE-CAMPUS"><path d="M0 0L2 2"/></g><g id="Gröna-mötesplatser"><path d="M0 0L3 3"/></g></svg>"#,
+            );
         });
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("scene.add", json!({ "use": "plan", "id": "vision", "params": { "dataset": "campus" }, "button": { "name": "Vision" } }))
-            .unwrap();
+        let layer_json = json!({ "package": "plan", "settings": { "dataset": "campus" }, "card": { "name": "Vision" } });
+        dev("layer.create", json!({ "id": "vision", "layer": layer_json, "at": { "in": "top" } })).unwrap();
         dev("layer.activate", json!({ "layer": "vision", "active": true })).unwrap();
         assert_eq!(layer(&hub, "vision")["step"]["count"], 3);
         let marked = std::fs::read_to_string(hub.site.dir.join("data/campus.svg")).unwrap();
@@ -474,118 +301,120 @@ mod tests {
     }
 
     #[test]
-    fn a_sequence_shows_its_steps_and_next_walks_sub_steps_first() {
+    fn a_slideshow_shows_its_members_and_next_plays_a_layers_own_steps_first() {
         let hub = scratch_hub("steps");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        dev("layer.activate", json!({ "layer": "trees", "active": false })).unwrap();
-        dev("scene.add", json!({ "use": "trees", "parent": "slideshow", "id": "slide-trees" })).unwrap();
-        let steps = json!({ "mode": "manual", "loop": false, "sequence": [
-            { "layer": "sunlight", "params": { "hour": 9 }, "title": "Morning" },
-            { "layer": "slide-trees", "params": { "size": 2 } },
-            { "layer": "trees", "next": "stop" }
-        ] });
-        dev("scene.set", json!({ "layer": "slideshow", "steps": steps })).unwrap();
-        assert_eq!(layer(&hub, "slide-trees")["active"], false, "a sequence's item waits for its step");
+        let step = |to: Value| dev("group.step", json!({ "group": "story", "to": to }));
+        dev(
+            "group.make",
+            json!({ "kind": "slideshow", "members": ["sunlight", "wind", "mobility"], "id": "story",
+            "settings": { "loop": false } }),
+        )
+        .unwrap();
+        dev("place.set", json!({ "at": { "in": "story", "index": 0 }, "patch": { "time": { "hour": 9 } } })).unwrap();
+        dev("place.set", json!({ "at": { "in": "story", "index": 2 }, "patch": { "then": "stop" } })).unwrap();
+        assert_eq!(layer(&hub, "wind")["active"], false, "a slide waits for its turn");
 
-        // Opening the slideshow shows the first step at once, with that step's params.
-        dev("layer.activate", json!({ "layer": "slideshow", "active": true })).unwrap();
-        let show = layer(&hub, "slideshow");
-        assert_eq!(show["step"], json!({ "index": 0, "count": 3, "playing": false, "title": "Morning" }));
+        // Opening the slideshow shows the first member at once, at the table time of its place.
+        dev("group.activate", json!({ "group": "story", "active": true })).unwrap();
+        let show = group(&hub, "story");
+        assert_eq!((show["step"]["index"].clone(), show["step"]["count"].clone()), (json!(0), json!(3)));
         let sun = layer(&hub, "sunlight");
-        assert_eq!(
-            (sun["active"].clone(), sun["params"]["hour"].clone(), sun["shown_by"].clone()),
-            (json!(true), json!(9.0), json!("slideshow"))
-        );
+        assert_eq!((sun["active"].clone(), sun["params"]["hour"].clone(), sun["by"].clone()), (json!(true), json!(9.0), json!("story")));
 
-        // Next: the sun study goes off with its own params back, the slideshow's own trees come on.
-        dev("layer.step", json!({ "layer": "slideshow", "to": "next" })).unwrap();
+        // Next: the sun study goes with its own settings back, wind comes in.
+        step(json!("next")).unwrap();
         let sun = layer(&hub, "sunlight");
-        assert_eq!((sun["active"].clone(), sun["params"]["hour"].clone(), sun["shown_by"].clone()), (json!(false), json!(15), Value::Null));
-        assert_eq!(layer(&hub, "slide-trees")["active"], true);
-        assert_eq!(layer(&hub, "slide-trees")["params"]["size"], 2.0);
+        assert_eq!((sun["active"].clone(), sun["params"]["hour"].as_f64(), sun["by"].clone()), (json!(false), Some(15.0), Value::Null));
+        assert_eq!(layer(&hub, "wind")["active"], true);
 
-        // A step's layer reports sub-steps: Next reveals them one by one, then moves on.
-        assert!(dev("layer.substeps", json!({ "layer": "slide-trees", "count": 2 })).is_ok());
-        assert!(
-            hub.request(Role::Phone, 0, "layer.substeps", &json!({ "layer": "slide-trees", "count": 2 })).is_err(),
-            "only the table reports"
-        );
-        assert_eq!(layer(&hub, "slideshow")["step"]["sub"], json!({ "index": 0, "count": 2 }));
-        dev("layer.step", json!({ "layer": "slideshow", "to": "next" })).unwrap();
-        assert_eq!(layer(&hub, "slide-trees")["step"]["index"], 1);
-        // A second view of the table starting the layer reports the same sub-steps: the reveal stays.
-        dev("layer.substeps", json!({ "layer": "slide-trees", "count": 2 })).unwrap();
-        assert_eq!(layer(&hub, "slide-trees")["step"]["index"], 1);
-        dev("layer.step", json!({ "layer": "slideshow", "to": "next" })).unwrap();
-        assert_eq!(layer(&hub, "slideshow")["step"]["sub"], json!({ "index": 2, "count": 2 }));
-        dev("layer.step", json!({ "layer": "slideshow", "to": "next" })).unwrap();
-        assert_eq!(layer(&hub, "slideshow")["step"]["index"], 2);
-        assert_eq!(layer(&hub, "slide-trees")["active"], false);
+        // The showing layer reports steps of its own: Next reveals them one by one, then moves on.
+        assert!(hub.request(Role::Phone, 0, "layer.steps", &json!({ "layer": "wind", "count": 2 })).is_err(), "only the table reports");
+        dev("layer.steps", json!({ "layer": "wind", "count": 2 })).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["own"], json!({ "index": 0, "count": 2 }));
+        step(json!("next")).unwrap();
+        assert_eq!(layer(&hub, "wind")["step"]["index"], 1);
+        dev("layer.steps", json!({ "layer": "wind", "count": 2 })).unwrap();
+        assert_eq!(layer(&hub, "wind")["step"]["index"], 1, "a second view reporting the same steps keeps the reveal");
+        step(json!("next")).unwrap();
+        step(json!("next")).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["index"], 2);
+        assert_eq!(layer(&hub, "wind")["active"], false);
 
-        // The last step says stop: once its sub-steps are revealed, Next stays; skip moves on.
-        dev("layer.substeps", json!({ "layer": "trees", "count": 1, "titles": ["Oaks"] })).unwrap();
-        assert_eq!(layer(&hub, "slideshow")["step"]["titles"], json!(["Oaks"]));
-        dev("layer.step", json!({ "layer": "slideshow", "to": "next" })).unwrap();
-        dev("layer.step", json!({ "layer": "slideshow", "to": "next" })).unwrap();
-        assert_eq!(layer(&hub, "slideshow")["step"]["index"], 2, "stop holds the step");
-        // Without loop, skipping past the end stays on the last step.
-        dev("layer.step", json!({ "layer": "slideshow", "to": "skip" })).unwrap();
-        assert_eq!(layer(&hub, "slideshow")["step"]["index"], 2);
-        dev("layer.step", json!({ "layer": "slideshow", "to": "first" })).unwrap();
+        // The last slide says stop: once its own steps are revealed, Next stays; skip moves on.
+        dev("layer.steps", json!({ "layer": "mobility", "count": 1, "titles": ["Buses"] })).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["titles"], json!(["Buses"]));
+        step(json!("next")).unwrap();
+        step(json!("next")).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["index"], 2, "stop holds the slide");
+        // Without loop, skipping past the end stays on the last slide.
+        step(json!("skip")).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["index"], 2);
+        step(json!("first")).unwrap();
         assert_eq!(layer(&hub, "sunlight")["active"], true);
-        assert_eq!(layer(&hub, "trees")["active"], false);
-        assert!(dev("layer.step", json!({ "layer": "slideshow", "to": 7 })).is_err());
+        assert_eq!(layer(&hub, "mobility")["active"], false);
+        assert!(step(json!(7)).is_err());
 
-        // Opening a shown layer from its own button leaves the slideshow: closing the slideshow keeps it.
+        // A slide whose place is off is passed over.
+        dev("place.set", json!({ "at": { "in": "story", "index": 1 }, "patch": { "on": false } })).unwrap();
+        step(json!("next")).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["index"], 2);
+        step(json!("previous")).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["index"], 0);
+
+        // Opening a shown layer from its own button takes it out of the slideshow: closing the slideshow keeps it.
         dev("layer.activate", json!({ "layer": "sunlight", "active": true })).unwrap();
-        assert_eq!(layer(&hub, "sunlight")["shown_by"], Value::Null);
-        assert_eq!(layer(&hub, "sunlight")["params"]["hour"], 15);
-        dev("layer.activate", json!({ "layer": "slideshow", "active": false })).unwrap();
+        assert_eq!(layer(&hub, "sunlight")["by"], Value::Null);
+        assert_eq!(layer(&hub, "sunlight")["params"]["hour"].as_f64(), Some(15.0));
+        dev("group.activate", json!({ "group": "story", "active": false })).unwrap();
         assert_eq!(layer(&hub, "sunlight")["active"], true);
-        assert_eq!(layer(&hub, "slideshow")["step"], Value::Null);
-        assert!(dev("layer.step", json!({ "layer": "slideshow", "to": "next" })).is_err(), "closed");
+        assert_eq!(group(&hub, "story")["step"], Value::Null);
+        assert!(step(json!("next")).is_err(), "closed");
     }
 
     #[test]
-    fn a_timed_sequence_moves_on_by_itself() {
+    fn a_timed_slideshow_moves_on_by_itself() {
         let hub = scratch_hub("timed");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        let steps = json!({ "mode": "timed", "sequence": [
-            { "layer": "sunlight", "duration_s": 5 },
-            { "layer": "wind" }
-        ] });
-        dev("scene.set", json!({ "layer": "slideshow", "steps": steps })).unwrap();
-        dev("layer.activate", json!({ "layer": "slideshow", "active": true })).unwrap();
-        assert_eq!(layer(&hub, "slideshow")["step"]["playing"], true);
+        dev(
+            "group.make",
+            json!({ "kind": "slideshow", "members": ["sunlight", "wind"], "id": "story",
+            "settings": { "advance": "timer" } }),
+        )
+        .unwrap();
+        dev("place.set", json!({ "at": { "in": "story", "index": 0 }, "patch": { "seconds": 5 } })).unwrap();
+        dev("group.activate", json!({ "group": "story", "active": true })).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["playing"], true);
         let t0 = Instant::now();
         hub.tick_at(t0 + Duration::from_secs(4));
-        assert_eq!(layer(&hub, "slideshow")["step"]["index"], 0);
+        assert_eq!(group(&hub, "story")["step"]["index"], 0);
         hub.tick_at(t0 + Duration::from_secs(6));
-        assert_eq!(layer(&hub, "slideshow")["step"]["index"], 1);
+        assert_eq!(group(&hub, "story")["step"]["index"], 1);
         assert_eq!(layer(&hub, "wind")["active"], true);
-        // The default step is eight seconds, and the sequence loops by default.
+        // The default slide is eight seconds, and a slideshow loops by default.
         hub.tick_at(t0 + Duration::from_secs(13));
-        assert_eq!(layer(&hub, "slideshow")["step"]["index"], 1);
+        assert_eq!(group(&hub, "story")["step"]["index"], 1);
         hub.tick_at(t0 + Duration::from_secs(15));
-        assert_eq!(layer(&hub, "slideshow")["step"]["index"], 0);
-        // Paused, it stays.
-        dev("layer.play", json!({ "layer": "slideshow", "playing": false })).unwrap();
+        assert_eq!(group(&hub, "story")["step"]["index"], 0);
+        // Held, it stays.
+        dev("group.play", json!({ "group": "story", "playing": false })).unwrap();
         hub.tick_at(t0 + Duration::from_secs(60));
-        assert_eq!(layer(&hub, "slideshow")["step"]["index"], 0);
+        assert_eq!(group(&hub, "story")["step"]["index"], 0);
     }
 
     #[test]
-    fn a_layer_of_its_own_walks_its_sub_steps() {
-        let hub = scratch_hub("substeps");
+    fn a_layer_of_its_own_walks_its_steps() {
+        let hub = scratch_hub("own-steps");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
-        assert!(dev("layer.step", json!({ "layer": "trees", "to": "next" })).is_err(), "no sub-steps reported");
-        dev("layer.substeps", json!({ "layer": "trees", "count": 3 })).unwrap();
-        dev("layer.step", json!({ "layer": "trees", "to": "next" })).unwrap();
-        dev("layer.step", json!({ "layer": "trees", "to": "all" })).unwrap();
-        assert_eq!(layer(&hub, "trees")["step"]["index"], 3);
-        dev("layer.step", json!({ "layer": "trees", "to": "previous" })).unwrap();
-        assert_eq!(layer(&hub, "trees")["step"]["index"], 2);
-        dev("layer.activate", json!({ "layer": "trees", "active": false })).unwrap();
-        assert_eq!(layer(&hub, "trees")["step"], Value::Null, "reported again when it opens");
+        dev("layer.activate", json!({ "layer": "wind", "active": true })).unwrap();
+        assert!(dev("layer.step", json!({ "layer": "wind", "to": "next" })).is_err(), "no steps reported");
+        dev("layer.steps", json!({ "layer": "wind", "count": 3 })).unwrap();
+        dev("layer.step", json!({ "layer": "wind", "to": "next" })).unwrap();
+        dev("layer.step", json!({ "layer": "wind", "to": "all" })).unwrap();
+        assert_eq!(layer(&hub, "wind")["step"]["index"], 3);
+        dev("layer.step", json!({ "layer": "wind", "to": "previous" })).unwrap();
+        assert_eq!(layer(&hub, "wind")["step"]["index"], 2);
+        dev("layer.activate", json!({ "layer": "wind", "active": false })).unwrap();
+        assert_eq!(layer(&hub, "wind")["step"], Value::Null, "reported again when it opens");
     }
 }

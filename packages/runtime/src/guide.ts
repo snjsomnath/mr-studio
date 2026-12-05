@@ -1,8 +1,8 @@
 // The guide's phone (#98): a clicker with presenter notes. The guide starts a tour (a slideshow
-// made of layers), reads what to say at each step, and moves the table and the controller on
+// made of layers), reads what to say at each slide, and moves the table and the controller on
 // with Next and Previous. Visitors never see the notes.
 
-import type { Connection } from '@mrstudio/sdk';
+import type { Connection, GroupState } from '@mrstudio/sdk';
 
 import { layerButton } from './controls.ts';
 import { clock } from './record.ts';
@@ -20,11 +20,20 @@ export function guideCode(): string | undefined {
   return new URLSearchParams(location.search).get('g')?.trim() || undefined;
 }
 
-/** The tours of the table: top-level sequences with at least one step. */
+/** The tours of the table: slideshows in the controller's list with at least one slide. */
 function tours(store: Store) {
-  return store.state.scene
-    .map((id) => ({ id, state: store.state.layers[id]! }))
-    .filter(({ state }) => state && !state.parent && store.manifest(state.layer)?.sequence && (state.steps?.sequence?.length ?? 0) > 0);
+  return (store.state.top ?? [])
+    .map((entry) => ({ id: entry.ref, group: store.group(entry.ref) }))
+    .filter((t): t is { id: string; group: GroupState } => t.group?.kind === 'slideshow' && t.group.members.length > 0);
+}
+
+/** A slide's name and the guide's notes about it: its card in the library. */
+function slide(store: Store, ref: string): { name: string; notes: string } {
+  const card = store.state.library?.layers[ref]?.card ?? store.state.library?.groups[ref]?.card;
+  const item = store.item(ref);
+  const manifest = item && store.manifest(item.layer);
+  const name = card?.name || (item && manifest ? layerButton(ref, manifest, item).name : ref);
+  return { name, notes: card?.notes ?? '' };
 }
 
 export function guideScreen(store: Store, connection: Connection): HTMLElement {
@@ -96,17 +105,16 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
   const draw = () => {
     problem.textContent = '';
     const all = tours(store);
-    const running = all.find(({ state }) => state.active);
+    const running = all.find(({ group }) => group.active);
     const head = el('header', 'guide-head');
     head.append(el('span', 'guide-badge', 'Guide'), el('h1', undefined, store.state.site.name));
     if (!running) {
       const list = el('div', 'guide-tours');
-      for (const { id, state } of all) {
-        const manifest = store.manifest(state.layer)!;
+      for (const { id, group } of all) {
         const start = el('button', 'guide-tour');
         start.type = 'button';
-        start.append(el('strong', undefined, layerButton(id, manifest, state).name), el('span', undefined, `${state.steps!.sequence!.length} steps`));
-        start.addEventListener('click', () => void send('layer.activate', { layer: id, active: true }));
+        start.append(el('strong', undefined, slide(store, id).name), el('span', undefined, `${group.members.length} slides`));
+        start.addEventListener('click', () => void send('group.activate', { group: id, active: true }));
         list.append(start);
       }
       root.replaceChildren(
@@ -114,7 +122,7 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
         el('h2', undefined, all.length ? 'Start a tour' : 'No tours yet'),
         all.length
           ? list
-          : el('p', 'guide-empty', 'Make one in the editor: a slideshow made of layers, with notes on each step for you.'),
+          : el('p', 'guide-empty', 'Make one in the editor: a slideshow made of layers, with notes on each slide for you.'),
         ...pagePin(),
         ...recordingRow(),
         pauseRow(),
@@ -122,29 +130,28 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
       );
       return;
     }
-    const { id, state } = running;
-    const sequence = state.steps!.sequence!;
-    const index = Math.min(state.step?.index ?? 0, sequence.length - 1);
-    const step = sequence[index]!;
-    const shown = store.state.layers[step.layer];
-    const shownManifest = shown && store.manifest(shown.layer);
-    const title = step.title || (shown && shownManifest ? layerButton(step.layer, shownManifest, shown).name : step.layer);
-    const sub = state.step?.sub;
+    const { id, group } = running;
+    const slides = group.members;
+    const index = Math.min(group.step?.index ?? 0, slides.length - 1);
+    const now = slide(store, slides[index]!);
+    const title = now.name;
+    const sub = group.step?.own;
 
-    const where = el('p', 'guide-where', `${layerButton(id, store.manifest(state.layer)!, state).name} · step ${index + 1} of ${sequence.length}`);
+    const where = el('p', 'guide-where', `${slide(store, id).name} · slide ${index + 1} of ${slides.length}`);
     const notes = el('div', 'guide-notes');
-    if (step.notes?.trim()) for (const line of step.notes.split(/\n+/)) notes.append(el('p', undefined, line));
-    else notes.append(el('p', 'guide-empty', 'No notes for this step.'));
-    const next = sequence[index + 1];
-    const upcoming = el('p', 'guide-next', next ? `Next: ${next.title || next.layer}` : 'This is the last step.');
+    if (now.notes.trim()) for (const line of now.notes.split(/\n+/)) notes.append(el('p', undefined, line));
+    else notes.append(el('p', 'guide-empty', 'No notes for this slide.'));
+    const next = slides[index + 1];
+    const upcoming = el('p', 'guide-next', next ? `Next: ${slide(store, next).name}` : 'This is the last slide.');
 
     const previous = el('button', 'guide-button', 'Previous');
     previous.type = 'button';
     previous.disabled = index === 0 && !(sub && sub.index > 0);
-    previous.addEventListener('click', () => void send('layer.step', { layer: id, to: 'previous' }));
+    previous.addEventListener('click', () => void send('group.step', { group: id, to: 'previous' }));
     const forward = el('button', 'guide-button primary', next || (sub && sub.index < sub.count) ? 'Next' : 'Finish');
     forward.type = 'button';
-    forward.addEventListener('click', () => void send(next || (sub && sub.index < sub.count) ? 'layer.step' : 'layer.activate', next || (sub && sub.index < sub.count) ? { layer: id, to: 'next' } : { layer: id, active: false }));
+    const more = Boolean(next || (sub && sub.index < sub.count));
+    forward.addEventListener('click', () => void send(more ? 'group.step' : 'group.activate', more ? { group: id, to: 'next' } : { group: id, active: false }));
     const end = el('button', 'guide-end', 'End the tour and go back to rest');
     end.type = 'button';
     end.addEventListener('click', () => void send('layers.reset', {}));
@@ -154,6 +161,7 @@ export function guideScreen(store: Store, connection: Connection): HTMLElement {
   };
   draw();
   store.onLayer(() => draw());
+  store.onGroup(() => draw());
   store.onScene(() => draw());
   connection.on('welcome', () => draw());
   connection.on('session.changed', () => draw());

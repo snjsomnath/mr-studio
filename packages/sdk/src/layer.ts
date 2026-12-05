@@ -507,6 +507,12 @@ export interface LayerModule<P = Params> {
    * connection (#42). Errors are ignored: the layer shows its own when it is turned on.
    */
   prefetch?(site: SiteInfo, params: P): Promise<void> | void;
+  /**
+   * How loud the layer's sound plays for its values, 0 to 1, when its Sound tab says
+   * `when: "value"` (the wind's speed, the rain). The table plays the sound itself; this only
+   * says how loud. Without it, full volume.
+   */
+  loudness?(params: P): number;
 }
 
 /** Declares a layer. The default export of every layer package. */

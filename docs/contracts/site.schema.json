@@ -250,16 +250,9 @@
             }
           ]
         },
-        "intro_sound": {
-          "description": "The music the opening plays on the table's speakers (#784): the grand reveal (the default),\na startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/IntroSound"
-            },
-            {
-              "type": "null"
-            }
-          ]
+        "sound": {
+          "description": "The table's mix (docs/authoring-model.md, Sound): master volume, the opening's music,\nquiet when idle, and how far At rest sounds duck while something is open.",
+          "$ref": "#/$defs/TableSound"
         },
         "intro_length": {
           "description": "How long the opening lasts (#775): short, normal (the default) or long. The music keeps\ntime with it, so its big moment still lands as the dark lifts.",
@@ -422,6 +415,48 @@
           "const": "zoom"
         }
       ]
+    },
+    "TableSound": {
+      "description": "The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent.",
+      "type": "object",
+      "properties": {
+        "volume": {
+          "description": "Master volume of every layer's sound, 0 to 1. Default 1.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "intro": {
+          "description": "The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,\nor a sunrise of two chords. Its volume is `display.sounds`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntroSound"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quiet_when_idle": {
+          "description": "At rest sounds go silent while the table is idle: since it went home, nobody has opened anything.",
+          "type": "boolean"
+        },
+        "duck": {
+          "description": "How loud At rest sounds stay while something is open, 0 to 1. Default 0.25.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "minimum": 0.0,
+          "maximum": 1.0
+        }
+      },
+      "additionalProperties": false
     },
     "IntroSound": {
       "description": "The opening's music (present.md, Opening), made live on the table, timed to the build.",
@@ -1450,6 +1485,17 @@
           "description": "It covers the whole table (a picture, a video, an aerial photo): Base hides under it.",
           "type": "boolean"
         },
+        "sound": {
+          "description": "What it plays: its Sound tab (docs/authoring-model.md, Sound).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sound"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "card": {
           "$ref": "#/$defs/Card"
         }
@@ -1540,6 +1586,113 @@
       "additionalProperties": false,
       "required": [
         "effect"
+      ]
+    },
+    "Sound": {
+      "description": "A layer's sound. The table plays a file itself; a column or built-in is played by the layer's code.",
+      "type": "object",
+      "properties": {
+        "play": {
+          "$ref": "#/$defs/SoundPlay"
+        },
+        "when": {
+          "description": "When it plays. Default `showing`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoundWhen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "volume": {
+          "description": "0 to 1. Default 0.6.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "reach_m": {
+          "description": "For point sounds: how far from a point it is heard, in metres.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "play"
+      ]
+    },
+    "SoundPlay": {
+      "description": "What a layer plays: a sound file (a path in the table, `data/sounds/…`), a column of the data\nit draws naming a file per feature, or a built-in sound of its package.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "column"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "builtin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "builtin"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SoundWhen": {
+      "oneOf": [
+        {
+          "description": "Loops while the layer shows.",
+          "type": "string",
+          "const": "showing"
+        },
+        {
+          "description": "Loops while it shows, as loud as the layer's values say (the wind's speed, the rain).",
+          "type": "string",
+          "const": "value"
+        },
+        {
+          "description": "A feature's sound plays on a motion event.",
+          "type": "string",
+          "const": "motion"
+        },
+        {
+          "description": "A feature's sound plays when it is tapped.",
+          "type": "string",
+          "const": "tap"
+        }
       ]
     },
     "Card": {
@@ -1777,6 +1930,29 @@
               "type": "null"
             }
           ]
+        },
+        "volume": {
+          "description": "How loud its sound plays here, 0 to 1.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "time": {
+          "description": "In a slideshow: the table time it sets as it comes in (a slide at nine in the morning).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TableTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "switchable": {
+          "description": "In a set: visitors may switch it on and off from their phones.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -1803,6 +1979,31 @@
           "const": "then-next"
         }
       ]
+    },
+    "TableTime": {
+      "description": "The table's time: its date and hour, which layers with a date or hour clock follow.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "description": "`YYYY-MM-DD`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "hour": {
+          "description": "Hours from midnight in the table's time zone, 0 to 24.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "minimum": 0.0,
+          "maximum": 24.0
+        }
+      },
+      "additionalProperties": false
     },
     "TopItem": {
       "description": "One entry of `top`, the controller's list, in rail order.",

@@ -57,13 +57,14 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
     // Pages that follow the table (#677), and the page a guide pinned.
     const pages = tv.pages;
     for (const page of pages) {
-      const problem = page.follows && followProblem(page.follows, store.state.layers);
+      const problem = page.follows && followProblem(page.follows, store.items());
       if (problem) console.warn(`[site page ${page.id}] ${problem}`);
     }
     const chooser = new PageChooser();
-    const follow = () => view.focus(chooser.choose(pages, store.state.layers, store.state.session?.page));
+    const follow = () => view.focus(chooser.choose(pages, store.items(), store.state.session?.page));
     follow();
     store.onLayer(follow);
+    store.onGroup(follow);
     store.onScene(follow);
     connection.on('session.changed', follow);
   } else {
@@ -104,7 +105,7 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
     store.state.scene.some((id) => {
       const state = store.state.layers[id];
       const manifest = state && store.manifest(state.layer);
-      return Boolean(state?.active && !state.parent && manifest && manifest.category !== 'ambient' && manifest.category !== 'base' && !isAtRest(manifest, state));
+      return Boolean(state?.active && manifest && !isAtRest(manifest, state));
     });
   const empty = () => view.setEmpty(anyOpen() ? '' : t('Turn a layer on to see it here'));
   empty();
@@ -281,9 +282,8 @@ export function panelInput(store: Store, connection: Connection, layer: string |
       // The entity picked now, on the table or a linked panel (#676): `pick.id` in bindings.
       pick: state()?.selection ?? null,
     }),
-    // A panel that reads a layer is only up while that layer is on. A slideshow made of layers
-    // has nothing of its own to show: the controller's step strip speaks for it (#43).
-    active: () => layer === undefined || (state()?.active === true && !(state()?.step && store.manifest(state()!.layer)?.sequence)),
+    // A panel that reads a layer is only up while that layer is on.
+    active: () => layer === undefined || state()?.active === true,
     custom: (el) => {
       const module = state() ? layerModule(state()!.layer) : undefined;
       if (!module?.panel) return;

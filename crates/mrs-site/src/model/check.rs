@@ -14,12 +14,6 @@ impl Site {
         out.extend(self.layer_problems());
         out.extend(self.group_problems());
         out.extend(self.placement_problems());
-        if out.is_empty() {
-            // What the session plays must be playable (until the group player, #1028).
-            if let Err(e) = self.manifest.plan() {
-                out.push(e);
-            }
-        }
         out
     }
 
@@ -216,6 +210,9 @@ impl Site {
                     out.push(format!("{at}: draws '{name}', which is not in the library"));
                 }
             }
+            if let Some(problem) = layer.sound.as_ref().and_then(|s| s.problem()) {
+                out.push(format!("{at}: {problem}"));
+            }
             out.extend(block_problems(&at, layer));
         }
         out
@@ -264,6 +261,7 @@ impl Site {
                 if place.transition_s.is_some_and(|s| !(s.is_finite() && (0.0..=10.0).contains(&s))) {
                     out.push(format!("{at}, '{r}': transition_s is 0 to 10 seconds"));
                 }
+                out.extend(place_problems(&format!("{at}, '{r}'"), place));
             }
             if group.kind == GroupKind::Reveal {
                 if let Some(top) = group.settings.get("top") {
@@ -291,6 +289,9 @@ impl Site {
     fn placement_problems(&self) -> Vec<String> {
         let m = &self.manifest;
         let mut out = Vec::new();
+        for member in m.base.iter().chain(&m.at_rest) {
+            out.extend(place_problems(&format!("'{}'", member.r#ref), &member.place));
+        }
         for member in &m.base {
             if !m.layers.contains_key(&member.r#ref) {
                 out.push(format!("base: '{}' is not a layer; Base holds layers only", member.r#ref));
@@ -330,6 +331,26 @@ impl Site {
 }
 
 /// A layer drawn by blocks: ids, data and what motion acts on.
+/// The settings of a place that hold for every list: volume and the table time.
+fn place_problems(at: &str, place: &super::Place) -> Vec<String> {
+    let mut out = Vec::new();
+    if place.volume.is_some_and(|v| !(0.0..=1.0).contains(&v)) {
+        out.push(format!("{at}: volume is 0 to 1"));
+    }
+    if let Some(time) = &place.time {
+        if time.hour.is_some_and(|h| !(0.0..=24.0).contains(&h)) {
+            out.push(format!("{at}: the hour is 0 to 24"));
+        }
+        let date_ok = |d: &str| {
+            d.len() == 10 && d.as_bytes().iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
+        };
+        if time.date.as_deref().is_some_and(|d| !date_ok(d)) {
+            out.push(format!("{at}: the date is YYYY-MM-DD"));
+        }
+    }
+    out
+}
+
 fn block_problems(at: &str, layer: &Layer) -> Vec<String> {
     let mut out = Vec::new();
     let sources: BTreeSet<&str> = layer.data_ids().map(String::as_str).collect();

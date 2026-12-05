@@ -58,16 +58,20 @@ export interface RailButton {
  */
 export function railButtons(store: Store, withHidden = false): RailButton[] {
   const { state } = store;
-  const scene = [...state.scene].reverse();
-  const ids = scene.filter((id) => {
-    const manifest = store.manifest(state.layers[id]?.layer ?? '');
-    // A layer's items have no button: they come on with their layer. A hidden button stays in the
-    // table, off the rails (#58); the editor's list still shows it where it would be.
-    return manifest !== undefined && !isAtRest(manifest, state.layers[id]) && !state.layers[id]?.parent && (withHidden || !state.layers[id]?.button?.hidden);
+  // The controller's list (`top`): layers and groups. A hidden button stays in the table, off the
+  // rails (#58); the editor's list still shows it where it would be.
+  // A tool kept alongside (the phones' sketch) has its button too, after them, wherever it sits.
+  const top = (state.top ?? []).map((entry) => entry.ref);
+  const tools = (state.at_rest ?? []).map((m) => m.ref).filter((id) => !top.includes(id) && Boolean(store.manifest(state.layers[id]?.layer ?? '')?.alongside));
+  const listed = [...top, ...tools];
+  const button = (id: string) => store.item(id)?.button;
+  const ids = listed.filter((id) => {
+    const item = store.item(id);
+    return item !== undefined && store.manifest(item.layer) !== undefined && (withHidden || !item.button?.hidden);
   });
-  const order = (id: string) => state.layers[id]?.button?.order ?? Number.POSITIVE_INFINITY;
-  const sorted = [...ids].sort((a, b) => order(a) - order(b) || scene.indexOf(a) - scene.indexOf(b));
-  const groupOf = (id: string) => state.layers[id]?.button?.group?.trim() || undefined;
+  const order = (id: string) => button(id)?.order ?? Number.POSITIVE_INFINITY;
+  const sorted = [...ids].sort((a, b) => order(a) - order(b) || listed.indexOf(a) - listed.indexOf(b));
+  const groupOf = (id: string) => button(id)?.group?.trim() || undefined;
   // Runs of buttons that move together: one per named group, and one per ungrouped button.
   const runs: string[][] = [];
   const named = new Map<string, string[]>();
@@ -83,15 +87,15 @@ export function railButtons(store: Store, withHidden = false): RailButton[] {
   }
   const rail = state.site.tv?.rail;
   const half = Math.ceil(ids.length / 2);
-  let left = ids.filter((id) => state.layers[id]?.button?.side === 'left').length;
+  let left = ids.filter((id) => button(id)?.side === 'left').length;
   const out: RailButton[] = [];
   for (const run of runs) {
-    const free = run.filter((id) => !state.layers[id]?.button?.side);
+    const free = run.filter((id) => !button(id)?.side);
     let side: 'left' | 'right';
     if (rail === 'left' || rail === 'right') side = rail;
     else side = left < half ? 'left' : 'right';
     if (side === 'left') left += free.length;
-    for (const id of run) out.push({ id, side: state.layers[id]?.button?.side ?? side, group: groupOf(id) });
+    for (const id of run) out.push({ id, side: button(id)?.side ?? side, group: groupOf(id) });
   }
   return out;
 }
@@ -113,10 +117,11 @@ export function phoneControl(control: { phone?: boolean; tier?: string }): boole
 
 /**
  * Whether a phone may turn this layer on or off now (#335): the table allows it
- * (`tv.phone_switch`), the layer does (`phone_switch` in layer.json), and no slideshow or tour
- * is showing. The host checks the same.
+ * (`tv.phone_switch`), the layer does (`phone_switch` in layer.json), and no slideshow is
+ * running. The host checks the same.
  */
 export function phoneMaySwitch(store: Store, manifest: LayerManifest): boolean {
   if (store.state.site?.tv?.phone_switch === false || manifest.phone_switch === false) return false;
-  return !Object.values(store.state.layers).some((layer) => layer.shown_by);
+  const resting = new Set((store.state.at_rest ?? []).map((m) => m.ref));
+  return !Object.entries(store.state.groups ?? {}).some(([id, g]) => g.kind === 'slideshow' && g.active && !resting.has(id));
 }

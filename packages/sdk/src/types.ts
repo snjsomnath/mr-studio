@@ -3,6 +3,8 @@
 import type { EntityGlyph } from './glyphs.ts';
 import type { PeriodUnit } from './period.ts';
 
+import type * as SiteModel from './site-types.ts';
+
 export const PROTOCOL = 1;
 export const LAYER_API = 1;
 
@@ -346,8 +348,6 @@ export interface LayerManifest {
   sound?: import('./voices.ts').VoiceSpec[];
   /** TV panels the layer contributes while it is on. Rules in docs/contracts/dashboard.md. */
   panels?: PanelSpec[];
-  /** The layer is a sequence: its instances may have `steps.sequence` that show other layers (the slideshow). */
-  sequence?: boolean;
   /**
    * Larger panels for the editor (#644): a button in the layer's settings opens a dialog with these
    * controls and actions, so settings that need room (a walk's design) get it. In the editor they live
@@ -416,34 +416,6 @@ export interface LegendItem {
   shape?: 'line' | 'fill' | 'point' | string;
   /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
   group?: string;
-}
-
-/** How Next moves through a layer, and a sequence's steps. */
-export interface Steps {
-  mode?: 'manual' | 'timed';
-  loop?: boolean;
-  /** What Next does once a step's sub-steps are done. */
-  reveal?: 'stop' | 'then-next';
-  /** How a sequence goes from one step to the next, unless a step says otherwise (#43). Default a 0.7 s fade. */
-  transition?: 'cut' | 'fade' | 'dip';
-  transition_s?: number;
-  sequence?: SequenceStep[];
-}
-
-/** One step of a sequence: another instance, a layer of the scene or one of the sequence's items. */
-export interface SequenceStep {
-  layer: string;
-  params?: Params;
-  duration_s?: number;
-  /** `fade` cross-fades; `dip` fades out to the empty map, then in. */
-  transition?: 'cut' | 'fade' | 'dip';
-  transition_s?: number;
-  next?: 'stop' | 'then-next';
-  title?: string;
-  description?: string;
-  source?: string;
-  /** What the guide says at this step (#98): on the guide's phone and in the editor, never for visitors. */
-  notes?: string;
 }
 
 /** A custom layer: a recipe of blocks, saved under `custom` in site.json and used as `custom:<id>`. */
@@ -656,8 +628,8 @@ export interface SiteInfo {
     glow?: { on?: boolean; strength?: number; colours?: 'edges' | 'one' };
     /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
     intro?: 'build' | 'fade' | 'zoom';
-    /** The opening's music on the table's speakers (#784): the grand reveal (the default), a startup-style bloom, or a sunrise of two chords. */
-    intro_sound?: 'reveal' | 'bloom' | 'sunrise';
+    /** The table's mix (Present › Sound and quality): master volume, the opening's music (#784), At rest ducking. */
+    sound?: import('./sound.ts').TableSound;
     /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
     intro_length?: 'short' | 'normal' | 'long';
   } | null;
@@ -758,25 +730,20 @@ export interface LayerState {
   button: LayerButton;
   /** Ids of the controls the controller and phones leave out. The editor still shows them. */
   hide?: string[];
-  /** For an item: the layer it belongs to. It has no button and comes on with that layer. */
-  parent?: string;
-  /**
-   * For an item of a revealing layer (#606): 1 puts it in the surface stack, shown outside the
-   * glass or on the far side of the line; absent, it is in the stack underneath, shown through it.
-   */
-  stack?: 1;
-  /** How Next moves through the layer, and a sequence's steps, as site.json has them. */
-  steps?: Steps;
-  /** Where Next is while the layer is on: a sequence's current step, or the sub-steps the layer reported. */
+  /** The group showing it now (a set, a reveal or a slideshow). Absent while it shows on its own. */
+  by?: string;
+  /** The settings of the place it shows in now (opacity, volume, the table time). */
+  place?: SiteModel.Place;
+  /** Where it sits at rest: in Base, always under, or At rest, which steps aside when anything opens. It has no button there. */
+  rest?: 'base' | 'at_rest';
+  /** It is in the controller's list (`top`). */
+  top?: true;
+  /** The drawing of a reveal (its lens or line): that reveal's id. */
+  shape_of?: string;
+  /** It covers the whole table: Base hides under it. */
+  covers_map?: true;
+  /** Where Next is in the layer's own steps (a masterplan's phases), while it is on. */
   step?: StepState;
-  /** For the layer a sequence is showing as its current step: that sequence. */
-  shown_by?: string;
-  /**
-   * Part of the map at rest although its package is not a base or ambient layer: a layer of
-   * the scene that site.json starts on and gives no button (#204). It has no button on the
-   * controller and stays on while button layers open and close.
-   */
-  rest?: boolean;
   /** The entity picked on the table or the controller (#279), shared by every surface. */
   selection?: EntitySelection | null;
   /**
@@ -786,6 +753,8 @@ export interface LayerState {
   health?: LayerHealth;
   /** The layer's play head (#373), kept by the host: read it with `ctx.clock.now()`. Absent until the table sets one. */
   clock?: LayerClock;
+  /** What the layer plays (its Sound tab). The table plays a file sound itself; see `LayerModule.loudness`. */
+  sound?: import('./sound.ts').LayerSound;
 }
 
 /**
@@ -808,24 +777,57 @@ export interface LayerHealth {
 }
 
 /**
- * Where Next is in a layer (docs/contracts/present.md, Steps). Moved with the host request
- * `layer.step { layer, to: 'next' | 'previous' | 'first' | 'skip' | 'all' | number }`, and
- * played or paused with `layer.play { layer, playing }`.
- *
- * For a sequence, `index` and `count` count its steps, and `sub` is the shown layer's
- * sub-steps. For any other layer they count its sub-steps, and `index` is how many are
- * revealed, from 0 to `count`.
+ * Where Next is in a layer's own steps (docs/contracts/present.md, Steps): a masterplan's
+ * phases, reported by the table with `layer.steps { layer, count, titles? }`. Moved with
+ * `layer.step { layer, to: 'next' | 'previous' | 'first' | 'skip' | 'all' | number }`;
+ * `index` is how many are revealed, from 0 to `count`.
  */
 export interface StepState {
   index: number;
   count: number;
-  sub?: { index: number; count: number };
-  /** Moving on by itself: timed mode, or sub-steps played one after another. */
+  /** Played one after another by themselves. */
   playing: boolean;
-  title?: string;
-  description?: string;
-  source?: string;
-  /** What each sub-step is called, for the controller's legend. */
+  /** What each step is called, for the controller's legend. */
+  titles?: string[];
+}
+
+/**
+ * A group as it plays (docs/authoring-model.md): a set, a reveal or a slideshow. Opened with
+ * `group.activate { group, active }`; a slideshow moves with `group.step { group, to }` and
+ * plays with `group.play { group, playing }`; a set's supporting member switches with
+ * `group.switch { group, ref, on }`; a reveal's live settings change with `group.set { group, settings }`.
+ */
+export interface GroupState {
+  kind: SiteModel.GroupKind;
+  active: boolean;
+  /** Its members, by layer or group id, in order. */
+  members: string[];
+  /** The settings of each member's place, in the same order. */
+  places: SiteModel.Place[];
+  /** Its own settings, as site.json has them (`advance`, `loop`, `shape`, `top`…). */
+  settings?: Record<string, unknown>;
+  /** How the controller offers it, from its card and its place in the controller's list. */
+  button: LayerButton;
+  /** The guide's notes about it (#98). */
+  notes?: string;
+  /** The slideshow showing it, for a group inside one. */
+  by?: string;
+  /** It is in the controller's list. */
+  top?: true;
+  /** A slideshow's place: which member shows, and how far Next has gone in that member's own steps. */
+  step?: GroupStep;
+  /** A set's supporting members switched on or off live, by id. */
+  on?: Record<string, boolean>;
+}
+
+/** Where a slideshow is: member `index` of `count` shows; `own` is that member's own steps. */
+export interface GroupStep {
+  index: number;
+  count: number;
+  own?: { index: number; count: number };
+  /** Moving on by itself on its timer. */
+  playing: boolean;
+  /** The showing member's own steps' names, for the controller's legend. */
   titles?: string[];
 }
 
@@ -890,10 +892,22 @@ export interface SessionState {
   /** `join_url` is what the TV's QR code points at; null when phones cannot reach the host. */
   session: { id: string; code: string; port: number; join_url: string | null; /** The seed of every layer's `ctx.random` this session (#523); a recording keeps it. */ seed?: number; /** The visitors' language now (#80). */ language?: string; /** False while the controller's sound switch mutes the table (#282). */ sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */ ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */ performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */ phones_paused?: boolean; /** The controller page a guide pinned (#677), by its id in `tv.pages`; absent or null lets the pages follow the table. */ page?: string | null; /** How many views draw the table and run its layers (#412); 0 means no live values. */ tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */ recording?: { id: string; name: string; started: number; chapters: { t: number; title?: string }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */ consent: boolean; /** The organiser's own words for that notice. */ notice?: string; /** Who is responsible and how to reach them (#530). */ contact?: string; /** Kept until this day, YYYY-MM-DD. */ keep_until?: string; /** The version of the notice's standard words. */ consent_version?: number; /** Whether the names people type are kept. */ keep_names?: boolean } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */ playback?: { id: string; name: string; date: string; length: number } };
   site: SiteInfo;
-  /** Layer instance ids in draw order, bottom first. */
+  /** Layer ids in draw order, bottom first: Base, At rest, then the controller's list with each group's members (a reveal's drawing over them). */
   scene: string[];
-  /** By instance id, which is the layer id unless site.json names the entry. */
+  /** The layers that play, by id. */
   layers: Record<string, LayerState>;
+  /** The groups, by id. */
+  groups: Record<string, GroupState>;
+  /** The controller's list, in rail order. */
+  top: SiteModel.TopItem[];
+  /** Base: always under everything. */
+  base: SiteModel.Member[];
+  /** At rest: plays while the table is idle and steps aside when anything opens. */
+  at_rest: SiteModel.Member[];
+  /** The labels that put the controller's buttons on rails. */
+  labels: SiteModel.Label[];
+  /** Everything site.json holds, placed or not, as it has them: what the editor edits. */
+  library: { layers: Record<string, SiteModel.Layer>; groups: Record<string, SiteModel.Group> };
   participants: Participant[];
 }
 

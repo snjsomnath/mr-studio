@@ -14,7 +14,7 @@ import { browserLanguage, keepOwnLanguage, language, offered, ownLanguage, setLa
 import type { Language } from './i18n.ts';
 import { joinPanel, pausedBanner, recordingNotice, watchingBanner } from './join.ts';
 import { recordingDot } from './record.ts';
-import { LayerManager, stackOrder } from './layer-manager.ts';
+import { LayerManager } from './layer-manager.ts';
 import { followTableTime } from './table-time.ts';
 import { loadSiteModules } from './registry.ts';
 import { fieldCard } from './field-phone.ts';
@@ -312,7 +312,7 @@ async function main() {
     // The editor keeps a picture of the table for Home when it is left (#131).
     if (editor) editor.snapshot = () => view.snapshot();
     // A click on the map selects the layer that drew there (#425).
-    if (editor) editor.picker = { hits: (x, y) => view.hits(x, y), listens: (id) => view.listens(id) };
+    if (editor) editor.picker = { hits: (x, y) => view.hits(x, y), listens: (id) => view.listens(id), solo: (ids, rest) => view.solo(ids, rest) };
     const { installModel } = await import('./model/index.ts');
     await installModel(view, connection, role, { remoteCalibration: !editing });
     new LayerManager(store, connection, view);
@@ -348,7 +348,7 @@ async function main() {
         const table = store.state.site.table;
         const length = openingLength(table);
         const { layers, scene } = store.state;
-        const resting = stackOrder(store, scene).filter((id) => layers[id]?.active);
+        const resting = scene.filter((id) => layers[id]?.active);
         if (table?.intro === 'zoom') {
           sounds?.opened(length);
           return view.playIntro();

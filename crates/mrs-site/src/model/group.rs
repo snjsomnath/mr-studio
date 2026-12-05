@@ -66,6 +66,29 @@ pub struct Place {
     /// In a slideshow: what Next does after its own steps, unless the slideshow says otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then: Option<Reveal>,
+    /// How loud its sound plays here, 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
+    /// In a slideshow: the table time it sets as it comes in (a slide at nine in the morning).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<TableTime>,
+    /// In a set: visitors may switch it on and off from their phones.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub switchable: bool,
+}
+
+/// The table's time: its date and hour, which layers with a date or hour clock follow.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TableTime {
+    /// `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}$"))]
+    pub date: Option<String>,
+    /// Hours from midnight in the table's time zone, 0 to 24.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 24.0))]
+    pub hour: Option<f64>,
 }
 
 impl Place {
@@ -88,5 +111,31 @@ impl GroupKind {
             GroupKind::Reveal => (1, 2),
             GroupKind::Slideshow => (2, usize::MAX),
         }
+    }
+}
+
+/// The settings a slideshow has itself; the rest belong to no package.
+pub const SLIDESHOW_SETTINGS: [&str; 5] = ["advance", "loop", "transition", "transition_s", "then"];
+/// The settings a reveal has itself; the rest are its drawing's (the lens's or the line's).
+pub const REVEAL_SETTINGS: [&str; 2] = ["shape", "top"];
+
+/// The package that draws a reveal: the lens (shape `lens`, the default) or the line (`swipe`).
+pub fn reveal_package(group: &Group) -> &'static str {
+    if group.settings.get("shape").and_then(Value::as_str) == Some("line") {
+        "swipe"
+    } else {
+        "lens"
+    }
+}
+
+impl Group {
+    /// A reveal's drawing settings: everything but its own.
+    pub fn shape_settings(&self) -> Map<String, Value> {
+        self.settings.iter().filter(|(k, _)| !REVEAL_SETTINGS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// The member a reveal shows on top (outside the glass, or on the far side of the line).
+    pub fn top(&self) -> Option<&str> {
+        self.settings.get("top").and_then(Value::as_str)
     }
 }

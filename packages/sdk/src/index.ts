@@ -1,4 +1,5 @@
 export * from './types.ts';
+export type * as SiteModel from './site-types.ts';
 export * from './layer.ts';
 export * from './connection.ts';
 export * from './engine.ts';
@@ -66,3 +67,4 @@ export * from './period.ts';
 export * from './glyphs.ts';
 export * from './spread.ts';
 export * from './event-time.ts';
+export * from './sound.ts';

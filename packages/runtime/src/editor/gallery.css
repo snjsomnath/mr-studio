@@ -273,17 +273,6 @@
   margin-top: 24px;
 }
 
-.lg-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.lg-empty p {
-  margin: 0;
-}
-
 @media (max-width: 640px) {
   .lg-nav {
     display: none;

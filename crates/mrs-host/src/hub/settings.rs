@@ -311,17 +311,32 @@ impl Hub {
                             };
                             changed.push("opening");
                         }
-                        // The opening's music (#784): reveal (the default, also for null), bloom or sunrise.
-                        "intro_sound" => {
-                            t.intro_sound = if value.is_null() {
-                                None
+                        // The table's mix: a partial object merged into it, null clears it (#1028).
+                        "sound" => {
+                            let mut merged = serde_json::to_value(t.sound).expect("plain data");
+                            if value.is_null() {
+                                merged = json!({});
                             } else {
-                                Some(
-                                    serde_json::from_value(value.clone())
-                                        .map_err(|_| "the opening music is reveal, bloom or sunrise".to_string())?,
-                                )
-                            };
-                            changed.push("opening music");
+                                let Some(fields) = value.as_object() else {
+                                    return Err("sound is { volume, intro, quiet_when_idle, duck }".into());
+                                };
+                                for (k, v) in fields {
+                                    if v.is_null() {
+                                        merged.as_object_mut().expect("an object").remove(k);
+                                    } else {
+                                        merged[k] = v.clone();
+                                    }
+                                }
+                            }
+                            let sound: mrs_site::TableSound = serde_json::from_value(merged).map_err(|_| {
+                                "sound is { volume: 0 to 1, intro: reveal, bloom or sunrise, quiet_when_idle: true or false, duck: 0 to 1 }"
+                                    .to_string()
+                            })?;
+                            if let Some(problem) = sound.problem() {
+                                return Err(problem);
+                            }
+                            t.sound = sound;
+                            changed.push("sound");
                         }
                         // How long the opening lasts (#775): normal (the default, also for null), short or long.
                         "intro_length" => {
@@ -688,9 +703,13 @@ mod tests {
         assert!(dev("site.table", json!({ "table": { "intro": "spin" } })).is_err());
         dev("site.table", json!({ "table": { "intro": null } })).unwrap();
         assert_eq!(hub.site().table.unwrap().intro, None);
-        dev("site.table", json!({ "table": { "intro_sound": "bloom" } })).unwrap();
-        assert_eq!(hub.site().table.unwrap().intro_sound, Some(mrs_site::IntroSound::Bloom));
-        assert!(dev("site.table", json!({ "table": { "intro_sound": "fanfare" } })).is_err());
+        dev("site.table", json!({ "table": { "sound": { "intro": "bloom" } } })).unwrap();
+        assert_eq!(hub.site().table.unwrap().sound.intro, Some(mrs_site::IntroSound::Bloom));
+        assert!(dev("site.table", json!({ "table": { "sound": { "intro": "fanfare" } } })).is_err());
+        dev("site.table", json!({ "table": { "sound": { "duck": 0.1, "quiet_when_idle": true } } })).unwrap();
+        let sound = hub.site().table.unwrap().sound;
+        assert_eq!((sound.intro, sound.duck, sound.quiet_when_idle), (Some(mrs_site::IntroSound::Bloom), Some(0.1), true), "merged");
+        assert!(dev("site.table", json!({ "table": { "sound": { "volume": 2 } } })).is_err());
         dev("site.table", json!({ "table": { "intro_length": "long" } })).unwrap();
         assert_eq!(hub.site().table.unwrap().intro_length, Some(mrs_site::IntroLength::Long));
         assert!(dev("site.table", json!({ "table": { "intro_length": "forever" } })).is_err());
@@ -729,7 +748,7 @@ mod tests {
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
         let find = |used: &Value, source: &str| used["sources"].as_array().unwrap().iter().find(|s| s["source"] == source).cloned();
         assert!(find(&dev("site.sources", json!({})).unwrap(), "mapbox").is_none());
-        dev("scene.set", json!({ "layer": "basemap", "params": { "style": "source", "source": "mapbox" } })).unwrap();
+        dev("layer.update", json!({ "layer": "basemap", "patch": { "settings": { "style": "source", "source": "mapbox" } } })).unwrap();
         let mapbox = find(&dev("site.sources", json!({})).unwrap(), "mapbox").unwrap();
         assert_eq!(mapbox["layers"][0]["id"], "basemap");
     }

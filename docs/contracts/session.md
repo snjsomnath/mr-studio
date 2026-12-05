@@ -138,8 +138,14 @@ interface SessionState {
   protocol: 1;
   session: { id: string; code: string; port: number; join_url: string | null };
   site: SiteInfo;                          // id, name, origin, extent, grid, timezone, table, data, tv
-  scene: string[];                         // layer instance ids in draw order, bottom first
-  layers: Record<string, LayerState>;      // by instance id (the layer id unless site.json names the entry)
+  scene: string[];                         // layer ids in draw order, bottom first: Base, At rest, then the controller's list with each group's members (a reveal's drawing over them)
+  layers: Record<string, LayerState>;      // the layers that play, by id
+  groups: Record<string, GroupState>;      // the groups (sets, reveals, slideshows), by id
+  top: TopItem[];                          // the controller's list, in rail order (site.json's top)
+  base: Member[];                          // Base: always under everything
+  at_rest: Member[];                       // At rest: plays while the table is idle, steps aside when anything opens
+  labels: Label[];                         // the labels that put the controller's buttons on rails
+  library: { layers: Record<string, Layer>; groups: Record<string, Group> };  // everything site.json holds, placed or not: what the editor edits
   participants: Participant[];
 }
 interface Participant {
@@ -152,30 +158,51 @@ interface Participant {
   name: string | null;  // the visitor's own name, at most 32 characters; null shows the fun name
 }
 interface LayerState {
-  layer: string;                           // the layer package this instance runs
+  layer: string;                           // the layer package this layer runs
   active: boolean;
-  intensity: number;                       // 0..2, how strongly the layer is drawn on the table; 1 is as designed
+  intensity: number;                       // 0..2, how strongly the layer is drawn on the table; 1 is as designed. The table multiplies it by place.opacity
   params: Record<string, unknown>;         // validated against the layer's controls
   shared: Record<string, unknown>;         // published by the table surface
-  button: { name?: string; description?: string; icon?: string; side?: 'left' | 'right' };  // the site's own words for the layer on the controller; empty fields fall back to layer.json
-  parent?: string;                         // for an item: the layer it belongs to
-  steps?: Steps;                           // how Next moves through it, and a sequence's steps, as site.json has them
-  step?: StepState;                        // where Next is, while the layer is on (see below)
-  shown_by?: string;                       // for the layer a sequence is showing as its current step: that sequence
+  button: { name?: string; description?: string; icon?: string; side?: 'left' | 'right' };  // from its card and its place in the controller's list
+  by?: string;                             // the group showing it now (a set, a reveal or a slideshow); absent while it shows on its own
+  place?: Place;                           // the settings of the place it shows in now: opacity, volume, the table time
+  rest?: 'base' | 'at_rest';               // where it sits at rest; it has no button there
+  top?: true;                              // it is in the controller's list
+  shape_of?: string;                       // the drawing of a reveal (its lens or line): that reveal's id
+  covers_map?: true;                       // it covers the whole table: Base hides under it
+  step?: StepState;                        // where Next is in the layer's own steps (a masterplan's phases), while it is on
+  sound?: LayerSound;                      // what it plays (see site.md, Sound)
 }
 interface StepState {
-  index: number;                           // a sequence: its current step. Any other layer: how many sub-steps are revealed, 0..count
+  index: number;                           // how many of its own steps are out, 0..count
   count: number;
-  sub?: { index: number; count: number };  // a sequence: the shown layer's sub-steps
-  playing: boolean;                        // moving on by itself (timed mode)
-  title?: string; description?: string; source?: string;  // a sequence's current step, for the controller's info strip
-  titles?: string[];                       // what each sub-step is called
+  playing: boolean;                        // played one after another by themselves
+  titles?: string[];                       // what each step is called
+}
+interface GroupState {
+  kind: 'set' | 'reveal' | 'slideshow';
+  active: boolean;
+  members: string[];                       // layer or group ids, in order
+  places: Place[];                         // each member's place settings, in the same order
+  settings?: Record<string, unknown>;      // as site.json has them: advance, loop, transition, shape, top...
+  button: LayerButton;                     // from its card and its place in the controller's list
+  notes?: string;                          // the guide's notes (#98)
+  by?: string;                             // the slideshow showing it, for a group inside one
+  top?: true;
+  step?: { index: number; count: number; own?: { index: number; count: number }; playing: boolean; titles?: string[] };  // a slideshow: which member shows, and how far Next is in that member's own steps
+  on?: Record<string, boolean>;            // a set's supporting members switched on or off live
 }
 ```
 
-**Steps.** A sequence (the slideshow) has `step` from the moment it turns on, at step 0. The host shows the current step's layer: it turns that layer on with the step's params (its own params come back when the step ends) and sets its `shown_by`; the layer shown before goes off. Turning the sequence off turns off the layer it shows. Opening a shown layer with `layer.activate` (its own button) takes it out of the sequence, so it stays on when the sequence closes. A sequence's own items come on only as its steps show them.
+**Groups play.** The host plays site.json's groups as they are (docs/authoring-model.md):
 
-A layer that reveals its parts one at a time reports how many with `layer.substeps` when it starts (`ctx.steps.define` in the SDK); its `step` then counts them, and a sequence showing it mirrors them in `step.sub`. Next on a sequence reveals the shown layer's next sub-step first; after the last one it moves on to the next step, or stays when the step's `next` (or the sequence's `reveal`) is `"stop"`. `"skip"` always moves on. `"previous"` goes to the start of the previous step. In timed mode the host moves on after each step's `duration_s` (default 8 s), playing sub-steps 1.4 s apart first. `loop` (default true) goes back to the first step after the last; without it a playing sequence stops at the end.
+- **A set** shows its first member (the main layer) with the others under it, each at its place's `opacity` and starting `on` unless its place says `on: false`. `group.switch { group, ref, on }` turns a supporting member on or off live; a phone may do it only for a member whose place is `switchable`.
+- **A reveal** shows its members, and its drawing (a layer whose id is the reveal's id, with `shape_of` set) as the lens or line. `settings.top` names the surface, the member shown outside the shape; the other shows through it. A member whose place is `on: false` is left out. `group.set { group, settings }` moves the shape live.
+- **A slideshow** has `step` from the moment it opens, at the first member that is on. The host shows that member with its place's settings (and sets the table time when the place has `time`); the member shown before goes off. Next (`group.step { group, to: "next" }`) plays the shown layer's own steps first; after the last one it moves on, or stays when the place's `then` (or the slideshow's) is `"stop"`. Members whose place is off are passed over. `"previous"` goes to the start of the previous member. With `advance: "timer"` (or `group.play`), the host moves on after each place's `seconds` (default 8 s), playing own steps 1.4 s apart first. `loop` (default true) goes back to the first member after the last.
+
+Opening a member with its own button (`layer.activate` or `group.activate`) takes it out of the group, so it stays on when the group closes. Turning a group off turns off what it shows.
+
+A layer that reveals its parts one at a time reports how many with `layer.steps` when it starts (`ctx.steps.define` in the SDK); its `step` then counts them, and a slideshow showing it mirrors them in `step.own`.
 
 `session.join_url` is the address the TV's QR code carries, `http://<address>:<port>/phone?c=<code>`.
 The host works the address out from the interface it listens on. It is `null` when the host listens on the loopback interface only, and it can be set outright (`SessionOptions::public_url`, `mrstudio dev --public-url`) when phones reach the studio through something else, such as the web dev server or a relay.
@@ -372,11 +399,21 @@ Requests:
 | `calibration.mode` | `{ active }` | table, tv, dev | Asks the table to open or close its calibration tool |
 | `calibration.state` | `{ open, index, count, label, status, problem, placed, needed, done, solved, showModel, preview, planKey, plan? }` | table, tv, dev | The table's calibration tool says where it is, broadcast for the controllers' panel (#594, model.md) |
 | `calibration.command` | `{ action, dx?, dy?, index?, u?, v? }` | table, tv, dev | A press on a controller's calibration panel, broadcast for the table's tool. `action` is `sync`, `back`, `next`, `skip`, `select`, `nudge`, `model`, `save`, `flat` or `pick` (a tap on the plan, `u` and `v` its fractions, #934) |
-| `scene.add` | `{ use, id?, parent?, index?, active?, params?, stack? }` | tv, dev | Adds a layer from the catalogue (`use` is its id, or `custom:<id>` for a custom layer) at `index` (default: on top, active). With `parent`, it becomes an item of that layer, at `index` among its items. Returns `{ id }`; without `id` the first copy is named after the layer and later ones `<layer>-2`, `-3`, ... An item may have `stack` (#606): `1` the surface, `2` underneath (the default) |
-| `scene.remove` | `{ layer }` | tv, dev | Takes a layer, with its items, or one item out of the scene. Steps of a sequence that showed it go too; the answer says how many: `{ dropped_steps }` |
-| `scene.move` | `{ layer, index, parent? }` | tv, dev | Moves a layer (with its items) or an item to `index` in its list: the scene's layers (0 is the bottom), or its layer's items. `parent` moves it into another layer as an item; `parent: null` makes an item a layer of the scene. A layer with items, steps or a button cannot become an item |
-| `scene.set` | `{ layer, params?, active?, button?, hide?, steps?, stack? }` | tv, dev | Like `layer.set` and `layer.activate`, and also saved as the layer's starting state. For an item, `active` is whether it comes on with its layer. `button` is `{ name?, description?, icon?, side?, group?, order?, hidden? }`: a value sets a field, `null` clears it, a field left out stays; items have none. `hide` is the whole list of control ids the controller and phones leave out. `steps` replaces the layer's steps whole (`null` clears them); only a sequence layer (`"sequence": true`) may have `steps.sequence`, and each step's params are checked against the layer it shows. `stack` moves an item between the surface (`1`) and underneath (`2` or `null`, #606). `scene.add` takes `button` and `hide` too |
-| `scene.arrange` | `{ rails: { left?: [layer], right?: [layer] } }` | tv, dev | Puts the named layers' buttons on that rail of the controller, in that order (`button.side` and `button.order` 1, 2, 3...), saved as one change (one undo) |
+| `layer.create` | `{ layer, id?, at?, place? }` | tv, dev | Adds a layer to the library (`layer` as site.json has one: `package`, `data`, `settings`, `card`, `sound`...) and places it at `at` (a place, below; left out, the controller's list). Refused when the package is not in the catalogue or the site lacks a dataset it needs. Returns `{ id }` |
+| `layer.update` | `{ layer, patch }` | tv, dev | Merges `patch` into the layer (`null` removes a key). It changes everywhere the layer is used |
+| `layer.remove` | `{ layer, everywhere? }` | tv, dev | Takes a layer out of the library and every place. Refused while it is in two or more places unless `everywhere` |
+| `layer.duplicate` | `{ layer, at? }` | tv, dev | A separate copy named "<name> copy", placed right after the original (or at `at`). Returns `{ id }` |
+| `group.make` | `{ kind, members, id?, at?, card?, settings? }` | tv, dev | Makes a set, reveal or slideshow of the named layers or groups, in the place of the first one. Returns `{ id }` |
+| `group.update` | `{ group, settings?, card? }` | tv, dev | Merges its settings and card |
+| `group.convert` | `{ group, kind }` | tv, dev | Turns a set into a slideshow and back, keeping its members (a reveal holds 1 or 2) |
+| `group.ungroup` | `{ group }` | tv, dev | Puts its members where it was and removes it |
+| `group.move` | `{ ref, from?, to, reuse? }` | tv, dev | Moves a layer or group from one place to another. With `reuse`, it stays where it was too: the same item in two places, so an edit changes both |
+| `group.separate` | `{ ref, at }` | tv, dev | Makes the item at that place a copy of its own, so editing it no longer changes the others. Returns `{ id }` |
+| `group.remove` | `{ group, everywhere? }` | tv, dev | Removes a group with the members only it uses. Refused while it is in two or more places unless `everywhere` |
+| `group.duplicate` | `{ group, at? }` | tv, dev | A deep copy (its members copied too), placed right after the original. Returns `{ id }` |
+| `place.set` | `{ at, patch }` | tv, dev | The settings of one place: a member's `on`, `opacity`, `volume`, `seconds`, `transition`, `transition_s`, `then`, `time` and `switchable`; a controller entry's `labels`, `side` and `hidden` |
+| `place.remove` | `{ ref, at }` | tv, dev | Takes the item out of that place only; it stays in the library |
+| `label.update` | `{ name, side?, rename? }` | tv, dev | Adds a label or changes its side (`null` clears it) or name |
 | `custom.save` | `{ id, recipe }` | tv, dev | Saves a custom layer (site.md, Custom layers) under `custom` in site.json, new or replacing the one with that id, and offers it at once: every surface gets `catalog.changed { manifest }`. Instances of it on the table restyle in place and keep the params its controls still take. Refused for the id of a core layer. Returns `{ id, use }` (`use` is `custom:<id>`) |
 | `data.remove` | `{ name }` | tv, dev | Takes a dataset out of the table (#52): removes it from site.json `data`, the file stays in the site folder. Refused while any layer reads it, naming those layers. Surfaces get `site.changed` |
 | `custom.remove` | `{ id }` | tv, dev | Removes a custom layer from site.json, refused while the table uses it. Surfaces get `catalog.removed { id }` |
@@ -394,13 +431,18 @@ Requests:
 | `save.autosave` | `{ on }` | tv, dev | Turns AutoSave off (the table as it is now becomes the save point) or on (which saves, as Word does). Answers like `save.state` |
 | `save.now` | `{}` | tv, dev | Save: with AutoSave off, the table as it is now becomes the save point |
 | `save.discard` | `{}` | tv, dev | With AutoSave off: puts site.json back to the save point as one revision ("Discarded the unsaved changes") that `history.undo` takes back. Data files added since go to `.mrstudio/discarded/<time>/`, and an undo or restore that names them puts them back. Answers like `save.state` with `discarded: { moved, folder? }` |
-| `layer.step` | `{ layer, to }` | all | Moves a layer that is on through its steps: `"next"`, `"previous"`, `"first"`, `"skip"` (the next step, whatever sub-steps are left), `"all"` (every sub-step revealed) or a step number. See Steps above |
-| `layer.play` | `{ layer, playing }` | all | Plays or pauses a layer's steps; the host moves them on |
-| `layer.substeps` | `{ layer, count, titles? }` | table, dev | A layer that is on says how many sub-steps it has (at most 64), with a name for each. 0 removes them |
+| `layer.step` | `{ layer, to }` | all | Moves a layer that is on through its own steps: `"next"`, `"previous"`, `"first"`, `"all"` (every step out) or a step number |
+| `layer.play` | `{ layer, playing }` | all | Plays or pauses a layer's own steps; the host moves them on |
+| `layer.steps` | `{ layer, count, titles? }` | table, dev | A layer that is on says how many steps of its own it has (at most 64), with a name for each. 0 removes them |
+| `group.activate` | `{ group, active }` | table, tv, dev, phone | Opens or closes a group (see Groups play). Phones as for `layer.activate` |
+| `group.step` | `{ group, to }` | all | Moves a slideshow: `"next"` (the shown layer's own steps first), `"previous"`, `"first"`, `"skip"` (the next member, whatever own steps are left) or a member number |
+| `group.play` | `{ group, playing }` | all | Plays or pauses a slideshow on its timer |
+| `group.switch` | `{ group, ref, on }` | tv, dev, phone | Turns a set's supporting member on or off live. The main layer stays; phones only for a `switchable` place |
+| `group.set` | `{ group, settings }` | table, tv, dev | Changes a reveal's live settings (the lens size, the line's position), for this session only |
 
-In every `layer.*` and `tool.input` request, `layer` is the instance id.
-Items are instances like any other: they are in `scene` (right after their layer) and `layers`, with `parent` in their state. Turning a layer on turns on its items that are set to come on with it, and turning it off turns all of them off, each with its own `state.layer` event. `layer.activate` on an item works only while its layer is on.
-The `scene.*` requests rewrite the `layers` list of `site.json` before they take effect, and fail without changing anything if it cannot be saved.
+In every `layer.*` and `tool.input` request, `layer` is the layer's id; in every `group.*` request, `group` is the group's id.
+A place (`at`, `from`, `to`) is `{ in: "top" | "base" | "at_rest" | <group id>, index? }`; `index` left out is the end of that list.
+The editing requests (`layer.create` to `label.update`) change `site.json` (docs/authoring-model.md), check it, save it as one revision, and then the session plays the new model; they fail without changing anything if it cannot be saved. Groups that are open stay open, at the same step.
 `layer.set` and `layer.activate` change the running session only, so a slider moved on the TV or a phone is not written to the site.
 
 Events:
@@ -408,7 +450,8 @@ Events:
 | Event | Payload |
 | --- | --- |
 | `state.layer` | `{ layer, state: LayerState }` after any change to a layer |
-| `state.scene` | `{ scene, layers }` after a layer was added, removed or moved: the new order and every layer's state |
+| `state.group` | `{ group, state: GroupState }` after any change to a group (opened, stepped, a member switched) |
+| `state.scene` | `{ scene, layers, groups, top, base, at_rest, labels, library }` after an edit: the new arrangement and every layer's and group's state |
 | `state.participants` | `{ participants }` |
 | `layer.action` | `{ layer, action, from, participant?, words? }` |
 | `catalog.changed` | `{ manifest }` after `custom.save`: a custom layer was added or changed |

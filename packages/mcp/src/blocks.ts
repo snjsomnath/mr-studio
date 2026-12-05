@@ -450,7 +450,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'step-transitions', group: 'interaction', name: 'Step transitions',
     description: 'How a slideshow or sequence moves from one step to the next: a cut, a fade or a dip to black, with its length.',
-    usage: "edit_layer action group: a slideshow's settings.transition, or a member's place.transition; stepTransition(steps, index) from @mrstudio/sdk",
+    usage: "edit_layer action group: a slideshow's settings.transition, or a member's place.transition; stepTransition(group, index) from @mrstudio/sdk",
     detect: 'export function stepTransition',
   },
   {

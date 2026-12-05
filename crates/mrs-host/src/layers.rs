@@ -877,7 +877,7 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
     folders.sort();
     for dir in folders {
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-        let used = site.instances().iter().any(|(used, _, _)| *used == name);
+        let used = site.uses().iter().any(|(used, _)| *used == name);
         let def = read_manifest(&dir).and_then(|def| {
             if def.id != name {
                 bail!("{} declares id '{}', expected '{name}'", dir.display(), def.id);
@@ -891,8 +891,9 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
         }
     }
     // The site's custom layers: recipes that the runtime draws from the blocks they list.
-    let plan = site.manifest.plan().map_err(|e| anyhow::anyhow!(e))?;
-    for (id, recipe) in &plan.custom {
+    for id in site.manifest.layers.keys() {
+        let Some(recipe) = site.manifest.recipe(id) else { continue };
+        let recipe = &recipe;
         if defs.iter().any(|d| &d.id == id) {
             bail!("the custom layer '{id}' has the id of a core layer; give it another id");
         }
@@ -902,7 +903,7 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
     // so the composer's palette offers them too. One that the scene does not use and that does
     // not load is left out with a warning, as a core layer is.
     let mut site_layers: Vec<(String, bool)> =
-        site.instances().iter().filter(|(used, _, _)| used.starts_with('.')).map(|(used, _, _)| (used.to_string(), true)).collect();
+        site.uses().iter().filter(|(used, _)| used.starts_with('.')).map(|(used, _)| (used.to_string(), true)).collect();
     if let Ok(entries) = std::fs::read_dir(site.dir.join(SITE_LAYERS)) {
         let mut found: Vec<String> = entries
             .filter_map(|e| e.ok())
@@ -945,7 +946,7 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
             Err(e) => tracing::warn!("site layer '{used}' is left out of the palette: {e:#}"),
         }
     }
-    for (used, _, _) in site.instances() {
+    for (used, _) in site.uses() {
         if used.starts_with('.') {
             continue;
         } else if !defs.iter().any(|d| d.source == used) {
@@ -956,7 +957,7 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
     // opens: the layer shows nothing, and the editor offers to bring the data in. (Adding such a
     // layer is refused in the scene instead.)
     let data = site.data();
-    for (used, _, _) in site.instances() {
+    for (used, _) in site.uses() {
         let Some(def) = defs.iter().find(|d| d.source == used) else { continue };
         if let Some(known) = def.missing_known(&data) {
             tracing::warn!("layer '{}' needs {}, which this site does not have yet", def.id, known.words());

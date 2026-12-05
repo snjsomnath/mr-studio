@@ -470,6 +470,14 @@ export class TableView {
   }
 
   /** Applies a layer's intensity (0 to 2) to everything it has drawn and will draw. */
+  /** The editor's solo (#1029): only these instances show, the rest at `rest` of their strength; null shows everything. */
+  solo(instances: ReadonlySet<string> | null, rest = 0): void {
+    this.soloed = instances ? { instances, rest } : null;
+    for (const [id, drawn] of this.drawn) this.applyGains(id, drawn);
+  }
+
+  private soloed: { instances: ReadonlySet<string>; rest: number } | null = null;
+
   setIntensity(instance: string, intensity: number): void {
     const drawn = this.drawnBy(instance);
     drawn.intensity = intensity;
@@ -494,12 +502,13 @@ export class TableView {
    * the layer in. Without `part`, the part the layer draws next.
    */
   private shown(instance: string, drawn: Drawn, part = drawn.overlays.size + drawn.canvases.size + drawn.elements.size): number {
+    const solo = this.soloed && !this.soloed.instances.has(instance) ? this.soloed.rest : 1;
     const fade = this.fading;
-    if (!fade) return drawn.intensity;
+    if (!fade) return drawn.intensity * solo;
     const rank = fade.ranks.get(instance);
-    if (rank === undefined) return drawn.intensity;
+    if (rank === undefined) return drawn.intensity * solo;
     const progress = (performance.now() - fade.start - fade.hold - rank * FADE_LAYER_GAP_MS) / FADE_LAYER_MS;
-    return drawn.intensity * partShare(progress, part);
+    return drawn.intensity * solo * partShare(progress, part);
   }
 
   private drawnBy(instance: string) {

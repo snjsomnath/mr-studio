@@ -23,7 +23,7 @@ test.describe('import and new tables', () => {
     assert.equal(await dialog.locator('.im-map-data circle').count(), 6);
     await dialog.getByRole('button', { name: 'Add to the library' }).click();
     await adder.waitForFunction(() => !document.querySelector('dialog.im-dialog'));
-    await adder.locator('.ed-tree .ed-row[data-context="home"]').waitFor();
+    await adder.locator('.ed-left-panel .tt').waitFor();
     assert.deepEqual(studio.saved().data.places, { source: 'file', path: 'data/places.geojson' });
   });
 
