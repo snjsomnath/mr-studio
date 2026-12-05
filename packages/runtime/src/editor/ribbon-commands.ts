@@ -2,7 +2,8 @@
 // the handlers, the help, theme and diagnostics tools. The commands and layout themselves are data in
 // commands.ts, layout.ts and ribbon-layout.ts. Moved from editor.ts as functions of the one editor state.
 import { el, visibleControls } from '../controls.ts';
-import { paletteDialog } from './builder.ts';
+import { datasetShapes, paletteDialog } from './builder.ts';
+import { copyLook, hasLook, pasteLook } from './format/many.ts';
 import { paletteTheme, paletteThemeChoice } from './palette-theme.ts';
 import { keys as shortcut, mac } from './file-menu.ts';
 import { RIBBON } from './layout.ts';
@@ -75,6 +76,27 @@ export function commandHandlers(ed: Editor): CommandHandlers {
   });
   return {
     'layer.new': { run: () => newLayer(ed) },
+    'look.copy': {
+      keys: k('C', true),
+      disabled: () => (one()?.kind === 'layer' ? undefined : 'Pick one layer'),
+      run: () => {
+        const row = one();
+        if (row) ed.history.notify(copyLook(ed, row.ref), 'Pick the layers to give it, then Paste look.');
+      },
+    },
+    'look.paste': {
+      keys: k('V', true),
+      disabled: () => (!hasLook() ? 'Copy a layer’s look first' : tree().picked.some((r) => r.kind === 'layer') ? undefined : 'Pick the layers to give the look'),
+      run: async () => {
+        const ids = tree().picked.filter((r) => r.kind === 'layer').map((r) => r.ref);
+        const read = async (data: string) => {
+          const shapes = await datasetShapes(ed.store, data);
+          const props = shapes ? [...shapes.areas, ...shapes.paths, ...shapes.spots].slice(0, 200).map((x) => x.properties ?? {}) : [];
+          return [...new Set(props.flatMap((p) => Object.keys(p)))];
+        };
+        ed.history.notify(await pasteLook(ed, ids, read));
+      },
+    },
     'layer.duplicate': { keys: k('D'), disabled: picking, run: () => tree().duplicatePicked() },
     'layer.remove': { keys: mac ? '⌫' : 'Del', disabled: picking, run: () => tree().deletePicked() },
     'layer.rename': {

@@ -60,11 +60,24 @@ impl Hub {
                 }
                 let at: Option<At> = optional(p, "at")?;
                 let place: Place = optional(p, "place")?.unwrap_or_default();
-                let (id, summary) = edit::layer_create(&mut model, p["id"].as_str(), layer, at, place)?;
+                let (id, summary) = edit::layer_create(&mut model, p["id"].as_str(), layer, at, place, p["like"].as_str())?;
                 answer = json!({ "id": id });
                 summary
             }
-            "layer.update" => edit::layer_update(&mut model, text(p, "layer")?, &p["patch"])?,
+            "layer.update" => match p["layers"].as_array() {
+                // Several picked, one change (Format pane with several layers, Paste look): one undo.
+                Some(ids) => {
+                    let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
+                    if ids.is_empty() {
+                        return Err("layers names no layer".into());
+                    }
+                    for id in &ids {
+                        edit::layer_update(&mut model, id, &p["patch"])?;
+                    }
+                    format!("Changed {} layers", ids.len())
+                }
+                None => edit::layer_update(&mut model, text(p, "layer")?, &p["patch"])?,
+            },
             "data.update" => edit::data_update(&mut model, text(p, "data")?, &p["patch"])?,
             "layer.remove" => edit::layer_remove(&mut model, text(p, "layer")?, p["everywhere"].as_bool() == Some(true))?,
             "group.make" => {

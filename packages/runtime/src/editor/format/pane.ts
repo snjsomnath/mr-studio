@@ -18,6 +18,7 @@ import { layerPane } from './layer.ts';
 import { dataPane } from './data.ts';
 import { labelPane } from './label.ts';
 import { tablePane } from './table.ts';
+import { manyPane } from './many.ts';
 
 /** Whether a part of the inspector that folds is open, remembered on this computer (#64). */
 export function opened(ed: Editor, key: string, open?: boolean): boolean {
@@ -97,6 +98,8 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
       section.append(go);
     }
     nodes.push(section);
+    // Layers picked together: the settings they share, changed for all at once.
+    nodes.push(...(manyPane(ed, picked) ?? []));
   } else if (context.kind === 'table') {
     nodes.push(...tablePane(ed, context.tab));
   } else if (context.kind === 'home') {

@@ -860,9 +860,10 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         card: CARD.optional(),
         labels: z.array(z.string()).optional().describe("On the controller's list: its labels (from table_settings labels)"),
         on: z.boolean().optional().describe('In Base, At rest or a set: whether it starts on (default true)'),
+        after: z.string().optional().describe("An item's id: put it right after that item, on the controller's list with its labels and side, or in the set or slideshow it is in. Replaces where, parent, position and labels"),
       },
     },
-    async ({ site, use, id, where, parent, position, settings, card, labels, on }) =>
+    async ({ site, use, id, where, parent, position, settings, card, labels, on, after }) =>
       editScene(site, (m) => {
         const layer = findLayer(catalog, at(site), use, m);
         if (!layer || layer.origin === 'custom') return `No layer '${use}'.${didYouMeanLine(catalog.layers.map((l) => l.id), use)} Core layers: ${catalog.layers.map((l) => l.id).join(', ')}. A layer drawn by blocks is made with design_look. For something new, use explore and plan_experience.`;
@@ -880,8 +881,25 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         const drawn = settingsToData((m.data ??= {}) as Record<string, Data>, entry, catalog.analyses);
         m.layers![name] = entry;
         const category = layer.manifest.category;
+        // After an item (as the editor's New layer does after the row picked): its list, the next
+        // position, and on the controller's list its labels and side, so it needs no labelling.
+        if (after !== undefined) {
+          const i = (m.top ?? []).findIndex((t) => t.ref === after);
+          const inGroup = Object.entries(m.groups ?? {}).find(([, g]) => g.kind !== 'reveal' && g.members.some((x) => x.ref === after));
+          if (i >= 0) {
+            const near = m.top![i]!;
+            where = 'top';
+            parent = undefined;
+            position = i + 1;
+            labels = near.labels?.length ? [...near.labels] : undefined;
+          } else if (inGroup) {
+            parent = inGroup[0];
+            position = inGroup[1].members.findIndex((x) => x.ref === after) + 1;
+          } else return `No item '${after}' on the controller's list or in a set or slideshow to put it after.`;
+        }
         const spot: Where = parent !== undefined ? { group: parent } : (where ?? (category === 'base' ? 'base' : category === 'ambient' ? 'at_rest' : 'top'));
-        const extra = spot === 'top' ? (labels?.length ? { labels } : {}) : on === false ? { place: { on: false } } : {};
+        const near = after !== undefined ? m.top?.find((t) => t.ref === after) : undefined;
+        const extra = spot === 'top' ? { ...(labels?.length ? { labels } : {}), ...(near?.side && !labels?.length ? { side: near.side } : {}) } : on === false ? { place: { on: false } } : {};
         const refused = place(m, name, spot, position, extra);
         if (refused) return refused;
         const draws = drawn ? ` It draws the data '${drawn}', which holds its ${layer.manifest.name} settings (change them with edit_layer action data).` : '';
@@ -1964,7 +1982,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     {
       title: 'Add, change, place or remove a layer or group',
       description:
-        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. duplicate: a deep copy named \"<name> copy\" just after it (in from, or its first place). separate: the item in from becomes a copy of its own, so it can change there alone. describe: a layer's controls, ranges, options and defaults; read it before setting settings. data: layer is a data id; settings change what an analysis works out, shared by every layer drawing it (Sunlight's date and hour, Wind's speed; set on a layer they move there too), and card { name, credit, licence } its words.",
+        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, after (an id: just after it, with its labels), settings (checked against its controls), card, labels, on. set: layer is an id (layers: more ids, same change); settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. duplicate: a deep copy named \"<name> copy\" just after it (in from, or its first place). separate: the item in from becomes a copy of its own, so it can change there alone. describe: a layer's controls, ranges, options and defaults; read it before setting settings. data: layer is a data id; settings change what an analysis works out, shared by every layer drawing it (Sunlight's date and hour, Wind's speed; set on a layer they move there too), and card { name, credit, licence } its words.",
       inputSchema: {
         site: z.string().optional().describe('Table folder; needed for every action but describe'),
         action: z.enum(['add', 'set', 'move', 'remove', 'group', 'duplicate', 'separate', 'describe', 'data']),
@@ -1987,12 +2005,23 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         opacity: z.number().min(0).max(1).nullable().optional(),
         group: z.record(z.string(), z.unknown()).nullable().optional(),
         sound: SOUND.nullable().optional(),
+        after: z.string().optional(),
+        layers: z.array(z.string()).optional(),
       },
     },
-    async ({ site, action, layer, id, settings, replace_settings, card, hide_controls, where, parent, to, from, position, also, labels, side, hidden, on, opacity, group, sound }, extra) => {
+    async ({ site, action, layer, id, settings, replace_settings, card, hide_controls, where, parent, to, from, position, also, labels, side, hidden, on, opacity, group, sound, after, layers }, extra) => {
       if (action === 'describe') return inner('describe_layer', { layer, site }, extra);
       if (!site) return fail('Give site: the table folder.', undefined, { code: 'invalid_params', next: [] });
-      if (action === 'add') return inner('add_layer', { site, use: layer, id, where, parent, position, settings, card, labels: labels ?? undefined, on }, extra);
+      if (action === 'add') return inner('add_layer', { site, use: layer, id, where, parent, position, settings, card, labels: labels ?? undefined, on, after }, extra);
+      if (action === 'set' && layers?.length) {
+        // Several layers, one change (as the editor's Format pane with several picked).
+        let last: Content | null = null;
+        for (const each of [layer, ...layers.filter((l) => l !== layer)]) {
+          last = await inner('set_layer', { site, id: each, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }, extra);
+          if (!(last.structuredContent as { ok?: boolean } | undefined)?.ok) return last;
+        }
+        return last!;
+      }
       if (action === 'set') return inner('set_layer', { site, id: layer, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }, extra);
       if (action === 'data') return inner('set_data', { site, id: layer, settings, name: card?.name as string | null | undefined, credit: card?.credit as string | null | undefined, licence: card?.licence as string | null | undefined }, extra);
       if (action === 'move') return to === undefined ? fail('Give to: top, at_rest, base or a group id.', undefined, { code: 'invalid_params', next: [] }) : inner('move_layer', { site, id: layer, to, from, position, also }, extra);

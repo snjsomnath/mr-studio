@@ -18,6 +18,8 @@ import { Editor } from './editor.ts';
 import { type Context, shell, openHelp, NARROW } from './editor.ts';
 import { closeWizard } from './setup-guide.ts';
 import { askLeave } from './autosave.ts';
+import { inTrip, newPlace, placed } from './placing.ts';
+import type { NewPlace } from './placing.ts';
 
 /** Stores a picture of the table for its card on Home. Never in the way of leaving. */
 export async function keepPicture(ed: Editor): Promise<void> {
@@ -188,7 +190,12 @@ export function listenForKeys(ed: Editor): void {
     };
     const key = event.key.toLowerCase();
     if ((event.key === 'Delete' || event.key === 'Backspace') && !mod && picked) run('layer.remove');
-    else if (mod && !event.shiftKey && !event.altKey && key === 'd' && picked) run('layer.duplicate');
+    else if (mod && event.shiftKey && !event.altKey && (key === 'c' || key === 'v') && picked) {
+      // The format painter's keys, as in Office.
+      event.preventDefault();
+      const id = key === 'c' ? 'look.copy' : 'look.paste';
+      if (ed.handlers[id].disabled?.() === undefined) void ed.handlers[id].run();
+    } else if (mod && !event.shiftKey && !event.altKey && key === 'd' && picked) run('layer.duplicate');
     else if (mod && !event.altKey && key === 'g' && picked) run(event.shiftKey ? 'group.ungroup' : 'group.set');
     else if (event.key === 'F2' && picked) run('layer.rename');
     else if (event.key === 'Escape' && !document.querySelector('.ed-context, .ed-add-menu, .ed-history')) {
@@ -399,12 +406,15 @@ export async function reportProblem(ed: Editor): Promise<void> {
  * layer at the end of the controller's list, or, while working inside a group, into that group.
  */
 export async function add(ed: Editor, manifest: LayerManifest, into?: string, settings?: Record<string, unknown>, name?: string): Promise<string | null> {
-  const where = into ?? (manifest.category === 'base' ? 'base' : isAmbient(manifest) ? 'at_rest' : 'top');
+  const place = placeFor(ed, manifest, into);
   // A name from what it shows (a file, a built-in map) saves renaming every new layer by hand.
-  const layer = { package: manifest.id, ...(settings ? { settings } : {}), ...(name ? { card: { name } } : {}) };
-  const result = await ed.send('layer.create', { layer, at: { in: where } });
+  const layer = { package: manifest.id, ...(settings ? { settings } : {}), ...(name ? { card: { name } } : {}), ...(await startingSound(manifest)) };
+  const result = await ed.send('layer.create', { layer, at: place.at, ...(place.like ? { like: place.like } : {}) });
   // The reply can arrive before the scene event that brings the new layer; it is picked when it does.
-  if (result?.id) ed.added = result.id;
+  if (result?.id) {
+    ed.added = result.id;
+    placed(place);
+  }
   ed.render();
   return result?.id ?? null;
 }
@@ -414,7 +424,9 @@ export async function add(ed: Editor, manifest: LayerManifest, into?: string, se
  * the controller's list, At rest, Base or the group being worked inside.
  */
 export async function addChecked(ed: Editor, manifest: LayerManifest, into?: string): Promise<void> {
-  const where = into ?? (manifest.category === 'base' ? 'base' : isAmbient(manifest) ? 'at_rest' : 'top');
+  // Several ticked in New layer go in one trip, with no question between them.
+  if (inTrip()) return void (await add(ed, manifest, into));
+  const where = placeFor(ed, manifest, into).at.in;
   const library = ed.store.state.library?.layers ?? {};
   const refs = where === 'top' ? (ed.store.state.top ?? []) : where === 'base' ? (ed.store.state.base ?? []) : where === 'at_rest' ? (ed.store.state.at_rest ?? []) : (ed.store.state.library?.groups?.[where]?.members ?? []);
   const same = refs.map((r) => r.ref).find((ref) => library[ref]?.package === manifest.id);
@@ -428,4 +440,41 @@ export async function addChecked(ed: Editor, manifest: LayerManifest, into?: str
   ]);
   if (choice === 'add') return void (await add(ed, manifest, into));
   if (choice === 'show') ed.panel.tree.pick(same, where);
+}
+
+/**
+ * Where a new layer of a package goes: the list it is added into (map life into the group worked
+ * in), a base map into Base, map life At rest, and anything else right after the row picked
+ * (placing.ts), else at the end of the controller's list.
+ */
+function placeFor(ed: Editor, manifest: LayerManifest, into?: string): NewPlace {
+  if (into) return { at: { in: into } };
+  if (manifest.category === 'base') return { at: { in: 'base' } };
+  if (isAmbient(manifest)) return { at: { in: 'at_rest' } };
+  return newPlace(ed) ?? { at: { in: 'top' } };
+}
+
+/**
+ * Sound files that suit a package's layer, by words in their names, so a new layer of it plays
+ * the table's own wind or rain at once, as loud as what it shows. English and Swedish names.
+ */
+const SOUND_WORDS: Record<string, RegExp> = {
+  wind: /wind|vind|breeze|blåst/i,
+  stormwater: /rain|regn|storm|skyfall/i,
+};
+
+/**
+ * The sound a new layer starts with, so it arrives finished instead of silent: a package with
+ * sounds of its own (the Isovist's nature and city) plays them; Wind and Stormwater take a sound
+ * file of the table named for them, following their values. Nothing for the rest.
+ */
+async function startingSound(manifest: LayerManifest): Promise<{ sound?: Record<string, unknown> }> {
+  if (manifest.controls?.some((c) => c.tab === 'sound')) return { sound: { play: { builtin: 'default' }, when: 'showing' } };
+  const words = SOUND_WORDS[manifest.id];
+  if (!words) return {};
+  const files = await fetch('/api/data/sounds')
+    .then((r) => (r.ok ? (r.json() as Promise<{ sounds?: string[] }>) : {}))
+    .then((a: { sounds?: string[] }) => a.sounds ?? [], () => [] as string[]);
+  const file = files.find((f) => words.test(f.split('/').pop() ?? ''));
+  return file ? { sound: { play: { file }, when: 'value' } } : {};
 }

@@ -281,6 +281,22 @@ declare module "@mrstudio/sdk/recipe-scales" {
     export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
     /** A size scale over the rows, in table mm. */
     export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
+    /**
+     * Whether a column names each row rather than saying something about it: a different value on
+     * (nearly) every row, text or whole numbers counting up. Judged by the values, not the column's
+     * name, so it holds in any language: `objektidentitet`, `fid`, `uuid` and `Gebäude-ID` alike.
+     */
+    export function namesRows(rows: readonly Props[], name: string): boolean;
+    /**
+     * The columns in the order By data offers them: the one that tells the most first. A column
+     * whose values all belong to a known scheme (energy classes A to G) leads; then kinds of a few
+     * values (2 to 12), then numbers, then kinds of many values. Columns that name each row, and
+     * coordinates, come last, so they are never the first offered.
+     */
+    export function rankColumns<T extends {
+        name: string;
+        kind: 'number' | 'category';
+    }>(columns: readonly T[], rows: readonly Props[]): T[];
 }
 declare module "@mrstudio/sdk/entities" {
     import type { ResolvedPalette } from "@mrstudio/sdk/palette";

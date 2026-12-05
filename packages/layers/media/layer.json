@@ -12,7 +12,7 @@
   "controls": [
     { "id": "file", "tab": "data", "type": "text", "label": "File", "default": "", "media": ["picture", "video"], "mediaBy": "path", "tier": "more" },
     {
-      "id": "fit", "type": "select", "label": "Fit to the table", "default": "stretch", "tier": "more",
+      "id": "fit", "type": "select", "label": "Fit to the table", "default": "cover", "tier": "more",
       "options": [
         { "value": "stretch", "label": "Stretch to the table's edges" },
         { "value": "contain", "label": "Whole picture, with margins" },
@@ -20,8 +20,9 @@
       ]
     },
     {
-      "id": "rotation", "type": "select", "label": "Turn", "default": "0", "tier": "more",
+      "id": "rotation", "type": "select", "label": "Turn", "default": "auto", "tier": "more",
       "options": [
+        { "value": "auto", "label": "To match the table" },
         { "value": "0", "label": "As it is" },
         { "value": "90", "label": "A quarter turn clockwise" },
         { "value": "180", "label": "Upside down" },

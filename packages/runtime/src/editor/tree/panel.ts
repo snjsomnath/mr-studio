@@ -12,7 +12,7 @@ import type { Request, Verb } from './arrange.ts';
 import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, remove, separate, ungroup, useIn } from './arrange.ts';
 import type { Dragged } from './drag.ts';
 import { dropAt, dropRequest } from './drag.ts';
-import type { Kind, Row, RowFacts, Section, TableModel, TreeFilter } from './model.ts';
+import type { GroupKind, Kind, Row, RowFacts, Section, TableModel, TreeFilter } from './model.ts';
 import { filterOn, filterTree, findRow, flatRows, groupName, kindWord, labelNames, nameOf, tableTree } from './model.ts';
 
 /** What the panel needs from the editor. */
@@ -531,8 +531,8 @@ export class TableTree {
     if (!verb.request) return;
     const first = this.picked[0];
     // A new group is named after what it holds, so its button reads as something on the controller.
-    const params = verb.request.params as { members?: string[]; card?: { name?: string } };
-    const request = verb.request.method === 'group.make' && params.members && !params.card?.name ? { ...verb.request, params: { ...params, card: { ...params.card, name: groupName(this.host.model(), this.host.facts, params.members) } } } : verb.request;
+    const params = verb.request.params as { members?: string[]; kind?: GroupKind; card?: { name?: string } };
+    const request = verb.request.method === 'group.make' && params.members && !params.card?.name ? { ...verb.request, params: { ...params, card: { ...params.card, name: groupName(this.host.model(), this.host.facts, params.members, params.kind) } } } : verb.request;
     const done = await this.run(request, first ? this.parentOf(first) : null);
     const id = typeof done?.id === 'string' ? done.id : null;
     if (id) this.pickSoon(id);
