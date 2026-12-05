@@ -46,5 +46,8 @@
   "slightly warm": "lite varm",
   "warm": "varm",
   "hot": "het",
-  "very hot": "mycket het"
+  "very hot": "mycket het",
+  "Two walks between the same two points: the shortest, and the one with the least heat exposure within the allowed detour. Paths and ground are coloured by PET (Physiological Equivalent Temperature, °C), how hot it feels to a person outdoors. The controller compares distance, mean PET and heat exposure.": "Två promenader mellan samma två punkter: den kortaste och den med minst värmeexponering inom tillåten omväg. Gångvägar och mark färgas efter PET (fysiologiskt ekvivalent temperatur, °C), hur varmt det känns för en människa utomhus. Kontrollen jämför sträcka, medel-PET och värmeexponering.",
+  "Heat exposure is PET times the metres walked. PET comes from the table's prepared PET maps when it has them; otherwise it is worked out live for the chosen date and hour from clear-sky sunlight, shade from the Sunlight model, the mean radiant temperature and the MEMI model of the human body. The route search keeps the cooler walk within the set share longer than the shortest.": "Värmeexponering är PET gånger antalet meter. PET hämtas från bordets förberedda PET-kartor när de finns; annars räknas den fram för valt datum och timme ur klarvädersinstrålning, skugga från Solljus-modellen, medelstrålningstemperaturen och MEMI-modellen av människokroppen. Ruttsökningen håller den svalare promenaden inom vald andel längre än den kortaste.",
+  "The Chalmers demo adapted it to Gothenburg: local geometry, 2 m grids, MEMI PET and a revised radiation calculation.": "Chalmersdemot anpassade den till Göteborg: lokal geometri, rutnät på 2 m, MEMI-PET och en omarbetad strålningsberäkning."
 }

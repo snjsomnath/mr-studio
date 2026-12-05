@@ -877,7 +877,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Change a layer in the scene',
       description:
-        "Set params, the start state and the controller button of a layer or item already in the scene. Params merge into the existing overrides (null removes one) unless replace_params is true. The button's fields (name, description, icon, side, group, order, credit: a credit line under its name, legend: auto, full, compact or off) merge the same way; items have no button.",
+        "Set params, the start state and the controller button of a layer or item already in the scene. Params merge into the existing overrides (null removes one) unless replace_params is true. The button's fields (name, description, icon, side, group, order, credit: a credit line under its name, legend: auto, full, compact or off, info: the How this works boxes, [{ title, text }] up to 6, text in Markdown, e.g. titles What you are seeing, How it is worked out, Built on; they replace the layer's own about text, null goes back to it) merge the same way; items have no button.",
       inputSchema: {
         site: SITE,
         ...target,
@@ -913,7 +913,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           if (place.parent) return `'${entry.id}' is an item of '${place.parent.id}': it has no button and comes on with its layer.`;
           const next: Record<string, unknown> = { ...(entry.button ?? {}) };
           for (const [k, v] of Object.entries(button)) {
-            if (!['name', 'description', 'icon', 'side', 'group', 'order', 'credit', 'legend'].includes(k)) return `A button has no '${k}' (name, description, icon, side, group, order, credit, legend).`;
+            if (!['name', 'description', 'icon', 'side', 'group', 'order', 'credit', 'legend', 'info'].includes(k)) return `A button has no '${k}' (name, description, icon, side, group, order, credit, legend, info).`;
             if (k === 'legend' && v !== null && !['auto', 'full', 'compact', 'off'].includes(String(v))) return `button.legend is 'auto', 'full', 'compact' or 'off'.`;
             if (v === null) delete next[k];
             else next[k] = v;
@@ -1821,7 +1821,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Add, change, move or remove a layer',
       description:
-        'Change the scene (drawn bottom to top). layer names the layer: for add and describe, what to add ("sunlight", "./layers/<name>", "custom:<id>"); otherwise one in the scene by its id, "#<index>", or its layer id when it appears once. action add: params (checked against its controls), active, button, parent (becomes an item shown only while that layer is open, e.g. transit inside a sun study, or the two states inside a swipe), position, stack (1 or 2, inside a lens or swipe). set: params merge (null removes one; replace_params to replace), active, button { name, description, icon, side, group, order, credit, legend }. move: position (new index), parent (null for the scene). remove: takes its items and steps with it. describe: the layer\'s controls, ranges, options and defaults; read it before setting params. A layer with no button that starts active plays at rest.',
+        'Change the scene (drawn bottom to top). layer names the layer: for add and describe, what to add ("sunlight", "./layers/<name>", "custom:<id>"); otherwise one in the scene by its id, "#<index>", or its layer id when it appears once. action add: params (checked against its controls), active, button, parent (becomes an item shown only while that layer is open, e.g. transit inside a sun study, or the two states inside a swipe), position, stack (1 or 2, inside a lens or swipe). set: params merge (null removes one; replace_params to replace), active, button { name, description, icon, side, group, order, credit, legend, info: How this works boxes [{ title, text (Markdown) }] }. move: position (new index), parent (null for the scene). remove: takes its items and steps with it. describe: the layer\'s controls, ranges, options and defaults; read it before setting params. A layer with no button that starts active plays at rest.',
       inputSchema: {
         site: z.string().optional().describe('Table folder; needed for every action but describe'),
         action: z.enum(['add', 'set', 'move', 'remove', 'describe']),

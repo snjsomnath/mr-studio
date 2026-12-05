@@ -306,3 +306,123 @@ body[data-role='tv'][data-density='minimal'] .layer-welcome.attract {
 .attract-words {
   text-shadow: 0 0.125rem 1.25rem color-mix(in srgb, var(--bg) 80%, transparent);
 }
+
+/* How this works (#1021): the open layer's method, what it shows and its references. */
+.layer-how-button {
+  margin-left: auto;
+}
+
+.layer-how-button[hidden] {
+  display: none;
+}
+
+.layer-how-button:not([hidden]) + .layer-close {
+  margin-left: 0;
+}
+
+.how-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.how-card {
+  width: min(52rem, 100%);
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 1.5rem 2rem 2rem;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.4);
+}
+
+.how-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.how-head h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.how-head .layer-close {
+  margin-left: auto;
+}
+
+.how-head .layer-button-icon {
+  width: 3rem;
+  height: 3rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.how-part h3 {
+  margin: 1.25rem 0 0.35rem;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.how-part p,
+.how-part li {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+/* A box's Markdown (#1024): paragraphs and lists, links in the accent. */
+.how-text {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.how-text ul,
+.how-text ol {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.how-text a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.how-note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Shown on opening (#1023): under the open layer's controls, quieter than the sheet. */
+.layer-how-inline {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+
+.layer-how-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.layer-how-inline .how-part h3 {
+  margin-top: 0.75rem;
+}
+
+.layer-how-inline .how-part p,
+.layer-how-inline .how-part li {
+  font-size: 0.95rem;
+}

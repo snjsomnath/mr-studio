@@ -620,6 +620,22 @@ pub struct LayerButton {
     /// How the controller shows the layer's legend (#660). Without it, `auto`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legend: Option<LegendMode>,
+    /// "How this works", written for this table (#1024): boxes of a heading and text, such as
+    /// "What you are seeing" or "Built on". When there are any, they replace the layer's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 6))]
+    pub info: Vec<InfoBox>,
+}
+
+/// One box of a layer's "How this works" (#1024): a heading and plain text, where links and
+/// DOIs become links.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InfoBox {
+    #[schemars(length(min = 1, max = 60))]
+    pub title: String,
+    #[schemars(length(min = 1, max = 1200))]
+    pub text: String,
 }
 
 /// How much of a layer's legend the controller shows (#660).
@@ -647,6 +663,9 @@ impl LayerButton {
     pub const MAX_NAME: usize = 40;
     pub const MAX_DESCRIPTION: usize = 200;
     pub const MAX_CREDIT: usize = 200;
+    pub const MAX_INFO: usize = 6;
+    pub const MAX_INFO_TITLE: usize = 60;
+    pub const MAX_INFO_TEXT: usize = 1200;
 
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
@@ -675,6 +694,19 @@ impl LayerButton {
         }
         if self.order.is_some_and(|o| !o.is_finite()) {
             return Some("a button order is a number".into());
+        }
+        if self.info.len() > Self::MAX_INFO {
+            return Some(format!("How this works has at most {} boxes", Self::MAX_INFO));
+        }
+        for info in &self.info {
+            let title = info.title.trim().chars().count();
+            if title == 0 || title > Self::MAX_INFO_TITLE {
+                return Some(format!("a How this works heading is 1 to {} characters", Self::MAX_INFO_TITLE));
+            }
+            let text = info.text.trim().chars().count();
+            if text == 0 || text > Self::MAX_INFO_TEXT {
+                return Some(format!("a How this works box holds 1 to {} characters", Self::MAX_INFO_TEXT));
+            }
         }
         None
     }
