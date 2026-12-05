@@ -61,6 +61,7 @@ fn main() {
         "open_link",
         "file_action",
         "table_details",
+        "table_sizes",
         "table_reveal",
         "about_info",
         "open_about",

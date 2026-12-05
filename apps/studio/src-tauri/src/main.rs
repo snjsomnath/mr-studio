@@ -255,6 +255,7 @@ fn main() -> anyhow::Result<()> {
             file_action,
             starter_pack,
             table_details,
+            table_sizes,
             table_reveal,
             about::about_info,
             about::open_about,

@@ -109,6 +109,18 @@ pub(crate) async fn table_details(path: PathBuf) -> Result<sites::Details, Strin
     tokio::task::spawn_blocking(move || sites::details(&path)).await.map_err(text)
 }
 
+/// The physical sizes of the person's own tables, newest first and without repeats, for the
+/// new-table page's "Your table" (change 1 of the editor redesign). The examples that come with
+/// the app are left out: their size says nothing about the person's table.
+#[tauri::command]
+pub(crate) fn table_sizes(shell: State<'_, Shell>) -> Vec<sites::TableSize> {
+    let settings = shell.settings();
+    let mut found = sites::discover(&settings.sites, &shell.sites_folders, &shell.resources.join("sites"));
+    found.retain(|s| s.source != "built in" && s.problem.is_none());
+    found.sort_by_key(|s| settings.recent.iter().position(|p| p == &s.path).unwrap_or(usize::MAX));
+    sites::table_sizes(found.iter().map(|s| s.path.as_path()))
+}
+
 /// Shows a table's folder in Finder or Explorer, from its card's menu on Home (#709). Only a
 /// folder with a site.json is shown.
 #[tauri::command]

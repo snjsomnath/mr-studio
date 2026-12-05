@@ -329,6 +329,12 @@ POST /api/site/place   { "name"?: "Harbour", "origin": { "lon": 11.97, "lat": 57
 
 Loopback only, like the data requests. It rewrites `name` (left out: kept), `origin` and `extent` of `site.json`, the table's `width_cm` when `table_width_cm` is given (10 cm to 20 m; it sets the model scale, 1 : `width_m` × 100 / `width_cm`), the table's `height_cm` so its shape follows, and `scene.cell_m` when the ground changed size or `detail` is given (#513; the analysis grid follows the ground, see site.md), then re-bakes the scene for the ground the table now covers, closes every engine stream and sends `site.changed`; surfaces reload. Data brought in stays where it is in the world. Answers `{ "site": <SiteInfo> }`, or 422 `{ "error" }` with the reason: a name over 60 characters, a place off the map, a side under 10 m or over 50 km, or a table whose ground is a raw height grid (`terrain.f32`), which is made for one extent and cannot move (a GeoTIFF can). The setup guide's "Name and place" step uses it.
 
+```
+GET /api/places?q=Järntorget, Göteborg   → { "places": [{ "name": "Järntorget, Haga, Göteborg, Sverige", "short": "Järntorget", "lat": 57.6994, "lon": 11.9529 }] }
+```
+
+Finds a place by its name or address for the new-table page and Name and place (change 1 of the editor redesign): at most five, from OpenStreetMap's Nominatim, asked once per press of Find or Enter as its usage policy asks, with the same `User-Agent` as the Overpass requests. `short` is the place's own name, which a new table takes until the author types one. 502 `{ "error" }` when the service cannot be reached; `MRS_GEOCODER_URL` replaces the service in tests.
+
 ## A picture of the table for Home
 
 ```
