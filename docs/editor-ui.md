@@ -4,6 +4,8 @@ The rulebook for the MR Studio editor: the window where an author builds a table
 
 Agreed with Sanjay on 2026-11-24. Living copy with comments: [UI design logic](https://claude.ai/artifact/5J5nYAajHJxsu6KKKwUVf2). Background and screenshots: [docs/design/journey](design/journey/).
 
+What the things in the list are (data, layers, layer sets, arrangements, labels) and which settings belong to each is decided by [authoring-model.md](authoring-model.md) (agreed 2026-12-05). This rulebook decides where they go in the window; where the two disagree, the authoring model wins and this page is updated.
+
 **In one line:** a PowerPoint shell around a GIS-style layers list, with a Unity-style Rehearse. Every setting has exactly one place where it is edited.
 
 The first test is the user flow: an author should never wonder which of two places is the real one.
