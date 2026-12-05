@@ -263,6 +263,12 @@ pub fn protocol_schema() -> Value {
     let site = generator.subschema_for::<SiteInfo>();
     let layer = generator.subschema_for::<LayerState>();
     let participant = generator.subschema_for::<Participant>();
+    let group = generator.subschema_for::<GroupState>();
+    let top = generator.subschema_for::<Vec<mrs_site::model::TopItem>>();
+    let members = generator.subschema_for::<Vec<mrs_site::model::Member>>();
+    let labels = generator.subschema_for::<Vec<mrs_site::model::Label>>();
+    let library_layer = generator.subschema_for::<mrs_site::model::Layer>();
+    let library_group = generator.subschema_for::<Group>();
     let defs: Map<String, Value> = generator.take_definitions(true).into_iter().collect();
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -276,9 +282,22 @@ pub fn protocol_schema() -> Value {
             "site": site,
             "scene": { "type": "array", "items": { "type": "string" } },
             "layers": { "type": "object", "additionalProperties": layer },
+            "groups": { "type": "object", "additionalProperties": group },
+            "top": top,
+            "base": members.clone(),
+            "at_rest": members,
+            "labels": labels,
+            "library": {
+                "type": "object",
+                "properties": {
+                    "layers": { "type": "object", "additionalProperties": library_layer },
+                    "groups": { "type": "object", "additionalProperties": library_group },
+                },
+                "required": ["layers", "groups"],
+            },
             "participants": { "type": "array", "items": participant },
         },
-        "required": ["protocol", "session", "site", "scene", "layers", "participants"],
+        "required": ["protocol", "session", "site", "scene", "layers", "groups", "top", "base", "at_rest", "labels", "library", "participants"],
         "$defs": defs,
     })
 }

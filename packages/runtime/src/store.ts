@@ -1,10 +1,15 @@
 import { clockAt, clockControl, setSessionSound, setSiteFeeds, setTableTimeZone } from '@mrstudio/sdk';
-import type { Connection, LayerManifest, LayerState, Participant, SessionState, TvConfig, Welcome, DisplayQuality } from '@mrstudio/sdk';
+import type { Connection, GroupState, LayerManifest, LayerState, Participant, SessionState, TvConfig, Welcome, DisplayQuality } from '@mrstudio/sdk';
 
 /** How often a running play head moves a slider or a panel (#373). */
 const CLOCK_TICK_MS = 100;
 
 type LayerListener = (layer: string, state: LayerState, previous: LayerState | undefined) => void;
+type GroupListener = (group: string, state: GroupState, previous: GroupState | undefined) => void;
+
+/** What `state.scene` carries: everything that plays and how the table is arranged (the host's `played()`). */
+export type Played = Pick<SessionState, 'scene' | 'layers' | 'groups' | 'top' | 'base' | 'at_rest' | 'labels' | 'library'>;
+const ARRANGEMENT = ['top', 'base', 'at_rest', 'labels', 'library'] as const;
 
 /** The surface's copy of the session state. It only changes when the host says so. */
 export class Store {
@@ -17,6 +22,7 @@ export class Store {
   private translate: ((manifest: LayerManifest) => LayerManifest) | null = null;
   private translated = new WeakMap<LayerManifest, LayerManifest>();
   private layerListeners = new Set<LayerListener>();
+  private groupListeners = new Set<GroupListener>();
   private participantListeners = new Set<(participants: Participant[]) => void>();
   private sceneListeners = new Set<(scene: string[]) => void>();
   private removedListeners = new Set<(layer: string) => void>();
@@ -37,7 +43,8 @@ export class Store {
     this.surface = welcome.surface;
     this.watching = welcome.watching === true;
     connection.on('state.layer', (p: { layer: string; state: LayerState }) => this.setLayer(p.layer, p.state));
-    connection.on('state.scene', (p: { scene: string[]; layers: Record<string, LayerState> }) => this.setScene(p.scene, p.layers));
+    connection.on('state.group', (p: { id: string; state: GroupState }) => this.setGroup(p.id, p.state));
+    connection.on('state.scene', (p: Played) => this.setScene(p));
     connection.on('state.participants', (p: { participants: Participant[] }) => {
       this.state.participants = p.participants;
       for (const listener of this.participantListeners) listener(p.participants);
@@ -83,15 +90,26 @@ export class Store {
     // After a reconnect or a resync, take the host's state wholesale.
     const replace = (message: Welcome) => {
       this.surface = message.surface ?? this.surface;
-      this.state = { ...message.state, scene: this.state.scene, layers: this.state.layers };
+      this.state = { ...message.state, scene: this.state.scene, layers: this.state.layers, groups: this.state.groups };
       setTableTimeZone(message.state.site?.timezone);
       setSiteFeeds(message.state.site?.feeds);
       this.manifests = message.manifests ?? this.manifests;
-      this.setScene(message.state.scene, message.state.layers);
+      this.setScene(message.state);
       for (const listener of this.participantListeners) listener(this.state.participants);
     };
     connection.on('welcome', (message: Welcome) => message !== welcome && replace(message));
     connection.on('resync', replace);
+  }
+
+  /** The group `id`, or undefined. */
+  group(id: string): GroupState | undefined {
+    return this.state.groups[id];
+  }
+
+  /** Runs when a group opens, closes, moves to another slide or switches a member. */
+  onGroup(listener: GroupListener): () => void {
+    this.groupListeners.add(listener);
+    return () => this.groupListeners.delete(listener);
   }
 
   layer(id: string): LayerState {
@@ -182,7 +200,7 @@ export class Store {
     return () => this.catalogListeners.delete(listener);
   }
 
-  /** Runs after layers were added to, removed from or reordered in the scene. */
+  /** Runs after the table's arrangement changed: layers or groups added, removed or reordered, the controller's list, Base, At rest, labels or the library. */
   onScene(listener: (scene: string[]) => void): () => void {
     this.sceneListeners.add(listener);
     return () => this.sceneListeners.delete(listener);
@@ -209,16 +227,30 @@ export class Store {
     this.participantListeners.add(listener);
   }
 
-  private setScene(scene: string[], layers: Record<string, LayerState>): void {
+  private setScene(played: Played): void {
+    const { scene, layers } = played;
     for (const layer of Object.keys(this.state.layers)) {
       if (layer in layers) continue;
       delete this.state.layers[layer];
       for (const listener of this.removedListeners) listener(layer);
     }
-    const reordered = JSON.stringify(scene) !== JSON.stringify(this.state.scene);
+    const arranged = (state: Partial<Played>) =>
+      JSON.stringify([state.scene, ...ARRANGEMENT.map((k) => state[k]), Object.entries(state.groups ?? {}).map(([id, g]) => [id, g.kind, g.members, g.places, g.settings, g.button])]);
+    const changed = arranged(played) !== arranged(this.state);
     this.state.scene = scene;
+    for (const key of ARRANGEMENT) (this.state as unknown as Record<string, unknown>)[key] = played[key];
+    const groups = played.groups ?? {};
+    for (const id of Object.keys(this.state.groups ?? {})) if (!(id in groups)) delete this.state.groups[id];
+    this.state.groups ??= {};
+    for (const [id, group] of Object.entries(groups)) this.setGroup(id, group);
     for (const layer of scene) this.setLayer(layer, layers[layer]!);
-    if (reordered) for (const listener of this.sceneListeners) listener(scene);
+    if (changed) for (const listener of this.sceneListeners) listener(scene);
+  }
+
+  private setGroup(id: string, state: GroupState): void {
+    const previous = this.state.groups[id];
+    this.state.groups[id] = state;
+    for (const listener of this.groupListeners) listener(id, state, previous);
   }
 
   /**

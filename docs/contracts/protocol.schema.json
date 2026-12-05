@@ -27,6 +27,57 @@
         "$ref": "#/$defs/LayerState"
       }
     },
+    "groups": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/GroupState"
+      }
+    },
+    "top": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TopItem"
+      }
+    },
+    "base": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Member"
+      }
+    },
+    "at_rest": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Member"
+      }
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Label"
+      }
+    },
+    "library": {
+      "type": "object",
+      "properties": {
+        "layers": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Layer"
+          }
+        },
+        "groups": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Group"
+          }
+        }
+      },
+      "required": [
+        "layers",
+        "groups"
+      ]
+    },
     "participants": {
       "type": "array",
       "items": {
@@ -40,6 +91,12 @@
     "site",
     "scene",
     "layers",
+    "groups",
+    "top",
+    "base",
+    "at_rest",
+    "labels",
+    "library",
     "participants"
   ],
   "$defs": {
@@ -1955,6 +2012,536 @@
         "mood",
         "name"
       ]
+    },
+    "GroupState": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/GroupKind"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Its members, by layer or group id, in order."
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Place"
+          },
+          "description": "The settings of each member's place, in the same order."
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Its own settings, as site.json has them (`advance`, `loop`, `shape`, `top`…)."
+        },
+        "button": {
+          "$ref": "#/$defs/LayerButton",
+          "description": "How the controller offers it, from its card and its place in the controller's list."
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The guide's notes about it (#98)."
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The slideshow showing it, for a group inside one."
+        },
+        "top": {
+          "type": "boolean",
+          "description": "It is in the controller's list."
+        },
+        "step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GroupStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A slideshow's place: which member shows and how far Next has gone."
+        },
+        "on": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "A set's supporting members switched on or off live, by id."
+        }
+      },
+      "required": [
+        "kind",
+        "active",
+        "members",
+        "places",
+        "button"
+      ],
+      "description": "One group as the session plays it (docs/contracts/session.md, Groups)."
+    },
+    "GroupKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "set",
+          "description": "A main layer (the first member) with supporting layers drawn under it."
+        },
+        {
+          "type": "string",
+          "const": "reveal",
+          "description": "One or two members; with two, one is shown through the other by a line or a lens."
+        },
+        {
+          "type": "string",
+          "const": "slideshow",
+          "description": "Two or more members, one after another."
+        }
+      ]
+    },
+    "GroupStep": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "own": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OwnSteps"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "playing": {
+          "type": "boolean",
+          "description": "Moving on by itself on its timer."
+        },
+        "titles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The showing member's own steps' names, for the controller's legend."
+        }
+      },
+      "required": [
+        "index",
+        "count",
+        "playing"
+      ],
+      "description": "Where a slideshow is: member `index` of `count` shows, and `own` is how far its own steps have gone."
+    },
+    "OwnSteps": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "index",
+        "count"
+      ]
+    },
+    "TopItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "description": "A layer id or a group id."
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ButtonSide"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For an item with no label: the rail it sits on."
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Kept off the controller and phones without taking it out of the table (#58)."
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "description": "One entry of `top`, the controller's list, in rail order."
+    },
+    "Member": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "description": "A layer id or a group id."
+        },
+        "place": {
+          "$ref": "#/$defs/Place"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "description": "A place in a group, Base or At rest: what it shows, and the settings of the place."
+    },
+    "Label": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ButtonSide"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The rail its buttons sit on. Without it, the controller shares the rails out."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "One entry of `labels` in site.json."
+    },
+    "Layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "package": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The code behind its look: a core layer id (`sunlight`) or a path to a layer package\nin the site (`./layers/ecom`). Without it, the blocks draw it."
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The package's settings, as its layer.json declares them (today's controls' values)."
+        },
+        "draws": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The datasets it draws, by data id. They move and are controlled together."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Datasets it only reads (lookups such as well logs behind tap info), by data id."
+        },
+        "look": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeBlock"
+          },
+          "description": "How each dataset is drawn (2D only). A block's `data` names a data id."
+        },
+        "motion": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeBlock"
+          },
+          "description": "What moves: reveals, pulses, particles, attractors, time."
+        },
+        "interaction": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeBlock"
+          },
+          "description": "What a visitor can do: tap, step, pointer."
+        },
+        "controls": {
+          "type": "array",
+          "items": true,
+          "description": "Controls, as in layer.json; a control's `bind` names the block prop it drives."
+        },
+        "legend": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegendItem"
+          }
+        },
+        "enter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Transition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How it comes onto the table and leaves it."
+        },
+        "attract": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attract"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The effect behind it on the controller's attract loop."
+        },
+        "hide_controls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ids of its controls that the controller and phones do not show. The editor still does."
+        },
+        "covers_map": {
+          "type": "boolean",
+          "description": "It covers the whole table (a picture, a video, an aerial photo): Base hides under it."
+        },
+        "sound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sound"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it plays: its Sound tab (docs/authoring-model.md, Sound)."
+        },
+        "card": {
+          "$ref": "#/$defs/Card"
+        }
+      },
+      "description": "`layers.<id>` in site.json. Its look is made by code (`package`: a core layer or a\nlayer package in the site) or by blocks (`look`, `motion`, `interaction`), never both."
+    },
+    "RecipeBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Names the block so controls and other blocks can refer to it."
+        },
+        "block": {
+          "type": "string",
+          "description": "Which block: `points`, `lines`, `fill`, `raster`, `glow`, `pulse`, `particles`, `tap-info`…"
+        },
+        "data": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The data it draws or reads, by `data[].id`."
+        },
+        "on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For motion and interaction: the look block it acts on."
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "id",
+        "block"
+      ],
+      "description": "One block in a custom layer's recipe. The block names are the SDK's (docs/blocks.md)."
+    },
+    "LegendItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shape": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "description": "One row of a layer's legend on the controller (present.md, Stage)."
+    },
+    "Transition": {
+      "type": "string",
+      "enum": [
+        "cut",
+        "fade"
+      ]
+    },
+    "Attract": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect"
+      ],
+      "description": "The effect behind a layer on the controller's attract loop (present.md, Button)."
+    },
+    "Card": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "An icon name from the editor's set, such as `sun` or `route`.",
+          "pattern": "^[a-z0-9-]{1,40}$"
+        },
+        "credit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Who made what it shows, one line under its name (#659).",
+          "maxLength": 200
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where what it shows comes from, as a slide's source line."
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the guide says about it (#98): the guide's phone and the editor only."
+        },
+        "legend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LegendMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the controller shows its legend (#660). Without it, `auto`."
+        },
+        "info": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InfoBox"
+          },
+          "description": "\"How this works\" (#1024): boxes of a heading and text, such as \"What you are seeing\" or\n\"Built on\". When there are any, they replace the package's own.",
+          "maxItems": 6
+        }
+      },
+      "description": "What people read about a layer or a group. Where the item sits decides how it is used:\nat the top level it is the controller button; inside a slideshow, the slide's title,\ncaption and source; inside a set or reveal, the name on the visitor's switch."
+    },
+    "Group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/GroupKind"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Member"
+          }
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The kind's settings. Slideshow: `advance` (`tap` or `timer`), `loop`, `transition`,\n`transition_s`, `then` (`stop` or `then-next`). Reveal: `shape` (`lens` or `line`),\n`top` (the member shown on top, by ref) and the drawing settings of that shape. Set: none."
+        },
+        "card": {
+          "$ref": "#/$defs/Card"
+        }
+      },
+      "required": [
+        "kind",
+        "members"
+      ],
+      "description": "`groups.<id>` in site.json."
     }
   }
 }
