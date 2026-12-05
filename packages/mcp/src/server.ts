@@ -1897,7 +1897,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     {
       title: 'Start a new table',
       description:
-        'Make a new table: a folder with site.json for a place centred on lat/lon, in a time zone. Give table_width_cm, table_height_cm (cm) and scale, or width_m, height_m with no table yet. fetch brings OpenStreetMap buildings, trees, walking paths or streets and free elevation for the area in the same call (each reported on its own; one that fails leaves the table as it is). Without buildings, sun, wind and rain studies show nothing: fetch them or bring a file in with add_files.',
+        'Make a new table: a folder with site.json for a place centred on lat/lon, in a time zone. Give table_width_cm, table_height_cm and scale (or width_m, height_m). fetch brings OpenStreetMap buildings, trees, walking paths or streets and free elevation for the area in the same call (each reported on its own; one that fails leaves the table as it is). Without buildings, sun, wind and rain studies show nothing: fetch them or bring a file in with add_files.',
       inputSchema: {
         dir: z.string().describe('Folder to make the table in, e.g. "haga"'),
         name: z.string().describe('Name, e.g. "Haga courtyards"'),
@@ -2076,7 +2076,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
    * own and sorted by what it holds, the same guess as the setup guide's one drop. With write,
    * each is brought in as sorted, one target per slot it fills.
    */
-  const addSorted = async (site: string, files: string[], kinds: Record<string, string>, write: boolean, extra: unknown): Promise<Content> => {
+  const addSorted = async (site: string, files: string[], write: boolean, extra: unknown): Promise<Content> => {
     const cli = findCli(catalog);
     if (!cli) return noCli();
     const name = (f: string) => f.split(/[\\/]/).pop() ?? f;
@@ -2088,13 +2088,10 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       }),
     );
     const guesses = sortFiles(files.map((f, i) => ({ name: name(f), look: looks[i] ?? null })));
-    const sorted = files.map((f, i) => {
-      const chosen = (kinds[name(f)] ?? guesses[i]!.kind) as keyof typeof SLOT_WORDS;
-      return { file: f, kind: chosen in SLOT_WORDS ? chosen : guesses[i]!.kind, guessed: guesses[i]!.kind, why: guesses[i]!.why };
-    });
+    const sorted = files.map((f, i) => ({ file: f, kind: guesses[i]!.kind, why: guesses[i]!.why }));
     if (!write) {
       const lines = sorted.map((r) => `${name(r.file)}: ${SLOT_WORDS[r.kind]} (${r.why})`);
-      return reply(`Sorted ${files.length} files. Nothing written; call again with write true to bring them in, with kinds to change a guess.\n${lines.join('\n')}`, { written: false, files: sorted });
+      return reply(`Sorted ${files.length} files. Nothing written; call again with write true to bring them in. A guess that is wrong: bring that file in on its own with file and target.\n${lines.join('\n')}`, { written: false, files: sorted });
     }
     const results: { file: string; kind: string; ok: boolean; text: string }[] = [];
     for (const r of sorted) {
@@ -2118,13 +2115,12 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     'add_files',
     {
       title: 'Bring files into a table',
-      description: `Bring a file into a table, with the editor's own checks. files: several, each sorted by kind (kinds: { name: kind } to change one). kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, streets, walkways) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ as a dataset of the table's library; it never makes a layer (edit_layer does). variant brings known data in as another version (Buildings 2035) beside the one in use. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
+      description: `Bring a file into a table, with the editor's own checks. files: several, sorted by kind. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, streets, walkways) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ as a dataset of the table's library; it never makes a layer (edit_layer does). variant brings known data in as another version (Buildings 2035) beside the one in use. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
       inputSchema: {
         site: SITE,
         kind: z.enum(['data', 'picture', 'video', 'sound']).optional(),
         file: z.string().optional().describe('Path of the file on this computer'),
         files: z.array(z.string()).optional(),
-        kinds: z.record(z.string(), z.string()).optional(),
         target: z.string().optional().describe('For data: buildings, trees, walkways, trips, terrain or data:<name>'),
         source: z.enum(['file', 'osm', 'elevation']).optional(),
         write: z.boolean().optional(),
@@ -2135,8 +2131,8 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         variant: z.string().optional().describe('Known data only: bring it in as another version, such as "2035"'),
       },
     },
-    async ({ site, kind, file, files, kinds, ...rest }, extra) => {
-      if (files?.length) return addSorted(site, files, kinds ?? {}, Boolean(rest.write), extra);
+    async ({ site, kind, file, files, ...rest }, extra) => {
+      if (files?.length) return addSorted(site, files, Boolean(rest.write), extra);
       if (kind === 'picture' || kind === 'video') return inner('add_media', { site, file }, extra);
       if (kind === 'sound') return inner('add_sound', { site, file }, extra);
       if (!rest.target) return fail('Give target: buildings, trees, walkways, trips, terrain or data:<name>.', undefined, { code: 'invalid_params', next: [] });
