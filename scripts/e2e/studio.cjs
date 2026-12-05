@@ -26,42 +26,47 @@ const TILE = Buffer.from(
   'base64',
 );
 
+/** Adds a layer to a site format 4 table's library, first on the controller's list, as `mrstudio convert` writes a layer added last. */
+function addTop(json, id, layer) {
+  json.layers[id] = layer;
+  json.top = [{ ref: id }, ...(json.top ?? [])];
+}
+
 /** The tables a case can start from: a copy of sites/sample with a few changes. */
 const SETUPS = {
   // The controller, the phones and the layers.
   controller(json) {
-    // The slideshow shows two layers of the scene, one after the other (#43).
-    json.layers.find((l) => (l.id ?? l.use) === 'slideshow').steps = {
-      mode: 'manual',
-      loop: true,
-      sequence: [
-        { layer: 'sunlight', params: { hour: 9 }, title: 'Morning shadows', description: 'The square at nine on midsummer morning.', source: 'Sun position: NOAA' },
-        { layer: 'trees', title: 'Street trees' },
-      ],
+    // The slideshow shows two layers, one after the other (#43): a morning sun study of its own, then
+    // the Wind, which is also on the controller (one layer, reused).
+    json.layers['morning-sun'] = {
+      package: 'sunlight',
+      settings: { ...json.layers.sunlight.settings, hour: 9 },
+      card: { name: 'Morning shadows', description: 'The square at nine on midsummer morning.', source: 'Sun position: NOAA' },
     };
+    json.groups.slideshow = { kind: 'slideshow', members: [{ ref: 'morning-sun' }, { ref: 'wind' }], settings: { advance: 'tap', loop: true } };
     // The controller's home loops faster here, and goes home on its own only when a case asks (#74).
     json.tv = { ...(json.tv ?? {}), attract_s: 2, idle_reset_s: 0 };
     // A map of the buildings by use, revealed a use at a time: the controller's legend follows it (#76).
-    json.layers.push({ use: 'mapdata', id: 'uses', active: false, button: { name: 'Building uses' }, params: { dataset: 'buildings', colorBy: 'kind', reveal: true } });
+    addTop(json, 'uses', { package: 'mapdata', settings: { dataset: 'buildings', colorBy: 'kind', reveal: true }, card: { name: 'Building uses' } });
   },
   // The editor's flows (#67): a drawing for the Masterplan frame and a series of columns through time.
   editor(json, site) {
     // A drawing for the Masterplan frame (#405).
     fs.copyFileSync(path.join(kit, 'masterplan.svg'), path.join(site, 'data', 'masterplan.svg'));
-    json.data.masterplan = 'data/masterplan.svg';
+    json.data.masterplan = { source: 'file', path: 'data/masterplan.svg' };
     // A series of columns through time (#408): the sample zones with a population for each fifth year.
     const zones = JSON.parse(fs.readFileSync(path.join(kit, 'zones.geojson'), 'utf8'));
     for (const [i, f] of zones.features.entries()) for (const [k, year] of [2000, 2005, 2010, 2015, 2020].entries()) f.properties[`pop_${year}`] = 1000 + ((i * 7 + k * 13) % 9) * 300;
     fs.writeFileSync(path.join(site, 'data', 'growth.geojson'), JSON.stringify(zones));
-    json.data.growth = 'data/growth.geojson';
+    json.data.growth = { source: 'file', path: 'data/growth.geojson' };
     // A field walk (#961): Rehearse takes back the spots marked during it.
-    json.layers.push({ use: 'fieldwalk', id: 'fieldwalk', active: false });
+    addTop(json, 'fieldwalk', { package: 'fieldwalk' });
   },
   // A layer with a set of buildings (samples/map-stage-example), for panels linked with the table (#788).
   pages(json, site) {
     fs.cpSync(path.join(root, 'samples', 'map-stage-example', 'layers'), path.join(site, 'layers'), { recursive: true });
-    json.data = { ...(json.data ?? {}), buildings: 'data/buildings.geojson' };
-    json.layers.push({ use: './layers/building-uses', id: 'building-uses' });
+    json.data = { ...(json.data ?? {}), buildings: { source: 'file', path: 'data/buildings.geojson' } };
+    addTop(json, 'building-uses', { package: './layers/building-uses' });
   },
 };
 
@@ -166,9 +171,12 @@ const test = base.test.extend({
       code,
       site,
       saved,
-      savedLayers: () => saved().layers,
-      layerIds: () => saved().layers.map((l) => l.id ?? l.use),
-      savedLayer: (id) => saved().layers.find((l) => (l.id ?? l.use) === id),
+      /** The layer library as saved (site format 4), each with its id. */
+      savedLayers: () => Object.entries(saved().layers ?? {}).map(([id, l]) => ({ id, ...l })),
+      layerIds: () => Object.keys(saved().layers ?? {}),
+      savedLayer: (id) => saved().layers?.[id],
+      /** The controller's list as saved: its ids in rail order. */
+      topIds: () => (saved().top ?? []).map((t) => t.ref),
       join: (role, at = port) => joinAt(at, role),
       /** A new page on `address`, with the map tiles answered locally and its errors kept. */
       async open(address, viewport, { goto = true, init } = {}) {

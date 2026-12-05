@@ -1,0 +1,131 @@
+//! Layer: one thing drawn on the table, data + look + motion + interaction
+//! (docs/authoring-model.md, "Layer"). It exists once; groups, Base, At rest and the
+//! controller's list refer to it by id.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::{Attract, InfoBox, LegendItem, LegendMode, RecipeBlock, Transition};
+
+/// `layers.<id>` in site.json. Its look is made by code (`package`: a core layer or a
+/// layer package in the site) or by blocks (`look`, `motion`, `interaction`), never both.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Layer {
+    /// The code behind its look: a core layer id (`sunlight`) or a path to a layer package
+    /// in the site (`./layers/ecom`). Without it, the blocks draw it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    /// The package's settings, as its layer.json declares them (today's controls' values).
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub settings: Map<String, Value>,
+    /// The datasets it draws, by data id. They move and are controlled together.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub draws: Vec<String>,
+    /// Datasets it only reads (lookups such as well logs behind tap info), by data id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<String>,
+    /// How each dataset is drawn (2D only). A block's `data` names a data id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub look: Vec<RecipeBlock>,
+    /// What moves: reveals, pulses, particles, attractors, time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub motion: Vec<RecipeBlock>,
+    /// What a visitor can do: tap, step, pointer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub interaction: Vec<RecipeBlock>,
+    /// Controls, as in layer.json; a control's `bind` names the block prop it drives.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub legend: Vec<LegendItem>,
+    /// How it comes onto the table and leaves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enter: Option<Transition>,
+    /// The effect behind it on the controller's attract loop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attract: Option<Attract>,
+    /// Ids of its controls that the controller and phones do not show. The editor still does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hide_controls: Vec<String>,
+    /// It covers the whole table (a picture, a video, an aerial photo): Base hides under it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub covers_map: bool,
+    #[serde(default, skip_serializing_if = "Card::is_empty")]
+    pub card: Card,
+}
+
+/// What people read about a layer or a group. Where the item sits decides how it is used:
+/// at the top level it is the controller button; inside a slideshow, the slide's title,
+/// caption and source; inside a set or reveal, the name on the visitor's switch.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Card {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 80))]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// An icon name from the editor's set, such as `sun` or `route`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = r"^[a-z0-9-]{1,40}$"))]
+    pub icon: Option<String>,
+    /// Who made what it shows, one line under its name (#659).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 200))]
+    pub credit: Option<String>,
+    /// Where what it shows comes from, as a slide's source line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// What the guide says about it (#98): the guide's phone and the editor only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    /// How the controller shows its legend (#660). Without it, `auto`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legend: Option<LegendMode>,
+    /// "How this works" (#1024): boxes of a heading and text, such as "What you are seeing" or
+    /// "Built on". When there are any, they replace the package's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 6))]
+    pub info: Vec<InfoBox>,
+}
+
+impl Card {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// What is wrong with it, in the author's terms.
+    pub const MAX_NAME: usize = 80;
+    pub const MAX_CREDIT: usize = 200;
+
+    pub fn problem(&self) -> Option<String> {
+        let length = |text: &Option<String>| text.as_deref().map_or(0, |t| t.chars().count());
+        if self.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
+            return Some("a name cannot be blank".into());
+        }
+        if length(&self.name) > Self::MAX_NAME {
+            return Some(format!("a name is at most {} characters", Self::MAX_NAME));
+        }
+        if length(&self.credit) > Self::MAX_CREDIT {
+            return Some(format!("a credit line is at most {} characters", Self::MAX_CREDIT));
+        }
+        if self.icon.as_deref().is_some_and(|icon| !crate::is_instance_id(icon)) {
+            return Some("an icon is a name in lowercase letters, digits and dashes".into());
+        }
+        None
+    }
+}
+
+impl Layer {
+    /// Whether blocks draw it rather than a package.
+    pub fn is_blocks(&self) -> bool {
+        self.package.is_none()
+    }
+
+    /// The data ids its blocks name, in order, drawn first.
+    pub fn data_ids(&self) -> impl Iterator<Item = &String> {
+        self.draws.iter().chain(&self.inputs)
+    }
+}

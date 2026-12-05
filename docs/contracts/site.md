@@ -16,7 +16,7 @@ sites/<id>/
 
 ```jsonc
 {
-  "format": 3,
+  "format": 4,
   "id": "sample",
   "name": "Sample district",
   "origin": { "lon": 11.9778, "lat": 57.6884 },   // centre of the table area, WGS84
@@ -39,41 +39,42 @@ sites/<id>/
     "surfaces":  [ { "data": "roads" }, { "path": "data/nmd.tif", "classes": "nmd" },   // optional: what covers the ground
                    { "data": "soil", "classes": "soil" }, { "data": "fieldwalk", "classes": "kind" } ]   // and the soil under it
   },
-  "data": {                                        // optional, named datasets for layers
-    "roads": "data/roads.geojson",
-    "transit": "data/transit.geojson"
-  },
   "basemap": { "background": "#0b0e14", "style": null },
-  "data": {                                           // named datasets for layers (optional)
-    "walkways": "data/walkways.geojson",
-    "trips": "data/trips.json"
+  "data": {                                        // the data library: material, never drawn by itself
+    "roads":    { "source": "file", "path": "data/roads.geojson" },
+    "walkways": { "source": "file", "path": "data/walkways.geojson" },
+    "aerial-1960": { "source": "service", "wms": { "url": "https://example.org/wms", "layers": "ortho_1960" } }
   },
-  "layers": [                                      // the scene, bottom first
-    { "use": "basemap", "id": "basemap", "active": true },
-    { "use": "cars", "id": "cars", "active": true },
-    { "use": "sunlight", "id": "sun-study", "params": { "hour": 15 },
-      "button": { "name": "Sun study", "group": "Simulations", "order": 1 },
-      "items": [ { "use": "transit", "id": "sun-transit" } ] },      // shown only while the sun study is open
-    { "use": "cars", "id": "rush-hour", "params": { "density": 30 } },
-    { "use": "custom:heat-walk", "id": "heat-walk" },
-    { "use": "slideshow", "id": "tour",
-      "items": [ { "use": "custom:aerial-1960", "id": "aerial-1960" } ],
-      "steps": { "mode": "manual", "loop": true, "sequence": [
-        { "layer": "aerial-1960", "transition": "fade", "title": "Campus in 1960" },
-        { "layer": "sun-study", "params": { "hour": 9 }, "title": "Morning sun" },
-        { "layer": "heat-walk", "next": "then-next" }
-      ] } },
-    { "use": "./layers/artwork", "id": "artwork" }
-  ],
-  "custom": {                                      // custom layers saved in this site (optional)
-    "heat-walk": { "name": "Heat walk", "icon": "route",
-      "data": [ { "id": "paths", "dataset": "walkways" } ],
-      "look": [ { "id": "lines", "block": "lines", "data": "paths", "props": { "color": "#ff8800", "width": 3 } } ],
+  "layers": {                                      // the layer library, by id
+    "basemap":   { "package": "basemap" },
+    "cars":      { "package": "cars" },
+    "sun-study": { "package": "sunlight", "settings": { "hour": 15 }, "card": { "name": "Sun study" } },
+    "transit":   { "package": "transit" },
+    "heat-walk": { "card": { "name": "Heat walk", "icon": "route" }, "draws": ["walkways"],      // drawn by blocks
+      "look":   [ { "id": "lines", "block": "lines", "data": "walkways", "props": { "color": "#ff8800", "width": 3 } } ],
       "motion": [ { "id": "glow", "block": "glow", "on": "lines" } ] },
-    "aerial-1960": { "name": "Aerial photo 1960", "category": "media",
-      "data": [ { "id": "photo", "wms": { "url": "https://example.org/wms", "layers": "ortho_1960" } } ],
-      "look": [ { "id": "photo", "block": "raster", "data": "photo" } ] }
+    "aerial":    { "card": { "name": "Campus in 1960" }, "draws": ["aerial-1960"],
+      "look": [ { "id": "photo", "block": "raster", "data": "aerial-1960" } ] },
+    "artwork":   { "package": "./layers/artwork" }
   },
+  "groups": {                                      // layers shown together
+    "sun-and-transit": { "kind": "set", "members": [ { "ref": "sun-study" }, { "ref": "transit" } ],
+                         "card": { "name": "Sun study" } },
+    "tour": { "kind": "slideshow", "settings": { "advance": "tap", "loop": true },
+              "members": [ { "ref": "aerial", "place": { "transition": "fade" } },
+                           { "ref": "sun-and-transit" },
+                           { "ref": "heat-walk", "place": { "then": "then-next" } } ],
+              "card": { "name": "Tour" } }
+  },
+  "base":    [ { "ref": "basemap" } ],             // always under everything
+  "at_rest": [ { "ref": "cars" } ],                // the map's life; steps aside while something is open
+  "labels":  [ { "name": "Simulations", "side": "left" } ],
+  "top": [                                         // the controller's list, in rail order
+    { "ref": "sun-and-transit", "labels": ["Simulations"] },
+    { "ref": "heat-walk", "labels": ["Simulations"] },
+    { "ref": "tour", "side": "right" },
+    { "ref": "artwork", "side": "right" }
+  ],
   "tv": { "layout": "default" },
   "branding": { "title": "MR Studio", "logo": null, "welcome": "Choose a layer to bring it to the table." }
 }
@@ -81,18 +82,12 @@ sites/<id>/
 
 Rules:
 
-- `format` is the contract version, a whole number. A site with an older format is upgraded when it is opened: the app and `mrstudio migrate` rewrite `site.json` and keep the original as `site.format-<n>.json`; anything else that reads a site (`Site::load`) upgrades it in memory. A site with a newer format than the app knows is refused with a message that says to update the app. Every format change adds one step to `mrs-site`'s `migrate` module, which is the only place that knows about older formats.
-  - Format 2: the base map is a layer. Format 1 drew ground, streets and footprints under every layer by itself; the upgrade puts `{ "use": "basemap", "active": true }` first in `layers` unless the site already lists it.
-  - Format 3: every entry in `layers` has an `id`, and layers can hold `items`, sequences have `steps`, custom layers are saved under `custom`, buttons have `group` and `order`, and the table has `ribbons`. The upgrade writes into each entry the id format 2 gave it implicitly (the layer's id, or the folder name of a site layer), so the session and the editor keep calling every layer what they called it before. Nothing else changes.
+- `format` is the contract version, a whole number, and is `4`. MR Studio reads format 4 only. A table in an older format (1 to 3) is refused, with a message that names the converter: `mrstudio convert <table folder>` rewrites `site.json` once and keeps the original beside it as `site.format-<n>.json` (`mrs_site::convert`, the only code that knows older formats). The converter prints a line for each thing it changed, such as a button name that became a layer's card. A site with a newer format than the app knows is refused with a message that says to update the app.
 - `extent` is the table area: a `width_m` by `height_m` rectangle centred on `origin`, rotated by `rotation_deg`. Its aspect ratio should match the table's.
 - The scene grid covers exactly the extent with `cell_m` cells, so `width = round(width_m / cell_m)`.
 - `cell_m` follows the ground (#513): a table made or resized in the app gets the cell that keeps the grid near two million cells (1 m up to 2 km², then whole metres: 3 m for 4 × 2.4 km, 6 m for 10 × 6 km). **Analysis detail** in Table size and place chooses Fine (half the cell, about four times the work), Normal or Coarse (twice the cell), and the choice is kept when the ground changes size. A cell written by hand stays until then. A grid above 64 million cells is refused.
 - Paths are relative to the site folder and may not leave it.
-- `layers[].use` is a core layer id, a relative path to a site-only layer package, or `custom:<id>` for a custom layer saved under `custom`. `params` override the layer's defaults and `active` turns it on at start.
-- `layers[].id` names an entry: lowercase letters, digits and dashes, up to 40. It is required, and unique across the whole scene, items included. Items, steps, the session's state and the editor all refer to an entry by it. New entries get the layer's id, then `-2`, `-3`… when that is taken.
-- `layers[].button` is how the layer is offered on the controller: `{ "name", "description", "icon", "side", "group", "order", "hidden", "credit", "legend", "info" }`, all optional. `name` (up to 40 characters) and `description` (up to 200) replace the layer package's own words, `icon` is an icon name in lowercase letters, digits and dashes, `side` is `"left"` or `"right"`, `group` (up to 40 characters) puts it in a named group of its rail, `order` (a number, lower first) places it there, `hidden: true` keeps the button off the controller and phones while the layer stays in the table (the editor's eye on a layer row), `credit` (up to 200 characters) is a line under the layer's words on the controller naming who made what it shows, such as an artwork's artists (#659), and `legend` is how much of the layer's legend the controller shows (#660): `"auto"` (the default: every row, smaller and in columns when it would make the centre scroll), `"full"`, `"compact"` or `"off"`. `info` (#1024) is the layer's **How this works** written for this table: up to 6 boxes `{ "title", "text" }`, a heading of up to 60 characters (the editor offers What you are seeing, How it is worked out, Built on, Data and Credits) and up to 1200 characters of Markdown (paragraphs, `-` and `1.` lists, an indented line continuing an item, `**bold**`, `*italic*`, `[words](https://…)`; bare links and `doi:10.…` become links; never HTML). When there are any they replace the layer's own `about.seeing`, `method` and `references` ([layer.md](layer.md)); the editor sets them in the layer's Format pane › How this works. The map never shows these; they are for the controller and phones. How the controller uses them is in [present.md](present.md).
-- `layers[].items` and `layers[].steps`: see [Layers, items and sequences](#layers-items-and-sequences).
-- `custom`: see [Custom layers](#custom-layers).
+- `data`, `layers`, `groups`, `base`, `at_rest`, `top` and `labels` are the table's content, in the words of the [authoring model](../authoring-model.md): see [The library and where things sit](#the-library-and-where-things-sit).
 - `timezone` (IANA, such as `Europe/Stockholm`) is the zone the table's clock and data are read in. A time in a data file or feed without its own zone (`2026-12-05 19:00`, `lör 5 dec kl 19.30`) is that wall-clock time at the table, summer time included, on every computer that shows the table (#823; the SDK's `readTime`).
 - `branding` is what the controller says about the table: `title` (up to 80 characters; the table's `name` without it), `logo` (a picture inside the site folder, shown above the title on the controller's welcome screen and beside it on phones; Table settings picks it from the table's media) and `welcome`, the line under the title on the controller's home screen (up to 160; a default sentence without it). With `name` and `timezone` these are the table settings the editor changes through `site.table` (session.md, "Settings: this computer or this table"). Nothing in site.json belongs to the computer: screens, colour, keys and outside sources are app settings. `branding.languages` lists the languages visitors can switch between (#80), the first the table starts in: `["en", "sv"]`, or `["sv", "en"]` to start in Swedish; with one or none there is no switch. `branding.translations` holds the table's own words in other languages, by language and then by the English text: `{ "sv": { "Sample district": "Exempelstadsdelen" } }`. The editor lists them under Table settings, Languages for visitors.
 - `data_licences` (#731, optional) says where the table's data came from and on what terms: a list of `{ "files", "source", "licence", "attribution", "share", "note" }`. `files` are site-relative paths, and one ending in `/` or `*` covers a folder. `share` is `"open"`, `"attribution"` or `"restricted"`, and when it is left out it is worked out from the licence (ODbL and CC BY need attribution, CC0 is open, FUK is restricted). A GeoJSON file can say the same in a top-level `source` object (`{ "name", "licence", "attribution" }`), which Add data writes for OpenStreetMap. An entry here wins. Attribution lines go to the controller's Credits page (`SiteInfo.attributions`). Export and Share by email warn before a table holding restricted data leaves the computer. See [licensing.md](../licensing.md).
@@ -103,7 +98,7 @@ Rules:
 - `table.intro_length` is how long the opening lasts (#775): `"short"`, `"normal"` (the default) or `"long"`, a 3.3, 5.5 or 8 s build (#816). See [present.md](present.md), Opening.
 - `table.intro_sound` is the opening's music (#784): `"reveal"` (the default), `"bloom"` or `"sunrise"`, made live on the table's speakers at the `display.sounds` volume. See [present.md](present.md), Opening.
 - `table.ribbons` says what the projector's blank space around the model shows, per side (`top`, `bottom`, `left`, `right`): `"off"`, `"auto"` (use the free band when there is one) or `{ "cm": 9 }`. See [present.md](present.md), Ribbon.
-- `data` maps a dataset name to a file in the site. Layers ask for datasets by name (`requires.data` in `layer.json`), never by path. The scene's `buildings`, `trees` and `terrain` are always available under those names. Names the core layers read: `roads` (LineStrings; optional `width` in metres and `kind`), `transit` (see `packages/layers/transit/README.md`), `slideshow` (see `packages/layers/slideshow/README.md`).
+- `data` is the data library, by id: `{ "source", "path" | "feed" | "wms" | "tiles", "name", "known", "credit", "licence" }`. `source` is `file` (a `path` in the site), `feed` (a web feed, see [Feeds](#feeds)), `service` (a `wms` map or an XYZ `tiles` template), `visitors` or `analysis`. Layers ask for data by id (`requires.data` in `layer.json`, `draws` in a layer drawn by blocks), never by path. The scene's `buildings`, `trees` and `terrain` are always available under those ids. Ids the core layers read: `roads` (LineStrings; optional `width` in metres and `kind`), `transit` (see `packages/layers/transit/README.md`), `slideshow` (see `packages/layers/slideshow/README.md`).
 - `terrain` is one of two things, told apart by the file extension:
   - Raw little-endian f32 elevations covering the extent, row-major with row 0 at the top, at any resolution. Needs `width` and `height`.
   - A GeoTIFF (`.tif`, `.tiff`): `{ "path": "data/terrain.tif" }`. It is placed by its own georeference, so it may be larger than the extent and on a national grid. Add `"crs": "EPSG:3006"` when the file does not name its coordinate system. See [Terrain from a GeoTIFF](#terrain-from-a-geotiff).
@@ -119,10 +114,9 @@ Rules:
 - `terrain.flatten_buildings` (#344, default `false`) is for a terrain that has the buildings raised in it (a surface model). The bake sets the ground under each footprint, and about 2 m around it, to the nearest ground beside it, so buildings stand on the ground instead of being part of it. Add data offers it when it sees raised footprints.
 - `mesh` is a 3D model of the top surface, for sites whose footprints have no heights. See [Buildings from a mesh](#buildings-from-a-mesh).
 - `buildings.extrude` (default `true`) says whether the footprints are raised into the scene. Set it to `false` when a mesh gives the buildings their shape; the footprints are then only drawn on the table.
-- `layers[].hide` lists ids of the layer's controls that the controller and phones leave out, for example `["opacity", "detail"]`. The control keeps its value, and the editor and the developer page still show it.
 - `display` says how the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best" }`. `good` is the default; `draft` keeps a slow computer smooth, and `best` gives a strong one finer fields and softer edges. `sounds` (#703) is the volume of the table's interface sounds, 0 to 1 (0.35 when missing, 0 for none): a soft tap when a layer button is pressed and the opening's music when the table opens (`table.intro_sound`, #784). Only the table's speakers play them, and the controller's sound switch silences them. The editor sets both on the Display tab.
 - `tv` holds the TV's settings: which side the layer buttons default to, the site's theme, and optional hand-made dashboard pages. Its shape and rules are in [dashboard.md](dashboard.md). The host passes it to surfaces as written.
-- **Credits** (#755): the people who made a table are in `tv.about.credits` (`{ role, name, note }`, such as `{ "role": "Design", "name": "…" }`), with `tv.about.title` and `text`; the editor sets them under Design › Welcome and languages › Credits. Its data's sources and licences are `data_licences` (below), which give the controller its data credit lines. A layer's own credit, such as an artwork's artist, is that layer's `button.credit`, set in its Format pane and shown only with that layer. Both travel with the `.mrstable` and show only on the table's controller: the app's About window names MR Studio's own credits and never a table's or a layer's.
+- **Credits** (#755): the people who made a table are in `tv.about.credits` (`{ role, name, note }`, such as `{ "role": "Design", "name": "…" }`), with `tv.about.title` and `text`; the editor sets them under Design › Welcome and languages › Credits. Its data's sources and licences are `data_licences` (below), which give the controller its data credit lines. A layer's own credit, such as an artwork's artist, is that layer's `card.credit`, set in its Format pane and shown only with that layer. Both travel with the `.mrstable` and show only on the table's controller: the app's About window names MR Studio's own credits and never a table's or a layer's.
 - Unknown keys are an error, so a typo is caught by `mrstudio validate` rather than silently ignored.
 - Vector data is GeoJSON in WGS84 (CRS84). Site prep reprojects from national grids.
 - Nothing in `site.json` is a secret. Credentials for services live in the app's own config.
@@ -145,51 +139,58 @@ The MCP server checks a site against the same schema, then adds the rules a sche
 - A newer table that this app can read may still use a layer or a setting from later. The app says so once, with the version, and offers **Open anyway**; `mrstudio dev` and `mrstudio validate` write the same note and carry on.
 - A site layer says what it needs in its own `layer.json` (`requires.app`, see layer.md). One built for a newer app is listed without its code and reports through layer health that it needs that version; the rest of the table shows.
 
-## Layers, items and sequences
+## The library and where things sit
 
-A layer is data plus animation plus interaction. In the scene, an entry of `layers` is an **instance**: it points at a **definition** with `use` and gives it an id, params, a button and a start state. Three kinds of definition exist:
+The table's content follows the [authoring model](../authoring-model.md): **data** is material in a library and is never drawn by itself; a **layer** draws data and is controlled as one thing; a **group** shows layers together; **places** say where an item sits; **labels** only sort buttons. One layer is reused, never copied: an item in two places is the same item, and a change to it shows in both.
 
-| `use` | Definition | Where it lives |
+**Layers** (`layers`) is the layer library, by id (lowercase letters, digits and dashes, up to 40, unique across layers and groups). A layer is one of two things:
+
+| A layer with | Draws | Example |
 | --- | --- | --- |
-| `sunlight` | A core layer: a package with code | The app |
-| `./layers/artwork` | A site-only layer package | The site folder |
-| `custom:heat-walk` | A custom layer: a recipe of blocks, no code. A look may add worked-out `columns` and a `where` rule ([expressions.md](expressions.md), #669) | `custom` in this site.json |
+| `package` | A core layer (`sunlight`) or a site-only layer package (`./layers/artwork`), with code | `{ "package": "sunlight", "settings": { "hour": 15 } }` |
+| `draws` and blocks | The data ids in `draws`, through `look`, `motion` and `interaction` blocks, with no code | see [Layers drawn by blocks](#layers-drawn-by-blocks) |
 
-A template in the New layer gallery (#59) is not a definition. Adding one writes an ordinary instance with the template's params and button, and nothing refers back to the template.
+Every layer may have:
 
-**Items.** A layer can hold `items`: instances that belong to it, such as public transport, traffic or trees inside a sun study, or a data visual on a slide. An item has `use`, `id`, `params`, `hide`, `active` and, inside an X-ray glass or a Reveal line, `stack` (#606: `1` the surface, shown around the glass or on the far side of the line; `2`, the default, underneath, shown through it), and nothing else: no button, no items and no steps of its own. It is drawn right on top of its layer, in list order. It shows only while its layer is open: when the layer turns on, each item whose `active` is true (the default) turns on with it, and when the layer turns off, all its items do. An item visitors steer (a layer whose layer.json says `reveals`, such as a Magnifier glass or a Reveal line) also brings its picture and controls to the controller, in place of the layer's own picture (#658). The map at rest is the layers with no button at the top level of the scene: those of category `base` and `ambient`, and any other layer that starts on (`active: true`) and has no `button`, such as a Map data layer colouring the streets (#204). So a table can have public transport at rest and another copy inside one layer. A layer at rest is not on the controller's rails. While a button layer is open, the table pauses the map at rest's life (every layer at rest except the base map) and starts it again when the layer closes, as the Chalmers demo's Street Life gave way to an open layer (#303). Layers with `hidesAtRest` (the slideshow, Picture or video) pause the base map too. Tools kept alongside (`alongside`, such as Sketch) do not count as open layers. The host's state does not change: the editor still shows those layers as on, and a layer that wants some of that life carries it as items.
+- `settings`: control id to value, overriding the package's defaults, checked against its controls.
+- `card`: how the layer presents itself on the controller, as its button or as a slide's caption: `{ "name", "description", "icon", "credit", "source", "notes", "legend", "info" }`, all optional. `name` (up to 80 characters) and `description` (up to 200) replace the package's own words; `icon` is an icon name in lowercase letters, digits and dashes; `credit` (up to 200 characters) is a line naming who made what it shows, such as an artwork's artists (#659); `source` is a slide's source line; `notes` are the guide's words, shown on the guide's phone (`/guide`) and in the editor, never on the table or the controller (#98); `legend` is how much of the legend the controller shows (#660): `"auto"` (the default: every row, smaller and in columns when it would make the centre scroll), `"full"`, `"compact"` or `"off"`. `info` (#1024) is the layer's **How this works** written for this table: up to 6 boxes `{ "title", "text" }`, a heading of up to 60 characters (the editor offers What you are seeing, How it is worked out, Built on, Data and Credits) and up to 1200 characters of Markdown (paragraphs, `-` and `1.` lists, an indented line continuing an item, `**bold**`, `*italic*`, `[words](https://…)`; bare links and `doi:10.…` become links; never HTML). When there are any they replace the layer's own `about.seeing`, `method` and `references` ([layer.md](layer.md)). The map never shows a card; it is for the controller and phones ([present.md](present.md)).
+- `hide_controls`: ids of its controls that the controller and phones leave out, such as `["opacity", "detail"]`. The control keeps its value, and the editor and the developer page still show it.
+- `covers_map`: `true` for a layer that covers the whole map (a picture or video laid over the table), so the base map steps aside while it shows.
 
-**Steps.** `steps` says how Next moves through a layer: `mode` (`"manual"` or `"timed"`), `loop` (after the last step, back to the first) and `reveal` (once a step's sub-steps are done, Next `"stop"`s or moves on: `"then-next"`). See [present.md](present.md), Steps.
+**Groups** (`groups`) show layers together, by id. Each has a `kind`, its `members` in order (`{ "ref", "place" }`, a layer or group id), `settings` and a `card`:
 
-**Sequences.** A layer whose layer.json says `"sequence": true` (the slideshow) may have `steps.sequence`: a list of steps, each showing another instance by id. A step shows either a layer of the scene, which keeps its own button and can still be opened on its own, or one of the sequence's own items, which exists only inside the sequence (a WMS map or a GeoJSON file made into a custom layer for one slide). A step shows one layer: never the sequence itself, another sequence, or another layer's item. Each step may have:
+| `kind` | Shows | Order means | Settings | A member's `place` |
+| --- | --- | --- | --- | --- |
+| `set` | a main layer (the first) with the others shown under it live, such as trees under the wind. Layers only | drawing order | none | `on` (starts on, default true), `opacity` |
+| `reveal` | 1 or 2 members through a lens or across a line, over the live table | top and bottom | `shape` (`lens` or `line`), `top` (the member on top) and the lens or line's own settings | none |
+| `slideshow` | members one at a time with Next | slide order | `advance` (`tap` or `timer`), `loop`, `transition` (`cut`, `fade` or `dip`), `transition_s`, `then` (`stop` or `then-next`) | `seconds`, `transition`, `transition_s`, `then` |
 
-| Key | Meaning |
-| --- | --- |
-| `layer` | The instance id it shows. Required |
-| `params` | Params the layer takes for this step only, checked against its controls, such as another hour of the day |
-| `duration_s` | How long the step stays in timed mode |
-| `transition`, `transition_s` | How the step comes in: `"cut"`, `"fade"` (a cross-fade) or `"dip"` (the old step fades out to the empty map, then this one fades in), and how many seconds that takes (0 to 10). Unset, the sequence's own `steps.transition` and `steps.transition_s` apply, and without those a 0.7 s fade |
-| `next` | This step's own `reveal` |
-| `title`, `description`, `source` | For the controller's info strip (up to 80, 300 and 200 characters). The table never shows them |
-| `notes` | The presenter's notes for the step (#98): shown on the guide's phone (`/guide`) and in the editor, never on the table or the controller |
+A slideshow may show layers and sets and reveals, never another slideshow. A group never holds itself. A slide's title, caption, source and notes are its member's card, so the same layer reads the same on its button and on its slide; for different words or settings on a slide, make a second layer. The slide going out stays on the table until the slide coming in has started (its data loaded), so a slow web map never leaves the table empty; then both run the transition together. **Pictures and video** (#197) are slides too: a `media` layer whose `file` is a picture (PNG, JPEG, WebP, GIF) or a video (MP4, WebM) inside the site, usually under `data/media/`, laid over the whole table with `fit` (`stretch`, `contain`, `cover`), `rotation` (`"0"`, `"90"`, `"180"`, `"270"`) and `opacity`. A video plays from the start while its slide is on show.
 
-Removing a layer from the scene also removes the steps that showed it.
+**Places** say where an item sits. An item may sit in more than one (one item, reused), and each place lists `{ "ref" }` entries:
 
-The step going out stays on the table until the step coming in has started (its data loaded), so a slow web map never leaves the table empty; then both run the transition together.
+- `base`: layers always under everything, such as the base map. Members may have `place.on`.
+- `at_rest`: the map's life when nothing is open, such as traffic and street life. Layers only. While a layer or group from the controller is open, the table pauses the map at rest (#303), and layers that cover the map pause the base map too. Members may have `place.on`.
+- `top`: the controller's list, in rail order. An entry has `labels` (names from `labels`), `side` (`"left"` or `"right"`, for an item with no label) and `hidden` (`true` keeps the button off the controller and phones while the item stays in the table: the editor's eye on a row).
+- A group's `members`.
 
-**Pictures and video** (#197) are steps too: a `media` item whose `file` is a picture (PNG, JPEG, WebP, GIF) or a video (MP4, WebM) inside the site, usually under `data/media/` where the editor keeps the files it is given. It is laid over the whole table with `fit` (`stretch`, `contain`, `cover`), `rotation` (`"0"`, `"90"`, `"180"`, `"270"`) and `opacity`. A video plays from the start while its step is on show.
+The table draws Base first, then At rest, then the controller's list in order. An item that sits nowhere stays in the library and is not drawn.
 
-## Custom layers
+**Labels** (`labels`) are the names that sort the controller's buttons: `{ "name", "side" }` (up to 40 characters; `side` puts its buttons on that rail, else the controller shares the rails out). A label never changes how anything plays.
 
-`custom` holds the custom layers this site has saved, by id (lowercase letters, digits and dashes, and not the id of a core layer). The layer editor (#38) writes them and the MCP server can too. A custom layer is a recipe the runtime draws without code of its own, and it is offered in the New layer gallery next to the core layers. They live in the site, so a table folder carries everything it shows; a library of custom layers shared between tables (#73) copies one into a site when it is used.
+A template in the New layer gallery (#59) is not a definition. Adding one writes an ordinary layer with the template's settings and card, and nothing refers back to the template.
+
+## Layers drawn by blocks
+
+A layer with `draws` and no `package` is drawn by blocks: a recipe the runtime draws without code of its own. The layer editor (#38) and the MCP server write them, and they live in the site, so a table folder carries everything it shows.
 
 ```jsonc
 "heat-walk": {
-  "name": "Heat walk", "description": "…", "icon": "route", "category": "analysis",
-  "data":        [ { "id": "paths", "dataset": "walkways" } ],
-  "look":        [ { "id": "lines", "block": "lines", "data": "paths", "props": { "color": "#ff8800", "width": 3 } } ],
+  "card": { "name": "Heat walk", "description": "…", "icon": "route" },
+  "draws":       [ "walkways" ],
+  "look":        [ { "id": "lines", "block": "lines", "data": "walkways", "props": { "color": "#ff8800", "width": 3 } } ],
   "motion":      [ { "id": "glow", "block": "glow", "on": "lines", "props": { "pulse_s": 2 } } ],
-  "interaction": [ { "id": "tap", "block": "tap-info", "data": "paths" } ],
+  "interaction": [ { "id": "tap", "block": "tap-info", "data": "walkways" } ],
   "enter": "fade",
   "controls": [ { "id": "width", "type": "range", "label": "Width", "min": 1, "max": 8, "step": 1, "default": 3, "bind": "look.lines.width" } ],
   "legend": [ { "id": "hot", "label": "Hottest stretch", "color": "#ff4400", "shape": "line" } ],
@@ -197,9 +198,8 @@ The step going out stays on the table until the step coming in has started (its 
 }
 ```
 
-- `name` (1 to 40 characters) is required; `description`, `icon` and `category` are as in layer.json.
-- `data` lists what it shows. Each entry has an `id` and exactly one source: `dataset` (a named dataset of the site), `path` (a file in the site folder: GeoJSON, GeoTIFF, CSV points, an image or a video), `wms` (`{ "url", "layers", "styles"?, "format"?, "source"? }`) or `tiles` (an XYZ URL with `{z}`, `{x}` and `{y}`). A service that needs a sign-in names it with `source`, from the app's Sources manager (#41); no secret goes in the site.
-- `look`, `motion` and `interaction` are lists of blocks, in the editor's order: data, then look, motion and interaction. Each block has an `id` (unique in the layer), the `block` name from [docs/blocks.md](../blocks.md), the `data` it reads, for motion and interaction the look block it acts `on`, and its `props`. The table is 2D: there is no extrusion or 3D camera, so height and value are drawn as colour, outline, glow or pulse.
+- `draws` lists the data ids it draws, from the data library: they move and are controlled together. `inputs` lists data it only reads, such as a lookup behind tap info. A service that needs a sign-in names it in the data entry's `source` field of `wms`, from the app's Sources manager (#41); no secret goes in the site.
+- `look`, `motion` and `interaction` are lists of blocks, in the editor's order: look, motion and interaction. Each block has an `id` (unique in the layer), the `block` name from [docs/blocks.md](../blocks.md), the `data` id it reads, for motion and interaction the look block it acts `on`, and its `props`. A look may add worked-out `columns` and a `where` rule ([expressions.md](expressions.md), #669). The table is 2D: there is no extrusion or 3D camera, so height and value are drawn as colour, outline, glow or pulse.
 - `enter` is how it comes onto the table (`"cut"` or `"fade"`).
 - `controls` are written as in layer.json. A control's `bind` names what it drives: `look.<block id>.<prop>` sets a block prop, and `filter.<look id>.<column>` shows only some features of that look (#38): a select keeps the features whose column equals its value (an empty value or `All` keeps every one), a range keeps those whose number is at least its value.
 - An interaction block `tap-info` (#38) makes the look's features things a visitor can pick on the table, and lists them on the controller: `props` are `label` (what the set is called), `name` (the column that names one) and `facts` (columns shown on the controller for the picked one, each a column name or `{ column, label, unit, scale }` for its own words, #410). The host turns it into the manifest's `entities` (layer.md); without a name column a feature is called by its place in the file (key `#`). A `log` prop (#602) adds a column of layers under the picked one, read from another dataset of the layer (a well's or a borehole's soil and rock): `{ "data": "<data id>", "key": "<log column holding the picked one's key>", "from": "<top depth column>", "to": "<bottom depth column>", "material": "<column>", "note"?: "<column>", "unit"?: "m", "title"?: "Layers" }`. The tap-info's own `key` names the column of the tapped data that the log's `key` matches. The controller draws the layers top down, coloured by material (clay, sand, rock, fill… in Swedish or English).
@@ -207,9 +207,9 @@ The step going out stays on the table until the step coming in has started (its 
 - A look's `color_by` may give `classes: "custom"` with `stops` (its own class edges, in order) and `mid` (the middle value a diverging ramp is centred on) (#94).
 - `legend` and `attract` are the controller's, as in [present.md](present.md).
 
-The host offers each custom layer to surfaces as a layer manifest with the recipe under `custom`, and the runtime's recipe player (`packages/runtime/src/recipe-player.ts`) draws it. The editor's layer builder writes recipes with `custom.save` (session.md).
+Until the group player lands (#1028), the host plays a format 4 table through `mrs_site::expand`, which lays the library out as the session's list, and every save goes back through the converter, so `site.json` on disk is always format 4. The runtime's recipe player (`packages/runtime/src/recipe-player.ts`) draws a layer drawn by blocks.
 
-What the player draws today (`packages/sdk/src/recipe.ts`; WMS and tiles data are drawn by the WMS layer, not yet by a recipe):
+What the player draws today (`packages/sdk/src/recipe.ts`; WMS and tiles data are drawn by the WMS layer, not yet by blocks):
 
 | Stage | Block | Props |
 | --- | --- | --- |
@@ -378,10 +378,10 @@ When a table starts, and once a day while it runs, each folder is brought within
 
 ## Composing a scene
 
-A table scene is the ordered `layers` list and nothing else: the first entry is drawn at the bottom, the last on top, and a layer's items right on top of it.
-Everything a person sees on the table, from the dark base map to moving cars, building lights, public transport, trees and analysis layers such as sunlight or isovist, is a layer package added to that list with its params.
+A table scene is the layer library and where each item sits: Base is drawn first, then At rest, then the controller's list in order, and a group's members as the group says.
+Everything a person sees on the table, from the dark base map to moving cars, building lights, public transport, trees and analysis layers such as sunlight or isovist, is a layer in the library, placed.
 This is what the editor at `/edit` edits. It reads each layer's `layer.json` to offer it in the layer gallery and to generate its settings form, and the host writes `site.json` after every change, so a scene made in the editor and one written by hand are the same file.
-The host replaces only the `layers` list and leaves every other key as written. The file is reformatted (two-space indent) the first time it is saved.
+The host replaces only `layers`, `groups`, `base`, `at_rest`, `top` and `labels`, and leaves every other key as written. The file is reformatted (two-space indent) the first time it is saved.
 
 What the composer needs, and where it stands:
 
@@ -395,7 +395,7 @@ What the composer needs, and where it stands:
 | Palette grouping | Done: `category` in `layer.json` (`base`, `ambient`, `analysis`, `media`) |
 | Add, remove and reorder while running | Done: `scene.add`, `scene.remove`, `scene.move` and `scene.set` requests (session.md); the host rewrites `site.json` |
 | Draw order follows the list | Done: everything a layer draws sits at its place in the list |
-| Items that come and go with a layer, sequences, custom layers | In format 3: `items`, `steps`, `custom`; the host keeps items with their layer (`scene.add { parent }`, `scene.move { parent }`) |
+| Layers shown together, slideshows, layers drawn by blocks, one layer in two places | In format 4: `groups` (set, reveal, slideshow), blocks on a layer, places (`base`, `at_rest`, `top`, members) |
 | TV dashboards built from widgets | Done: `tv` (theme, pages) and layer `panels`; see [dashboard.md](dashboard.md) |
 
 Ambient layers (`cars`, `building-lights`, `street-life`, `street-glow`, `transit`, `trees`) animate on the table surface from site data or generated paths. They need no kernel; the layer rule "no solver code" still holds.

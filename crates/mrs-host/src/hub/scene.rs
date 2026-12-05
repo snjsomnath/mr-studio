@@ -409,8 +409,9 @@ impl Hub {
             }
             other => return Err(format!("unknown method '{other}'")),
         }
-        let layers = serde_json::to_value(saved_layers(&scene)).map_err(|e| e.to_string())?;
-        self.saving_later(who, summary, vec![("layers", Some(layers))])?;
+        let changes =
+            self.site.session_keys(&saved_layers(&scene), None, &self.category()).map_err(|e| format!("could not save site.json: {e}"))?;
+        self.saving_later(who, summary, changes)?;
         inner.scene = scene;
         match changed_layer {
             Some((index, Some(active))) => {
@@ -597,7 +598,7 @@ mod tests {
         // Kept in site.json from the editor, with a step in the history to undo.
         let entities = layer(&hub, "members")["params"]["entities"].clone();
         dev("scene.set", json!({ "layer": "members", "params": { "entities": entities } })).unwrap();
-        let saved: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("site.json")).unwrap()).unwrap();
+        let saved = saved_session(&dir);
         let entry = saved["layers"].as_array().unwrap().iter().find(|l| l["use"] == "./layers/members").unwrap().clone();
         assert_eq!(entry["params"]["entities"]["buildings"]["3"]["pv"], json!(40.0));
         assert_eq!(hub.history_list()["revisions"][0]["summary"], json!("Changed Members: entities"));
@@ -728,7 +729,7 @@ mod tests {
         dev("scene.add", json!({ "use": "wind", "parent": "glass", "id": "under" })).unwrap();
         assert_eq!(layer(&hub, "surface")["stack"], 1);
         assert_eq!(layer(&hub, "under")["stack"], Value::Null, "underneath is the default");
-        let saved = || -> Value { serde_json::from_str(&std::fs::read_to_string(hub.site.dir.join("site.json")).unwrap()).unwrap() };
+        let saved = || saved_session(&hub.site.dir);
         let items = |site: Value| site["layers"].as_array().unwrap().iter().find(|l| l["id"] == "glass").unwrap()["items"].clone();
         assert_eq!(items(saved())[0]["stack"], 1);
         // Moved underneath, and the surface again; a layer of the scene has no stack.
@@ -749,7 +750,7 @@ mod tests {
         assert_eq!(layer(&hub, "gust")["active"], false);
         // Added from the editor with a button: not saved on.
         dev("scene.add", json!({ "use": "mapdata", "id": "roads-map", "button": { "side": "right" } })).unwrap();
-        let saved: Value = serde_json::from_str(&std::fs::read_to_string(hub.site.dir.join("site.json")).unwrap()).unwrap();
+        let saved = saved_session(&hub.site.dir);
         let entry = saved["layers"].as_array().unwrap().iter().find(|l| l["id"] == "roads-map").unwrap().clone();
         assert_eq!(entry["active"], false, "{entry}");
         // Opened, then Reset (or Present): closed again; the map at rest stays.

@@ -200,7 +200,13 @@ pub(super) fn point_at(document: &mut Value, target: &Target, path: &str, height
             if !document["data"].is_object() {
                 document["data"] = json!({});
             }
-            document["data"][other.name()] = json!(path);
+            // One dataset of the library (format 4): what it already says, now from this file.
+            let entry = &mut document["data"][other.name()];
+            if !entry.is_object() {
+                *entry = json!({});
+            }
+            entry["source"] = json!("file");
+            entry["path"] = json!(path);
         }
     }
 }

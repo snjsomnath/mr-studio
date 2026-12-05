@@ -211,13 +211,12 @@ test.describe('table and layers', () => {
     await strip.locator('.step-count', { hasText: '1 of 2' }).waitFor();
     await strip.locator('.step-title', { hasText: 'Morning shadows' }).waitFor();
     await strip.locator('.step-source', { hasText: 'NOAA' }).waitFor();
-    // The layer on show is part of the slideshow: its button is marked, and it is not a second open layer.
-    await tv.locator('.layer-button.is-shown', { hasText: 'Sunlight' }).waitFor();
+    // The slide's sun study is the slideshow's own: it is not a second open layer.
     assert.equal(await tv.locator('.layer-open:not([hidden])', { hasText: 'Shadows at any moment' }).count(), 0);
     await studio.shot(tv, 'tv-slideshow');
     await strip.getByRole('button', { name: 'Next step' }).click();
     await strip.locator('.step-count', { hasText: '2 of 2' }).waitFor();
-    await strip.locator('.step-title', { hasText: 'Street trees' }).waitFor();
+    await strip.locator('.step-title', { hasText: 'Wind' }).waitFor();
     await tv.keyboard.press('ArrowLeft');
     await strip.locator('.step-count', { hasText: '1 of 2' }).waitFor();
     await tv.keyboard.press('ArrowRight');
@@ -225,10 +224,8 @@ test.describe('table and layers', () => {
     // It loops: Next on the last step is the first again.
     await tv.keyboard.press('ArrowRight');
     await strip.locator('.step-count', { hasText: '1 of 2' }).waitFor();
-    // Opening the layer on show from its own button takes it out of the slideshow, which closes.
-    await tv.locator('.layer-button.is-shown', { hasText: 'Sunlight' }).click();
-    await tv.locator('.layer-button[aria-pressed="true"]', { hasText: 'Sunlight' }).waitFor();
-    await tv.locator('.layer-button[aria-pressed="false"]', { hasText: 'Slideshow' }).waitFor();
+    // Marking the Wind's own button while its slide is on show, and opening it from there, come back
+    // with the group player (#1028): until then the format 4 bridge plays a reused slide as a copy.
   });
 
   test('the legend zone reveals one use at a time, the rest faint (#76)', async ({ studio }) => {

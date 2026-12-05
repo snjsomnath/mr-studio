@@ -422,7 +422,7 @@ mod tests {
             std::fs::write(dir.join("data/plan.svg"), svg).unwrap();
             let path = dir.join("site.json");
             let mut site: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            site["data"]["plan"] = json!("data/plan.svg");
+            site["data"]["plan"] = json!({ "source": "file", "path": "data/plan.svg" });
             std::fs::write(&path, serde_json::to_string_pretty(&site).unwrap()).unwrap();
         });
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
@@ -456,7 +456,7 @@ mod tests {
             std::fs::write(dir.join("data/campus.svg"), svg).unwrap();
             let path = dir.join("site.json");
             let mut site: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            site["data"]["campus"] = json!("data/campus.svg");
+            site["data"]["campus"] = json!({ "source": "file", "path": "data/campus.svg" });
             std::fs::write(&path, serde_json::to_string_pretty(&site).unwrap()).unwrap();
         });
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);

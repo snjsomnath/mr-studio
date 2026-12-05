@@ -38,7 +38,7 @@
         el('h4', {}, r.title),
         r.breaking_notes ? window.renderMarkdown(r.breaking_notes) : el('p', {}, 'A new major version. Read its notes below before updating.'),
       ]),
-      el('p', { className: 'hint' }, 'Sites saved by an older version are upgraded when they are opened, and the original file is kept beside the new one.'),
+      el('p', { className: 'hint' }, 'A table in an older site format is converted once with mrstudio convert; the original is kept beside it.'),
     );
 
     $('updates-install').hidden = !found?.latest;

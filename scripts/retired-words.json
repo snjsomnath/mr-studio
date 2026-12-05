@@ -1,14 +1,30 @@
 {
   "about": "Old words of the authoring model port (docs/authoring-model.md). Counts may only go down; all must be 0 before authoring-model merges. Run: node scripts/check-retired.mjs",
   "counts": {
-    "items": 1258,
-    "steps": 1093,
-    "custom:": 83,
+    "items": 1147,
+    "steps": 947,
+    "custom:": 40,
     "mapdata": 17,
     "shown_by": 54,
-    "stack": 216,
+    "stack": 201,
     "Add inside": 13,
-    "custom layer": 252
+    "custom layer": 170
   },
-  "allow": {}
+  "allow": {
+    "items": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "steps": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "custom:": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "stack": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "custom layer": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    }
+  }
 }

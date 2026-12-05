@@ -118,7 +118,7 @@ test.describe('controller', () => {
     await dev.waitForTimeout(500);
     const on = await table.screenshot();
     await press('Sunlight', false);
-    await dev.locator('.layer-card:not(.is-active)', { hasText: 'Sunlight' }).waitFor();
+    await dev.locator('.layer-card[data-layer="sunlight"]:not(.is-active)').waitFor();
     await dev.waitForTimeout(500);
     assert.notDeepEqual(await table.screenshot(), on, 'the overlay should disappear when the layer is off');
   });
