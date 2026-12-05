@@ -133,7 +133,6 @@ export class ModelView {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.Camera();
-  private groundZ: number | null = null;
   private readonly geometry = new THREE.BufferGeometry();
   private readonly base: THREE.Mesh;
   private readonly baseMaterial: THREE.MeshLambertMaterial;
@@ -315,41 +314,86 @@ export class ModelView {
   }
 
   /**
-   * The CSS transform that carries a page element drawn in the flat map's pixels (a layer's 2D
-   * canvas, a decoration) to where the projector puts the same ground on the model (#650).
-   * Through a calibration the map is draped on the twin and seen through the projector's camera,
-   * so an overlay left in map pixels lands beside the buildings. The ground is a plane at the
-   * twin's typical ground height, so the transform is exact there: a homography from the four
-   * corners of the surface. Null without a calibration, when map pixels are surface pixels.
+   * The one transform of the table's plan lane (table-output.ts, #1042): the homography that takes
+   * plan pixels (the flat map's pixels with the table at rest) to where the projector puts that
+   * point of the table-top plane, the twin's lowest ground, on which the model stands. Exact on
+   * that plane, so what the lane holds (the strips and the glow in the margins, notices) lands
+   * square on the physical table. Row major. Null without a calibration: plan pixels are then the
+   * surface's pixels.
    */
-  overlayTransform(): string | null {
+  planHomography(): number[] | null {
     if (!this.calibrated) return null;
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
-    const plane = tangentPlane(this.site.origin);
-    const ground = this.groundHeight();
+    const [a, b, c, d, e, f] = this.planAffine();
+    const det = a * e - b * d;
+    if (Math.abs(det) < 1e-12) return null;
     const from: [number, number][] = [[0, 0], [width, 0], [width, height], [0, height]];
     const to: [number, number][] = [];
     for (const [x, y] of from) {
-      const lonLat = this.map.unproject([x, y]);
-      const landed = this.project([...plane.toLocal(lonLat.lng, lonLat.lat), ground]);
+      // Plan pixels to local metres: the plan's affine map, inverted.
+      const east = (e * (x - c) - b * (y - f)) / det;
+      const north = (a * (y - f) - d * (x - c)) / det;
+      const landed = this.project([east, north, this.twin.minZ]);
       if (!landed) return null;
       to.push(landed);
     }
-    const matrix = homography(from, to);
-    return matrix ? cssMatrix(matrix) : null;
+    return homography(from, to);
   }
 
-  /** The twin's typical ground height: the median of its ground vertices, worked out once. */
-  private groundHeight(): number {
-    if (this.groundZ !== null) return this.groundZ;
-    const { positions, kinds } = this.twin;
-    const heights: number[] = [];
-    const step = Math.max(1, Math.floor(kinds.length / 20000));
-    for (let i = 0; i < kinds.length; i += step) if (kinds[i] === 0) heights.push(positions[i * 3 + 2]!);
-    heights.sort((a, b) => a - b);
-    this.groundZ = heights.length ? heights[Math.floor(heights.length / 2)]! : this.twin.minZ;
-    return this.groundZ;
+  /** `planHomography` as a CSS transform for an element whose origin is its top left; '' without a calibration. */
+  planTransform(): string {
+    const matrix = this.planHomography();
+    return matrix ? cssMatrix(matrix) : '';
+  }
+
+  /**
+   * The part of the plan the projector reaches, as the largest upright box inside it, in plan
+   * pixels: where the plan lane can lay out what goes in the margins. Without a calibration it is
+   * the surface. Bounded at four surfaces either way, for a projector that sees the plane edge on.
+   */
+  planRoom(): { left: number; top: number; width: number; height: number } {
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    const whole = { left: 0, top: 0, width, height };
+    const h = this.planHomography();
+    const inverse = h && invert3(h);
+    if (!inverse) return whole;
+    const back = ([x, y]: [number, number]): [number, number] | null => {
+      const w = inverse[6]! * x + inverse[7]! * y + inverse[8]!;
+      if (w <= 1e-9) return null;
+      return [(inverse[0]! * x + inverse[1]! * y + inverse[2]!) / w, (inverse[3]! * x + inverse[4]! * y + inverse[5]!) / w];
+    };
+    const corners = ([[0, 0], [width, 0], [width, height], [0, height]] as [number, number][]).map(back);
+    if (corners.some((corner) => corner === null)) return whole;
+    const points = corners as [number, number][];
+    // The inner box of the four corners, whichever way the picture is turned or mirrored on the
+    // table: the middle two along each axis.
+    const xs = points.map(([x]) => x).sort((p, q) => p - q);
+    const ys = points.map(([, y]) => y).sort((p, q) => p - q);
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    const box = { left: clamp(xs[1]!, -2 * width, width), right: clamp(xs[2]!, 0, 3 * width), top: clamp(ys[1]!, -2 * height, height), bottom: clamp(ys[2]!, 0, 3 * height) };
+    if (box.right - box.left < 1 || box.bottom - box.top < 1) return whole;
+    return { left: box.left, top: box.top, width: box.right - box.left, height: box.bottom - box.top };
+  }
+
+  /**
+   * Pins the plan to the table at rest, or lets it follow the map again. While pinned the drape
+   * keeps the map's pixels where they were, so the map can move inside the plan (the opening
+   * zoom) and the picture still lands on the model through the projector, rather than the whole
+   * warped picture being moved after the warp.
+   */
+  pinPlan(on: boolean): void {
+    this.pinned = on ? this.mapAffine() : null;
+    this.updateCamera();
+    for (const listener of this.calibrationListeners) listener();
+  }
+
+  private pinned: [number, number, number, number, number, number] | null = null;
+
+  /** Local metres to plan pixels: the map's own view, or the one pinned at rest. */
+  private planAffine(): [number, number, number, number, number, number] {
+    return this.pinned ?? this.mapAffine();
   }
 
   /** Where a model point lands on the surface, in CSS pixels from its top left corner. Null when it is behind the camera. */
@@ -383,7 +427,7 @@ export class ModelView {
   private updateCamera(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
-    const [a, b, c, d, e, f] = this.mapAffine();
+    const [a, b, c, d, e, f] = this.planAffine();
     (this.drapeMaterial.uniforms.uMapFromLocal!.value as THREE.Matrix3).set(a / width, b / width, c / width, d / height, e / height, f / height, 0, 0, 1);
 
     const calibration = this.activeCalibration();
@@ -824,3 +868,13 @@ export class ModelView {
   }
 }
 
+/** The inverse of a row-major 3 x 3 matrix, or null when it has none. */
+function invert3(m: number[]): number[] | null {
+  const [a, b, c, d, e, f, g, h, i] = m as [number, number, number, number, number, number, number, number, number];
+  const A = e * i - f * h;
+  const B = -(d * i - f * g);
+  const C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (Math.abs(det) < 1e-12) return null;
+  return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+}

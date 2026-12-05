@@ -190,7 +190,7 @@ export default defineLayer<Params>({
     };
     // A daylight rule already counts the trees' shade in its verdict; a second colour would muddle pass and fail.
     const treeOpacity = () => (ctx.params.mode !== 'rule' && ctx.params.trees && (ctx.params.treeColor || (sharp && sharpWanted())) ? ctx.params.opacity : 0);
-    const path = new SunPath(ctx.map.addElement(), ctx.site.extent.rotation_deg);
+    const path = new SunPath(ctx.map, ctx.site.extent.rotation_deg);
     let stream: FieldStream | null = null;
     let generation = 0;
     let daylightHours: number | undefined;

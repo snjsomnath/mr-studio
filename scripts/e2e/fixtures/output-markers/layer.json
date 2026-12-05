@@ -1,0 +1,8 @@
+{
+  "api": 1,
+  "id": "output-markers",
+  "name": "Output markers",
+  "description": "A test layer for output.spec.cjs (#1042): one marker through each way a layer draws on the table",
+  "icon": "grid",
+  "category": "ambient"
+}

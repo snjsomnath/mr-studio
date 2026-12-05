@@ -21,7 +21,7 @@ import type { Store } from './store.ts';
 import { onPanelRows } from './panel-data.ts';
 
 /** Where the model is in the host's pixels, and the host's size. */
-type Measured = { footprint: [number, number][]; surface: { width: number; height: number } };
+type Measured = { footprint: [number, number][]; surface: { left?: number; top?: number; width: number; height: number } };
 
 /** What a ribbon shows. */
 type Content = { kind: 'layer'; instance: string; inputs: PanelInput[] } | { kind: 'join'; url: string; code: string } | null;

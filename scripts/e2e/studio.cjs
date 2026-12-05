@@ -64,6 +64,14 @@ const SETUPS = {
     // A field walk (#961): Rehearse takes back the spots marked during it.
     addTop(json, 'fieldwalk', { package: 'fieldwalk' });
   },
+  // The output stage (#1042): only the base map and a test layer that draws a marker through each
+  // way a layer can draw, with a strip in the margin in front of the model.
+  output(json, site) {
+    fs.cpSync(path.join(__dirname, 'fixtures', 'output-markers'), path.join(site, 'layers', 'output-markers'), { recursive: true });
+    json.layers['output-markers'] = { package: './layers/output-markers' };
+    json.at_rest = [{ ref: 'output-markers' }];
+    json.table = { ...json.table, front: 'bottom', ribbons: { bottom: 'auto' } };
+  },
   // A layer with a set of buildings (samples/map-stage-example), for panels linked with the table (#788).
   pages(json, site) {
     fs.cpSync(path.join(root, 'samples', 'map-stage-example', 'layers'), path.join(site, 'layers'), { recursive: true });
