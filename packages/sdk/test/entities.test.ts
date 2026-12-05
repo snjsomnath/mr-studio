@@ -113,3 +113,47 @@ test('a log lists the picked one’s layers from the top down (#602)', async () 
   assert.notEqual(materialColour('LERA'), materialColour('BERG'));
   assert.equal(materialColour('something else'), materialColour('something else'));
 });
+
+test('a card reads a headline in its table colour and compares numbers with the rest (#1045)', async () => {
+  const { tablePalette } = await import('../src/palette.ts');
+  const epc = {
+    features: [
+      { properties: { addr: 'Verkmästaregatan 2', energy_class: 'E', kwh: 146, built: 1997 }, geometry: square(11.93, 57.7) },
+      { properties: { addr: 'Lindholmspiren 3', energy_class: 'B', kwh: 61, built: 2014 }, geometry: square(11.932, 57.7) },
+      { properties: { addr: 'Pumpgatan 1', energy_class: 'C', kwh: 90, built: 2006 }, geometry: square(11.934, 57.7) },
+      { properties: { addr: 'No certificate' }, geometry: square(11.936, 57.7) },
+    ],
+  };
+  const list = entityFeatures(
+    epc,
+    {
+      key: '#',
+      label: 'addr',
+      headline: { column: 'energy_class', label: 'Energy class', colour: { by: 'energy_class', kind: 'category', scheme: 'epc' } },
+      facts: [{ column: 'kwh', label: 'Energy use', unit: 'kWh/m²', compare: true }, 'built'],
+    },
+    tablePalette({}),
+  );
+  const [e, b, , none] = list;
+  assert.equal(e!.headline!.value, 'E');
+  assert.equal(e!.headline!.label, 'Energy class');
+  assert.match(e!.headline!.colour!, /^(#|rgb)/);
+  assert.notEqual(e!.headline!.colour, b!.headline!.colour, 'each class has its own colour');
+  // The compared number leaves the plain facts; the headline is not repeated either.
+  assert.deepEqual(e!.facts, [['Built', '1997']]);
+  const c = e!.compared![0]!;
+  assert.equal(c.label, 'Energy use');
+  assert.equal(c.at, 1);
+  assert.equal(c.lower, 1);
+  assert.equal(c.others, 2);
+  assert.equal(b!.compared![0]!.at, 0);
+  assert.equal(none!.headline, undefined);
+  assert.equal(none!.compared, undefined);
+});
+
+test('yes/no columns read as one fact: the ones that are set (#1045)', () => {
+  const flags = { 'd.FTX': 'FTX', 'd.F': 'Exhaust', 'd.Self': 'Natural' };
+  const fact = { column: 'ventilation', label: 'Ventilation', flags };
+  assert.deepEqual(factsOf({ d: { FTX: 'Ja', F: 'Ja', Self: 'Nej' } }, [fact]), [['Ventilation', 'FTX + Exhaust']]);
+  assert.deepEqual(factsOf({ d: { FTX: 'Nej' } }, [fact]), []);
+});

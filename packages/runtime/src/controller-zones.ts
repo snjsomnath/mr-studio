@@ -3,7 +3,7 @@
  * the step strip, the legend, busy, entity, sound and guest zones, full screen and the play head.
  */
 import { entityOverrides, entityValues, isVisible } from '@mrstudio/sdk';
-import type { Connection, Control, EntityFeature, EntitySet, LayerManifest, LegendRow, LayerState, PanelContext, PanelHandlers, TvAbout } from '@mrstudio/sdk';
+import type { Connection, Control, EntityComparison, EntityFeature, EntitySet, LayerManifest, LegendRow, LayerState, PanelContext, PanelHandlers, TvAbout } from '@mrstudio/sdk';
 import { icon } from './editor/icons.ts';
 import { LANGUAGE_NAMES, say, t } from './i18n.ts';
 import type { Language } from './i18n.ts';
@@ -420,11 +420,19 @@ function entitySetPart(
   const words = el('div', 'entity-words');
   const kicker = el('span', 'entity-kicker', kind);
   const name = el('h3', 'entity-name');
-  const hint = el('p', 'entity-hint', t('Tap one on the table, or choose it from the list.'));
+  // A set only read (Tap to read, #1045) is picked on the table alone: no list beside the card.
+  const readOnly = (set.controls ?? []).length === 0;
+  const hint = el('p', 'entity-hint', readOnly ? t('Tap one on the table.') : t('Tap one on the table, or choose it from the list.'));
   words.append(kicker, name, hint);
   const list = el('select', 'entity-list');
   list.setAttribute('aria-label', t('Choose a {thing}', { thing: kind.toLowerCase() }));
-  head.append(words, list);
+  // The headline (#1045): one fact read big, a badge in the picked one's colour on the table.
+  const badge = el('div', 'entity-badge');
+  badge.hidden = true;
+  const badgeValue = el('strong', 'entity-badge-value');
+  const badgeLabel = el('span', 'entity-badge-label');
+  badge.append(badgeValue, badgeLabel);
+  head.append(badge, words, ...(readOnly ? [] : [list]));
   const controls = el('div', 'controls entity-controls');
   const actions = el('div', 'entity-actions');
   const reset = el('button', 'entity-button', t('Back to default'));
@@ -438,7 +446,10 @@ function entitySetPart(
   facts.hidden = true;
   // A log of layers under the picked one (#602): a well's soil and rock, from the top down.
   const log = set.log ? entityLog(store.state.site, set.log) : null;
-  part.append(head, facts, ...(log ? [log.element] : []), controls, actions);
+  // Numbers against the rest of the set (#1045): a strip from the lowest to the highest.
+  const compared = el('div', 'entity-compared');
+  compared.hidden = true;
+  part.append(head, compared, facts, ...(log ? [log.element] : []), controls, actions);
   if ((set.controls ?? []).length === 0) actions.hidden = true;
 
   let features: EntityFeature[] = [];
@@ -463,6 +474,7 @@ function entitySetPart(
   });
 
   let listed = '';
+  let opened: string | null = null;
   const sync = (state: LayerState) => {
     const selection = state.selection?.set === set.id ? state.selection.id : null;
     picked = selection;
@@ -488,6 +500,26 @@ function entitySetPart(
     name.textContent = feature?.label ?? selection ?? '';
     name.hidden = selection === null;
     hint.hidden = selection !== null;
+    const head = feature?.headline;
+    badge.hidden = !head;
+    if (head) {
+      badgeValue.textContent = head.value;
+      badgeLabel.textContent = say(head.label, manifest);
+      part.style.setProperty('--badge', head.colour ?? 'var(--accent, #ffb84d)');
+      badge.classList.toggle('is-dark', head.colour ? darkColour(head.colour) : false);
+      badge.classList.toggle('is-long', head.value.length > 3);
+    }
+    compared.hidden = !feature?.compared?.length;
+    compared.replaceChildren(...(feature?.compared ?? []).map((c) => comparisonRow(c, manifest)));
+    // A new pick opens the card again, so the eye sees it change (#1045).
+    if (selection !== opened) {
+      opened = selection;
+      part.classList.remove('is-opening');
+      if (selection !== null) {
+        void part.offsetWidth;
+        part.classList.add('is-opening');
+      }
+    }
     const rows = feature?.facts ?? [];
     facts.hidden = rows.length === 0;
     facts.replaceChildren(...rows.flatMap(([term, value]) => [el('dt', undefined, say(term, manifest)), el('dd', undefined, value)]));
@@ -508,6 +540,42 @@ function entitySetPart(
     sync(store.layer(id));
   });
   return { element: part, sync };
+}
+
+/** One number of the picked entity against the rest of its set (#1045): the value, a strip and a line of words. */
+function comparisonRow(c: EntityComparison, manifest: LayerManifest): HTMLElement {
+  const row = el('div', 'entity-compare');
+  const top = el('div', 'entity-compare-top');
+  top.append(el('span', 'entity-compare-label', say(c.label, manifest)), el('strong', 'entity-compare-value', c.value));
+  const strip = el('div', 'entity-strip');
+  strip.setAttribute('aria-hidden', 'true');
+  const middle = el('span', 'entity-strip-middle');
+  middle.style.left = `${(c.middle * 100).toFixed(1)}%`;
+  const dot = el('span', 'entity-strip-dot');
+  dot.style.setProperty('--at', `${(c.at * 100).toFixed(1)}%`);
+  strip.append(middle, dot);
+  const ends = el('div', 'entity-strip-ends');
+  ends.append(el('span', undefined, c.lowest), el('span', undefined, t('middle {value}', { value: c.middleValue })), el('span', undefined, c.highest));
+  const share = Math.round(c.lower * 100);
+  const said =
+    c.lower === 0 ? t('The lowest of the {count} on the table', { count: c.others + 1 })
+    : c.lower === 1 ? t('The highest of the {count} on the table', { count: c.others + 1 })
+    : t('Higher than {share} % of the {count} others on the table', { share, count: c.others });
+  const words = el('p', 'entity-compare-words', said);
+  row.append(top, strip, ends, words);
+  return row;
+}
+
+/** Whether a CSS colour (#rrggbb or rgb()/rgba()) is dark enough to want white words on it. */
+function darkColour(colour: string): boolean {
+  const hex = /^#([0-9a-f]{6})$/i.exec(colour);
+  const parts = hex ? [0, 2, 4].map((i) => parseInt(hex[1]!.slice(i, i + 2), 16)) : (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  if (parts.length < 3) return false;
+  const [r, g, b] = parts.map((v) => {
+    const c = v! / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! < 0.35;
 }
 
 /** A sound a layer published for the controller (#150). */

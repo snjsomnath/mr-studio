@@ -2,6 +2,7 @@
 
 import type { EntityGlyph } from './glyphs.ts';
 import type { PeriodUnit } from './period.ts';
+import type { Paint } from './recipe-scales.ts';
 
 import type * as SiteModel from './site-types.ts';
 
@@ -170,6 +171,11 @@ export interface EntitySet {
    */
   facts?: (string | EntityFact)[];
   /**
+   * One fact read big at the top of the picked one's card (#1045), such as an energy class: a
+   * badge in the colour the entity has on the table (`colour`, the look's paint), beside its name.
+   */
+  headline?: EntityFact & { colour?: Paint };
+  /**
    * A log of layers read from another dataset (#602): a well's or a borehole's soil and rock from
    * the top down, drawn as a column on the controller for the picked entity.
    */
@@ -194,6 +200,16 @@ export interface EntityFact {
   scale?: number;
   /** Decimals for a number. Default: none for whole numbers, else up to two. */
   decimals?: number;
+  /**
+   * A number compared with every other entity of the set (#1045): the card draws a strip with
+   * the range, the middle value and this one, and says how many are lower.
+   */
+  compare?: boolean;
+  /**
+   * Yes/no columns read as one fact (#1045): the words of each column that is set (true, 1, yes,
+   * ja), joined, such as a building's kinds of ventilation. `column` is then only its name.
+   */
+  flags?: Record<string, string>;
 }
 
 /**

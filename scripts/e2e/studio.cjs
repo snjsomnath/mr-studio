@@ -77,6 +77,50 @@ const SETUPS = {
     json.at_rest = [{ ref: 'output-markers' }];
     json.table = { ...json.table, front: 'bottom', ribbons: { bottom: 'auto' } };
   },
+  // A picked building's card (#1045): the sample buildings with energy certificates, drawn by blocks
+  // and coloured by class, with Tap to read reading the class big and comparing the energy use.
+  card(json, site) {
+    const buildings = JSON.parse(fs.readFileSync(path.join(site, 'data', 'buildings.geojson'), 'utf8'));
+    const classes = ['A', 'B', 'C', 'C', 'D', 'D', 'E', 'F', 'G'];
+    for (const [i, f] of buildings.features.entries()) {
+      if (i % 5 === 4) continue; // Some have no certificate.
+      const n = (i * 7) % classes.length;
+      Object.assign(f.properties, {
+        address: `Sample street ${i + 1}`,
+        energy_class: classes[n],
+        energy_performance: 45 + n * 22 + (i % 4),
+        construction_year: 1890 + ((i * 37) % 130),
+        heated_area: 400 + ((i * 131) % 5200),
+        building_category: f.properties.kind === 'housing' ? 'Flats' : 'Offices',
+      });
+    }
+    fs.writeFileSync(path.join(site, 'data', 'epc.geojson'), JSON.stringify(buildings));
+    json.data.epc = { source: 'file', path: 'data/epc.geojson' };
+    addTop(json, 'epc', {
+      card: { name: 'Energy classes', description: 'Buildings by the class on their energy certificate.' },
+      draws: ['epc'],
+      look: [{ id: 'fill', block: 'fill', data: 'epc', props: { color: { by: 'energy_class', kind: 'category', scheme: 'epc' } } }],
+      interaction: [
+        {
+          id: 'tap',
+          block: 'tap-info',
+          data: 'epc',
+          on: 'fill',
+          props: {
+            label: 'address',
+            name: 'Building',
+            headline: { column: 'energy_class', label: 'Energy class' },
+            facts: [
+              { column: 'energy_performance', label: 'Energy use', unit: 'kWh/m²', compare: true },
+              { column: 'construction_year', label: 'Built' },
+              { column: 'heated_area', label: 'Heated area', unit: 'm²' },
+              { column: 'building_category', label: 'Type' },
+            ],
+          },
+        },
+      ],
+    });
+  },
   // A layer with a set of buildings (samples/map-stage-example), for panels linked with the table (#788).
   pages(json, site) {
     fs.cpSync(path.join(root, 'samples', 'map-stage-example', 'layers'), path.join(site, 'layers'), { recursive: true });
