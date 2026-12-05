@@ -506,7 +506,7 @@ export class Editor {
     // Back and Forward move between what was being edited (#47).
     window.addEventListener('popstate', () => {
       if (this.wizard) closeWizard(this);
-      if (!this.goTo(location.hash)) this.go({ kind: 'home' }, null, false);
+      if (!this.goTo(location.hash)) this.go({ kind: 'home' }, false);
     });
     listenForKeys(this);
     tooltips(this.shell);

@@ -238,11 +238,9 @@ export function menuAction(ed: Editor, action: string, from: 'menu' | 'key' | 'p
     case 'help':
       openHelp('');
       break;
-    case 'duplicate': {
-      const target = ed.target();
-      if (target) void duplicate(ed, target);
+    case 'duplicate':
+      void ed.panel.tree.duplicatePicked();
       break;
-    }
     case 'view-map':
     case 'view-controller':
     case 'view-both':

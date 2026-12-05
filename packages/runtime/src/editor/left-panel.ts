@@ -35,7 +35,7 @@ export class LeftPanel {
   private tab: Tab = 'table';
   private readonly tabs = el('div', 'ed-left-tabs');
 
-  constructor(private readonly ed: Editor) {
+  constructor(ed: Editor) {
     const fallback = (ref: string): { name: string; icon?: string } => {
       const state = ed.store.state.layers[ref];
       const manifest = state && ed.store.manifest(state.layer);

@@ -61,7 +61,12 @@ export class TableTree {
   private renaming = false;
   private waiting = false;
 
-  constructor(private readonly host: TreeHost, private readonly storageKey: string) {
+  private readonly host: TreeHost;
+  private readonly storageKey: string;
+
+  constructor(host: TreeHost, storageKey: string) {
+    this.host = host;
+    this.storageKey = storageKey;
     this.element.setAttribute('role', 'tabpanel');
     this.search.type = 'search';
     this.search.placeholder = 'Filter';

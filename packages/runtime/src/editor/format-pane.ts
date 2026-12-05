@@ -4,7 +4,7 @@
 // At rest shows the settings of its place at the top.
 import { isVisible } from '@mrstudio/sdk';
 import type { Control, LayerManifest, LayerState } from '@mrstudio/sdk';
-import { clock, defaultSideOf, el, isAmbient, isAtRest, layerButton, visibleControls, widget } from '../controls.ts';
+import { clock, defaultSideOf, el, isAmbient, layerButton, visibleControls, widget } from '../controls.ts';
 import type { Widget } from '../controls.ts';
 import { builderSection } from './builder.ts';
 import { LAYER_ICONS, icon } from './icons.ts';
@@ -374,7 +374,6 @@ export function settings(ed: Editor, id: string, manifest: LayerManifest, title 
   const previous = ed.sync.get(id);
   ed.sync.set(id, (state) => {
     previous?.(state);
-    power.checked = item ? comesOn(ed, id) : state.active;
     for (const draw of previews) draw();
     for (const { row, eye, reset, w, fallback } of rows) {
       row.hidden = !isVisible(w.control, state.params);

@@ -46,7 +46,7 @@ import type {
   TestDataDef,
 } from '@mrstudio/sdk';
 
-import { el, layerButton } from '../controls.ts';
+import { el } from '../controls.ts';
 import { dataUrl, loadData } from '../recipe-player.ts';
 import type { Store } from '../store.ts';
 import { icon } from './icons.ts';

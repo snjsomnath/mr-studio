@@ -27,7 +27,10 @@ export interface LibraryHost {
 export class LibraryList {
   readonly element = el('div', 'lib');
 
-  constructor(private readonly host: LibraryHost) {
+  private readonly host: LibraryHost;
+
+  constructor(host: LibraryHost) {
+    this.host = host;
     this.element.setAttribute('role', 'tabpanel');
   }
 
