@@ -276,14 +276,15 @@ impl Hub {
                 "protocol": PROTOCOL,
                 "session": self.session(),
                 "site": &*self.info.read(),
-                "scene": inner.order(),
-                "layers": inner.layers(),
                 "participants": inner.participants(),
             },
             "manifests": self.catalog().iter().map(|d| &d.manifest).collect::<Vec<_>>(),
             // The host's clock, so a view can tell where a play head is now (#373).
             "time": self.clock_now(),
         });
+        if let (Some(state), Value::Object(played)) = (welcome["state"].as_object_mut(), inner.played()) {
+            state.extend(played);
+        }
         if let Some(seat) = inner.seats.iter().find(|s| s.participant.surface == surface) {
             welcome["resume"] = json!(seat.token);
         }

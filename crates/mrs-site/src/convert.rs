@@ -213,6 +213,26 @@ struct Converter<'a> {
     own: bool,
 }
 
+/// The layer a recipe of the layer builder makes (drawn by blocks), with the datasets it named
+/// inline (a path, a WMS, tiles) added to `data`.
+pub fn recipe_layer(recipe: &CustomLayer, id: &str, data: &mut BTreeMap<String, Data>) -> Result<Layer, String> {
+    let empty = BTreeMap::new();
+    let mut c = Converter {
+        scene: &[],
+        custom: &empty,
+        data,
+        out: Parts::default(),
+        reserved: BTreeSet::new(),
+        known: BTreeMap::new(),
+        taken: BTreeSet::new(),
+        own: false,
+    };
+    let mut layer = Layer::default();
+    c.blocks(&mut layer, recipe, id)?;
+    layer.card = card(Context::Button(&LayerButton::default()), Some(recipe));
+    Ok(layer)
+}
+
 /// Turns a format 3 scene (instances and recipes) into format 4's layers and groups.
 /// Datasets that recipes named inline (a path, a WMS, tiles) go into `data`.
 pub fn layers(

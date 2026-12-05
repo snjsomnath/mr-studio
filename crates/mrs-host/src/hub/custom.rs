@@ -20,10 +20,17 @@ impl Hub {
                     return Err(format!("'{id}' is the id of a core layer; give the custom layer another id"));
                 }
                 let def = crate::layers::custom_def(&id, &recipe).map_err(|e| format!("{e:#}"))?;
-                let mut saved = self.site.saved_plan().map_err(|e| e.to_string())?.custom;
                 let name = recipe.name.clone();
-                saved.insert(id.clone(), recipe);
-                self.saving(who, format!("Saved the custom layer {name}"), || self.site.save_custom(&saved, &self.category()))?;
+                // The layer's blocks and card; where it sits and its settings stay as they are.
+                let mut model = inner.model.clone();
+                let made = mrs_site::convert::recipe_layer(&recipe, &id, &mut model.data)?;
+                let old = model.layers.get(&id).cloned().unwrap_or_default();
+                if old.package.is_some() {
+                    return Err(format!("'{id}' is a layer drawn by its package; give the new layer another id"));
+                }
+                model.layers.insert(id.clone(), mrs_site::model::Layer { settings: old.settings, hide_controls: old.hide_controls, sound: old.sound, covers_map: old.covers_map, ..made });
+                self.saving_later(who, format!("Saved the layer {name}"), Site::model_keys(&model)?)?;
+                inner.model = model;
                 let manifest = def.manifest.clone();
                 let mut next = (*catalog).clone();
                 let at = match next.iter().position(|d| d.source == source) {
@@ -65,9 +72,10 @@ impl Hub {
                 if let Some(used) = inner.scene.iter().find(|i| i.def == at) {
                     return Err(format!("'{}' on the table uses it; remove that first", used.id));
                 }
-                let mut saved = self.site.saved_plan().map_err(|e| e.to_string())?.custom;
-                let name = saved.remove(id).map_or_else(|| id.to_string(), |r| r.name);
-                self.saving(who, format!("Deleted the custom layer {name}"), || self.site.save_custom(&saved, &self.category()))?;
+                let mut model = inner.model.clone();
+                let name = model.layers.remove(id).and_then(|l| l.card.name).unwrap_or_else(|| id.to_string());
+                self.saving_later(who, format!("Deleted the layer {name}"), Site::model_keys(&model)?)?;
+                inner.model = model;
                 let mut next = (*catalog).clone();
                 next.remove(at);
                 for instance in &mut inner.scene {

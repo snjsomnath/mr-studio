@@ -481,7 +481,7 @@ fn check_layer_ids(site: &Site, layers: Option<PathBuf>) -> anyhow::Result<()> {
         ids
     });
     let mut problems = Vec::new();
-    for (used, id, _) in site.instances() {
+    for (used, id) in site.uses() {
         if used.starts_with(mrs_site::CUSTOM_PREFIX) || used.starts_with('.') {
             // Layers drawn by blocks, and site layer folders, are checked by Site::load.
             // Site::load already refuses a site layer folder without a layer.json.

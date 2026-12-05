@@ -51,7 +51,7 @@ impl Programs {
             }
         }
         let mut folders: Vec<PathBuf> =
-            site.instances().iter().filter(|(used, _, _)| used.starts_with('.')).filter_map(|(used, _, _)| site.resolve(used)).collect();
+            site.uses().iter().filter(|(used, _)| used.starts_with('.')).filter_map(|(used, _)| site.resolve(used)).collect();
         if let Ok(entries) = std::fs::read_dir(dir.join("layers")) {
             folders.extend(entries.filter_map(|e| e.ok()).map(|e| e.path()));
         }

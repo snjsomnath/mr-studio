@@ -1,10 +1,8 @@
-//! Slideshows and steps: sequences, sub-steps, the tick that moves playing ones on,
-//! and going home when the table is left alone.
+//! A layer's own steps (a masterplan's phases), the tick that moves playing layers and
+//! slideshows on, and going home when the table is left alone.
 
 use super::*;
 
-/// The positions of a layer and its items: the layer at `at`, then everything with it as parent.
-/// The layer the sequence `id` is showing as its current step.
 /// How many phase groups a drawing has: distinct `data-mrs-phase` marks, which the import
 /// puts on each one (crates/mrs-site/src/plan.rs).
 pub(super) fn count_phases(svg: &str) -> usize {
@@ -39,9 +37,9 @@ pub(super) fn mark_phases(file: &std::path::Path, text: String) -> String {
 }
 
 impl Hub {
-    /// The sub-steps of a layer whose layer.json says `"sub_steps": "drawing"`: one per phase
-    /// group of its drawing (`data-mrs-phase`, as the import marked them), and one more for the
-    /// finale when `finale` is on. None when `reveal` is off or the drawing can't be read.
+    /// The steps of a layer whose layer.json says `"sub_steps": "drawing"`: one per phase group
+    /// of its drawing (`data-mrs-phase`, as the import marked them), and one more for the finale
+    /// when `finale` is on. None when `reveal` is off or the drawing can't be read.
     pub(super) fn drawing_steps(&self, instance: &Instance) -> Option<StepState> {
         if self.catalog()[instance.def].manifest["sub_steps"] != "drawing" {
             return None;
@@ -68,139 +66,21 @@ impl Hub {
             return None;
         }
         let finale = params.get("finale").and_then(Value::as_bool) == Some(true);
-        let count = (phases + usize::from(finale)).min(MAX_SUB_STEPS);
-        let timed = instance.saved.steps.as_ref().and_then(|s| s.mode) == Some(StepMode::Timed);
-        Some(StepState {
-            index: 0,
-            count,
-            sub: None,
-            playing: timed,
-            title: None,
-            description: None,
-            source: None,
-            titles: Vec::new(),
-            due: None,
-        })
+        let count = (phases + usize::from(finale)).min(MAX_OWN_STEPS);
+        Some(StepState { index: 0, count, playing: false, titles: Vec::new(), due: None })
     }
 
-    /// A layer whose package is a sequence (the slideshow) and that has steps to show.
-    pub(super) fn is_sequence(&self, instance: &Instance) -> bool {
-        self.catalog()[instance.def].manifest["sequence"] == true && instance.saved.steps.as_ref().is_some_and(|s| !s.sequence.is_empty())
-    }
-
-    /// Shows step `to` of the sequence at `at`: the step's layer comes on with the step's
-    /// params, and the layer the sequence showed before goes off.
-    pub(super) fn show_step(&self, scene: &mut [Instance], at: usize, to: usize, now: Instant) {
-        let id = scene[at].id.clone();
-        let steps = scene[at].saved.steps.clone().unwrap_or_default();
-        let Some(step) = steps.sequence.get(to) else { return };
-        if let Some(old) = shown(scene, &id) {
-            self.release(scene, old, true);
-        }
-        let playing = match &scene[at].state.step {
-            Some(state) => state.playing,
-            None => steps.mode == Some(StepMode::Timed),
-        };
-        scene[at].state.step = Some(StepState {
-            index: to,
-            count: steps.sequence.len(),
-            sub: None,
-            playing,
-            title: step.title.clone(),
-            description: step.description.clone(),
-            source: step.source.clone(),
-            titles: Vec::new(),
-            due: None,
-        });
-        self.plan(scene, at, now);
-        self.emit_layer(&id, &scene[at].state);
-        if let Some(n) = scene.iter().position(|i| i.id == step.layer) {
-            let mut params = self.catalog()[scene[n].def].defaults();
-            params.extend(scene[n].saved.params.clone());
-            params.extend(step.params.clone());
-            scene[n].state.params = params;
-            scene[n].state.shown_by = Some(id);
-            scene[n].state.step = None;
-            self.switch(scene, n, true);
-        }
-    }
-
-    /// Takes a layer back from the sequence that showed it: its own params again, and off
-    /// with `off`.
-    pub(super) fn release(&self, scene: &mut [Instance], n: usize, off: bool) {
-        let mut params = self.catalog()[scene[n].def].defaults();
-        params.extend(scene[n].saved.params.clone());
-        scene[n].state.params = params;
-        scene[n].state.shown_by = None;
-        scene[n].state.step = None;
-        if off {
-            self.switch(scene, n, false);
-        } else {
-            self.emit_layer(&scene[n].id, &scene[n].state);
-        }
-    }
-
-    /// Moves a layer's steps. A sequence walks the shown layer's sub-steps first, then moves
-    /// to its next step unless the step says to stop. Any other layer walks its sub-steps.
-    pub(super) fn advance(&self, scene: &mut [Instance], at: usize, to: StepTo, now: Instant) -> Result<(), String> {
-        let id = scene[at].id.clone();
-        let Some(state) = scene[at].state.step.clone() else {
+    /// Moves a layer through its own steps (`layer.step`).
+    pub(super) fn own_step(&self, inner: &mut Inner, at: usize, to: StepTo, now: Instant) -> Result<(), String> {
+        let id = inner.scene[at].id.clone();
+        let Some(state) = inner.scene[at].state.step.clone() else {
             return Err(format!("'{id}' has no steps"));
         };
-        let looping = scene[at].saved.steps.as_ref().and_then(|s| s.r#loop).unwrap_or(true);
-        if self.is_sequence(&scene[at]) {
-            let steps = scene[at].saved.steps.clone().unwrap_or_default();
-            let shown = shown(scene, &id);
-            let sub = shown.and_then(|n| scene[n].state.step.as_ref().map(|s| (n, s.index, s.count)));
-            let reveal = steps.sequence.get(state.index).and_then(|s| s.next).or(steps.reveal).unwrap_or(Reveal::ThenNext);
-            let target = match to {
-                StepTo::Next | StepTo::Auto => match sub {
-                    Some((n, index, count)) if index < count => {
-                        self.set_sub(scene, n, index + 1, now);
-                        None
-                    }
-                    Some((_, _, count)) if count > 0 && reveal == Reveal::Stop && to == StepTo::Next => None,
-                    _ => Some(state.index + 1),
-                },
-                StepTo::Skip => Some(state.index + 1),
-                StepTo::Previous => Some(if state.index == 0 {
-                    if looping {
-                        state.count - 1
-                    } else {
-                        0
-                    }
-                } else {
-                    state.index - 1
-                }),
-                StepTo::First => Some(0),
-                StepTo::All => {
-                    if let Some((n, _, count)) = sub {
-                        self.set_sub(scene, n, count, now);
-                    }
-                    None
-                }
-                StepTo::At(n) if n >= state.count => return Err(format!("'{id}' has {} steps", state.count)),
-                StepTo::At(n) => Some(n),
-            };
-            match target {
-                Some(n) if n >= state.count && !looping => {
-                    // The end: a playing sequence stops there.
-                    if let Some(step) = scene[at].state.step.as_mut() {
-                        step.playing = false;
-                        step.due = None;
-                    }
-                    self.emit_layer(&id, &scene[at].state);
-                }
-                Some(n) => self.show_step(scene, at, n % state.count.max(1), now),
-                None => {}
-            }
-            return Ok(());
-        }
         let index = match to {
             StepTo::Next | StepTo::Auto | StepTo::Skip if state.index < state.count => state.index + 1,
-            StepTo::Next | StepTo::Skip if looping => 0,
-            StepTo::Next | StepTo::Auto | StepTo::Skip => {
-                if let Some(step) = scene[at].state.step.as_mut() {
+            StepTo::Next | StepTo::Skip => 0,
+            StepTo::Auto => {
+                if let Some(step) = inner.scene[at].state.step.as_mut() {
                     step.playing = false;
                 }
                 state.index
@@ -210,74 +90,59 @@ impl Hub {
             StepTo::All => state.count,
             StepTo::At(n) => n.min(state.count),
         };
-        self.set_sub(scene, at, index, now);
+        self.set_own(inner, at, index, now);
         Ok(())
     }
 
-    /// Reveals the first `index` sub-steps of a layer, and tells the sequence showing it.
-    pub(super) fn set_sub(&self, scene: &mut [Instance], n: usize, index: usize, now: Instant) {
-        if let Some(step) = scene[n].state.step.as_mut() {
+    /// Reveals the first `index` of a layer's own steps, and tells the slideshow showing it.
+    pub(super) fn set_own(&self, inner: &mut Inner, at: usize, index: usize, now: Instant) {
+        if let Some(step) = inner.scene[at].state.step.as_mut() {
             step.index = index;
         }
-        self.plan(scene, n, now);
-        self.emit_layer(&scene[n].id, &scene[n].state);
-        self.mirror(scene, n, now);
+        self.plan_own(&mut inner.scene[at], now);
+        self.emit_layer(&inner.scene[at].id, &inner.scene[at].state);
+        self.mirror(inner, at, now);
     }
 
-    /// Copies a shown layer's sub-steps into the sequence showing it, for the controller.
-    pub(super) fn mirror(&self, scene: &mut [Instance], n: usize, now: Instant) {
-        let Some(by) = scene[n].state.shown_by.clone() else { return };
-        let Some(at) = scene.iter().position(|i| i.id == by) else { return };
-        let sub = scene[n].state.step.as_ref().map(|s| SubSteps { index: s.index, count: s.count });
-        let titles = scene[n].state.step.as_ref().map(|s| s.titles.clone()).unwrap_or_default();
-        if let Some(step) = scene[at].state.step.as_mut() {
-            step.sub = sub;
-            step.titles = titles;
-        }
-        self.plan(scene, at, now);
-        self.emit_layer(&by, &scene[at].state);
+    /// When a layer playing its own steps reveals the next one. A slideshow showing it plays them instead.
+    pub(super) fn plan_own(&self, instance: &mut Instance, now: Instant) {
+        let shown = instance.state.by.is_some();
+        let Some(step) = instance.state.step.as_mut() else { return };
+        let left = step.index < step.count;
+        step.due = (step.playing && !shown && left).then(|| now + Duration::from_secs_f64(OWN_STEP_SECONDS));
     }
 
-    /// Sets when a playing layer moves on: the next sub-step after a short pause, otherwise
-    /// the next step after the step's duration.
-    pub(super) fn plan(&self, scene: &mut [Instance], at: usize, now: Instant) {
-        let sequence = self.is_sequence(&scene[at]);
-        let duration = scene[at]
-            .state
-            .step
-            .as_ref()
-            .and_then(|s| scene[at].saved.steps.as_ref()?.sequence.get(s.index)?.duration_s)
-            .filter(|d| d.is_finite() && *d > 0.0)
-            .unwrap_or(STEP_SECONDS);
-        let Some(step) = scene[at].state.step.as_mut() else { return };
-        let left = match (sequence, step.sub) {
-            (true, Some(sub)) => sub.index < sub.count,
-            (true, None) => false,
-            (false, _) => step.index < step.count,
-        };
-        let seconds = if left { SUB_STEP_SECONDS } else { duration };
-        // Sub-steps are played by the sequence showing the layer, not by the layer itself.
-        let shown = scene[at].state.shown_by.is_some();
-        step.due = (step.playing && !shown && (sequence || left)).then(|| now + Duration::from_secs_f64(seconds));
-    }
-
-    /// Moves on every playing layer whose time has come. The host calls it a few times a second.
+    /// Moves on every playing layer and slideshow whose time has come. The host calls it a few times a second.
     pub fn tick(&self) {
         self.tick_at(Instant::now());
     }
 
     pub(super) fn tick_at(&self, now: Instant) {
         let mut inner = self.inner.lock();
-        let scene = &mut inner.scene;
-        self.idle_reset(scene, now);
-        let due: Vec<String> = scene
+        self.idle_reset(&mut inner, now);
+        let due = |step: Option<Instant>| step.is_some_and(|d| d <= now);
+        let layers: Vec<String> = inner
+            .scene
             .iter()
-            .filter(|i| i.state.active && i.state.step.as_ref().is_some_and(|s| s.playing && s.due.is_some_and(|d| d <= now)))
+            .filter(|i| i.state.active && i.state.step.as_ref().is_some_and(|s| s.playing && due(s.due)))
             .map(|i| i.id.clone())
             .collect();
-        for id in due {
-            if let Some(at) = scene.iter().position(|i| i.id == id) {
-                if let Err(e) = self.advance(scene, at, StepTo::Auto, now) {
+        for id in layers {
+            if let Ok(at) = inner.position(&id) {
+                if let Err(e) = self.own_step(&mut inner, at, StepTo::Auto, now) {
+                    tracing::warn!("{id}: {e}");
+                }
+            }
+        }
+        let groups: Vec<String> = inner
+            .groups
+            .iter()
+            .filter(|g| g.state.active && g.state.step.as_ref().is_some_and(|s| s.playing && due(s.due)))
+            .map(|g| g.id.clone())
+            .collect();
+        for id in groups {
+            if let Ok(g) = inner.group(&id) {
+                if let Err(e) = self.group_step(&mut inner, g, StepTo::Auto, now) {
                     tracing::warn!("{id}: {e}");
                 }
             }
@@ -293,10 +158,10 @@ impl Hub {
     /// The table's curtain closes first (#775): the screens are told, and the table goes home
     /// under it on the first tick after it has closed, so the projector never cuts from the last
     /// visitor's layer.
-    pub(super) fn idle_reset(&self, scene: &mut [Instance], now: Instant) {
+    pub(super) fn idle_reset(&self, inner: &mut Inner, now: Instant) {
         let closed = self.curtain_due.lock().take_if(|due| *due <= now).is_some();
         if closed {
-            self.reset(scene);
+            self.reset(inner);
             self.emit("table.intro", json!({}));
             return;
         }
@@ -314,42 +179,11 @@ impl Hub {
             }
             *last = now;
         }
-        let catalog = self.catalog();
-        let open = scene.iter().any(|i| i.parent.is_none() && i.state.active && !at_rest(&catalog[i.def], i));
-        if open {
+        if inner.anything_open() {
             tracing::info!("nobody used the table for {seconds} s: back to the welcome");
             self.emit("table.curtain", json!({ "ms": CURTAIN_MS }));
             *self.curtain_due.lock() = Some(now + Duration::from_millis(CURTAIN_MS));
         }
-    }
-
-    /// Reads the `steps` of a `scene.set`; null clears them. Steps that show other layers are
-    /// only for a sequence layer, and each step's params are checked against the layer it
-    /// shows. Whether each step's layer may be shown is checked with the rest of the site.
-    pub(super) fn clean_steps(&self, scene: &[Instance], index: usize, value: &Value) -> Result<Option<Steps>, String> {
-        if value.is_null() {
-            return Ok(None);
-        }
-        if scene[index].parent.is_some() {
-            return Err("an item has no steps: it comes on with its layer".into());
-        }
-        let mut steps: Steps = serde_json::from_value(value.clone()).map_err(|e| format!("steps: {e}"))?;
-        let def = &self.catalog()[scene[index].def];
-        if !steps.sequence.is_empty() && def.manifest["sequence"] != true {
-            return Err(format!("only a sequence, such as the slideshow, has steps that show other layers; '{}' is not one", def.id));
-        }
-        for step in &mut steps.sequence {
-            if step.params.is_empty() {
-                continue;
-            }
-            let shown = scene
-                .iter()
-                .find(|i| i.id == step.layer)
-                .ok_or_else(|| format!("a step shows '{}', which is not in the scene", step.layer))?;
-            step.params =
-                self.catalog()[shown.def].validate(&step.params, false).map_err(|e| format!("a step showing '{}': {e}", step.layer))?;
-        }
-        Ok(Some(steps))
     }
 }
 

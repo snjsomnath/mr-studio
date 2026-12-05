@@ -14,12 +14,6 @@ impl Site {
         out.extend(self.layer_problems());
         out.extend(self.group_problems());
         out.extend(self.placement_problems());
-        if out.is_empty() {
-            // What the session plays must be playable (until the group player, #1028).
-            if let Err(e) = self.manifest.plan() {
-                out.push(e);
-            }
-        }
         out
     }
 

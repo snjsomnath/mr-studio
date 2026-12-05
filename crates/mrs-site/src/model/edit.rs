@@ -502,6 +502,105 @@ pub fn group_separate(m: &mut SiteManifest, r: &str, at: &At) -> Result<(String,
     Ok((copy, format!("Made {name} in {} separate", at.name())))
 }
 
+/// `place.remove`: takes an item out of one place. It stays in the library and its other places.
+pub fn place_remove(m: &mut SiteManifest, r: &str, at: &At) -> Done {
+    let index = find(m, at, r)?;
+    let name = name_of(m, r);
+    take(m, &at.slot, index)?;
+    Ok(format!("Took {name} out of {}", at.name()))
+}
+
+/// `group.remove`: deletes a group from the library and every place. Its members go with it,
+/// deeper ones too, unless something else still uses them. Refused while the group itself is
+/// used in more than one place, unless `everywhere`.
+pub fn group_remove(m: &mut SiteManifest, id: &str, everywhere: bool) -> Done {
+    if !m.groups.contains_key(id) {
+        return Err(format!("there is no group '{id}'"));
+    }
+    let name = name_of(m, id);
+    let at = places(m, id);
+    if at.len() > 1 && !everywhere {
+        let list: Vec<String> = at.iter().map(At::name).collect();
+        return Err(format!(
+            "{name} is used in {} places ({}); remove it everywhere, or take it out of one place",
+            at.len(),
+            list.join(", ")
+        ));
+    }
+    let mut gone = vec![id.to_string()];
+    let mut n = 0;
+    while let Some(r) = gone.pop() {
+        remove_ref(m, &r);
+        let members = m.groups.remove(&r).map(|g| g.members).unwrap_or_default();
+        m.layers.remove(&r);
+        n += 1;
+        for member in members {
+            if places(m, &member.r#ref).is_empty() && !gone.contains(&member.r#ref) {
+                gone.push(member.r#ref);
+            }
+        }
+    }
+    Ok(if n > 1 { format!("Removed {name} and what only it used") } else { format!("Removed {name}") })
+}
+
+/// `layer.duplicate` and `group.duplicate`: a deep copy under new ids, placed just after the
+/// item's place in `at` (its first place without one). A group's copy holds copies of its
+/// members, so editing the copy never changes the original.
+pub fn duplicate(m: &mut SiteManifest, r: &str, at: Option<&At>) -> Result<(String, String), String> {
+    if !m.layers.contains_key(r) && !m.groups.contains_key(r) {
+        return Err(format!("'{r}' is neither a layer nor a group"));
+    }
+    let name = name_of(m, r);
+    let copy = copy_deep(m, r, &mut std::collections::BTreeMap::new());
+    if let Some(card_name) = m.layers.get(r).map(|l| &l.card).or_else(|| m.groups.get(r).map(|g| &g.card)).and_then(|c| c.name.clone()) {
+        let named = format!("{card_name} copy");
+        if let Some(l) = m.layers.get_mut(&copy) {
+            l.card.name = Some(named);
+        } else if let Some(g) = m.groups.get_mut(&copy) {
+            g.card.name = Some(named);
+        }
+    }
+    let place = match at {
+        Some(at) => Some(At { slot: at.slot.clone(), index: Some(find(m, at, r)?) }),
+        None => places(m, r).into_iter().next(),
+    };
+    if let Some(p) = place {
+        let index = p.index.expect("places have indices");
+        let entry = match &p.slot {
+            Slot::Top => Entry::Top(TopItem { r#ref: copy.clone(), ..m.top[index].clone() }),
+            Slot::Base => Entry::Member(Member { r#ref: copy.clone(), place: m.base[index].place.clone() }),
+            Slot::AtRest => Entry::Member(Member { r#ref: copy.clone(), place: m.at_rest[index].place.clone() }),
+            Slot::Group(g) => {
+                let member = &m.groups[g].members[index];
+                Entry::Member(Member { r#ref: copy.clone(), place: member.place.clone() })
+            }
+        };
+        put(m, &p.slot, Some(index + 1), entry)?;
+    }
+    Ok((copy, format!("Duplicated {name}")))
+}
+
+/// Copies `r` and, for a group, its members under new ids; an item met twice is copied once.
+fn copy_deep(m: &mut SiteManifest, r: &str, done: &mut std::collections::BTreeMap<String, String>) -> String {
+    if let Some(copy) = done.get(r) {
+        return copy.clone();
+    }
+    let copy = free_id(m, r);
+    if let Some(layer) = m.layers.get(r).cloned() {
+        m.layers.insert(copy.clone(), layer);
+        done.insert(r.to_string(), copy.clone());
+    } else if let Some(mut group) = m.groups.get(r).cloned() {
+        // Hold the id while the members are copied.
+        m.groups.insert(copy.clone(), Group { members: Vec::new(), ..group.clone() });
+        done.insert(r.to_string(), copy.clone());
+        for member in &mut group.members {
+            member.r#ref = copy_deep(m, &member.r#ref, done);
+        }
+        m.groups.insert(copy.clone(), group);
+    }
+    copy
+}
+
 /// `place.set`: the settings of one place. A member's place is `on`, `opacity`, `volume`,
 /// `seconds`, `transition`, `transition_s`, `then`, `time` and `switchable`; a `top` entry's is
 /// `labels`, `side` and `hidden`.
@@ -682,5 +781,26 @@ mod tests {
         assert!(m.layers[&id].sound.is_none(), "null takes it away");
         layer_remove(&mut m, &id, false).unwrap();
         assert!(!m.layers.contains_key(&id) && !top(&m).contains(&"stormwater"));
+    }
+
+    #[test]
+    fn removing_a_group_takes_what_only_it_used_and_duplicating_copies_deep() {
+        let mut m = table();
+        let (set, _) =
+            group_make(&mut m, GroupKind::Set, &["wind".into(), "trees".into()], None, None, Card::default(), Map::new()).unwrap();
+        group_move(&mut m, "trees", None, &at("at_rest", None), true).unwrap();
+        // Duplicate: the copy holds copies of the members, right after the original.
+        let (copy, _) = duplicate(&mut m, &set, None).unwrap();
+        assert_eq!(top(&m), ["sun", "wind-set", copy.as_str()]);
+        let members: Vec<&str> = m.groups[&copy].members.iter().map(|x| x.r#ref.as_str()).collect();
+        assert_eq!(members, ["wind-2", "trees-2"]);
+        // Remove the original set: wind goes, trees stays (At rest uses it).
+        group_remove(&mut m, &set, false).unwrap();
+        assert!(!m.layers.contains_key("wind"));
+        assert!(m.layers.contains_key("trees"));
+        assert!(!m.groups.contains_key(&set));
+        // Take trees out of At rest: it stays in the library.
+        place_remove(&mut m, "trees", &at("at_rest", None)).unwrap();
+        assert!(m.at_rest.is_empty() && m.layers.contains_key("trees"));
     }
 }

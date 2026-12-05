@@ -9,7 +9,6 @@ mod crs;
 mod data_licences;
 pub mod detail;
 pub mod elevation;
-pub mod expand;
 pub mod field;
 pub mod files;
 mod geotiff;
@@ -381,17 +380,9 @@ impl Site {
         out
     }
 
-    /// Every instance the session plays (see `expand`): its `use`, its id and the id of the
-    /// instance that owns it. Empty when the scene cannot be played.
-    pub fn instances(&self) -> Vec<(String, String, Option<String>)> {
-        let mut out = Vec::new();
-        for layer in self.manifest.plan().map(|p| p.layers).unwrap_or_default() {
-            for item in &layer.items {
-                out.push((item.r#use.clone(), item.id.clone(), Some(layer.id.clone())));
-            }
-            out.insert(out.len() - layer.items.len(), (layer.r#use.clone(), layer.id.clone(), None));
-        }
-        out
+    /// The code each layer and reveal runs, with its id (see `SiteManifest::uses`).
+    pub fn uses(&self) -> Vec<(String, String)> {
+        self.manifest.uses()
     }
 
     /// The scene's problems that are not the authoring model's: none left (see `model::check`).
@@ -479,30 +470,16 @@ impl Site {
         data
     }
 
-    /// The keys of site.json that hold a session's instances and recipes, written as format 4
-    /// (`convert::layers`). Without `custom`, the recipes are the ones site.json has now. The
-    /// session works on the format 3 shape until the group player (#1028); see `expand`.
-    pub fn session_keys(
-        &self,
-        layers: &[LayerRef],
-        custom: Option<&BTreeMap<String, CustomLayer>>,
-        category: convert::Category,
-    ) -> Result<Vec<(&'static str, Option<serde_json::Value>)>, SiteError> {
-        let manifest: SiteManifest = serde_json::from_value(self.read_document()?).map_err(|e| self.parse_error(e))?;
-        let on_disk;
-        let custom = match custom {
-            Some(custom) => custom,
-            None => {
-                on_disk = manifest.plan().map_err(|e| SiteError::Invalid(vec![e]))?.custom;
-                &on_disk
-            }
-        };
-        let mut data = manifest.data.clone();
-        let parts = convert::layers(layers, custom, &mut data, category).map_err(|e| SiteError::Invalid(vec![e]))?;
-        let mut object = serde_json::Map::new();
-        parts.insert_into(&mut object).map_err(|e| SiteError::Invalid(vec![e]))?;
-        let data = (!data.is_empty()).then(|| serde_json::to_value(&data)).transpose().map_err(|e| self.parse_error(e))?;
-        Ok(SCENE_KEYS.iter().map(|key| (*key, if *key == "data" { data.clone() } else { object.get(*key).cloned() })).collect())
+    /// The keys of site.json that hold the table's things (`SCENE_KEYS`), as `manifest` has them.
+    pub fn model_keys(manifest: &SiteManifest) -> Result<Vec<(&'static str, Option<serde_json::Value>)>, String> {
+        let value = serde_json::to_value(manifest).map_err(|e| e.to_string())?;
+        Ok(SCENE_KEYS
+            .iter()
+            .map(|key| {
+                let v = value.get(*key).cloned().filter(|v| !v.is_null() && v != &serde_json::json!({}) && v != &serde_json::json!([]));
+                (*key, v)
+            })
+            .collect())
     }
 
     /// The library (`data`) as site.json has it now, with its web feeds replaced by `feeds` (#820).
@@ -514,19 +491,6 @@ impl Site {
             data.insert(name.clone(), model::Data { feed: Some(feed.clone()), ..model::Data::empty(model::DataSource::Feed) });
         }
         (!data.is_empty()).then(|| serde_json::to_value(&data)).transpose().map_err(|e| self.parse_error(e))
-    }
-
-    /// The session (instances and recipes) that site.json has on disk now.
-    pub fn saved_plan(&self) -> Result<expand::Plan, SiteError> {
-        let manifest: SiteManifest = serde_json::from_value(self.read_document()?).map_err(|e| self.parse_error(e))?;
-        manifest.plan().map_err(|e| SiteError::Invalid(vec![e]))
-    }
-
-    /// Saves the recipes of layers drawn by blocks, with the instances as site.json has them.
-    pub fn save_custom(&self, custom: &BTreeMap<String, CustomLayer>, category: convert::Category) -> Result<(), SiteError> {
-        let plan = self.saved_plan()?;
-        let changes = self.session_keys(&plan.layers, Some(custom), category)?;
-        self.save_keys(&changes)
     }
 
     /// Rewrites the `tv` settings of `site.json` (theme, rail style, About page…) and leaves every

@@ -113,3 +113,29 @@ impl GroupKind {
         }
     }
 }
+
+/// The settings a slideshow has itself; the rest belong to no package.
+pub const SLIDESHOW_SETTINGS: [&str; 5] = ["advance", "loop", "transition", "transition_s", "then"];
+/// The settings a reveal has itself; the rest are its drawing's (the lens's or the line's).
+pub const REVEAL_SETTINGS: [&str; 2] = ["shape", "top"];
+
+/// The package that draws a reveal: the lens (shape `lens`, the default) or the line (`swipe`).
+pub fn reveal_package(group: &Group) -> &'static str {
+    if group.settings.get("shape").and_then(Value::as_str) == Some("line") {
+        "swipe"
+    } else {
+        "lens"
+    }
+}
+
+impl Group {
+    /// A reveal's drawing settings: everything but its own.
+    pub fn shape_settings(&self) -> Map<String, Value> {
+        self.settings.iter().filter(|(k, _)| !REVEAL_SETTINGS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// The member a reveal shows on top (outside the glass, or on the far side of the line).
+    pub fn top(&self) -> Option<&str> {
+        self.settings.get("top").and_then(Value::as_str)
+    }
+}
