@@ -580,7 +580,7 @@ export function guestZone(id: string, store: Store, connection: Connection): { e
     const module = layerModule(manifest.id);
     const heroOf =
       module?.hero ??
-      (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe) : undefined);
+      (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe, () => store.state.layers[manifest.id]?.step?.index ?? 0) : undefined);
     if (heroOf) {
       const hero = el('div', 'layer-hero');
       const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, shown)), {

@@ -7038,7 +7038,6 @@ declare module "@mrstudio/sdk/recipe" {
     import type { PlaceStage } from "@mrstudio/sdk/place-motions";
     import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
     import type { Recipe, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
-    import type * as SiteModel from "@mrstudio/sdk/site-types";
     import type { ExpressionScope } from "@mrstudio/sdk/expression";
     import type { EventBars, OwnPeriod, WhatsOn } from "@mrstudio/sdk/event-time";
     import type { Paint, Size } from "@mrstudio/sdk/recipe-scales";
@@ -7510,6 +7509,10 @@ declare module "@mrstudio/sdk/recipe" {
         block: RecipeBlock;
         rows: readonly LegendItem[];
     }[]): LegendItem[];
+}
+declare module "@mrstudio/sdk/recipe-layer" {
+    import type { Recipe } from "@mrstudio/sdk/types";
+    import type * as SiteModel from "@mrstudio/sdk/site-types";
     /**
      * The blocks of a layer drawn by blocks, from a recipe (the builder's working copy, or a
      * ready-made layer such as Events): its sources become the data ids it draws, and its blocks name
@@ -8137,6 +8140,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/blocks/index";
     export * from "@mrstudio/sdk/palette";
     export * from "@mrstudio/sdk/recipe";
+    export * from "@mrstudio/sdk/recipe-layer";
     export * from "@mrstudio/sdk/raster-look";
     export * from "@mrstudio/sdk/marks";
     export * from "@mrstudio/sdk/places";

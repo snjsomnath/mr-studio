@@ -386,7 +386,7 @@ export class Controller {
     // A layer drawn by blocks has no code; its hero is a small map of its data and its places (#342).
     const heroOf =
       module?.hero ??
-      (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe) : undefined);
+      (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe, () => store.state.layers[manifest.id]?.step?.index ?? 0) : undefined);
     if (heroOf) {
       const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, id)), {
         panel: 'hero',

@@ -93,6 +93,7 @@ constant or a function of the shape, which is how data drives the picture. Block
 | Direction wedges | `bearings`, `bearingAngle`, `drawWedge` (propagation.ts) | A soft wedge along a bearing from north; a points look's `direction`, `direction_width`, `direction_reach_m` (#982); stops at walls (#1002) |
 | Rays that bounce | `castRays`, `drawRays` (propagation.ts), `rayLook` (recipe-waves.ts) | 2D rays reflected off building edges, fainter each bounce, optionally kept only where they reach a target; the `rays` motion (#980) |
 | Sound by area | `areaShares`, `AmbienceStage`, `drawListening` (area-sound.ts), `ambienceLook` (recipe-waves.ts) | A looping sound per area category, mixed by its share around a listening point; the `ambience` motion (#984) |
+| Category reveal | `revealLook`, `REVEAL_WAITING` (recipe.ts) | One category of a look's colour shown per Next, the rest faint; the `reveal` motion. `blocksOf`, `layerOf` (recipe-layer.ts) turn a recipe into a layer's blocks for `layer.create` and `layer.update` |
 | Data fields | `heatField`, `gravityField`, `siteRaster` | Rasters made from data, returned as a `FieldFrame` and drawn with `ctx.map.addField` like a kernel's |
 | Field readers | `sampleField`, `fieldGradient`, `contours` | Work on kernel frames and data fields alike |
 | Staging | `Sequence`, `stagger`, `revealedCount` | Named stages that run for a time or wait for "next". `sequence.level('stage')` feeds any style value |

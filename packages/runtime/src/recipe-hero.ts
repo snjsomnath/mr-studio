@@ -4,7 +4,7 @@
 // for a layer of named points, such as places for the place motions, the places by name, the
 // one the table is showing now marked.
 
-import { css, paintScale, readShapes, siteDataUrl, tableFrame, tablePalette } from '@mrstudio/sdk';
+import { css, paintScale, readShapes, revealLook, siteDataUrl, tableFrame, tablePalette } from '@mrstudio/sdk';
 import type { Recipe, GeoJsonCollection, PanelContext, PanelHandlers, Shapes } from '@mrstudio/sdk';
 
 import { dataUrl, loadData } from './recipe-player.ts';
@@ -32,7 +32,8 @@ export function hasRecipeHero(recipe: Recipe | undefined): boolean {
   return Boolean(recipe?.data?.some((d) => d.dataset || d.path));
 }
 
-export function recipeHero(ctx: PanelContext, el: HTMLElement, recipe: () => Recipe | undefined): PanelHandlers {
+/** `revealed`: how many categories a `reveal` motion shows now, so the map fades the rest as the table does. */
+export function recipeHero(ctx: PanelContext, el: HTMLElement, recipe: () => Recipe | undefined, revealed: () => number): PanelHandlers {
   el.classList.add('recipe-hero');
   const canvas = document.createElement('canvas');
   canvas.className = 'recipe-hero-map';
@@ -57,6 +58,7 @@ export function recipeHero(ctx: PanelContext, el: HTMLElement, recipe: () => Rec
     if (!r) return;
     const palette = tablePalette(ctx.site);
     const next: Drawn[] = [];
+    const revealing = r.motion?.find((m) => m.block === 'reveal')?.on;
     const found: { name: string; colour: string; kind?: string }[] = [];
     // Only what the table draws: each look over its data (#654). Data no look draws, such as a
     // well's soil log read by tap-info, stays off the map, as it does on the table.
@@ -73,7 +75,8 @@ export function recipeHero(ctx: PanelContext, el: HTMLElement, recipe: () => Rec
       }
       const shapes = readShapes(collection, frame);
       const rows = collection.features.map((f) => (f.properties ?? {}) as Props);
-      const scale = paintScale((block.props as { color?: never } | undefined)?.color, rows, palette);
+      const look = block.id === revealing ? revealLook(block, rows, palette, revealed()).look : block;
+      const scale = paintScale((look.props as { color?: never } | undefined)?.color, rows, palette);
       const colour = (p: Props) => css(scale.colour(p));
       next.push({ shapes, colour, kind: block.block });
       for (const spot of shapes.spots) {
@@ -184,7 +187,7 @@ export function recipeHero(ctx: PanelContext, el: HTMLElement, recipe: () => Rec
   return {
     update() {
       // The recipe, the palette or what is highlighted changed.
-      const next = JSON.stringify([recipe()?.data, recipe()?.look, ctx.site.palette]);
+      const next = JSON.stringify([recipe()?.data, recipe()?.look, recipe()?.motion, ctx.site.palette, revealed()]);
       if (next !== key) {
         key = next;
         void load();
