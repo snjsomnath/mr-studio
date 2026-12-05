@@ -6,7 +6,7 @@
 // setup-guide.ts and ready-checks.ts. Fields the parts share are not private.
 import type { Connection, LayerManifest, LayerState, MediaKind } from '@mrstudio/sdk';
 
-import { el, isAmbient, isAtRest, layerButton } from '../controls.ts';
+import { el, layerButton } from '../controls.ts';
 import { uiVolume } from '../ui-sounds.ts';
 import type { Store } from '../store.ts';
 import './gallery.css';
@@ -41,8 +41,9 @@ import { Rehearsal } from './rehearse.ts';
 import { Wizard } from './wizard.ts';
 import './editor.css';
 import { renderInspector } from './format-pane.ts';
-import { clickToSelect, drawPhone, follow, renderCanvas, show, shrinkControls } from './canvas.ts';
-import { listRails, renderTree } from './layer-rows.ts';
+import { clickToSelect, drawPhone, follow, renderCanvas, show, shrinkControls, soloOnCanvas } from './canvas.ts';
+import { LeftPanel } from './left-panel.ts';
+import type { Row } from './tree/model.ts';
 import { commandHandlers, renderRibbon } from './ribbon-commands.ts';
 import { inspectorResize, statusBar, titleBar } from './chrome.ts';
 import { closeDialog, drawMedia, openDialog } from './dialogs.ts';
@@ -57,7 +58,17 @@ import { closeWizard, drawGuideButton, openWizard, startTour } from './setup-gui
  * the table, which is visual and carries almost no text; the controller, the screen
  * beside it with the layer buttons, controls, legend and dashboard; and phones.
  */
-export type Context = { kind: 'home' } | { kind: 'layer'; id: string } | { kind: 'controller' } | { kind: 'phone' };
+/**
+ * What the inspector shows (docs/authoring-model.md, "Selection decides the inspector"): nothing
+ * picked (the map at rest), a layer or a group picked in the Table tree (in the place `at` it was
+ * picked, when it sits in more than one), or one of the surfaces around the table.
+ */
+export type Context =
+  | { kind: 'home' }
+  | { kind: 'layer'; id: string; at?: { in: string; index: number } }
+  | { kind: 'group'; id: string; at?: { in: string; index: number } }
+  | { kind: 'controller' }
+  | { kind: 'phone' };
 
 type Invoke = (command: string, args?: object) => Promise<unknown>;
 
@@ -179,19 +190,17 @@ export class Editor {
   /** Takes a picture of the table, once the table is up; kept for Home when the table is left (#131). */
   snapshot: (() => Promise<Blob | null>) | null = null;
   /** What drew under a point of the map, topmost first, and which layers read clicks themselves; set once the table is up (#425). */
-  picker: { hits(clientX: number, clientY: number): string[]; listens(id: string): boolean } | null = null;
+  picker: { hits(clientX: number, clientY: number): string[]; listens(id: string): boolean; solo(ids: ReadonlySet<string> | null, rest?: number): void } | null = null;
   /** The last File action and when, so one asked for twice at once (menu and keys) runs once. */
   lastFile: { action: string; at: number } | null = null;
 
   context: Context = { kind: 'home' };
-  /** The home screen item whose settings are open. */
-  homeItem: string | null = null;
-  /** The item of the open layer whose settings are open. */
-  layerItem: string | null = null;
-  /** Whether each item comes on with its layer, as last seen while its layer was open or as set here. */
-  itemOn = new Map<string, boolean>();
-  /** A layer this editor just added, to select once it is in the scene. */
+  /** A layer or group this editor just added, to pick once it is in the tree. */
   added: string | null = null;
+  /** Layers and groups the canvas does not pick (the lock in the Table tree). */
+  locked: ReadonlySet<string> = new Set();
+  /** The one item the map shows alone (Alt-click its eye, or editing inside a group). */
+  soloRef: string | null = null;
   sync = new Map<string, (state: LayerState) => void>();
 
   readonly store: Store;
@@ -223,7 +232,7 @@ export class Editor {
     site: () => this.store.state.site,
     place: (corners) => {
       const id = this.framedDrawing;
-      if (id) void this.send('scene.set', { layer: id, params: { corners } });
+      if (id) void this.send('layer.update', { layer: id, patch: { settings: { corners } } });
     },
     drawing: () => {
       const params = this.framedDrawing ? this.store.state.layers[this.framedDrawing]?.params : undefined;
@@ -234,7 +243,8 @@ export class Editor {
   framedDrawing: string | null = null;
   /** Each Masterplan's turn when last seen, to keep its shape when it changes. */
   readonly drawingTurns = new Map<string, number>();
-  readonly tree = el('nav', 'ed-tree');
+  /** The Table and Library tabs on the left. */
+  panel!: LeftPanel;
   readonly canvasHead = el('header', 'ed-canvas-head');
   readonly surfaces = el('div', 'ed-surfaces');
   /** Map, controller or both in the middle, the map's zoom and its outline (#60). */
@@ -311,12 +321,6 @@ export class Editor {
   /** The empty table's card on the map (#399). */
   readonly emptyCanvas = el('div', 'ed-canvas-empty');
 
-  /** A change came in while a name was being typed in the list; the list is drawn once the name is done. */
-  treeWaiting = false;
-
-  /** Rows added to the selection with Ctrl, ⌘ or Shift (#399), besides the one being edited. */
-  readonly also = new Set<string>();
-
   constructor(root: HTMLElement, store: Store, connection: Connection) {
     this.store = store;
     this.connection = connection;
@@ -359,7 +363,8 @@ export class Editor {
     // The app's native menu (src-tauri/src/file_menu.rs) asks for these by name.
     window.addEventListener('mrs-edit', (event) => menuAction(this, (event as CustomEvent<{ action: string }>).detail.action, 'menu'));
     name.append(tableName);
-    left.append(name, this.tree);
+    this.panel = new LeftPanel(this);
+    left.append(name, this.panel.element);
 
     const centre = el('main', 'ed-centre');
     this.notice.hidden = true;
@@ -390,7 +395,7 @@ export class Editor {
     this.timeBar = new TimeBar({
       site: () => store.state.site,
       connection,
-      save: (layer, params) => this.send('scene.set', { layer, params }),
+      save: (layer, params) => this.send('layer.update', { layer, patch: { settings: params } }),
     });
     centre.append(this.canvasHead, this.next, this.surfaces, this.timeBar.element, this.notice);
     this.canvasTools = new CanvasTools({
@@ -405,10 +410,7 @@ export class Editor {
       addLayer: (use, params) => addWith(this, use, params),
       openLayer: (id) => {
         closeDialog(this);
-        const state = store.state.layers[id];
-        if (state?.parent) this.go({ kind: 'layer', id: state.parent }, id);
-        else if (state && isAtRest(store.manifest(state.layer)!, state)) this.go({ kind: 'home' });
-        else this.go({ kind: 'layer', id });
+        this.panel.tree.pick(id);
       },
       openSources: desktop() ? () => void desktop()?.('open_sources') : undefined,
       hold: (on) => this.hold(on),
@@ -422,14 +424,13 @@ export class Editor {
       connection,
       shell: this.shell,
       centre,
-      buttons: () => {
-        const top = this.instances().filter((i) => !i.state.parent && !isAmbient(i.manifest));
-        const rails = listRails(this, top);
-        return [...rails.left, ...rails.right].flatMap((id) => {
-          const i = top.find((t) => t.id === id);
-          return i ? [{ id, name: layerButton(id, i.manifest, i.state).name, manifest: i.manifest }] : [];
-        });
-      },
+      buttons: () =>
+        // The controller's buttons in rail order: left, then right.
+        this.panel.tree.railRefs().flatMap((id) => {
+          const state = store.state.layers[id];
+          const manifest = state && store.manifest(state.layer);
+          return state && manifest ? [{ id, name: layerButton(id, manifest, state).name, manifest }] : [];
+        }),
       checks: () => readyChecks(this),
       showChecks: () => showChecks(this),
       changed: (on) => {
@@ -505,7 +506,7 @@ export class Editor {
     // Back and Forward move between what was being edited (#47).
     window.addEventListener('popstate', () => {
       if (this.wizard) closeWizard(this);
-      if (!this.goTo(location.hash)) this.go({ kind: 'home' }, null, false);
+      if (!this.goTo(location.hash)) this.go({ kind: 'home' }, false);
     });
     listenForKeys(this);
     tooltips(this.shell);
@@ -686,27 +687,32 @@ export class Editor {
     return list;
   }
 
-  /** The ids in one list of the scene, bottom first: the table's own layers (`null`), or one layer's items. */
-  siblings(parent: string | null): string[] {
-    const { scene, layers } = this.store.state;
-    return scene.filter((id) => (layers[id]?.parent ?? null) === parent);
-  }
-
-  /** The instance the ribbon's tools act on. */
+  /** The layer whose settings show, when a layer is picked. */
   target(): string | null {
-    if (this.context.kind === 'layer') return this.layerItem ?? this.context.id;
-    if (this.context.kind === 'home') return this.homeItem;
-    return null;
+    return this.context.kind === 'layer' ? this.context.id : null;
   }
 
-  go(context: Context, item: string | null = null, remember = true): void {
-    if (context.kind !== 'layer' || this.context.kind !== 'layer' || this.context.id !== context.id || item !== null) this.layerItem = item;
+  /** The Table tree's picking changed: the first picked opens its settings, its own level's (a layer's, a slideshow's…). */
+  picked(rows: Row[]): void {
+    const first = rows[0];
+    if (!first) this.go({ kind: 'home' });
+    else this.go({ kind: first.kind === 'layer' ? 'layer' : 'group', id: first.ref, at: first.at });
+  }
+
+  /** The map shows one item alone, or everything again. */
+  solo(ref: string | null): void {
+    this.soloRef = ref;
+    soloOnCanvas(this);
+  }
+
+  go(context: Context, remember = true): void {
+    if (context.kind === 'controller' || context.kind === 'phone' || context.kind === 'home') this.panel.tree.clear();
     this.context = context;
     if (remember) this.remember();
     // Choosing something in a narrow window brings its settings out; At rest and the surfaces open the same way.
     if (remember && NARROW.matches) setDrawer(this, true);
     // Choosing a layer shows it on the map, the way pressing its button does; the home screen is the map at rest.
-    if (context.kind === 'layer') show(this, context.id);
+    if (context.kind === 'layer' || context.kind === 'group') show(this, context.id, context.at);
     if (context.kind === 'home') show(this, null);
     this.render();
   }
@@ -724,24 +730,21 @@ export class Editor {
     history.pushState({ editor: where }, '', url);
   }
 
-  /** The address of what is being edited: #layer=wind, #item=trees-2, #controller... */
+  /** The address of what is being edited: #layer=wind, #group=tour, #controller... */
   private where(): string {
     const c = this.context;
-    if (c.kind === 'layer') return this.layerItem ? `#item=${this.layerItem}` : `#layer=${c.id}`;
-    if (c.kind === 'home') return this.homeItem ? `#rest=${this.homeItem}` : '#rest';
+    if (c.kind === 'layer' || c.kind === 'group') return `#${c.kind}=${c.id}`;
+    if (c.kind === 'home') return '#rest';
     return `#${c.kind}`;
   }
 
   /** Goes to an address made by `where`, as Back and a reload do. False when it names nothing on the table. */
   private goTo(hash: string): boolean {
     const [kind, id] = hash.replace(/^#/, '').split('=');
-    const layers = this.store.state.layers;
-    if (kind === 'layer' && id && layers[id]) this.go({ kind: 'layer', id }, null, false);
-    else if (kind === 'item' && id && layers[id]?.parent) this.go({ kind: 'layer', id: layers[id].parent! }, id, false);
-    else if (kind === 'rest') {
-      this.homeItem = id && layers[id] ? id : null;
-      this.go({ kind: 'home' }, null, false);
-    } else if (kind === 'controller' || kind === 'phone') this.go({ kind }, null, false);
+    const library = this.store.state.library;
+    if ((kind === 'layer' && id && library?.layers?.[id]) || (kind === 'group' && id && library?.groups?.[id])) this.panel.tree.pick(id);
+    else if (kind === 'rest') this.go({ kind: 'home' }, false);
+    else if (kind === 'controller' || kind === 'phone') this.go({ kind }, false);
     else if (kind === 'table') openDialog(this, 'place');
     else return false;
     return true;
@@ -751,36 +754,22 @@ export class Editor {
 
   render(): void {
     const instances = this.instances();
-    const added = instances.find((i) => i.id === this.added);
-    if (added) {
-      this.added = null;
-      if (added.state.parent) {
-        // A new item opens with its layer, selected.
-        this.context = { kind: 'layer', id: added.state.parent };
-        this.layerItem = added.id;
-        show(this, added.state.parent);
-      } else {
-        this.context = isAmbient(added.manifest) ? { kind: 'home' } : { kind: 'layer', id: added.id };
-        if (isAmbient(added.manifest)) this.homeItem = added.id;
-        // A new layer opens on the map too, as if its button had been pressed.
-        else show(this, added.id);
-      }
-    }
-    // The edited layer may have been removed, here or by someone else.
-    if (this.context.kind === 'layer' && !instances.some((i) => i.id === (this.context as { id: string }).id)) this.context = { kind: 'home' };
-    if (this.homeItem && !instances.some((i) => i.id === this.homeItem)) this.homeItem = null;
-    const open = this.context.kind === 'layer' ? this.context.id : null;
-    if (this.layerItem && !instances.some((i) => i.id === this.layerItem && i.state.parent === open)) this.layerItem = null;
+    const library = this.store.state.library;
+    // The picked item may have been removed, here or by someone else.
+    const c = this.context;
+    if ((c.kind === 'layer' && !library?.layers?.[c.id]) || (c.kind === 'group' && !library?.groups?.[c.id])) this.context = { kind: 'home' };
     this.sync.clear();
     renderRibbon(this, instances);
-    renderTree(this, instances);
-    for (const id of [...this.also]) {
-      const row = this.tree.querySelector<HTMLElement>(`.ed-row[data-layer="${id}"]`);
-      if (row) row.classList.add('is-also');
-      else this.also.delete(id);
+    this.panel.draw();
+    // A layer or group just added is picked, and opens on the map as if its button had been pressed.
+    if (this.added && (library?.layers?.[this.added] || library?.groups?.[this.added])) {
+      const added = this.added;
+      this.added = null;
+      this.panel.tree.pick(added);
+      return;
     }
     renderCanvas(this, instances);
-    this.emptyCanvas.hidden = this.wizard !== null || instances.some((i) => !isAmbient(i.manifest) && !i.state.parent);
+    this.emptyCanvas.hidden = this.wizard !== null || (this.store.state.top ?? []).length > 0;
     drawPhone(this);
     renderInspector(this, instances);
     this.renderNext();

@@ -13,6 +13,8 @@ export interface Starter {
   layers: string[];
   /** Map life at rest (ambient packages), besides the base map every table has. */
   rest: string[];
+  /** Layer packages made into one slideshow, its slides in order: one button. */
+  slideshow?: string[];
   /** A built-in controller theme id (packages/dashboard themes.ts). */
   theme: string;
 }
@@ -41,7 +43,8 @@ export const STARTERS: Starter[] = [
     name: 'Story',
     about: 'A slideshow of pictures, plans and maps for a guide to tell the place’s story.',
     icon: 'images',
-    layers: ['slideshow'],
+    layers: [],
+    slideshow: ['media', 'media'],
     rest: ['building-lights'],
     theme: 'paper',
   },

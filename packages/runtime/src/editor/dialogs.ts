@@ -189,3 +189,40 @@ export function ask(ed: Editor, title: string, text: string, choices: { id: stri
     actions.querySelector<HTMLElement>('.is-primary')?.focus();
   });
 }
+
+/** A name asked for in a small dialog, such as a new label. Resolves to the name, or null when cancelled. */
+export function askText(ed: Editor, title: string, text: string, placeholder: string, max = 40): Promise<string | null> {
+  return new Promise((resolve) => {
+    const dialog = el('dialog', 'im-dialog ed-ask');
+    dialog.ariaLabel = title;
+    const head = el('header', 'im-dialog-head');
+    const close = el('button', 'ed-icon-button', '\u00d7');
+    close.type = 'button';
+    close.ariaLabel = 'Cancel';
+    close.addEventListener('click', () => dialog.close());
+    head.append(el('h2', undefined, title), close);
+    const form = el('form', 'ed-ask-form');
+    const input = el('input');
+    Object.assign(input, { type: 'text', maxLength: max, placeholder, required: true });
+    input.ariaLabel = title;
+    const actions = el('div', 'ed-ask-actions');
+    const ok = button('ed-button is-primary', 'OK');
+    ok.type = 'submit';
+    actions.append(ok);
+    form.append(input, actions);
+    let chosen: string | null = null;
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      chosen = input.value.trim() || null;
+      dialog.close();
+    });
+    dialog.append(head, el('p', 'wz-lead', text), form);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(chosen);
+    });
+    ed.shell.append(dialog);
+    dialog.showModal();
+    input.focus();
+  });
+}

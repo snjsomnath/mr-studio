@@ -38,7 +38,7 @@ On the controller screen a layer of category `analysis` or `media` is a button, 
 `alongside: true` keeps the layer open when another layer's button is pressed, and lets it open without closing the others. Use it for a tool people keep while they look at something else, such as the sketch layer. Default false.
 Any open button layer pauses the map at rest's life on the table, keeping only the base map (#303). `hidesAtRest: true` turns the whole map at rest off while the layer is open, the base map included: every top-level `base` and `ambient` layer stops, and starts again when the layer closes. The host's state does not change, so the controller and editor still show them as on. Picture or video does this, so a picture fills the table on its own (#205). Default false.
 
-A slideshow is not a layer: it is a group in site.json (site.md, Groups), and any layer can be one of its slides. A layer with steps of its own declares them with `ctx.steps.define` (or `sub_steps: "drawing"`); a slideshow plays them before its Next moves on.
+A slideshow is not a layer: it is a group in site.json (site.md, Groups), and any layer can be one of its slides. A layer that reveals its parts one at a time declares them with `ctx.steps.define` (or `sub_steps: "drawing"`); a slideshow plays them before its Next moves on.
 `legend` and `attract` are proposed in [present.md](present.md); site format 3 already carries them for custom layers.
 `about` says what the layer is *for*, for people and LLMs designing an experience rather than picking a layer by name (#326): `purpose` (one sentence: what it helps a group see or do), `questions` (the questions it helps a group answer at the table), `pairs_with` (layer ids it works well with) and `limits` (what it cannot do, or what it needs). The MCP server's capability catalogue reads it (`find_capabilities`), and `scripts/check-docs.mjs` fails when a core layer has none. Three more keys are for visitors (#1021), shown under **How this works** on the controller (a button beside Close on the open layer) and on a phone's layer page: `seeing` (what the colours, lines and moving things on the table mean), `method` (how it is worked out, in a sentence or two, including what not to read into it) and `references` (the work it is built on: `{ authors, year, title, venue, doi, url, note }`, cited with a doi.org link). Their words go in `locales/sv.json` like the rest. `limits` stay for authors. Example: `"about": { "purpose": "Shows shadows at any moment…", "questions": ["How does a proposal change sun and shade on squares?"], "pairs_with": ["plan", "swipe"], "limits": ["Shadows fall on the ground; sun on facades is planned"] }`.
 `needs` names the **known data** the layer cannot do without (docs/authoring-model.md, "Known data and analyses"), each kind with the columns it must have: `"needs": { "streets": [] }`, `{ "buildings": ["height"] }`. The kinds are `buildings`, `terrain`, `trees`, `streets`, `walkways`, `water` and `table` (every table has its outline); the columns are `height` for buildings and trees. The host refuses to add the layer to a table that lacks one, and the editor greys it out with "Needs streets" and the fix.
@@ -651,8 +651,8 @@ ctx.reveal.set(shape | null);   // null: everywhere, as without a revealer
 ctx.reveal.item(index, shape | null | undefined);  // one item (0 is the first) gets a shape of its own; undefined hands it back
 ```
 
-A reveal group (site.md, Groups) has a member on top: `settings.top` names the member shown
-through the shape, and the other shows everywhere the shape is not (`revealComplement(shape)`:
+A reveal group (site.md, Groups) has a member on top: `settings.top` names the surface, which
+shows everywhere the shape is not, and the other shows through the shape (`revealComplement(shape)`:
 around a glass, `{ kind: 'circle', ..., outside: true }`, or the far side of a line). A layer needs
 no code for this.
 

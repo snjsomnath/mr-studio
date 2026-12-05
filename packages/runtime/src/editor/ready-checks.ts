@@ -23,7 +23,7 @@ export function readyChecks(ed: Editor): ReadyCheck[] {
     welcome: site.branding.welcome,
     layers: ed.instances().map(({ id, manifest, state }) => {
       const b = layerButton(id, manifest, state, defaultSideOf(ed.store, id) ?? defaultSide);
-      return { id, name: b.name, ambient: isAmbient(manifest), parent: state.parent ?? null, hidden: Boolean(state.button?.hidden), side: b.side, needs: knownNeeds(manifest), noWords: !b.description, icon: b.icon };
+      return { id, name: b.name, ambient: isAmbient(manifest), parent: state.by ?? (state.top || state.rest ? null : 'library'), hidden: Boolean(state.button?.hidden), side: b.side, needs: knownNeeds(manifest), noWords: !b.description, icon: b.icon };
     }),
   });
 }

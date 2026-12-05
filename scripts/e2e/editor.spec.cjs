@@ -10,8 +10,9 @@ test.use({ setup: 'editor', consoleErrors: false });
 async function editorAt(studio, hash = '') {
   const page = await studio.open(`/edit${hash}`, { width: 1440, height: 900 });
   const inspector = () => page.locator('.ed-inspector-head strong').first().innerText();
-  const row = (id) => page.locator(`.ed-row.is-layer[data-layer="${id}"]`);
-  await page.locator('.ed-tree .ed-row').first().waitFor();
+  // A row of the Table tree: the item's place on the controller's list, else its first place.
+  const row = (id) => page.locator(`.tt-row[data-ref="${id}"]`).first();
+  await page.locator('.tt-row').first().waitFor();
   return { page, inspector, row };
 }
 
@@ -28,7 +29,7 @@ async function typeControl(page, label, text) {
 test.describe('editor', () => {
   test('the editor opens at the layer in the address, in its rail', async ({ studio }) => {
     const { page, inspector } = await editorAt(studio, '#layer=wind');
-    await page.locator('.ed-rail[data-side="left"] .ed-row[data-layer="wind"][aria-current="true"]').waitFor();
+    await page.locator('.tt-group[data-section="left"] .tt-row[data-ref="wind"][aria-current="true"]').waitFor();
     assert.equal(await inspector(), 'Wind');
     await studio.shot(page, 'editor/editor');
   });
@@ -102,24 +103,22 @@ test.describe('editor', () => {
     await row(copy).click();
     await page.keyboard.press('Delete');
     await until(() => studio.layerIds().length === before, 'the copy gone from site.json');
-    await page.locator('.ed-toast', { hasText: 'Removed' }).waitFor();
     await page.keyboard.press(`${mod}+z`);
     await until(() => studio.layerIds().includes(copy), 'the copy back after Undo');
     await row(copy).click();
     await page.keyboard.press('F2');
-    const field = page.locator('.ed-row input');
+    const field = page.locator('.tt-row .ed-rename');
     await field.fill('Viewshed');
     await field.press('Enter');
     await until(() => studio.savedLayer(copy)?.card?.name === 'Viewshed', 'the new name in site.json');
   });
 
-  test('a button changes side in its Format pane, the one place for it; rows are not dragged (#58)', async ({ studio }) => {
+  test('a button changes side in its Format pane, the one place for it (#58)', async ({ studio }) => {
     const { page, row } = await editorAt(studio, '#layer=wind');
     await row('wind').waitFor();
-    assert.equal(await page.locator('.ed-tree [draggable="true"]').count(), 0, 'no row in the list can be dragged');
     await page.locator('[data-setting="button.side"] [role="radio"]', { hasText: 'Right' }).click();
     await until(() => studio.saved().top?.find((t) => t.ref === 'wind')?.side === 'right', 'Wind on the right in site.json');
-    await page.locator('.ed-rail[data-side="right"] .ed-row[data-layer="wind"]').waitFor();
+    await page.locator('.tt-group[data-section="right"] .tt-row[data-ref="wind"]').waitFor();
     await studio.shot(page, 'editor/58-side-format');
   });
 
@@ -229,7 +228,7 @@ test.describe('editor', () => {
         const [scroll, inside] = await page.locator('.ed-ribbon').evaluate((r) => [r.scrollWidth, r.clientWidth]);
         assert.ok(scroll <= inside + 1, `${tab} is ${scroll} px wide in ${inside} at ${width} px`);
         // Opening a tab leaves the selection as it was (#385).
-        await page.locator('.ed-row[data-layer="sunlight"][aria-current="true"]').waitFor();
+        await page.locator('.tt-row[data-ref="sunlight"][aria-current="true"]').waitFor();
       }
       await studio.shot(page, `editor/ribbon-${width}`);
     });
@@ -279,21 +278,28 @@ test.describe('editor', () => {
     await page.locator('.ed-tour').waitFor({ state: 'detached' });
   });
 
-  test('Add inside puts a layer inside the selected one, and X-ray glass is in the gallery (#453)', async ({ studio }) => {
-    const { page, row } = await editorAt(studio, '#layer=wind');
-    await row('wind').waitFor();
-    await page.locator('.ed-tab[data-tab="insert"]').click();
-    await page.locator('.ed-ribbon [data-command="dialog.inside"]').click();
-    const gallery = page.locator('dialog.lg-gallery[data-into="wind"]');
-    await gallery.locator('h2', { hasText: 'Add inside Wind' }).waitFor();
-    await gallery.locator('.lg-card[data-layer="trees"] .lg-pick').click();
-    await until(async () => (studio.saved().groups?.wind?.members ?? []).some((m) => studio.savedLayer(m.ref)?.package === 'trees'), 'trees inside wind');
-    // The gallery offers the Magnifier's X-ray by name; picked, it opens empty, with the way in.
-    await page.locator('.ed-ribbon [data-command="layer.new"]').click();
-    await page.locator('dialog.lg-gallery .lg-card[data-layer="lens:xray"] .lg-pick').click();
-    await until(async () => studio.savedLayers().some((l) => l.package === 'lens' && l.settings?.show === 'under'), 'an X-ray glass');
-    await page.locator('section[data-items] [data-command="dialog.inside"]').waitFor();
-    await studio.shot(page, 'editor/453-xray-empty');
+  test('a layer dragged onto a group goes inside it, and Alt-drag shows the same layer there too (#1029)', async ({ studio }) => {
+    const { page, row } = await editorAt(studio);
+    // Two picked make a reveal: the lens shows the second through the first.
+    await row('wind').click();
+    await row('isovist').click({ modifiers: [mod] });
+    await page.locator('.ed-ribbon [data-command="group.reveal"]').click();
+    const reveal = page.locator('.tt-row[data-kind="reveal"]').first();
+    await reveal.waitFor();
+    const id = await reveal.getAttribute('data-ref');
+    await studio.shot(page, 'editor/1029-reveal');
+    // Mobility dragged onto the empty middle of a slideshow goes inside it.
+    await page.locator('.ed-ribbon [data-command="group.ungroup"]').click();
+    await row(id).waitFor({ state: 'detached' });
+    await row('sunlight').click();
+    await row('mobility').click({ modifiers: [mod] });
+    await page.locator('.ed-ribbon [data-command="group.slideshow"]').click();
+    const show = page.locator('.tt-row[data-kind="slideshow"][aria-current="true"]');
+    await show.waitFor();
+    const slides = await show.getAttribute('data-ref');
+    await row('coolpaths').dragTo(show);
+    await until(() => (studio.saved().groups?.[slides]?.members ?? []).some((m) => m.ref === 'coolpaths'), 'cool paths in the slideshow');
+    assert.ok(!studio.saved().top.some((t) => t.ref === 'coolpaths'), 'a drag moves it');
   });
 
   test('File › Version history… says what a version changed (#395)', async ({ studio }) => {
@@ -366,7 +372,7 @@ test.describe('editor', () => {
     await row('wind').waitFor();
     await row('wind').click();
     await row('isovist').click({ modifiers: [mod] });
-    await page.locator('.ed-row.is-also[data-layer="isovist"]').waitFor();
+    await page.locator('.tt-row[data-ref="isovist"][aria-selected="true"][aria-current="false"]').waitFor();
     await studio.shot(page, 'editor/399-multi');
     const before = studio.layerIds().length;
     await page.locator('.ed-ribbon [data-command="layer.remove"]').click();
@@ -415,15 +421,15 @@ test.describe('editor', () => {
     await surface.waitFor();
     await page.waitForTimeout(2500);
     // Map life draws a moment after the page opens, so the click is tried again until it lands.
-    await until(async () => (await clickAt(0.2, 0.8)) === '#rest=building-lights', 'the lit buildings picked', 10000);
-    await page.locator('.ed-row.is-rest[data-layer="building-lights"][aria-current="true"]').waitFor();
+    await until(async () => (await clickAt(0.2, 0.8)) === '#layer=building-lights', 'the lit buildings picked', 10000);
+    await page.locator('.tt-row[data-ref="building-lights"][aria-current="true"]').waitFor();
     await studio.shot(page, 'editor/425-map-pick');
     // Lit windows come and go, so a few places are tried until one has only the base map under it.
     const spots = [[0.7, 0.6], [0.55, 0.15], [0.85, 0.35], [0.4, 0.9], [0.62, 0.72]];
     let tries = 0;
     await until(async () => {
       const [fx, fy] = spots[tries++ % spots.length];
-      return (await clickAt(fx, fy)) === '#rest=basemap';
+      return (await clickAt(fx, fy)) === '#layer=basemap';
     }, 'the base map picked', 15000);
     // A drag is not a pick.
     const box = await surface.boundingBox();
@@ -431,7 +437,7 @@ test.describe('editor', () => {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.7, { steps: 4 });
     await page.mouse.up();
-    assert.equal(await page.evaluate(() => location.hash), '#rest=basemap');
+    assert.equal(await page.evaluate(() => location.hash), '#layer=basemap');
     // Sunlight reads clicks itself (its spot), so they stay with it while it is open.
     await page.goto(`${studio.base}/edit#layer=sunlight`);
     await surface.waitFor();
@@ -472,7 +478,8 @@ test.describe('editor', () => {
       },
     });
     // With a button, so it is a layer of the controller rather than map life at rest.
-    await remote.request('scene.add', { use: 'custom:growth', button: { name: 'Growth', side: 'left' } });
+    await remote.request('group.move', { ref: 'growth', to: { in: 'top', index: 0 } });
+    await remote.request('place.set', { at: { in: 'top', index: 0 }, patch: { side: 'left' } });
     remote.close();
     const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
     await tv.locator('.layer-button', { hasText: 'Growth' }).click();
@@ -592,7 +599,8 @@ test.describe('editor', () => {
       id: 'stops',
       recipe: { name: 'Stops', data: [{ id: 'data', dataset: 'transit' }], look: [{ id: 'look', block: 'points', data: 'data', props: { shape: 'circle' } }] },
     });
-    await remote.request('scene.add', { use: 'custom:stops', button: { name: 'Stops', side: 'left' } });
+    await remote.request('group.move', { ref: 'stops', to: { in: 'top', index: 0 } });
+    await remote.request('place.set', { at: { in: 'top', index: 0 }, patch: { side: 'left' } });
     remote.close();
     const { page } = await editorAt(studio, '#layer=stops');
     const marks = page.locator('.lb-swatches[aria-label="Mark"]');

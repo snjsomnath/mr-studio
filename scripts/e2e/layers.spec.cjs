@@ -108,7 +108,7 @@ test.describe('table and layers', () => {
     const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
     await projected.locator('canvas.table-model').waitFor();
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tree .ed-row').first().waitFor();
+    await editor.locator('.tt-row').first().waitFor();
     await editor.getByRole('tab', { name: 'Present' }).click();
     const calibrate = editor.locator('.ed-ribbon [data-command="present.calibrate"]');
     await calibrate.click();

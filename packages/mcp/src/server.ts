@@ -43,7 +43,7 @@ import {
   type SiteManifest,
 } from './site.ts';
 import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from './site-types.ts';
-import { freeId, groupsOf, ID, itemIds, layersOf, place, placesText, removeItem, spotsOf, unplace, whereText, type Where } from './model.ts';
+import { duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
 import { readRows } from '../../sdk/src/readers.ts';
@@ -179,6 +179,7 @@ const ANNOTATIONS: Record<string, ToolAnnotations> = {
   set_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   move_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   remove_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  copy_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   set_group: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   save_blocks_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   validate_site: { readOnlyHint: true, openWorldHint: false },
@@ -1021,6 +1022,34 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         const refused = place(m, id, dest, position, entry);
         if (refused) return refused;
         return { message: `${also ? 'Also showed' : 'Moved'} '${id}' in ${whereText(dest)}.` };
+      }),
+  );
+
+  tool(
+    'copy_layer',
+    {
+      title: 'Duplicate a layer or group, or make it separate',
+      description:
+        "copy: duplicate makes a deep copy under new ids, named \"<name> copy\", just after the original (in from, or its first place); a group's copy holds copies of its members, so editing it never changes the original. separate makes the item in from (top, at_rest, base or a group id) a copy of its own, so it can be changed there alone; its other places keep the original, and a group's copy shares its members. Same as the editor's Duplicate and Make separate.",
+      inputSchema: { site: SITE, id: z.string(), copy: z.enum(['duplicate', 'separate']), from: WHERE.optional() },
+    },
+    async ({ site, id, copy, from }) =>
+      editScene(site, (m) => {
+        if (!itemIds(m).includes(id)) return notFound(m, id);
+        const source = from === undefined ? undefined : whereOf(m, from);
+        if (noPlace(source)) return source.error;
+        const spots = spotsOf(m, id);
+        const spot = source === undefined ? undefined : spots.find((s) => whereText(s.where) === whereText(source));
+        if (source !== undefined && !spot) return `'${id}' is not in ${whereText(source)}.`;
+        const name = itemName(m, id);
+        if (copy === 'duplicate') {
+          const made = duplicateItem(m, id, spot);
+          return { message: `Duplicated ${name} as '${made}'.`, id: made };
+        }
+        if (!spot) return spots.length > 1 ? `'${id}' sits in ${placesText(m, id)}; say which with from.` : `'${id}' is used in one place only; there is nothing to make separate.`;
+        if (spots.length < 2) return `'${id}' is used in one place only; there is nothing to make separate.`;
+        const made = separateItem(m, id, spot);
+        return { message: `Made ${name} in ${whereText(spot.where)} separate, as '${made}'.`, id: made };
       }),
   );
 
@@ -1893,10 +1922,10 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     {
       title: 'Add, change, place or remove a layer or group',
       description:
-        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. describe: a layer's controls, ranges, options and defaults; read it before setting settings.",
+        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. duplicate: a deep copy named \"<name> copy\" just after it (in from, or its first place). separate: the item in from becomes a copy of its own, so it can change there alone. describe: a layer's controls, ranges, options and defaults; read it before setting settings.",
       inputSchema: {
         site: z.string().optional().describe('Table folder; needed for every action but describe'),
-        action: z.enum(['add', 'set', 'move', 'remove', 'group', 'describe']),
+        action: z.enum(['add', 'set', 'move', 'remove', 'group', 'duplicate', 'separate', 'describe']),
         layer: z.string(),
         id: z.string().optional().describe('For add: its id in the library'),
         settings: z.record(z.string(), z.unknown()).optional(),
@@ -1925,6 +1954,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (action === 'set') return inner('set_layer', { site, id: layer, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }, extra);
       if (action === 'move') return to === undefined ? fail('Give to: top, at_rest, base or a group id.', undefined, { code: 'invalid_params', next: [] }) : inner('move_layer', { site, id: layer, to, from, position, also }, extra);
       if (action === 'group') return group === undefined ? fail('Give group: { kind, members, settings, card }, or null to remove it.', undefined, { code: 'invalid_params', next: [] }) : inner('set_group', { site, id: layer, group, where }, extra);
+      if (action === 'duplicate' || action === 'separate') return inner('copy_layer', { site, id: layer, copy: action, from }, extra);
       return inner('remove_layer', { site, id: layer, from }, extra);
     },
   );

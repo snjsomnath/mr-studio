@@ -2,7 +2,7 @@
  * The time bar (#61): a thin timeline under the canvas for a layer that runs on time, such as
  * Sunlight, Cool paths and Mobility. Scrubbing it, or playing it, changes what the preview shows
  * now (`layer.set`), never the layer's saved starting value; "Use as the start" saves the moment
- * shown (`scene.set`). Leaving the layer puts the preview back.
+ * shown (`layer.update`). Leaving the layer puts the preview back.
  *
  * A layer names its time controls with `clock` in layer.json: `hour` (a time of day in hours),
  * `date` (the day), `progress` (a share of a run, 0 to 100) and `play` (the layer's own play switch,
