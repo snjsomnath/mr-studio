@@ -20,7 +20,7 @@ const placements = sources.flatMap(({ file, text }) => [...text.matchAll(/\bsett
 test('the ribbon has the agreed PowerPoint tabs, in order (#382)', () => {
   assert.deepEqual(
     RIBBON.map((t) => t.label),
-    ['Home', 'Insert', 'Design', 'Present', 'View', 'Help'],
+    ['Home', 'Insert', 'Data', 'Design', 'Present', 'View', 'Help'],
   );
 });
 

@@ -34,9 +34,9 @@ test('a data feed is added from Sources, its fields matched with pickers, and fe
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'City events', url: at }) });
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-tab[data-tab="data"]').click();
     // Add data, From a web address (#841): one way to bring data in.
-    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = editor.locator('dialog.is-add-data');
     await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Address').fill('/v1/events?lang=en');
@@ -94,9 +94,9 @@ test('places a feed only names are placed once by pasting a position (#825)', as
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'Matches', url: at }) });
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-tab[data-tab="data"]').click();
     // Add data, From a web address (#841): one way to bring data in.
-    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = editor.locator('dialog.is-add-data');
     await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Name on the table').fill('matches');
@@ -138,9 +138,9 @@ test("a feed's categories fold into coloured groups, a seasonal one first (#826)
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'Events', url: at }) });
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-tab[data-tab="data"]').click();
     // Add data, From a web address (#841): one way to bring data in.
-    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = editor.locator('dialog.is-add-data');
     await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Name on the table').fill('events');
@@ -478,9 +478,9 @@ test('Göteborg & Co events: the source, the ready-made feed, then its layer fro
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'goteborg-co', kind: 'feed', name: 'Göteborg & Co events', url: `http://127.0.0.1:${server.address().port}` }) });
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-tab[data-tab="data"]').click();
     // Add data, From a web address (#841): one way to bring data in.
-    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = editor.locator('dialog.is-add-data');
     await dialog.getByRole('tab', { name: 'From a web address' }).click();
     // Everything is filled in: address, pages, name, credit.
@@ -496,11 +496,11 @@ test('Göteborg & Co events: the source, the ready-made feed, then its layer fro
     assert.ok(studio.saved().data['goteborg-events'].feed.groups.some((g) => g.name === 'Christmas'));
     await until(async () => (await fetch(`${studio.base}/api/feeds/goteborg-events`)).ok, 'the feed fetched');
     await editor.keyboard.press('Escape');
-    // Step two: New custom layer, From a data feed.
+    // Step two: New layer, Show your data: the feed is in the library.
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
-    const pick = editor.locator('dialog.lb-new');
-    await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).click();
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    const pick = editor.locator('dialog.lg-gallery');
+    await pick.locator('.lg-card[data-data="goteborg-events"] .lg-pick').click();
     await until(() => studio.savedLayers().some((l) => (l.draws ?? []).includes('goteborg-events')), 'the Events layer saved');
     const recipe = studio.savedLayers().find((l) => (l.draws ?? []).includes('goteborg-events'));
     const place = recipe.motion.find((m) => m.block === 'place');
@@ -567,7 +567,7 @@ test('a weekend of Göteborg & Co events scrubbed on the Events layer: effects b
   remote.close();
 });
 
-test('a ready-made feed and its layer in one click from New custom layer (#840)', async ({ studio }) => {
+test('a ready-made feed and its layer in one click from New layer (#840)', async ({ studio }) => {
   const server = await feedServer({ 1: { categories: ['Music & concerts'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets'] } });
   try {
     // The ready-made source, at a stand-in server so the test stays offline.
@@ -576,9 +576,9 @@ test('a ready-made feed and its layer in one click from New custom layer (#840)'
     assert.ok(!Object.values(studio.saved().data ?? {}).some((d) => d.source === 'feed'), 'no feed on the table yet');
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
-    const pick = editor.locator('dialog.lb-new');
-    const card = pick.locator('.lb-data-card', { hasText: 'Ready-made' });
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    const pick = editor.locator('dialog.lg-gallery');
+    const card = pick.locator('.lg-card', { hasText: 'Ready-made' }).locator('.lg-pick');
     await card.waitFor();
     await studio.shot(pick, 'feeds/840-one-click');
     await card.click();
@@ -596,9 +596,9 @@ test('a ready-made feed and its layer in one click from New custom layer (#840)'
     await editor.locator('.fp-blocks').getByText('Shows').first().waitFor();
     await studio.shot(editor.locator('.ed-inspector'), 'feeds/843-more');
     // Again: the table's feed is reused, not added twice.
-    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
-    await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).waitFor();
-    assert.equal(await pick.locator('.lb-data-card', { hasText: 'Ready-made' }).count(), 0);
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    await pick.locator('.lg-card[data-data="goteborg-events"]').waitFor();
+    assert.equal(await pick.locator('.lg-card', { hasText: 'Ready-made' }).count(), 0);
   } finally {
     server.close();
   }
@@ -613,9 +613,9 @@ test.describe('a feed without times', () => {
     await remote.request('feed.set', { name: 'sensors', feed: { source: 'city-sensors', name: 'Air sensors', mapping: { title: 'name', lon: 'lon', lat: 'lat', keep: ['pm25'] } } });
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
-    const pick = editor.locator('dialog.lb-new');
-    await pick.locator('.lb-data-card', { hasText: 'Air sensors' }).filter({ hasText: 'styled like a file of points' }).click();
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    const pick = editor.locator('dialog.lg-gallery');
+    await pick.locator('.lg-card[data-data="sensors"] .lg-pick').click();
     await until(() => studio.savedLayers().some((l) => (l.draws ?? []).includes('sensors')), 'the layer saved');
     const recipe = studio.savedLayers().find((l) => (l.draws ?? []).includes('sensors'));
     assert.equal(recipe.look[0].block, 'points');

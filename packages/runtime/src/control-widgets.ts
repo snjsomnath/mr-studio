@@ -139,7 +139,7 @@ function sourcePicker(row: HTMLElement, label: HTMLLabelElement, id: string, con
 /**
  * A text control that names something the table has (#306): a dataset or file (`media`), a
  * column of another control's dataset (`columnsOf`), or layers of a map service (`serviceLayers`).
- * A list to pick from, with type-ahead, instead of a name to type; and Add media in the editor.
+ * A list to pick from, with type-ahead, instead of a name to type; and Add to the library in the editor.
  */
 function namePicker(row: HTMLElement, label: HTMLLabelElement, id: string, control: TextControl, send: (value: unknown) => void): (value: unknown, params?: Record<string, unknown>) => void {
   let params: Record<string, unknown> = {};
@@ -149,7 +149,7 @@ function namePicker(row: HTMLElement, label: HTMLLabelElement, id: string, contr
   const actions: PickerAction[] = [];
   if (kinds.length && canAddMedia()) {
     actions.push({
-      label: 'Add media…',
+      label: 'Add to the library…',
       icon: 'plus',
       run: async () => {
         const item = await requestAddMedia(kinds);
@@ -182,7 +182,7 @@ function namePicker(row: HTMLElement, label: HTMLLabelElement, id: string, contr
     };
   } else {
     const kindsLabel = kinds.map((k) => MEDIA_KINDS[k].plural.toLowerCase()).join(' or ');
-    empty = `This table has no ${kindsLabel} yet.${actions.length ? ' Add some with Add media.' : ''}`;
+    empty = `This table has no ${kindsLabel} yet.${actions.length ? ' Add some with Add to the library.' : ''}`;
     load = async () =>
       (await mediaItems())
         .filter((item) => kinds.includes(item.kind))

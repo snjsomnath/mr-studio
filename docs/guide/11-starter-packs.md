@@ -25,9 +25,9 @@ Open `README.md` in the zip first: it has the table's size and scale, and the st
 
 ## Bring it back
 
-- **A picture** (Photoshop, PowerPoint, a QGIS print layout): hide the guides and export a PNG without cropping. **Insert, Picture**, then show it with the Picture or video layer, or as a slideshow step, with Fit set to Stretch.
-- **A drawing** (Illustrator, Inkscape): export SVG. **Insert, Data file** or **Media library, Add media**, then **Show on the table**: it becomes a Masterplan, and each group in Your drawing is a step. The MR Studio guides group is left out, so it can stay in the file.
-- **GIS data** (QGIS): export GeoJSON in EPSG:4326 and bring it in with **Insert, Data file**.
+- **A picture** (Photoshop, PowerPoint, a QGIS print layout): hide the guides and export a PNG without cropping. **Data, Add data**, then **Insert, New layer** to show it with the Picture or video layer, or as a slideshow step, with Fit set to Stretch.
+- **A drawing** (Illustrator, Inkscape): export SVG. **Data, Add data**, then **Insert, New layer, Show your data**: it becomes a Masterplan, and each group in Your drawing is a step. The MR Studio guides group is left out, so it can stay in the file.
+- **GIS data** (QGIS): export GeoJSON in EPSG:4326 and bring it in with **Data, Add data**.
 
 ## Tips
 

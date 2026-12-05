@@ -265,7 +265,7 @@ Good habits:
 What the tools do not do yet:
 
 - Bring data in. Copy files into the table's `data/` folder yourself, or use Add data and OpenStreetMap in the app, then ask the model to use them (#320).
-- Check every detail of a layer drawn by blocks. A misspelt block, colour or ramp name can pass `check_table`; if something does not show, look at it in the editor's layer builder (#321).
+- Check every detail of a layer drawn by blocks. A misspelt block, colour or ramp name can pass `check_table`; if something does not show, look at it in the editor: select the layer and open its Look in the Format pane (#321).
 - Start a preview. `preview_site` gives a command for a checkout of this repository; with the installed app, open the folder in the app instead (#322).
 
 ## A sample conversation

@@ -1,0 +1,85 @@
+/* ---- Ribbon tools that stay pressed, and the Design tab’s theme gallery ---- */
+
+.ed-tool.is-pressed {
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+}
+
+/* The theme gallery on the Design tab, as PowerPoint's. */
+.ed-themes {
+  display: flex;
+  gap: 6px;
+  max-width: 640px;
+  overflow-x: auto;
+}
+
+.ed-theme {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 88px;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--ed-text-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ed-theme:hover {
+  background: var(--ed-chrome);
+}
+
+.ed-theme[aria-checked="true"] {
+  border-color: var(--ed-accent);
+  color: var(--ed-accent);
+}
+
+.ed-theme .wz-theme-swatch {
+  box-sizing: border-box;
+  width: 68px;
+  padding: 5px;
+}
+
+.ed-theme .wz-theme-panel {
+  gap: 3px 4px;
+  padding: 3px;
+}
+
+.ed-theme > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.ed-tool.is-large.is-primary {
+  color: var(--ed-accent);
+}
+
+.ed .control-pick .control-label {
+  align-self: flex-start;
+  text-align: left;
+}
+
+/* Table settings: the logo, chosen from the table's pictures (#156). */
+.ed-logo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ed-logo-preview {
+  height: 2rem;
+  max-width: 5rem;
+  object-fit: contain;
+  border: 1px solid var(--ed-line, #e3e3e3);
+  border-radius: 4px;
+  background: #fff;
+  padding: 2px;
+}

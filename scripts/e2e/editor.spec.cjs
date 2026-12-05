@@ -383,9 +383,10 @@ test.describe('editor', () => {
 
   test('the drawing follows its frame while it moves, and arrow keys nudge it (#405)', async ({ studio }) => {
     const { page } = await editorAt(studio);
+    // New layer › Show your data: the table's drawing becomes a Masterplan.
     await page.locator('.ed-tab[data-tab="insert"]').click();
     await page.locator('.ed-ribbon [data-command="layer.new"]').click();
-    await page.locator('dialog.lg-gallery .lg-card[data-layer="plan"] .lg-pick').click();
+    await page.locator('dialog.lg-gallery .lg-card[data-data="masterplan"] .lg-pick').click();
     const body = page.locator('.ed-drawing-frame .ed-df-body');
     await body.waitFor();
     const plan = () => studio.savedLayers().find((l) => l.package === 'plan');
@@ -517,8 +518,8 @@ test.describe('editor', () => {
 
   test('Add data says what each column holds (#52)', async ({ studio }) => {
     const { page } = await editorAt(studio);
-    await page.locator('.ed-tab[data-tab="insert"]').click();
-    await page.locator('.ed-ribbon [data-command="data.file"]').click();
+    await page.locator('.ed-tab[data-tab="data"]').click();
+    await page.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = page.locator('dialog.im-dialog');
     await dialog.getByRole('combobox', { name: 'What the file holds' }).click();
     await dialog.getByRole('option', { name: /^Something else/ }).click();
@@ -533,12 +534,21 @@ test.describe('editor', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('a picture with its side file is placed on the map by the edges it gives (#52)', async ({ studio }) => {
+  test('a picture goes into the library, and New layer places it by the edges its side file gives (#52, #1031)', async ({ studio }) => {
     const { page } = await editorAt(studio);
+    await page.locator('.ed-tab[data-tab="data"]').click();
+    await page.locator('.ed-ribbon [data-command="data.add"]').click();
+    const files = page.waitForEvent('filechooser');
+    await page.locator('dialog.is-add-data').getByRole('button', { name: 'Choose files' }).click();
+    await (await files).setFiles(path.join(kit, 'overlay.png'));
+    await page.waitForFunction(() => !document.querySelector('dialog.is-add-data'));
+    assert.ok(!studio.savedLayers().some((l) => l.package === 'media'), 'adding a picture makes no layer');
     await page.locator('.ed-tab[data-tab="insert"]').click();
-    const chooser = page.waitForEvent('filechooser');
-    await page.locator('.ed-ribbon [data-command="media.picture"]').click();
-    await (await chooser).setFiles([path.join(kit, 'overlay.png'), path.join(kit, 'overlay.json')]);
+    await page.locator('.ed-ribbon [data-command="layer.new"]').click();
+    const card = page.locator('dialog.lg-gallery .lg-card[data-data$="overlay.png"]');
+    const side = page.waitForEvent('filechooser');
+    await card.locator('.lg-also').click();
+    await (await side).setFiles(path.join(kit, 'overlay.json'));
     await until(() => studio.savedLayers().some((l) => l.package === 'media' && /^11\.96/.test(String(l.settings?.bounds ?? ''))), 'a placed Picture layer', 15000);
     await page.waitForTimeout(1500);
     await studio.shot(page, 'editor/52-placed-picture');

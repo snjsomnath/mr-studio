@@ -5,18 +5,28 @@ const { test, assert, controller, layerCard } = require('./studio.cjs');
 /** A row of the Table tree, by the item it shows; `where` narrows it to one list (top, base, at_rest or a group id). */
 const rowOf = (page, ref, where) => page.locator(`.tt-row[data-ref="${ref}"]${where ? `[data-in="${where}"]` : ''}`);
 
-/** The editor, with New layer from Insert's gallery (#460); the rest of these steps work from Home. */
+/**
+ * The editor, with Insert › New layer (#460, #1031); the rest of these steps work from Home. Map
+ * life stays open after a pick, so several go in one visit: `asks` leaves it open for the question
+ * a second one of a kind asks, and closeNewLayer closes it after.
+ */
 async function editorPage(studio) {
   const editor = await studio.open('/edit', { width: 1440, height: 900 });
   await editor.locator('.tt-row').first().waitFor();
-  const newLayer = async (pick, back = true) => {
+  const closeNewLayer = async () => {
+    await editor.locator('dialog.lg-gallery .im-dialog-head button[aria-label="Close"]').click();
+    await editor.locator('.lg-gallery').waitFor({ state: 'detached' });
+  };
+  const newLayer = async (pick, back = true, asks = false) => {
     await editor.locator('.ed-tab[data-tab="insert"]').click();
     await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
     await editor.locator(`.lg-gallery .lg-card[data-layer="${pick}"] .lg-pick`).click();
-    await editor.locator('.lg-gallery').waitFor({ state: 'detached' });
+    if (asks) return;
+    await editor.locator(`.lg-gallery .lg-card[data-layer="${pick}"].is-added`).waitFor();
+    await closeNewLayer();
     if (back) await editor.locator('.ed-tab[data-tab="home"]').click();
   };
-  return { editor, newLayer };
+  return { editor, newLayer, closeNewLayer };
 }
 
 test.describe('editor scene', () => {
@@ -34,11 +44,13 @@ test.describe('editor scene', () => {
   });
 
   test('a second Trees asks first, and map life is hidden, moved and removed from the ribbon (#183, #182)', async ({ studio }) => {
-    const { editor, newLayer } = await editorPage(studio);
-    await newLayer('trees', false);
+    const { editor, newLayer, closeNewLayer } = await editorPage(studio);
+    await newLayer('trees', false, true);
     // Trees are already at rest, so the editor asks before adding a second one (#183).
     await editor.locator('.ed-ask h2', { hasText: 'Trees is already on the map at rest' }).waitFor();
     await editor.locator('.ed-ask [data-choice="add"]').click();
+    await editor.locator('.lg-gallery .lg-card[data-layer="trees"].is-added').waitFor();
+    await closeNewLayer();
     await rowOf(editor, 'trees-2').and(editor.locator('[aria-current="true"]')).waitFor();
     await editor.locator('.ed-tab[data-tab="home"]').click();
     // Ambient life joins the home screen, under the layers: a second layer At rest.
@@ -62,14 +74,14 @@ test.describe('editor scene', () => {
   test('opening a tab changes the ribbon only, not the selection (#385)', async ({ studio }) => {
     const { editor } = await editorPage(studio);
     await rowOf(editor, 'mobility').click();
-    for (const tab of ['insert', 'design', 'present', 'view', 'help', 'home']) {
+    for (const tab of ['insert', 'data', 'design', 'present', 'view', 'help', 'home']) {
       await editor.locator(`.ed-tab[data-tab="${tab}"]`).click();
       await rowOf(editor, 'mobility').and(editor.locator('[aria-current="true"]')).waitFor();
       assert.equal(await editor.locator('.ed-inspector-head strong').textContent(), 'Mobility');
     }
   });
 
-  test('map life taken out comes back from the gallery, the base map at the bottom (#368)', async ({ studio }) => {
+  test('map life taken out comes back from New layer, the base map at the bottom (#368)', async ({ studio }) => {
     const { editor, newLayer } = await editorPage(studio);
     const restRow = (id) => editor.locator(`.tt-row[data-ref="${id}"]:is([data-in="base"], [data-in="at_rest"])`);
     for (const id of ['basemap', 'trees']) {

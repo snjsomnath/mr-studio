@@ -12,8 +12,8 @@ Walking visitors through a map piece by piece: "here is the housing, here are th
 
 ## Set it up
 
-1. Bring the dataset in: Insert tab, **Data file**, choose a GeoJSON file (or a shapefile converted to GeoJSON).
-2. Add **Map data** from **Insert › New layer**, or put it in a slideshow as a slide.
+1. Bring the dataset in: Data tab, **Add data**, choose a GeoJSON file (or a shapefile converted to GeoJSON).
+2. In **Insert › New layer**, pick the dataset under **Show your data**. New layers of data start there; a Map data layer a table already has keeps working, and its settings are below.
 3. Under **Dataset**, choose your data. Under **Colour by**, choose the column that holds the categories, for example `kind`.
 4. Choose **Category colours**: the data's own colours, the table palette, or energy classes A to G.
 5. With **Next reveals one category at a time** on, each press of Next on the controller brings in the next category.

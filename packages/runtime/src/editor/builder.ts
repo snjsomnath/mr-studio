@@ -19,14 +19,12 @@ import {
   lookLegend,
   resolvePalette,
   tableFrame,
-  TEST_DATA,
   makeTestData,
   loadSiteField,
   rasterPicture,
   rasterProps,
   eventsLayer,
   feedPreset,
-  FEED_PRESETS,
   mappingHasTimes,
   guessMapping,
   readRows,
@@ -510,136 +508,6 @@ export async function customFromPreset(host: BuilderHost, presetId: string): Pro
   await customFromFeed(host, name, feed);
 }
 
-/**
- * New custom layer: pick what it shows from the table's data, and it is made, put on
- * the table and opened in the builder. The New layer gallery (#59) opens the same dialog
- * from its Custom card.
- */
-export function newCustomLayer(host: BuilderHost, shell: HTMLElement): void {
-  const dialog = el('dialog', 'im-dialog lb-new');
-  dialog.ariaLabel = 'New custom layer';
-  const head = el('header', 'im-dialog-head');
-  const close = el('button', 'ed-icon-button', '×');
-  close.type = 'button';
-  close.ariaLabel = 'Close';
-  close.addEventListener('click', () => dialog.close());
-  head.append(el('h2', undefined, 'New custom layer'), close);
-  const list = el('div', 'lb-data-list');
-  const datasets = vectorDatasets(host.store);
-  for (const { name, path } of datasets) {
-    const card = el('button', 'lb-data-card');
-    card.type = 'button';
-    const badge = el('span', 'lb-data-icon');
-    badge.append(icon('layers', 20));
-    const text = el('span', 'lb-data-text');
-    const detail = el('span', 'lb-data-detail', 'Reading…');
-    text.append(el('strong', undefined, name), detail);
-    card.append(badge, text);
-    card.disabled = true;
-    let kind: GeometryKind = 'points';
-    void shapesOf(host.store, `/site/${path}`).then(
-      (shapes) => {
-        kind = lookFor(shapes);
-        badge.replaceChildren(icon(KIND_ICON[kind], 20));
-        detail.textContent = describeShapes(shapes);
-        card.disabled = shapes.areas.length + shapes.paths.length + shapes.spots.length === 0;
-      },
-      () => (detail.textContent = 'Could not be read'),
-    );
-    card.addEventListener('click', async () => {
-      dialog.close();
-      await customFromDataset(host, name, kind);
-    });
-    list.append(card);
-  }
-  // Rasters of values (#601): coloured by value, and a slider can cut them away.
-  for (const { name } of rasterDatasets(host.store)) {
-    const card = el('button', 'lb-data-card');
-    card.type = 'button';
-    const badge = el('span', 'lb-data-icon');
-    badge.append(icon('grid', 20));
-    const text = el('span', 'lb-data-text');
-    const detail = el('span', 'lb-data-detail', 'A raster of values');
-    text.append(el('strong', undefined, name), detail);
-    card.append(badge, text);
-    void rasterOf(host.store, name).then((field) => {
-      if (field) detail.textContent = `A raster of values, ${formatValue(field.min)} to ${formatValue(field.max)}`;
-    });
-    card.addEventListener('click', async () => {
-      dialog.close();
-      await customFromDataset(host, name, 'raster');
-    });
-    list.append(card);
-  }
-  // Data feeds (#820, #833, #842): the table's feeds, then ready-made ones it has not added yet (#840),
-  // which add their feed and layer in one click.
-  const feedList = el('div', 'lb-data-list');
-  const feedCard = (title: string, detail: string, make: () => Promise<void>) => {
-    const card = el('button', 'lb-data-card');
-    card.type = 'button';
-    const badge = el('span', 'lb-data-icon');
-    badge.append(icon('globe', 20));
-    const text = el('span', 'lb-data-text');
-    text.append(el('strong', undefined, title), el('span', 'lb-data-detail', detail));
-    card.append(badge, text);
-    card.addEventListener('click', async () => {
-      dialog.close();
-      await make();
-    });
-    feedList.append(card);
-  };
-  const tableFeeds = Object.entries(host.store.state.site.feeds ?? {});
-  for (const [name, feed] of tableFeeds) {
-    const timed = feedPreset(feed.preset) !== undefined || mappingHasTimes(feed.mapping) || !feed.mapping;
-    feedCard(feed.name ?? name, timed ? 'Data feed: dots by group that show while each is on, with an effect per group' : 'Data feed: its points, styled like a file of points', () => customFromFeed(host, name, feed));
-  }
-  for (const preset of FEED_PRESETS.filter((p) => !tableFeeds.some(([, f]) => f.preset === p.id))) {
-    feedCard(preset.name, `Ready-made: adds the feed and a layer of what is on, with an effect per kind. ${preset.purpose}`, () => customFromPreset(host, preset.id));
-  }
-  const more = button('action', 'Bring in a file…', 'plus');
-  more.addEventListener('click', () => {
-    dialog.close();
-    host.addData();
-  });
-  // Test data (#308): random points, places, lines or areas on this table, to try looks and motions on.
-  const tests = el('div', 'lb-data-list lb-test-list');
-  const status = el('p', 'lb-hint');
-  const cards: HTMLButtonElement[] = [];
-  for (const def of TEST_DATA) {
-    const card = el('button', 'lb-data-card');
-    card.type = 'button';
-    const badge = el('span', 'lb-data-icon is-test');
-    badge.append(icon(KIND_ICON[def.geometry], 20));
-    const text = el('span', 'lb-data-text');
-    text.append(el('strong', undefined, def.label), el('span', 'lb-data-detail', def.about));
-    card.append(badge, text);
-    card.addEventListener('click', async () => {
-      for (const c of cards) c.disabled = true;
-      status.textContent = `Making ${def.label.toLowerCase()}…`;
-      const made = await addTestData(host, def).catch((error: Error) => error.message);
-      if (made === true) return dialog.close();
-      status.textContent = made;
-      for (const c of cards) c.disabled = false;
-    });
-    cards.push(card);
-    tests.append(card);
-  }
-  dialog.append(
-    head,
-    el('p', 'wz-lead', 'Choose what the layer shows. It starts with a look that fits the data, and you style it on the right while the map shows it live.'),
-    datasets.length || rasterDatasets(host.store).length ? list : el('p', 'ed-empty', 'This table has no points, lines or areas of its own yet.'),
-    more,
-    ...(feedList.childElementCount ? [el('h3', 'lb-new-sub', 'From a data feed'), feedList] : []),
-    el('h3', 'lb-new-sub', 'Or try it with test data'),
-    el('p', 'lb-hint lb-new-hint', 'Made up on the spot, spread over this table, with columns to colour, size and animate by. Each becomes a dataset of the table, so you can remove it later.'),
-    tests,
-    status,
-  );
-  dialog.addEventListener('close', () => dialog.remove());
-  shell.append(dialog);
-  dialog.showModal();
-}
-
 /** A dataset name not yet used on this table: `test-points`, then `test-points-2`… */
 function freeDataset(store: Store, base: string, suffixes: readonly string[]): string {
   const data = store.state.site.data ?? {};
@@ -858,7 +726,7 @@ export function builderTabs(host: BuilderHost, manifest: LayerManifest, body: HT
       save();
       show('data');
     });
-    const bring = button('action', 'Bring in a file…');
+    const bring = button('action', 'Add data…');
     bring.addEventListener('click', () => host.addData());
     nodes.push(el('div', 'lb-actions'));
     nodes[nodes.length - 1]!.append(add, bring);

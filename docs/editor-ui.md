@@ -42,7 +42,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 7. **Every move is a command; dragging is a shortcut.** A button's side of the controller is set in one place: the Side switch in its layer's Format pane (with the authoring model, its label). Order is set with Move up and Move down (Home › Selection, the right-click menu). In the layers list, dragging reorders items and moves them into and out of groups, as in Photoshop, Illustrator and QGIS (Sanjay, 2026-12-05), but nothing is drag-only: every drag has a command that does the same. The earlier no-drag rule (2026-11-25) was about a hidden drag between the Left and Right groups, which stays removed.
 8. **Rehearse in place.** Trying the table as a visitor happens on the canvas, one key away, and stops back where you were. Windows are for real displays (Present).
 9. **The wizard only starts a table.** Like PowerPoint's start screen. Once the table exists, it is edited in the editor.
-10. **Add things from Insert.** Layers, data, pictures, video, sound and models enter through Insert, file first: pick or drop a file and MR Studio works out what it is.
+10. **Data in on Data, layers from Insert** (#1031). Data, pictures, video, sound and models enter the library through **Data › Add data**, file first: pick or drop files and MR Studio works out what each is. Bringing data in never makes a layer. **Insert › New layer** is the one way to make one: from data in the library, or from a question.
 11. **Greyed, not gone.** A command that doesn't apply right now stays in place, greyed out, with the reason in its tooltip (#182).
 12. **Nothing off screen.** The ribbon folds to fit the window (small buttons, then a More menu) and never scrolls sideways (#383).
 
@@ -51,10 +51,11 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 | Tab | Groups and commands | PowerPoint's |
 | --- | --- | --- |
 | Home | Selection: Duplicate, Delete, Rename, Reset settings · Arrange: Arrange (2 picked make a reveal, more a slideshow), Make set (Ctrl+G), Make reveal, Make slideshow, Ungroup (Ctrl+Shift+G), Change to, Use in, Make separate · Organise: Move up/down, Label, Show/Hide, Lock · Find a command (⌘K, #65) | Home |
-| Insert | Layers: layer gallery ▾ (#59), Custom layer · Your data: Data file (a file, or From a web address: a data feed from Sources, its fields matched with pickers, #820, #822, #841), Open data (OpenStreetMap, elevation) · Media: Picture, Video, Sound, 3D model · Draw elsewhere: Starter pack… (#450, the table's basics for QGIS, Illustrator, Photoshop, PowerPoint; also File › Export starter pack) | Insert |
+| Insert | Layers: **New layer** (#1031): Show your data (every dataset, drawing, picture, video, feed and web map in the library), Ask a question (an analysis and its layer together, greyed out with the known data it needs and one click to add it), Map life (stays open for several picks), For visitors (sketch, field walk, table grid, test data) · Draw elsewhere: Starter pack… (#450, the table's basics for QGIS, Illustrator, Photoshop, PowerPoint; also File › Export starter pack) | Insert |
+| Data | Add: **Add data** (many files at once, any kind, #1027), From a web address (a data feed from Sources, its fields matched with pickers, #820, #822, #841), Open data (OpenStreetMap, elevation), 3D model… · Known data: Buildings, Ground, Trees, Streets, Walking paths (pressed when the table has it; opens Add data at that kind) · Keep up to date: Refresh feeds, Kept for offline… (#516) · Sources: Sources and keys… (the app's Sources window) | none: PowerPoint has no library |
 | Design | Controller theme gallery · Controller: Icons / Icons and names, Controller pages… (#155) · Map: Base map style ▾, Palette · Table: Table size and place…, Welcome and languages…, Starter tables… (#469) | Design |
 | Present | Check: Ready to present? (#63) · Start: Rehearse, Present · Session: Record, Mark chapter (#839), Phones…, Pause phones, Show how it works (#1023, a table switch, on by default), Guide's phone… (#847) · Set up: Calibrate (#935), Screens and colour… (the app's Settings), Quality and sounds… (Screens and calibration… in a browser) · Send: Share by email (#372), Export | Slide Show |
-| View | Map / Controller / Both, Phone (#389), zoom, table outline · Media library… (a dialog) · Open in a window | View |
+| View | Map / Controller / Both, Phone (#389), zoom, table outline · Open in a window | View |
 | Help | Guides, features, Copy diagnostics (#88, #260) | Help |
 
 In no tab: button names and words (the Card tab of the button's Format pane), button sides (the label's Format pane, or the button's On the controller strip) and order (Move up and Move down), map life switches (the eye on each At rest row), table name and place (the dialog). The controller theme lives only on the Design ribbon; the Controller row's Format pane shows the welcome screen and links there.
@@ -81,8 +82,9 @@ In no tab: button names and words (the Card tab of the button's Format pane), bu
 | Show one layer alone while editing | Alt-click its eye | 0 |
 | Group settings (slideshow timing, reveal shape) | Select the group's row, Format pane | 1 (inside the slideshow layer) |
 | Seconds, transition, opacity, volume in one place | Select the row inside its group, Format pane › In this reveal / In this slideshow strip | 0 (per slide only) |
-| Add a layer | Insert › layer gallery | 4 |
-| Bring in a file | Insert (file first) | 4, two behaviours |
+| Add a layer | Insert › New layer | 8 (#1031) |
+| Bring in a file | Data › Add data (file first; fills the library only) | 4, two behaviours |
+| Bring in one kind of known data | Data › Known data | 2 |
 | Check before presenting | Present › Ready to present? | 0 (#63) |
 | Try it as a visitor | Present › Rehearse (on the canvas) | 3 windows |
 | Record a session | Present › Record; who is responsible in File › Settings › This computer › Recording (#839) | 1 (the Developer window) |
@@ -91,7 +93,8 @@ In no tab: button names and words (the Card tab of the button's Format pane), bu
 | Calibrate the projector | Present › Calibrate, one click: presents first if needed (#935); also Settings › This computer, and the controller's Calibrate | 1 |
 | Screens, colour | File › Settings › This computer (#393); Present › Screens and colour… opens it directly (#935). In a browser, Present › Screens and calibration… holds calibration itself | 2 |
 | Drawing quality, table sounds | Present › Quality and sounds… (Screens and calibration… in a browser) | 2 |
-| Sources and keys, updates, command line | File › Settings | 1 window (#593) |
+| Sources and keys | Data › Sources and keys… (the app's Sources window, also in File › Settings) | 1 window (#593) |
+| Updates, command line | File › Settings | 1 window (#593) |
 | Back to the list of tables | File › Open… (the logo runs it) | 3 |
 | Share with the studio PC | Share (title bar) | 0 (#372) |
 
@@ -104,11 +107,10 @@ Right-click is a shortcut, never a home. A command may run from several places (
 | Right-click on | Menu |
 | --- | --- |
 | A row in the Table tree | Arrange (when 2 or more are picked), Make set, Make reveal, Make slideshow, Ungroup, Change to, Use in, Make separate (a reused item), Move up/down, Rename, Duplicate, Delete, Settings… |
-| A data row in the Library | Make a layer from it, Replace, Take out of the table |
+| A data row in the Library | Show on the table, Replace, Take out of the table |
 | A button on the controller preview | Rename, Hide from the controller, Settings… |
 | Something drawn on the map | Select the layer that drew it, then that layer's menu (needs layers to report what they drew, #60) |
 | Empty map | Add a layer…, Base map style, Settings… for At rest |
-| A file in the media library | Show on the table, Used by…, Replace, Remove |
 | The place map in Table size and place | Turn the table (right-drag), as today |
 
 ## Help and hints
@@ -135,7 +137,7 @@ Like Office's File screen and Options (#393). **File** holds the table's file ac
 PowerPoint's new-presentation screen: three steps to a working table, then the editor (#390).
 
 1. **Name and place**: the same component as Design › Table size and place…
-2. **Data**: fetch open data in one go, or bring in files (the Insert › Data file component).
+2. **Data**: fetch open data in one go, or bring in files (the Data › Add data component).
 3. **Start from…** a starter table: Climate (sunlight, wind, cool paths), Movement (traffic, mobility, transit), Story (slideshow), or Blank. Each sets the layers, the map life and a controller theme.
 
 After that, **Present › Ready to present?** (#63) is the guide: each missing item links to its one home. There is no Setup guide button; New table on Home starts the wizard.
@@ -208,7 +210,7 @@ Every editor pull request answers these in its description:
 | At rest tab | At rest rows in the list, each with an eye; Base map style in its Format pane | #382 (was #312) |
 | Design tab | Design (themes, button style); button words only in the Format pane | #382 (was #311), #384 |
 | Display tab | Present › Calibrate, Screens and colour… (File › Settings › This computer in the app) and Quality and sounds… | #382, #73, #393, #935 |
-| Media tab | View › Media library… dialog; adding through Insert | #382, #52, #306 |
+| Media tab | The Library tab on the left; adding through Data › Add data | #382, #52, #306, #1029, #1031 |
 | Help tab | Help tab, and the ? button | #88 |
 | Table settings (gear) | The two Design dialogs | #382, #62 |
 | Preview, Open in a window | Present › Rehearse on the canvas; windows under View | #97 |

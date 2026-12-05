@@ -8,7 +8,7 @@ import { targetFor } from './importer.ts';
 import { ask, openDialog } from './dialogs.ts';
 import type { Editor } from './editor.ts';
 import { shell } from './editor.ts';
-import { addData, bringIn, gallery } from './adding.ts';
+import { addData, bringIn, newLayer } from './adding.ts';
 import { closeWizard } from './setup-guide.ts';
 
 /** The table as the shared readiness rules see it (#63). */
@@ -43,7 +43,7 @@ export function fixCheck(ed: Editor, check: ReadyCheck): void {
       if (check.id === 'table:size') openDialog(ed, 'place');
       else bringIn(ed, 'buildings');
     } else if (fix.step === 'rest') ed.go({ kind: 'home' });
-    else gallery(ed);
+    else newLayer(ed);
   } else if (fix.kind === 'table') openDialog(ed, check.id === 'table:welcome' ? 'welcome' : 'place');
   else if (fix.kind === 'controller') {
     if (ed.wizard) closeWizard(ed);

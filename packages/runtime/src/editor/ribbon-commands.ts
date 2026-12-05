@@ -2,7 +2,7 @@
 // the handlers, the help, theme and diagnostics tools. The commands and layout themselves are data in
 // commands.ts, layout.ts and ribbon-layout.ts. Moved from editor.ts as functions of the one editor state.
 import { el, visibleControls } from '../controls.ts';
-import { newCustomLayer, paletteDialog } from './builder.ts';
+import { paletteDialog } from './builder.ts';
 import { paletteTheme, paletteThemeChoice } from './palette-theme.ts';
 import { keys as shortcut, mac } from './file-menu.ts';
 import { RIBBON } from './layout.ts';
@@ -22,7 +22,8 @@ import { shell, desktop, openView, openHelp, button } from './editor.ts';
 import { askText, openDialog, setPhone } from './dialogs.ts';
 import { fileAction, menuAction } from './file-keys.ts';
 import { showChecks } from './ready-checks.ts';
-import { addMedia, addData, gallery } from './adding.ts';
+import { addData, bringIn, keptDialog, newLayer, refreshFeeds } from './adding.ts';
+import { targetFor } from './importer.ts';
 import { openWizard, closeWizard } from './setup-guide.ts';
 
 /** What each command in commands-list.ts does and when it is greyed out. TypeScript checks none is missing. */
@@ -55,8 +56,18 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     pressed: () => (ed.store.state.site.tv?.rail_style ?? 'icons') === value,
     run: () => void ed.send('site.tv', { tv: { rail_style: value === 'icons' ? null : value } }),
   });
+  /** A kind of known data: pressed when the table has it; opens Add data for that kind (as another version when it has it). */
+  const known = (dataset: string) => ({
+    pressed: () => dataset in (ed.store.state.site.data ?? {}),
+    tip: () => {
+      const name = targetFor(dataset)?.name ?? dataset;
+      const path = ed.store.state.site.data?.[dataset];
+      return path ? `${name} is in the library (${path.split('/').pop()}). Click to replace it or add another version.` : `${name} is not in the library yet. Click to bring a file in or fetch it from open data.`;
+    },
+    run: () => bringIn(ed, dataset),
+  });
   return {
-    'layer.new': { run: () => gallery(ed) },
+    'layer.new': { run: () => newLayer(ed) },
     'layer.duplicate': { keys: k('D'), disabled: picking, run: () => tree().duplicatePicked() },
     'layer.remove': { keys: mac ? '⌫' : 'Del', disabled: picking, run: () => tree().deletePicked() },
     'layer.rename': {
@@ -134,15 +145,23 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       },
     },
     'commands.search': { keys: k('K'), run: () => menuAction(ed, 'commands') },
-    'layer.custom': { run: () => newCustomLayer(ed.builderHost(), ed.shell) },
-    'data.file': { run: () => addData(ed) },
+    // The library (Data tab, #1031): bringing data in never makes a layer.
+    'data.add': { run: () => addData(ed) },
+    'data.feed': { run: () => addData(ed, { tab: 'web' }) },
     'data.open': { run: () => openDialog(ed, 'open-data') },
-    // Data feeds live in Add data, From a web address (#841); the command stays for search and links.
-    'data.feed': { run: () => addData(ed, [], undefined, 'web') },
-    'media.picture': { run: () => void addMedia(ed, ['picture']) },
-    'media.video': { run: () => void addMedia(ed, ['video']) },
-    'media.sound': { run: () => void addMedia(ed, ['sound']) },
-    'media.model': { run: () => openDialog(ed, 'model') },
+    'dialog.model': { run: () => openDialog(ed, 'model') },
+    'known.buildings': known('buildings'),
+    'known.terrain': known('terrain'),
+    'known.trees': known('trees'),
+    'known.streets': known('streets'),
+    'known.walkways': known('walkways'),
+    'data.refresh': {
+      disabled: () => (Object.keys(ed.store.state.site.feeds ?? {}).length ? undefined : 'This table has no data from a web address yet'),
+      run: () => void refreshFeeds(ed),
+    },
+    'dialog.kept': { run: () => void keptDialog(ed) },
+    // Sources and keys belong to this computer, in the app's Sources window (#41), one click from the ribbon.
+    'dialog.sources': { disabled: () => (desktop() ? undefined : app), run: () => void desktop()?.('open_sources').catch(() => {}) },
     'buttons.icons': style('icons'),
     'buttons.labelled': style('labelled'),
     'map.basemap': {
@@ -216,7 +235,6 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     'zoom.fit': { keys: k('0'), run: () => menuAction(ed, 'zoom-fit') },
     'zoom.100': { keys: k('1'), run: () => menuAction(ed, 'zoom-100') },
     'view.outline': { pressed: () => ed.canvasTools.outlined, run: () => menuAction(ed, 'outline') },
-    'dialog.media': { run: () => openDialog(ed, 'media') },
     'window.table': { run: () => openView('table') },
     'window.tv': { run: () => openView('tv') },
     'window.dev': { run: () => openView('dev') },

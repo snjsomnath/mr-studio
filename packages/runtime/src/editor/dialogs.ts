@@ -3,7 +3,6 @@
 // as functions of the one editor state; no change in behaviour.
 import { el } from '../controls.ts';
 import { ModelImporter } from './model-import.ts';
-import { columns, ribbonGroup } from './ribbon-layout.ts';
 import { FetchAll } from './fetch-all.ts';
 import { placeSettings, welcomeSettings } from './table-settings.ts';
 import { pagesEditor } from './pages-editor.ts';
@@ -60,7 +59,7 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
     body.append(strip);
     void ed.displayTab.show();
   } else if (id === 'model') {
-    // Insert › 3D model opens the model importer itself, not the media library (#459).
+    // Data › 3D model… opens the model importer itself (#459).
     ed.modelImporter ??= new ModelImporter({ site: () => ed.store.state.site });
     ed.modelImporter.render();
     body.append(ed.modelImporter.element);
@@ -79,9 +78,6 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
     body.append(phonesPanel(ed.store, ed.connection, { heading: false }));
   } else if (id === 'guide') {
     body.append(guideCard((method, params) => ed.connection.request(method, params)));
-  } else if (id === 'media') {
-    body.append(el('div', 'ed-dialog-ribbon ed-ribbon'), ed.mediaTab.view, el('aside', 'ed-inspector ed-media-inspector'));
-    void ed.mediaTab.load();
   } else {
     ed.fetchAll ??= new FetchAll({ site: () => ed.store.state.site, hold: (on) => ed.hold(on) });
     ed.fetchAll.render();
@@ -89,7 +85,6 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
   }
   dialog.replaceChildren(head, body);
   ed.dialog = { id, element: dialog };
-  if (id === 'media') drawMedia(ed);
   if (reuse) return;
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
@@ -113,16 +108,6 @@ export function closeDialog(ed: Editor): void {
   open.element.close();
   open.element.remove();
   renderRibbon(ed, ed.instances());
-}
-
-/** The media library's tools, list and the selected file, drawn again as they change. */
-export function drawMedia(ed: Editor): void {
-  const box = ed.dialog?.id === 'media' ? ed.dialog.element : null;
-  if (!box) return;
-  const tool = (label: string, iconName: string, large = false) => button(large ? 'ed-tool is-large' : 'ed-tool', label, iconName, large ? 20 : 16);
-  box.querySelector('.ed-dialog-ribbon')?.replaceChildren(...ed.mediaTab.ribbon(tool, ribbonGroup, columns));
-  box.querySelector('.ed-media-inspector')?.replaceChildren(...ed.mediaTab.inspector());
-  ed.mediaTab.drawView();
 }
 
 /** Table size and place: the guide's first step on its own (rule 9), made once. */
