@@ -105,6 +105,35 @@ export class TableTree {
     this.host.locked(this.lockedRefs);
   }
 
+  /**
+   * A rail picked by its heading (or its "No buttons" line) with no row picked: New layer puts
+   * the next layer at the end of that rail, so an empty Right rail can be filled from the tree.
+   */
+  aim: 'left' | 'right' | null = null;
+
+  /** The row of an item (its first place), as the tree shows it now. */
+  rowOf(ref: string): Row | undefined {
+    return flatRows(this.sections).find((r) => r.ref === ref);
+  }
+
+  /** The last button under a label on its rail, for a new layer to go after when the label is picked. */
+  lastUnder(label: string): Row | undefined {
+    return this.sections
+      .filter((s) => s.id === 'left' || s.id === 'right')
+      .flatMap((s) => s.rows)
+      .filter((r) => r.labels[0] === label)
+      .pop();
+  }
+
+  /** Picks a whole rail, for the next new layer to go at its end. */
+  private aimAt(side: 'left' | 'right'): void {
+    this.pickedKeys = [];
+    // Nothing picked opens At rest in the Format pane, which drops the picking; the rail stays aimed.
+    this.host.picked([]);
+    this.aim = side;
+    this.draw();
+  }
+
   /** The picked rows, first picked first. */
   get picked(): Row[] {
     return this.pickedKeys.map((k) => findRow(this.sections, k)).filter((r): r is Row => Boolean(r));
@@ -125,6 +154,7 @@ export class TableTree {
   pick(ref: string, where?: string): void {
     const row = flatRows(this.sections).find((r) => r.ref === ref && (!where || r.at.in === where));
     if (!row) return;
+    this.aim = null;
     this.pickedKeys = [row.key];
     this.reveal(row.key);
     this.draw();
@@ -133,6 +163,7 @@ export class TableTree {
 
   /** Drops the picking, as when the controller or the phones open. */
   clear(): void {
+    this.aim = null;
     this.pickedKeys = [];
     this.draw();
   }
@@ -180,6 +211,17 @@ export class TableTree {
         head.dataset.section = section.id;
         head.title = section.hint;
         head.append(icon(SECTION_ICON[section.id], 12), el('span', undefined, section.title));
+        const side = section.id === 'left' || section.id === 'right' ? section.id : null;
+        if (side) {
+          // A rail's heading picks the rail: New layer then goes at its end, even when it is empty.
+          head.classList.add('is-aim');
+          head.setAttribute('role', 'button');
+          head.tabIndex = 0;
+          head.setAttribute('aria-pressed', String(this.aim === side && !this.pickedKeys.length));
+          head.title = `${section.hint}. Click to put the next new layer at the end of this rail.`;
+          head.addEventListener('click', () => this.aimAt(side));
+          head.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), this.aimAt(side)));
+        }
         nodes.push(head);
         const group = setting('place.order', 'list:move', el('div', 'tt-group'));
         group.setAttribute('role', 'group');
@@ -206,6 +248,11 @@ export class TableTree {
           const empty = el('p', 'tt-empty', filterOn(this.filter) ? 'Nothing here matches.' : emptyWords(section.id));
           // An empty section still takes a drop, so a layer can be moved into it.
           if (!filterOn(this.filter)) this.emptyDrop(empty, section.id);
+          if (side) {
+            empty.classList.add('is-aim');
+            empty.setAttribute('aria-current', String(this.aim === side && !this.pickedKeys.length));
+            empty.addEventListener('click', () => this.aimAt(side));
+          }
           at.push(empty);
         }
         group.append(...at);
@@ -226,6 +273,7 @@ export class TableTree {
         row.append(wrapIcon(iconName), text);
         row.addEventListener('click', () => {
           this.pickedKeys = [];
+          this.aim = null;
           this.host.view(kind);
           this.draw();
         });
@@ -259,6 +307,7 @@ export class TableTree {
     row.append(wrapIcon('table'), text, badges);
     row.addEventListener('click', () => {
       this.pickedKeys = [];
+      this.aim = null;
       this.host.table();
       this.draw();
     });
@@ -356,6 +405,7 @@ export class TableTree {
   }
 
   private only(row: Row): void {
+    this.aim = null;
     this.pickedKeys = [row.key];
     this.draw();
     this.host.picked([row]);
@@ -363,6 +413,7 @@ export class TableTree {
 
   private click(row: Row, event: MouseEvent): void {
     if ((event.target as HTMLElement).closest('.ed-rename')) return;
+    this.aim = null;
     const anchor = this.pickedKeys[this.pickedKeys.length - 1];
     if (event.shiftKey && anchor && anchor !== row.key) {
       // Shift picks every row from the last one picked to this one, as file lists do.

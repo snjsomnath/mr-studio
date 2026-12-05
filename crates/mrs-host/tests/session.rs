@@ -638,6 +638,14 @@ async fn the_scene_is_composed_and_saved() {
         .is_err());
     assert_eq!(saved(&site)["layers"]["wind"]["card"]["credit"], "Lantmäteriet", "all or nothing");
 
+    // A rail picked by its heading in the tree: the new layer goes at the end of that rail.
+    let made =
+        composer.request("layer.create", json!({ "layer": { "package": "cars" }, "at": { "in": "top" }, "side": "right" })).await.unwrap();
+    let id = made["id"].as_str().unwrap().to_string();
+    let top = saved(&site)["top"].as_array().unwrap().clone();
+    assert_eq!(top.last().unwrap(), &json!({ "ref": id, "side": "right" }));
+    composer.request("layer.remove", json!({ "layer": id })).await.unwrap();
+
     // Removing takes the layer out of the session and the file.
     composer.request("layer.remove", json!({ "layer": "cars-2" })).await.unwrap();
     let event = host.state.hub.welcome(0)["state"].clone();

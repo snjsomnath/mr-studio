@@ -42,6 +42,30 @@ export function soundFiles(ed: Editor): { id: string; name: string; path: string
   return [...library, ...kept].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * Sound files that suit a package's layer, by words in their names, so its layer plays the
+ * table's own wind or rain, as loud as what it shows. English and Swedish names.
+ */
+export const SOUND_WORDS: Record<string, RegExp> = {
+  wind: /wind|vind|breeze|blåst/i,
+  stormwater: /rain|regn|storm|skyfall/i,
+};
+
+/**
+ * The file a layer most likely wants, out of the table's sound files (paths): one named for its
+ * package (wind.mp3 for Wind, rain.mp3 for Stormwater, following its values), else one sharing a
+ * word with its name or id (street.mp3 for Street life). Null when nothing fits.
+ */
+export function soundFor(pkg: string | undefined, names: string[], files: readonly string[]): { file: string; follows: boolean } | null {
+  const base = (f: string) => (f.split('/').pop() ?? '').replace(/\.[^.]+$/, '').toLowerCase();
+  const words = pkg ? SOUND_WORDS[pkg] : undefined;
+  const byPackage = words && files.find((f) => words.test(base(f)));
+  if (byPackage) return { file: byPackage, follows: true };
+  const wanted = names.flatMap((n) => n.toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length >= 3);
+  const byName = files.find((f) => base(f).split(/[^\p{L}\p{N}]+/u).some((w) => wanted.includes(w)));
+  return byName ? { file: byName, follows: false } : null;
+}
+
 function kindOf(sound: Sound | null | undefined): Kind {
   if (!sound) return 'none';
   if ('file' in sound.play) return 'file';
@@ -82,9 +106,13 @@ export function soundTab(ed: Editor, id: string, sound: Sound | null | undefined
       'Plays',
       select(kinds, kind, (next) => {
         if (next === 'none') return send(null);
-        const play = next === 'file' ? { file: files[0]?.path ?? '' } : next === 'column' ? { column: 'sound' } : { builtin: 'default' };
         if (next === 'file' && !files.length) return;
-        send({ play, when: next === 'file' || next === 'builtin' ? 'showing' : 'tap', volume: sound?.volume ?? null });
+        // A file named for the layer first (wind.mp3 for Wind), following its values where it has them.
+        const layer = ed.store.state.library?.layers?.[id];
+        const fit = next === 'file' ? soundFor(layer?.package?.replace(/^.*\//, '') ?? undefined, [layer?.card?.name ?? '', id], files.map((f) => f.path)) : null;
+        const play = next === 'file' ? { file: fit?.file ?? files[0]!.path } : next === 'column' ? { column: 'sound' } : { builtin: 'default' };
+        const when = fit?.follows ? 'value' : next === 'file' || next === 'builtin' ? 'showing' : 'tap';
+        send({ play, when, volume: sound?.volume ?? null });
       }),
       'play',
     ),

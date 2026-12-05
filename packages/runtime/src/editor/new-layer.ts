@@ -83,7 +83,7 @@ export interface NewLayerHost {
   /** The table's size in metres. */
   extent(): { width: number; height: number };
   /** Where a new layer goes, in words: "After Wind, under Simulations." */
-  placeWords(): string;
+  placeWords(many?: boolean): string;
   /** Makes several in one trip, in the order given, each right after the one before. */
   trip(runs: (() => Promise<unknown> | unknown)[]): Promise<void>;
 }
@@ -235,6 +235,7 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
   const showTicked = () => {
     addTicked.hidden = ticked.length === 0;
     addTicked.textContent = ticked.length === 1 ? 'Add 1 layer' : `Add ${ticked.length} layers`;
+    where.textContent = host.placeWords(ticked.length > 1);
   };
   showTicked();
 
