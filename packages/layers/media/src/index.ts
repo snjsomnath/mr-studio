@@ -2,7 +2,7 @@ import { defineLayer, tableFrame } from '@mrstudio/sdk';
 import type { DrawingOverlay, LayerManifest } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
-import { fitSize, isVideo, parseBounds, quarterTurn } from './fit.ts';
+import { autoTurn, fitSize, isVideo, parseBounds, quarterTurn } from './fit.ts';
 import type { Bounds, Fit } from './fit.ts';
 
 interface Params {
@@ -133,7 +133,9 @@ export default defineLayer<Params>({
       const playing = picture?.element instanceof HTMLVideoElement && !picture.element.paused;
       if (!picture || (!dirty && !playing)) return;
       dirty = false;
-      paint(canvas, picture, ctx.params.fit, quarterTurn(ctx.params.rotation), placed());
+      // Left to match the table, an upright picture on a lying table is turned to fill it.
+      const turn = ctx.params.rotation === 'auto' ? autoTurn(picture.width, picture.height, canvas.width, canvas.height) : quarterTurn(ctx.params.rotation);
+      paint(canvas, picture, ctx.params.fit, turn, placed());
       canvas.commit();
     });
 

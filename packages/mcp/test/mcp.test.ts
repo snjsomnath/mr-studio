@@ -437,6 +437,16 @@ describe('server over stdio', () => {
     assert.equal(site.data[sunData].analysis.settings.hour, 15);
     assert.equal(site.data[sunData].credit, 'SMHI');
     assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'data', layer: sunData, settings: { opacity: 1 } })).isError, true, 'a layer setting is not the analysis\'s');
+    // After an item: right after it, with its labels; and one change for several layers in one call.
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'stormwater', after: 'wind' }); assert.equal(r.isError, false, r.text); }
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.deepEqual(site.top.map((t: any) => t.ref).slice(0, 2), ['wind', 'stormwater']);
+    assert.deepEqual(site.top[1].labels, ['Climate'], 'it takes the labels of the one it follows');
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'wind', layers: ['stormwater'], card: { credit: 'SMHI' } }); assert.equal(r.isError, false, r.text); }
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.deepEqual([site.layers.wind.card.credit, site.layers.stormwater.card.credit], ['SMHI', 'SMHI']);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'trees', after: 'ghost' })).isError, true);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'stormwater' })).isError, false);
     // A layer's sound is one Sound, the same for every layer (#1028).
     { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'wind', sound: { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 } }); assert.equal(r.isError, false, r.text); }
     assert.deepEqual(JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8')).layers.wind.sound, { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 });

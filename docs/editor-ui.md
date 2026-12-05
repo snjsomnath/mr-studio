@@ -165,6 +165,17 @@ The Table tab is the one place the table's structure is edited (#1029, [authorin
 - **Delete, Duplicate and edits on a reused item** ask *Only here* (it is made separate first) or *Everywhere*.
 - **Selecting** a slideshow, a reveal or a set shows that group's settings, its members and its card; a row inside a group adds an *In this group* strip (seconds and transition in a slideshow; on, opacity and switchable in a set, Base and At rest; volume for an item that sounds).
 
+## Insert where you are, select many, change once
+
+The 2026-12-05 journey redesign: most of the actions left in the Chalmers rebuild told the editor something it could have worked out, or made the same choice again for each item. Three Office habits take them away.
+
+- **A new layer goes after the row picked**, as PowerPoint's New Slide goes after the slide picked: in the same list, and on the controller's list under the same labels and rail (`layer.create` with `like`). A set or a slideshow picked inside takes it in; a reveal, Base or At rest does not. Nothing picked is the end of the controller's list. New layer's foot says where it will go.
+- **Several in one trip**: tick cards in New layer, then *Add N layers*. They are made in the order ticked, each after the one before, with no question between them. Clicking a card still adds that one at once.
+- **New things arrive finished**: a layer from the library is named as the library names its data; a new set is named after its main layer; a layer with sounds of its own (the Isovist) plays them; Wind and Stormwater take a sound file of the table named for them (wind, vind, rain, regn…), as loud as what they show. By data offers the column that tells the most first (a known scheme such as energy classes, then a few kinds, then numbers), and never starts on one that names each row: that is judged by the values, so it holds for column names in any language (`rankColumns`, `namesRows` in the SDK).
+- **Pictures fill the table and turn to match it** by default (Fit *Fill the table, cropping*, Turn *To match the table*).
+- **Several picked layers**: the Format pane shows the settings they share and their Card's credit, source and description. A field whose values differ says *Mixed*. A change sets all of them in one request and one undo (`layer.update` with `layers`). Names stay their own.
+- **Copy look / Paste look** (Home › Clipboard, Ctrl+Shift+C / V), Office's format painter: the look of one layer onto the picked ones, the parts that apply. A colour by a column the other layer's data lacks is left out, and the notice says so.
+
 ## Still to design
 
 - **Layer builder**: its Data, Look, Motion and Interaction are the Format pane's tabs of the same names (#1030); its button is the Card tab, like any layer's.
