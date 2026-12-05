@@ -137,15 +137,35 @@ test.describe('editor', () => {
     assert.equal(hour(), 13.5, 'previewing a time does not change what is saved');
   });
 
-  test('Table size and place saves where visitors stand and the ribbons (#62, #382)', async ({ studio }) => {
-    const { page } = await editorAt(studio, '#table');
-    const dialog = page.locator('dialog.is-place');
-    await dialog.locator('[data-setting="table.front"]').selectOption('left');
+  test('the table is the top row: its Room, Opening and Sound tabs save (#62, #382, redesign change 6)', async ({ studio }) => {
+    const { page } = await editorAt(studio);
+    // The table's own row heads the tree; picking it shows its tabs in the Format pane.
+    await page.locator('.tt-table[data-context="table"]').click();
+    const pane = page.locator('.ed-inspector');
+    await pane.locator('.fp-tab[data-tab="place"][aria-selected="true"]').waitFor();
+    await pane.locator('[data-setting="table.name"]').waitFor();
+    assert.equal(await pane.locator('[data-setting="table.timezone"]').count(), 1);
+    await studio.shot(page, 'editor/table-place');
+    await pane.locator('.fp-tab[data-tab="room"]').click();
+    await pane.locator('[data-setting="table.front"]').selectOption('left');
     await until(() => studio.saved().table?.front === 'left', 'table.front in site.json');
-    await dialog.getByLabel('Left ribbon').selectOption('12');
+    await pane.getByLabel('Left ribbon').selectOption('12');
     await until(() => studio.saved().table?.ribbons?.left?.cm === 12, 'the left ribbon in site.json');
-    await studio.shot(page, 'editor/table-size-and-place');
-    await page.keyboard.press('Escape');
+    await studio.shot(page, 'editor/table-room');
+    await pane.locator('.fp-tab[data-tab="opening"]').click();
+    await pane.getByLabel('Opening music').selectOption('none');
+    await until(() => studio.saved().table?.sound?.intro === 'none', 'no opening music in site.json');
+    await studio.shot(page, 'editor/table-opening');
+    await pane.locator('.fp-tab[data-tab="sound"]').click();
+    await pane.getByLabel('Quiet when nobody uses the table').check();
+    await until(() => studio.saved().table?.sound?.quiet_when_idle === true, 'quiet when idle in site.json');
+    assert.equal(studio.saved().table?.sound?.intro, 'none', 'the mix keeps the opening music');
+    await studio.shot(page, 'editor/table-sound');
+    // Design's commands only pick the row at a tab; there is no dialog.
+    await page.locator('.ed-tab[data-tab="design"]').click();
+    await page.locator('[data-command="table.opening"]').click();
+    await pane.locator('.fp-tab[data-tab="opening"][aria-selected="true"]').waitFor();
+    assert.equal(await page.locator('dialog.is-place').count(), 0);
   });
 
   test('the Checks button lists what is left (#63)', async ({ studio }) => {

@@ -4,15 +4,12 @@
 import { el } from '../controls.ts';
 import { ModelImporter } from './model-import.ts';
 import { FetchAll } from './fetch-all.ts';
-import { placeSettings, welcomeSettings } from './table-settings.ts';
+import { welcomeSettings } from './table-settings.ts';
 import { pagesEditor } from './pages-editor.ts';
-import { WHERE, Wizard } from './wizard.ts';
 import { drawPhone } from './canvas.ts';
 import { renderRibbon } from './ribbon-commands.ts';
 import { Editor } from './editor.ts';
 import { button, type DialogId } from './editor.ts';
-import { add } from './file-keys.ts';
-import { bringIn } from './adding.ts';
 import { recordPanel } from '../record.ts';
 import { phonesPanel } from '../join.ts';
 import { guideCard } from './guide-card.ts';
@@ -46,10 +43,7 @@ export function openDialog(ed: Editor, id: DialogId, again = false): void {
   head.append(words, close);
   const body = el('div', 'ed-dialog-body');
   body.dataset.home = `dialog:${id}`;
-  if (id === 'place') {
-    body.append(placeForm(ed).element, ...placeSettings({ store: ed.store, send: (method, params) => ed.send(method, params) }));
-    placeForm(ed).setShown(true);
-  } else if (id === 'welcome') {
+  if (id === 'welcome') {
     body.append(...welcomeSettings({ store: ed.store, send: (method, params) => ed.send(method, params) }));
   } else if (id === 'pages') {
     body.append(pagesEditor({ store: ed.store, send: (method, params) => ed.send(method, params) }));
@@ -104,31 +98,9 @@ export function closeDialog(ed: Editor): void {
   if (!open) return;
   ed.dialog = null;
   if (open.id === 'screens') ed.displayTab.hide();
-  if (open.id === 'place') ed.placePanel?.setShown(false);
   open.element.close();
   open.element.remove();
   renderRibbon(ed, ed.instances());
-}
-
-/** Table size and place: the guide's first step on its own (rule 9), made once. */
-export function placeForm(ed: Editor): Wizard {
-  ed.placePanel ??= new Wizard(
-    {
-      store: ed.store,
-      send: (method, params) => ed.send(method, params),
-      add: (manifest) => add(ed, manifest),
-      // The dialog has its own map of the place; the table's map stays as it is.
-      show: () => {},
-      controller: () => {},
-      present: () => ed.presentButton.click(),
-      close: () => closeDialog(ed),
-      resumeAt: () => {},
-      hold: (on) => ed.hold(on),
-      bringIn: (target) => bringIn(ed, target),
-    },
-    { step: WHERE, panel: true },
-  );
-  return ed.placePanel;
 }
 
 export function setPhone(ed: Editor, on: boolean): void {

@@ -40,11 +40,14 @@ export function fixCheck(ed: Editor, check: ReadyCheck): void {
     // Each fix goes to the one home of what it asks for (#382), never back into the guide.
     if (ed.wizard) closeWizard(ed);
     if (fix.step === 'place') {
-      if (check.id === 'table:size') openDialog(ed, 'place');
+      if (check.id === 'table:size') ed.openTable('place');
       else bringIn(ed, 'buildings');
     } else if (fix.step === 'rest') ed.go({ kind: 'home' });
     else newLayer(ed);
-  } else if (fix.kind === 'table') openDialog(ed, check.id === 'table:welcome' ? 'welcome' : 'place');
+  } else if (fix.kind === 'table') {
+    if (check.id === 'table:welcome') openDialog(ed, 'welcome');
+    else ed.openTable('place');
+  }
   else if (fix.kind === 'controller') {
     if (ed.wizard) closeWizard(ed);
     ed.go({ kind: fix.kind });

@@ -75,7 +75,7 @@ pub struct TableSound {
     #[schemars(range(min = 0.0, max = 1.0))]
     pub volume: Option<f64>,
     /// The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,
-    /// or a sunrise of two chords. Its volume is `display.sounds`.
+    /// or a sunrise of two chords, or none. Its volume is `display.sounds`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intro: Option<IntroSound>,
     /// At rest sounds go silent while the table is idle: since it went home, nobody has opened anything.
@@ -114,6 +114,8 @@ pub enum IntroSound {
     Bloom,
     /// A hushed chord breathes in under the build and opens into the home chord as the dark lifts.
     Sunrise,
+    /// No music: the table opens in silence.
+    None,
 }
 
 /// The projected table's opening (present.md, Opening).

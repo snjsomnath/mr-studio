@@ -149,3 +149,12 @@
 .ed-variant-row:nth-child(even) span {
   margin-left: 8px;
 }
+
+/* Colours sits under the four variants, as the third row of the ribbon, rather than beside them. */
+.ed-group-tools:has(> .ed-variants) {
+  flex-direction: column;
+}
+
+.ed-group-tools:has(> .ed-variants) > :not(.ed-variants) {
+  align-self: flex-start;
+}

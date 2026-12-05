@@ -98,7 +98,7 @@ A slideshow's settings say how it moves:
 - The editor and `/dev` keep room beside the map for the ribbons and preview them there at their size, with the front edge marked in amber.
 - **The front edge comes first** (learned on the table, 2026-11-23, [visualisation.md](../visualisation.md) S5). A viewer at one end of a table-height model cannot see a ribbon on the far edge, because the model hides it.
 - Ribbons are outside the model, so they don't break the "clean map" rule. Keep them glanceable (numbers, small charts, a QR), never paragraphs.
-- `front` and the ribbons are edited in Table size and place, "where visitors stand" (host request `site.table`, session.md; #62, #78).
+- `front` and the ribbons are edited in the table's Room tab (the table's row in the editor's Table list), "Visitors stand at" (host request `site.table`, session.md; #62, #78).
 
 ## Opening
 
@@ -115,7 +115,7 @@ A slideshow's settings say how it moves:
 - **Length (#775).** `table.intro_length` is `"short"` (a 3.3 s build), `"normal"` (5.5 s, the default) or `"long"` (8 s). The music's quiet lead-in was trimmed by 2 s at normal, and by the same share at the others, in #816. The music keeps time with it, so its big moment still lands as the dark lifts.
 - **The other screens in step (#775).** The controller's layer buttons go out with the table's curtain and come back top to bottom, both rails together, as the dark lifts; a touch on the controller brings them back at once. When Present opens the controller it does the same with the table's first opening (once per window, not when the page reloads). A joined phone pulses once with a warm light at the same moment. They follow the table's timing (`opening-time.ts`); nothing is sent for it.
 - **The curtain (#775).** The projector never cuts to white, black or the last visitor's layer. The table starts black (the window's own background and the page's) and stays under a dark curtain until its opening starts. A replay closes the curtain first over 0.7 s: the idle reset tells every screen (host event `table.curtain { ms }`) and puts the table back only once it has closed, and after **Reset** the table closes it itself before it builds. When Present stops, every screen fades to black over 0.6 s before its window closes.
-- All three are set in the editor under Design › Table size and place: Opening, Opening music (with **Listen** to hear it there, at the chosen length) and Opening length. `/table?intro=0` leaves the opening out, for scripted screenshots.
+- All three are set in the editor in the table's Opening tab (the table's row in the Table list): Opening, Music (with **Listen** to hear it there, at the chosen length) and Length. `/table?intro=0` leaves the opening out, for scripted screenshots.
 
 ## Ambient glow
 
@@ -125,7 +125,7 @@ A slideshow's settings say how it moves:
 "table": { "width_cm": 100, "height_cm": 60, "glow": { "on": true, "strength": 0.5, "colours": "edges" } }
 ```
 
-- `table.glow` is off when it is missing or `on` is false. `strength` (0 to 1, default 0.5) is how bright it is at the model's edge. `colours` is `"edges"` (each edge glows in the colours along it, the default) or `"one"` (the whole margin in the model's dominant colour). It is set in the editor under Design › Table size and place, beside the ribbons.
+- `table.glow` is off when it is missing or `on` is false. `strength` (0 to 1, default 0.5) is how bright it is at the model's edge. `colours` is `"edges"` (each edge glows in the colours along it, the default) or `"one"` (the whole margin in the model's dominant colour). It is set in the editor in the table's Room tab, beside the ribbons.
 - Four times a second the table copies its own picture at 96 pixels across and reads the colours just inside each edge, in 10 steps. It copies the flat map and its canvases as laid out before the projector warp and reads the edges at the site's corners there (#997). The glow is painted around the model in the output stage's plan lane, which the calibration carries onto the table top (#1042). Vivid and bright colours count most, so a yellow layer over a dark base map gives a yellow glow; a dim colour is lifted towards full brightness, keeping its hue, while a nearly black edge stays dim.
 - The glow is painted on a canvas a tenth of the surface's size, which the browser stretches smooth: each pixel outside the model takes the colour of the nearest point on its edge and fades with distance, to about a tenth 14 cm out. There is no blur filter (WebKit draws those slowly, #181). Colours ease to new ones over about a second, and the glow fades in and out the same way.
 - It fills the whole blank space; the ribbons stay on top of it. Over the model nothing is painted.

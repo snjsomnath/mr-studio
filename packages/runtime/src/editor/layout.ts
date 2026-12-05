@@ -75,7 +75,7 @@ export const RIBBON: LayoutTab[] = [
   {
     id: 'design',
     label: 'Design',
-    tip: 'The table style every look follows, how the controller looks, and the table’s size, place and welcome',
+    tip: 'The table style every look follows, how the controller looks, and the table’s place, room, opening, sound and welcome',
     groups: [
       // Themes and Variants, as PowerPoint's Design tab: a style, then its lines, glow, backdrop and pace.
       { name: 'Table styles', items: [{ widget: 'table.styles' }], keep: true },
@@ -83,7 +83,7 @@ export const RIBBON: LayoutTab[] = [
       { name: 'Controller theme', items: [{ widget: 'themes' }] },
       { name: 'Controller', items: ['buttons.icons', 'buttons.labelled', 'dialog.pages'] },
       { name: 'Map', items: [large('map.basemap')] },
-      { name: 'Table', items: ['dialog.place', 'dialog.welcome', 'dialog.starters'], keep: true },
+      { name: 'Table', items: ['table.place', 'table.room', 'table.opening', 'table.sound', 'dialog.welcome', 'dialog.starters'], keep: true },
     ],
   },
   {
