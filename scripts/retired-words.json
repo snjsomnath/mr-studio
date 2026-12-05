@@ -1,14 +1,14 @@
 {
   "about": "Old words of the authoring model port (docs/authoring-model.md). Counts may only go down; all must be 0 before authoring-model merges. Run: node scripts/check-retired.mjs",
   "counts": {
-    "items": 1147,
-    "steps": 947,
-    "custom:": 40,
+    "items": 1071,
+    "steps": 797,
+    "custom:": 30,
     "mapdata": 17,
-    "shown_by": 54,
-    "stack": 201,
-    "Add inside": 13,
-    "custom layer": 170
+    "shown_by": 0,
+    "stack": 96,
+    "Add inside": 0,
+    "custom layer": 168
   },
   "allow": {
     "items": {

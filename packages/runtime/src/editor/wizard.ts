@@ -605,6 +605,7 @@ export class Wizard {
       const names = (ids: string[]) => ids.map((id) => host.store.manifest(id)?.name).filter((n): n is string => Boolean(n));
       const parts = el('ul', 'wz-starter-parts');
       const buttons = names(starter.layers);
+      if (starter.slideshow?.length) buttons.push(`a slideshow of ${starter.slideshow.length} slides`);
       const life = names(starter.rest);
       parts.append(el('li', undefined, buttons.length ? `Buttons: ${buttons.join(', ')}` : 'No buttons yet'));
       if (life.length) parts.append(el('li', undefined, `At rest: ${life.join(', ')}`));
@@ -642,7 +643,10 @@ export class Wizard {
     this.starting = true;
     this.render();
     try {
-      for (const id of this.addedByStarter) await host.send('layer.remove', { layer: id, everywhere: true });
+      for (const id of this.addedByStarter) {
+        if (host.store.state.library?.groups?.[id]) await host.send('group.remove', { group: id, everywhere: true });
+        else if (host.store.state.library?.layers?.[id]) await host.send('layer.remove', { layer: id, everywhere: true });
+      }
       this.addedByStarter = [];
       const have = new Set(this.instances().map((i) => i.manifest.id));
       const data = host.store.state.site.data ?? {};
@@ -653,6 +657,17 @@ export class Wizard {
         const id = await host.add(manifest);
         if (id) this.addedByStarter.push(id);
         else this.leftOut.push({ name: manifest.name, needs: (manifest.requires?.data ?? []).filter((d) => !(d in data)) });
+      }
+      // A story's slides are made first, then put in one slideshow: one button on the controller.
+      const slides: string[] = [];
+      for (const pkg of starter.slideshow ?? []) {
+        const manifest = host.store.manifest(pkg);
+        const id = manifest ? await host.add(manifest) : null;
+        if (id) slides.push(id);
+      }
+      if (slides.length) {
+        const made = (await host.send('group.make', { kind: 'slideshow', members: slides, card: { name: starter.name }, settings: { advance: 'tap' } })) as { id?: string } | undefined;
+        this.addedByStarter.push(...(made?.id ? [made.id] : slides));
       }
       const index = THEMES.findIndex((t) => t.id === starter.theme);
       await host.send('site.tv', themeChoice(Math.max(0, index)));

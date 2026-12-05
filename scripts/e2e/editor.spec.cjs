@@ -478,7 +478,8 @@ test.describe('editor', () => {
       },
     });
     // With a button, so it is a layer of the controller rather than map life at rest.
-    await remote.request('scene.add', { use: 'custom:growth', button: { name: 'Growth', side: 'left' } });
+    await remote.request('group.move', { ref: 'growth', to: { in: 'top', index: 0 } });
+    await remote.request('place.set', { at: { in: 'top', index: 0 }, patch: { side: 'left' } });
     remote.close();
     const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
     await tv.locator('.layer-button', { hasText: 'Growth' }).click();
@@ -598,7 +599,8 @@ test.describe('editor', () => {
       id: 'stops',
       recipe: { name: 'Stops', data: [{ id: 'data', dataset: 'transit' }], look: [{ id: 'look', block: 'points', data: 'data', props: { shape: 'circle' } }] },
     });
-    await remote.request('scene.add', { use: 'custom:stops', button: { name: 'Stops', side: 'left' } });
+    await remote.request('group.move', { ref: 'stops', to: { in: 'top', index: 0 } });
+    await remote.request('place.set', { at: { in: 'top', index: 0 }, patch: { side: 'left' } });
     remote.close();
     const { page } = await editorAt(studio, '#layer=stops');
     const marks = page.locator('.lb-swatches[aria-label="Mark"]');

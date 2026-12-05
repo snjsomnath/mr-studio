@@ -251,18 +251,19 @@ export function placeSettings(host: TableSettingsHost): HTMLElement[] {
     ['reveal', 'Grand reveal'],
     ['bloom', 'Bloom'],
     ['sunrise', 'Sunrise'],
+    ['none', 'No music'],
   ]) sound.append(Object.assign(el('option'), { value: v, textContent: text }));
   sound.value = t.sound?.intro ?? 'reveal';
-  sound.addEventListener('change', () => table({ table: { sound: { ...t.sound, intro: sound.value === 'reveal' ? undefined : (sound.value as 'bloom' | 'sunrise') } } }));
+  sound.addEventListener('change', () => table({ table: { sound: { ...t.sound, intro: sound.value === 'reveal' ? undefined : (sound.value as 'bloom' | 'sunrise' | 'none') } } }));
   const listen = el('button', 'ed-button', 'Listen');
   listen.type = 'button';
   listen.title = 'Play the opening music on this computer';
   listen.addEventListener('click', () => {
     void Promise.all([import('../ui-sounds.ts'), import('../opening-time.ts')]).then(([{ playOpening, openingSoundOf, uiVolume }, { openingLength }]) =>
-      playOpening(openingSoundOf({ intro_sound: sound.value }), Math.max(0.35, uiVolume(store.state.site.display as { sounds?: number } | null)), openingLength({ intro_length: length.value })),
+      playOpening(openingSoundOf({ sound: { intro: sound.value } }), Math.max(0.35, uiVolume(store.state.site.display as { sounds?: number } | null)), openingLength({ intro_length: length.value })),
     );
   });
-  music.append(setting('table.intro_sound', 'dialog:place', sound), listen);
+  music.append(setting('table.sound.intro', 'dialog:place', sound), listen);
   // How long the opening lasts (#775); the music keeps time with it, and Listen plays it at this length.
   const length = el('select');
   length.ariaLabel = 'Opening length';

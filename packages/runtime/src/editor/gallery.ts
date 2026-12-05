@@ -34,7 +34,6 @@ const PLACE: Record<string, GallerySection> = {
   lens: 'analysis',
   swipe: 'analysis',
   grid: 'analysis',
-  slideshow: 'story',
   plan: 'story',
   media: 'story',
   walkthrough: 'story',
@@ -42,7 +41,7 @@ const PLACE: Record<string, GallerySection> = {
 };
 
 /** The order of cards inside a section: the layers most tables want first. */
-const ORDER = ['sunlight', 'wind', 'coolpaths', 'mobility', 'stormwater', 'isovist', 'lens', 'swipe', 'grid', 'slideshow', 'plan', 'media', 'walkthrough', 'sketch', 'mapdata', 'wms'];
+const ORDER = ['sunlight', 'wind', 'coolpaths', 'mobility', 'stormwater', 'isovist', 'lens', 'swipe', 'grid', 'plan', 'media', 'walkthrough', 'sketch', 'mapdata', 'wms'];
 
 export function sectionOf(manifest: LayerManifest): GallerySection {
   if (manifest.custom) return 'own';

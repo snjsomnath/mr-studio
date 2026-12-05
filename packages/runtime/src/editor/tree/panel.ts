@@ -78,8 +78,8 @@ export class TableTree {
       this.draw();
     });
     this.filterButton.type = 'button';
-    this.filterButton.ariaLabel = 'Filter by kind, label, sound or what needs attention';
-    this.filterButton.title = this.filterButton.ariaLabel;
+    this.filterButton.ariaLabel = 'Filter options';
+    this.filterButton.title = 'Filter by kind, label, sound or what needs attention';
     this.filterButton.setAttribute('aria-haspopup', 'menu');
     this.filterButton.append(icon('bars', 14));
     this.filterButton.addEventListener('click', () => this.filterMenu());
@@ -147,6 +147,8 @@ export class TableTree {
         return (rows.find((r) => r.ref === was.ref && r.at.in === was.in) ?? rows.find((r) => r.ref === was.ref))?.key;
       })
       .filter((k): k is string => Boolean(k));
+    // A pick that dropped out (deleted here or by someone else) leaves the rest of the editor too.
+    const dropped = this.pickedKeys.length < before.length;
     if (this.insideKey && !findRow(this.sections, this.insideKey)) this.insideKey = null;
     this.filterButton.classList.toggle('is-on', Boolean(this.filter.kind || this.filter.label || this.filter.sound || this.filter.problems));
     const shown = filterTree(this.sections, this.filter);
@@ -219,6 +221,7 @@ export class TableTree {
       }
     }
     this.list.replaceChildren(...nodes);
+    if (dropped) queueMicrotask(() => this.host.picked(this.picked));
     const pending = this.pending;
     if (pending && flatRows(this.sections).some((r) => r.ref === pending)) {
       this.pending = null;

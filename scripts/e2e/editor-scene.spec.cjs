@@ -201,7 +201,7 @@ test.describe('editor scene', () => {
   test('the editor follows presses on the live controller; pressing the open layer again goes back to the map at rest', async ({ studio }) => {
     const { editor } = await editorPage(studio);
     const { tv, press } = await controller(studio);
-    // Opening a layer closes the one that was open, except a layer made to run alongside.
+    // Opening a layer closes the one that was open.
     await press('Sunlight', true);
     // The editor shows the live controller beside the map, and follows a press on it.
     await rowOf(editor, 'sunlight').and(editor.locator('[aria-current="true"]')).waitFor();
@@ -209,7 +209,6 @@ test.describe('editor scene', () => {
     await press('Mobility', true);
     await rowOf(editor, 'mobility').and(editor.locator('[aria-current="true"]')).waitFor();
     await tv.locator('.layer-button[aria-pressed="false"]', { hasText: 'Sunlight' }).waitFor();
-    await tv.locator('.layer-button[aria-pressed="true"]', { hasText: 'Sketch' }).waitFor();
     // There is no Home button: pressing the open layer again closes it, and the editor goes back to the map at rest.
     assert.equal(await tv.getByRole('button', { name: 'Home', exact: true }).count(), 0);
     await tv.locator('.layer-button', { hasText: 'Mobility' }).click();
