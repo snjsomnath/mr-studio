@@ -861,7 +861,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         card: CARD.optional(),
         labels: z.array(z.string()).optional().describe("On the controller's list: its labels (from table_settings labels)"),
         on: z.boolean().optional().describe('In Base, At rest or a set: whether it starts on (default true)'),
-        after: z.string().optional().describe("An item's id: put it right after that item, on the controller's list with its labels and side, or in the set or slideshow it is in. Replaces where, parent, position and labels"),
+        after: z.string().optional().describe("An item's id: put it right after that item, on the controller's list with its labels and side, or in the slideshow it is in; after a set's member, after the set. Replaces where, parent, position and labels"),
       },
     },
     async ({ site, use, id, where, parent, position, settings, card, labels, on, after }) =>
@@ -884,9 +884,12 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         const category = layer.manifest.category;
         // After an item (as the editor's New layer does after the row picked): its list, the next
         // position, and on the controller's list its labels and side, so it needs no labelling.
-        if (after !== undefined) {
-          const i = (m.top ?? []).findIndex((t) => t.ref === after);
-          const inGroup = Object.entries(m.groups ?? {}).find(([, g]) => g.kind !== 'reveal' && g.members.some((x) => x.ref === after));
+        // A set's member puts it after the set: a set's members are context, added on purpose.
+        const set = after !== undefined && !(m.top ?? []).some((t) => t.ref === after) ? Object.entries(m.groups ?? {}).find(([, g]) => g.kind === 'set' && g.members.some((x) => x.ref === after))?.[0] : undefined;
+        const beside = set ?? after;
+        if (beside !== undefined) {
+          const i = (m.top ?? []).findIndex((t) => t.ref === beside);
+          const inGroup = Object.entries(m.groups ?? {}).find(([, g]) => g.kind === 'slideshow' && g.members.some((x) => x.ref === beside));
           if (i >= 0) {
             const near = m.top![i]!;
             where = 'top';
@@ -895,11 +898,11 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
             labels = near.labels?.length ? [...near.labels] : undefined;
           } else if (inGroup) {
             parent = inGroup[0];
-            position = inGroup[1].members.findIndex((x) => x.ref === after) + 1;
+            position = inGroup[1].members.findIndex((x) => x.ref === beside) + 1;
           } else return `No item '${after}' on the controller's list or in a set or slideshow to put it after.`;
         }
         const spot: Where = parent !== undefined ? { group: parent } : (where ?? (category === 'base' ? 'base' : category === 'ambient' ? 'at_rest' : 'top'));
-        const near = after !== undefined ? m.top?.find((t) => t.ref === after) : undefined;
+        const near = beside !== undefined ? m.top?.find((t) => t.ref === beside) : undefined;
         const extra = spot === 'top' ? { ...(labels?.length ? { labels } : {}), ...(near?.side && !labels?.length ? { side: near.side } : {}) } : on === false ? { place: { on: false } } : {};
         const refused = place(m, name, spot, position, extra);
         if (refused) return refused;

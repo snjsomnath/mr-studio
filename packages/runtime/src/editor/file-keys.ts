@@ -18,7 +18,8 @@ import { Editor } from './editor.ts';
 import { type Context, shell, openHelp, NARROW } from './editor.ts';
 import { closeWizard } from './setup-guide.ts';
 import { askLeave } from './autosave.ts';
-import { inTrip, newPlace, placed } from './placing.ts';
+import { SOUND_WORDS, soundFor } from './format/sound.ts';
+import { createAt, inTrip, newPlace, placed } from './placing.ts';
 import type { NewPlace } from './placing.ts';
 
 /** Stores a picture of the table for its card on Home. Never in the way of leaving. */
@@ -409,7 +410,7 @@ export async function add(ed: Editor, manifest: LayerManifest, into?: string, se
   const place = placeFor(ed, manifest, into);
   // A name from what it shows (a file, a built-in map) saves renaming every new layer by hand.
   const layer = { package: manifest.id, ...(settings ? { settings } : {}), ...(name ? { card: { name } } : {}), ...(await startingSound(manifest)) };
-  const result = await ed.send('layer.create', { layer, at: place.at, ...(place.like ? { like: place.like } : {}) });
+  const result = await ed.send('layer.create', { layer, ...createAt(place) });
   // The reply can arrive before the scene event that brings the new layer; it is picked when it does.
   if (result?.id) {
     ed.added = result.id;
@@ -455,26 +456,16 @@ function placeFor(ed: Editor, manifest: LayerManifest, into?: string): NewPlace 
 }
 
 /**
- * Sound files that suit a package's layer, by words in their names, so a new layer of it plays
- * the table's own wind or rain at once, as loud as what it shows. English and Swedish names.
- */
-const SOUND_WORDS: Record<string, RegExp> = {
-  wind: /wind|vind|breeze|blåst/i,
-  stormwater: /rain|regn|storm|skyfall/i,
-};
-
-/**
  * The sound a new layer starts with, so it arrives finished instead of silent: a package with
  * sounds of its own (the Isovist's nature and city) plays them; Wind and Stormwater take a sound
  * file of the table named for them, following their values. Nothing for the rest.
  */
 async function startingSound(manifest: LayerManifest): Promise<{ sound?: Record<string, unknown> }> {
   if (manifest.controls?.some((c) => c.tab === 'sound')) return { sound: { play: { builtin: 'default' }, when: 'showing' } };
-  const words = SOUND_WORDS[manifest.id];
-  if (!words) return {};
+  if (!SOUND_WORDS[manifest.id]) return {};
   const files = await fetch('/api/data/sounds')
     .then((r) => (r.ok ? (r.json() as Promise<{ sounds?: string[] }>) : {}))
     .then((a: { sounds?: string[] }) => a.sounds ?? [], () => [] as string[]);
-  const file = files.find((f) => words.test(f.split('/').pop() ?? ''));
-  return file ? { sound: { play: { file }, when: 'value' } } : {};
+  const fit = soundFor(manifest.id, [], files);
+  return fit ? { sound: { play: { file: fit.file }, when: 'value' } } : {};
 }

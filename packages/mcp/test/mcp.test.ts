@@ -453,6 +453,17 @@ describe('server over stdio', () => {
     site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
     assert.deepEqual([site.layers.wind.card.credit, site.layers.stormwater.card.credit], ['SMHI', 'SMHI']);
     assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'trees', after: 'ghost' })).isError, true);
+    // After a set's member: after the set, not into it.
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'group', layer: 'wind-set', group: { kind: 'set', members: [{ ref: 'stormwater' }] } }); assert.equal(r.isError, false, r.text); }
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'move', layer: 'wind-set', to: 'top' }); assert.equal(r.isError, false, r.text); }
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'stormwater', from: 'top' }); assert.equal(r.isError, false, r.text); }
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'isovist', after: 'stormwater' }); assert.equal(r.isError, false, r.text); }
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.deepEqual(site.groups['wind-set'].members.map((x: any) => x.ref), ['stormwater'], 'the set keeps its members');
+    const setAt = site.top.findIndex((t: any) => t.ref === 'wind-set');
+    assert.equal(site.top[setAt + 1].ref, 'isovist', 'right after the set');
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'isovist' })).isError, false);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'group', layer: 'wind-set', group: null })).isError, false);
     assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'stormwater' })).isError, false);
     // A layer's sound is one Sound, the same for every layer (#1028).
     { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'wind', sound: { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 } }); assert.equal(r.isError, false, r.text); }

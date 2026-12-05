@@ -93,6 +93,24 @@
   color: var(--ed-text-2);
 }
 
+/* A rail's heading picks the rail: the next new layer goes at its end. */
+.tt-section.is-aim,
+.tt-empty.is-aim {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.tt-section.is-aim:hover,
+.tt-empty.is-aim:hover {
+  color: var(--ed-text);
+}
+
+.tt-section.is-aim[aria-pressed='true'],
+.tt-empty.is-aim[aria-current='true'] {
+  color: var(--ed-accent);
+  border-color: var(--ed-accent);
+}
+
 /* A label on a rail, heading the buttons under it. */
 .tt-label {
   margin: 6px 4px 0 22px;
