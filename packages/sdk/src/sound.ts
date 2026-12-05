@@ -52,7 +52,7 @@ const clamp01 = (v: number | undefined, fallback: number) => (typeof v === 'numb
 /** One layer as the sound player sees it. */
 export interface Sounding {
   sound: LayerSound | undefined | null;
-  /** On now: open, in a member that is showing, or on in At rest (even while its drawing steps aside). */
+  /** On now: open, in a member that is showing, or on in At rest (even while its drawing stands aside). */
   on: boolean;
   /** Part of At rest, and not opened on its own. */
   atRest: boolean;
