@@ -166,4 +166,31 @@ test.describe('controller', () => {
     await lit('Slideshow', true);
     await lit('Sunlight', false);
   });
+
+  test("How this works shows on opening, the table's own boxes replace the layer's, and Present can keep it behind its button (#1023, #1024)", async ({ studio }) => {
+    const { tv, press } = await controller(studio);
+    await press('Wind', true);
+    const wind = tv.locator('.layer-open[data-layer="wind"]');
+    // On by default: the layer's own words under its controls, and no button for them.
+    await wind.locator('.layer-how-inline h3', { hasText: 'How it is worked out' }).waitFor();
+    assert.ok(await wind.locator('.layer-how-button').isHidden(), 'the button steps aside while it shows');
+    // Boxes written for this table, in Markdown, replace the layer's own.
+    const dev = await studio.join('dev');
+    const info = [{ title: 'Data', text: 'Winds from **SMHI**, see doi:10.1016/j.cacint.2026.100349' }];
+    await dev.request('scene.set', { layer: 'wind', button: { info } });
+    await wind.locator('.layer-how-inline h3', { hasText: 'Data' }).waitFor();
+    await wind.locator('.layer-how-inline strong', { hasText: 'SMHI' }).waitFor();
+    assert.equal(await wind.locator('.layer-how-inline a').getAttribute('href'), 'https://doi.org/10.1016/j.cacint.2026.100349');
+    assert.equal(await wind.locator('.layer-how-inline h3', { hasText: 'How it is worked out' }).count(), 0);
+    // Switched off on Present: the button is back, and opens the same boxes.
+    await dev.request('site.tv', { tv: { show_how: false } });
+    await wind.locator('.layer-how-button').waitFor();
+    assert.ok(await wind.locator('.layer-how-inline').isHidden());
+    await wind.locator('.layer-how-button').click();
+    await tv.locator('.how-sheet h3', { hasText: 'Data' }).waitFor();
+    await tv.keyboard.press('Escape');
+    await dev.request('site.tv', { tv: { show_how: null } });
+    await dev.request('scene.set', { layer: 'wind', button: { info: null } });
+    dev.close();
+  });
 });

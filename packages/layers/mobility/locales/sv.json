@@ -19,5 +19,7 @@
   "No trips": "Inga resor",
   "No map of values": "Ingen värdekarta",
   "Steps of the map": "Kartans steg",
-  "Step {at} of {all}": "Steg {at} av {all}"
+  "Step {at} of {all}": "Steg {at} av {all}",
+  "People travelling over a day as dots moving along their routes, coloured by group, with a ring around anyone waiting for a connection. A coloured map underneath can show a value per area, such as travel time.": "Människor som reser under en dag, som prickar längs sina rutter, färgade efter grupp, med en ring runt den som väntar på en anslutning. En färgad karta under kan visa ett värde per område, till exempel restid.",
+  "Trips are played back from the table's own trip data; nothing is predicted here.": "Resorna spelas upp från bordets egna resdata; här förutsägs ingenting."
 }

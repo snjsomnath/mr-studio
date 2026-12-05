@@ -558,3 +558,30 @@ body[data-role='phone'] .segmented button {
 body[data-role='tv'] .stage-no-table {
   display: none;
 }
+
+/* How this works (#1021) on a layer's page: closed until asked for. */
+.phone-how {
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+.phone-how > summary {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.phone-how .how-part h3 {
+  margin-top: 0.75rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.phone-how .how-part p,
+.phone-how .how-part li {
+  font-size: 0.9rem;
+}
