@@ -5,7 +5,7 @@
 // which reads these shapes without help (feed-map.ts). Image fields are never read: a feed's
 // photos are not fetched, cached or shown.
 
-import type { CustomLayer, SiteFeed } from './types.ts';
+import type { Recipe, SiteFeed } from './types.ts';
 import type { FeedGroup } from './feed-groups.ts';
 
 export interface FeedPreset {
@@ -84,7 +84,7 @@ export function feedPreset(id: string | undefined, url?: string): FeedPreset | u
  * spot (#827), shown while each is on through the next seven days (#828), each group with its
  * effect (#830). Events up to 500 m off the table show at its edge, pointing their way (#834). Phones, the controller and the TV get What's on (#832) and the credit (#831).
  */
-export function eventsLayer(dataset: string, name: string, effects: Record<string, string> = {}): CustomLayer {
+export function eventsLayer(dataset: string, name: string, effects: Record<string, string> = {}): Recipe {
   return {
     name: name.slice(0, 40),
     icon: 'sparkle',
@@ -96,5 +96,5 @@ export function eventsLayer(dataset: string, name: string, effects: Record<strin
       { id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'next7' } },
       { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'streets', buildings: 'buildings' } },
     ],
-  } as CustomLayer;
+  } as Recipe;
 }

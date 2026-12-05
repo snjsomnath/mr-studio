@@ -1,6 +1,6 @@
 //! A table as one file (#85): `<name>.mrstable`, a zip of the table's folder.
 //!
-//! It holds site.json, the data, the pictures, the calibration and the custom layers, so a
+//! It holds site.json, the data, the pictures, the calibration and the layers drawn by blocks, so a
 //! table made on one computer opens on another with nothing else copied. It never holds a
 //! secret: keys live in the computer's keychain and the list of outside services in the app's
 //! own settings (#41). The revision history (#72), a git repository and other hidden files stay

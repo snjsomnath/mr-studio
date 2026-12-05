@@ -3,6 +3,18 @@
 const { test, assert, until, phoneJoined } = require('./studio.cjs');
 const http = require('node:http');
 
+/** Brings a file of the table folder into its library as Add data does, as the dataset `name`. */
+async function importData(studio, name, file) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const response = await fetch(`${studio.base}/api/data/import?target=${encodeURIComponent(`data:${name}`)}`, {
+    method: 'POST',
+    headers: { 'X-Filename': encodeURIComponent(path.basename(file)) },
+    body: fs.readFileSync(path.join(studio.site, file)),
+  });
+  if (response.status !== 200) throw new Error(`${file} was not taken: ${await response.text()}`);
+}
+
 test.use({ setup: 'editor' });
 
 /** A feed in Göteborg & Co's shape: two pages of two and one events, with pictures that must not travel. */
@@ -183,12 +195,13 @@ test('a plain CSV of events with start and end comes up, starts, is on and winds
     'Exhibition,2026-11-01 11:00,2027-01-31 17:00,11.9712,57.7015,Art,@cat4',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'evening', 'data/evening.csv');
+  await remote.request('layer.create', {
     id: 'evening',
-    recipe: {
-      name: 'Evening',
-      data: [{ id: 'events', path: 'data/evening.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, glow: 0.6, spread: true } }],
+    layer: {
+      card: { name: 'Evening' },
+      draws: ['evening'],
+      look: [{ id: 'look', block: 'points', data: 'evening', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, glow: 0.6, spread: true } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-05T17:00', to: '2026-12-06T01:00', lead_min: 60, tail_min: 20 } }],
     },
   });
@@ -226,12 +239,13 @@ test('the controller scrubs a period on a strip of events per hour, and Next sta
     'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'weekend', 'data/weekend.csv');
+  await remote.request('layer.create', {
     id: 'weekend',
-    recipe: {
-      name: 'Weekend',
-      data: [{ id: 'events', path: 'data/weekend.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+    layer: {
+      card: { name: 'Weekend' },
+      draws: ['weekend'],
+      look: [{ id: 'look', block: 'points', data: 'weekend', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
@@ -269,12 +283,13 @@ test('events on the controller: one Show choice, the strip as the scrubber, no b
     'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'show', 'data/show.csv');
+  await remote.request('layer.create', {
     id: 'show',
-    recipe: {
-      name: 'Show',
-      data: [{ id: 'events', path: 'data/show.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
+    layer: {
+      card: { name: 'Show' },
+      draws: ['show'],
+      look: [{ id: 'look', block: 'points', data: 'show', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
@@ -289,7 +304,7 @@ test('events on the controller: one Show choice, the strip as the scrubber, no b
   const show = open.getByRole('radiogroup', { name: 'Show' });
   assert.deepEqual(await show.getByRole('radio').allTextContents(), ['Now', 'Tonight', 'This weekend', 'Next 7 days', 'Its dates']);
   assert.equal(await open.getByRole('radiogroup', { name: 'Pace' }).count(), 0);
-  assert.equal(await open.locator('.custom-hero-map').count(), 0);
+  assert.equal(await open.locator('.recipe-hero-map').count(), 0);
   // The plain slider steps aside: the strip is the scrubber, and a drag moves the play head.
   assert.equal(await open.locator('.control-range.has-strip > input[type="range"]').isVisible(), false);
   const when = open.locator('.control', { hasText: 'When' }).locator('.control-value');
@@ -327,12 +342,13 @@ test("phones, the controller and the TV follow what is on as the guide scrubs (#
     'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3,Ullevi,false,',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'whatson', 'data/whatson.csv');
+  await remote.request('layer.create', {
     id: 'whatson',
-    recipe: {
-      name: 'Whats on',
-      data: [{ id: 'events', path: 'data/whatson.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+    layer: {
+      card: { name: 'Whats on' },
+      draws: ['whatson'],
+      look: [{ id: 'look', block: 'points', data: 'whatson', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
@@ -381,12 +397,13 @@ test("a visitor's phone lists the next 7 days on its own, the table keeps its ti
     `Derby,${at(75)},${at(77)},11.9668,57.6987,Sport,Ullevi`,
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'soon', 'data/soon.csv');
+  await remote.request('layer.create', {
     id: 'soon',
-    recipe: {
-      name: 'Coming up',
-      data: [{ id: 'events', path: 'data/soon.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
+    layer: {
+      card: { name: 'Coming up' },
+      draws: ['soon'],
+      look: [{ id: 'look', block: 'points', data: 'soon', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'next7' } }],
     },
   });
@@ -428,12 +445,13 @@ test('scrubbing events moves Sunlight to the same moment: one table time (#836)'
     'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'weekend', 'data/weekend.csv');
+  await remote.request('layer.create', {
     id: 'weekend',
-    recipe: {
-      name: 'Weekend',
-      data: [{ id: 'events', path: 'data/weekend.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+    layer: {
+      card: { name: 'Weekend' },
+      draws: ['weekend'],
+      look: [{ id: 'look', block: 'points', data: 'weekend', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
@@ -471,7 +489,7 @@ test('scrubbing events moves Sunlight to the same moment: one table time (#836)'
   remote.close();
 });
 
-test('Göteborg & Co events: the source, the ready-made feed, then its layer from New custom layer (#833)', async ({ studio }) => {
+test('Göteborg & Co events: the source, the ready-made feed, then its layer from New layer (#833)', async ({ studio }) => {
   const server = await feedServer({ 1: { categories: ['Music & concerts', 'Julmys'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets', 'Julmys'] } });
   try {
     // As Sources adds it, but at a stand-in server.
@@ -530,12 +548,14 @@ test('a weekend of Göteborg & Co events scrubbed on the Events layer: effects b
   const remote = await studio.join('dev');
   // The Events layer as eventsLayer() makes it, over this weekend.
   const effects = { Christmas: 'snow', 'Music & stage': 'light-cones', 'Art & exhibitions': 'paint', 'Sport & outdoors': 'crowd-wave', 'Markets & festivals': 'festoon', 'Sights & tours': 'tours', Other: 'festoon' };
-  await remote.request('custom.save', {
+  await importData(studio, 'gbg-weekend', 'data/gbg-weekend.csv');
+  await remote.request('layer.create', {
     id: 'gbg',
-    recipe: {
-      name: 'Göteborg & Co events', icon: 'sparkle', category: 'analysis', enter: 'fade',
-      data: [{ id: 'events', path: 'data/gbg-weekend.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true, edge_m: 500 } }],
+    layer: {
+      card: { name: 'Göteborg & Co events', icon: 'sparkle' },
+      draws: ['gbg-weekend'],
+      enter: 'fade',
+      look: [{ id: 'look', block: 'points', data: 'gbg-weekend', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true, edge_m: 500 } }],
       motion: [
         { id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } },
         { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'streets', buildings: 'buildings' } },
@@ -631,9 +651,13 @@ test.describe('a feed not fetched yet', () => {
   test("a layer reading a feed shows the feed's credit on the controller, with no setup (#831)", async ({ studio }) => {
     const remote = await studio.join('dev');
     await remote.request('feed.set', { name: 'events', feed: { source: 'goteborg-co', credit: 'Source: goteborg.com/Göteborg & Co' } });
-    await remote.request('custom.save', {
+    await remote.request('layer.create', {
       id: 'events',
-      recipe: { name: 'Events', data: [{ id: 'events', dataset: 'events' }], look: [{ id: 'look', block: 'points', data: 'events' }] },
+      layer: {
+        card: { name: 'Events' },
+        draws: ['events'],
+        look: [{ id: 'look', block: 'points', data: 'events' }],
+      },
     });
     await remote.request('group.move', { ref: 'events', to: { in: 'top' } });
     await remote.request('layer.activate', { layer: 'events', active: true });

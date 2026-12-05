@@ -51,7 +51,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 | Tab | Groups and commands | PowerPoint's |
 | --- | --- | --- |
 | Home | Selection: Duplicate, Delete, Rename, Reset settings · Arrange: Arrange (2 picked make a reveal, more a slideshow), Make set (Ctrl+G), Make reveal, Make slideshow, Ungroup (Ctrl+Shift+G), Change to, Use in, Make separate · Organise: Move up/down, Label, Show/Hide, Lock · Find a command (⌘K, #65) | Home |
-| Insert | Layers: **New layer** (#1031): Show your data (every dataset, drawing, picture, video, feed and web map in the library), Ask a question (an analysis and its layer together, greyed out with the known data it needs and one click to add it), Map life (stays open for several picks), For visitors (sketch, field walk, table grid, test data) · Draw elsewhere: Starter pack… (#450, the table's basics for QGIS, Illustrator, Photoshop, PowerPoint; also File › Export starter pack) | Insert |
+| Insert | Layers: **New layer** (#1031): Show your data (every dataset, drawing, picture, video, feed and web map in the library, plus the web maps that come with MR Studio; a picture is named from its file, a built-in map by its name), Ask a question (an analysis and its layer together, greyed out with the known data it needs and one click to add it), Map life (stays open for several picks), For visitors (sketch, field walk, table grid, test data) · Draw elsewhere: Starter pack… (#450, the table's basics for QGIS, Illustrator, Photoshop, PowerPoint; also File › Export starter pack) | Insert |
 | Data | Add: **Add data** (many files at once, any kind, #1027), From a web address (a data feed from Sources, its fields matched with pickers, #820, #822, #841), Open data (OpenStreetMap, elevation), 3D model… · Known data: Buildings, Ground, Trees, Streets, Walking paths (pressed when the table has it; opens Add data at that kind) · Keep up to date: Refresh feeds, Kept for offline… (#516) · Sources: Sources and keys… (the app's Sources window) | none: PowerPoint has no library |
 | Design | Controller theme gallery · Controller: Icons / Icons and names, Controller pages… (#155) · Map: Base map style ▾, Palette · Table: Table size and place…, Welcome and languages…, Starter tables… (#469) | Design |
 | Present | Check: Ready to present? (#63) · Start: Rehearse, Present · Session: Record, Mark chapter (#839), Phones…, Pause phones, Show how it works (#1023, a table switch, on by default), Guide's phone… (#847) · Set up: Calibrate (#935), Screens and colour… (the app's Settings), Quality and sounds… (Screens and calibration… in a browser) · Send: Share by email (#372), Export | Slide Show |
@@ -145,7 +145,7 @@ After that, **Present › Ready to present?** (#63) is the guide: each missing i
 ## Settled in #388, #389, #395, #396, #397, #399
 
 - **Empty table**: the map shows one card, "No layers yet" with **Insert a layer**. The map and controller carry no other hints.
-- **Several layers**: Ctrl-click (⌘-click on a Mac) or Shift-click adds a row to the selection, in the order picked. Show, Hide, Delete and the Arrange verbs act on all of them; the Format pane says how many are picked and offers the Arrange verbs that fit.
+- **Several layers**: Ctrl-click (⌘-click on a Mac) adds a row to the selection or takes it out, in the order picked; Shift-click picks every row from the last one picked, as file lists do. Show, Hide, Delete and the Arrange verbs act on all of them; the Format pane says how many are picked and offers the Arrange verbs that fit.
 - **Mac and Windows**: shortcuts use ⌘ on a Mac and Ctrl elsewhere; dialogs put the confirming button last on a Mac and first on Windows (`editor/platform.ts`).
 - **Units and formats** (#397): one formatter in the SDK (`formatUnit`, `formatDecimal`, `formatClock`, `formatDate`, `parseNumber`). Visitors' screens follow their language (5,0 m/s in Swedish); the editor stays in English. Typed numbers read with a point or a comma.
 - **Version history** (#395): File › Version history… (also the Saved status) lists every kept version, who made it and when; *What changed* says what it did ("Wind: wind speed 5 → 8 m/s"), and *Go back* restores it as a new version on top. The MCP server has `list_versions` and `restore_version`.
@@ -167,7 +167,7 @@ The Table tab is the one place the table's structure is edited (#1029, [authorin
 
 ## Still to design
 
-- **Custom layer builder**: its Data, Look, Motion and Interaction are the Format pane's tabs of the same names (#1030); its button is the Card tab, like any layer's.
+- **Layer builder**: its Data, Look, Motion and Interaction are the Format pane's tabs of the same names (#1030); its button is the Card tab, like any layer's.
 - **Controller panels and widgets** (#155, #357): select a panel on the controller preview, edit it in the Format pane.
 - **The operator**: running a table at an exhibition (Present controls, a lock so visitors can't reach the editor, idle reset) is a different person from the author, and not designed yet.
 - **One place for messages**: saved state, live data sources, performance warnings (#262), layer buttons that do not fit on the controller (#614) and readiness report in the status bar; a change that can be undone shows one notice with Undo.

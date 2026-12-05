@@ -260,7 +260,7 @@ impl LayerDef {
                 }
                 set.controls.push(control);
             }
-            // A set with facts only (a custom layer's "tap to read", #38) is read on the controller, not changed.
+            // A set with facts only (a blocks layer's "tap to read", #38) is read on the controller, not changed.
             let facts = e["facts"].as_array().is_some_and(|f| !f.is_empty());
             if set.controls.is_empty() && !facts {
                 bail!("entity set '{sid}' has no controls and no facts");
@@ -598,9 +598,9 @@ fn read_locales(dir: &Path) -> anyhow::Result<Map<String, Value>> {
 
 /// Loads the layer catalogue: every core layer package, then the site-only layers the
 /// site lists. A broken core layer the site does not use is skipped with a warning.
-/// The layer.json a custom layer stands for: its words, controls, legend and attract effect,
+/// The layer.json a layer drawn by blocks stands for: its words, controls, legend and attract effect,
 /// with the recipe itself under `custom` for the runtime to draw.
-fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
+fn custom_manifest(id: &str, recipe: &mrs_site::Recipe) -> Value {
     let mut manifest = serde_json::json!({
         "api": LAYER_API,
         "id": id,
@@ -608,7 +608,7 @@ fn custom_manifest(id: &str, recipe: &mrs_site::CustomLayer) -> Value {
         "description": recipe.description.clone().unwrap_or_default(),
         "category": recipe.category.clone().unwrap_or_else(|| "analysis".into()),
         "controls": recipe.controls,
-        "custom": recipe,
+        "recipe": recipe,
     });
     if let Some(icon) = &recipe.icon {
         manifest["icon"] = icon.clone().into();
@@ -873,10 +873,10 @@ pub fn module_url(source: &str, dir: &Path) -> Option<String> {
     Some(format!("/site/{path}/{module}?v={stamp}"))
 }
 
-/// The catalogue entry for a custom layer saved in the site.
-pub fn custom_def(id: &str, recipe: &mrs_site::CustomLayer) -> anyhow::Result<LayerDef> {
-    let mut def = LayerDef::parse(custom_manifest(id, recipe)).map_err(|e| anyhow!("custom layer '{id}': {e:#}"))?;
-    def.source = format!("{}{id}", mrs_site::CUSTOM_PREFIX);
+/// The catalogue entry for a layer drawn by blocks saved in the site.
+pub fn custom_def(id: &str, recipe: &mrs_site::Recipe) -> anyhow::Result<LayerDef> {
+    let mut def = LayerDef::parse(custom_manifest(id, recipe)).map_err(|e| anyhow!("layer drawn by blocks '{id}': {e:#}"))?;
+    def.source = format!("{}{id}", mrs_site::BLOCKS_PREFIX);
     Ok(def)
 }
 
@@ -904,12 +904,12 @@ pub fn load_catalog(site: &Site, core_layers: &Path, code: bool) -> anyhow::Resu
             Err(e) => tracing::warn!("layer '{name}' is left out of the palette: {e:#}"),
         }
     }
-    // The site's custom layers: recipes that the runtime draws from the blocks they list.
+    // The site's layers drawn by blocks: recipes that the runtime draws from the blocks they list.
     for id in site.manifest.layers.keys() {
         let Some(recipe) = site.manifest.recipe(id) else { continue };
         let recipe = &recipe;
         if defs.iter().any(|d| &d.id == id) {
-            bail!("the custom layer '{id}' has the id of a core layer; give it another id");
+            bail!("the layer drawn by blocks '{id}' has the id of a core layer; give it another id");
         }
         defs.push(custom_def(id, recipe)?);
     }
@@ -1081,7 +1081,7 @@ mod tests {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let site = Site::load(repo.join("sites/sample")).unwrap();
         let catalog = load_catalog(&site, &repo.join("packages/layers"), true).unwrap();
-        for def in catalog.iter().filter(|d| !d.source.starts_with(mrs_site::CUSTOM_PREFIX)) {
+        for def in catalog.iter().filter(|d| !d.source.starts_with(mrs_site::BLOCKS_PREFIX)) {
             let words = &def.manifest["locales"]["sv"];
             let name = def.manifest["name"].as_str().unwrap();
             assert!(words[name].is_string(), "{} has no Swedish name", def.id);
@@ -1295,7 +1295,7 @@ mod tests {
 
     #[test]
     fn custom_layers_with_sounds_can_be_played_on_demand() {
-        let recipe: mrs_site::CustomLayer = serde_json::from_value(json!({
+        let recipe: mrs_site::Recipe = serde_json::from_value(json!({
             "name": "Birds",
             "data": [{ "id": "birds", "dataset": "birds" }],
             "look": [{ "id": "dots", "block": "points", "data": "birds" }],
@@ -1305,7 +1305,7 @@ mod tests {
         let def = custom_def("birds", &recipe).unwrap();
         assert_eq!(def.tool("sound").unwrap().kind, ToolKind::Point);
         assert_eq!(def.validate(&patch(json!({ "play": "Blackbird" })), false).unwrap()["play"], json!("Blackbird"));
-        let silent: mrs_site::CustomLayer = serde_json::from_value(json!({ "name": "Dots" })).unwrap();
+        let silent: mrs_site::Recipe = serde_json::from_value(json!({ "name": "Dots" })).unwrap();
         let def = custom_def("dots", &silent).unwrap();
         assert!(def.tool("sound").is_none());
         assert!(def.validate(&patch(json!({ "play": "x" })), false).is_err());
@@ -1313,7 +1313,7 @@ mod tests {
 
     #[test]
     fn custom_layers_through_time_can_be_held_and_say_when() {
-        let recipe: mrs_site::CustomLayer = serde_json::from_value(json!({
+        let recipe: mrs_site::Recipe = serde_json::from_value(json!({
             "name": "Growth",
             "data": [{ "id": "data", "dataset": "zones" }],
             "look": [{ "id": "look", "block": "fill", "data": "data" }],
@@ -1327,10 +1327,10 @@ mod tests {
         let at = def.manifest["controls"].as_array().unwrap().iter().find(|c| c["id"] == "time_at").unwrap();
         assert_eq!(at["shows"], json!("time_label"));
         assert_eq!(def.manifest["panels"][0]["props"]["value"]["bind"], json!("shared.time_label"));
-        let plain: mrs_site::CustomLayer = serde_json::from_value(json!({ "name": "Dots" })).unwrap();
+        let plain: mrs_site::Recipe = serde_json::from_value(json!({ "name": "Dots" })).unwrap();
         assert!(custom_def("dots", &plain).unwrap().validate(&patch(json!({ "time_at": 1 })), false).is_err());
         // Things that start and end (#829): a time strip the guide scrubs, the period and the pace.
-        let events: mrs_site::CustomLayer = serde_json::from_value(json!({
+        let events: mrs_site::Recipe = serde_json::from_value(json!({
             "name": "Events",
             "data": [{ "id": "data", "dataset": "events" }],
             "look": [{ "id": "look", "block": "points", "data": "data" }],
@@ -1359,7 +1359,7 @@ mod tests {
 
     #[test]
     fn custom_layers_tap_to_read() {
-        let recipe: mrs_site::CustomLayer = serde_json::from_value(json!({
+        let recipe: mrs_site::Recipe = serde_json::from_value(json!({
             "name": "Zones",
             "data": [{ "id": "data", "dataset": "zones" }, { "id": "file", "path": "data/x.geojson" }],
             "look": [{ "id": "look", "block": "fill", "data": "data" }, { "id": "look-2", "block": "fill", "data": "file" }],
@@ -1392,7 +1392,7 @@ mod tests {
         assert_eq!(set["headline"]["colour"]["scheme"], json!("epc"));
         assert_eq!(set["facts"][0]["compare"], json!(true));
         // A log of layers from another dataset (#602) names that dataset, not the recipe's data id.
-        let wells: mrs_site::CustomLayer = serde_json::from_value(json!({
+        let wells: mrs_site::Recipe = serde_json::from_value(json!({
             "name": "Wells",
             "data": [{ "id": "wells", "dataset": "wells" }, { "id": "logs", "dataset": "well-logs" }],
             "look": [{ "id": "dots", "block": "points", "data": "wells" }],
@@ -1409,7 +1409,7 @@ mod tests {
 
     #[test]
     fn custom_networks_can_be_paused_and_scrubbed() {
-        let recipe: mrs_site::CustomLayer = serde_json::from_value(json!({
+        let recipe: mrs_site::Recipe = serde_json::from_value(json!({
             "name": "Energy",
             "data": [{ "id": "nodes", "dataset": "nodes" }],
             "look": [{ "id": "dots", "block": "points", "data": "nodes" }],
@@ -1424,7 +1424,7 @@ mod tests {
         // The Time slider reads the step's own time, which the layer publishes (#338).
         let time = def.manifest["controls"].as_array().unwrap().iter().find(|c| c["id"] == "network_at").unwrap();
         assert_eq!(time["shows"], json!("network_time"));
-        let plain: mrs_site::CustomLayer = serde_json::from_value(json!({ "name": "Dots" })).unwrap();
+        let plain: mrs_site::Recipe = serde_json::from_value(json!({ "name": "Dots" })).unwrap();
         assert!(custom_def("dots", &plain).unwrap().validate(&patch(json!({ "network_at": 1 })), false).is_err());
         // Only a network that announces changes gets the controller's words for them (#338).
         assert!(def.manifest["panels"].as_array().is_none_or(|p| !p.iter().any(|p| p["id"] == "network-note")));
@@ -1438,7 +1438,7 @@ mod tests {
     #[test]
     fn a_network_beside_a_timeline_has_one_play_and_time() {
         // #969: buildings shaded by the hour and the flows between them share one play head.
-        let recipe: mrs_site::CustomLayer = serde_json::from_value(json!({
+        let recipe: mrs_site::Recipe = serde_json::from_value(json!({
             "name": "Energy",
             "data": [{ "id": "nodes", "dataset": "nodes" }, { "id": "roofs", "dataset": "roofs" }],
             "look": [{ "id": "dots", "block": "points", "data": "nodes" }, { "id": "roofs", "block": "fill", "data": "roofs" }],

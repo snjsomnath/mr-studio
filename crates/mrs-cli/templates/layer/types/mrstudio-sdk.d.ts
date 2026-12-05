@@ -833,7 +833,7 @@ declare module "@mrstudio/sdk/site-types" {
         sound?: Sound | null;
         card?: Card;
     }
-    /** One block in a custom layer's recipe. The block names are the SDK's (docs/blocks.md). */
+    /** One block of a layer drawn by blocks. The block names are the SDK's (docs/blocks.md). */
     export interface RecipeBlock {
         /** Names the block so controls and other blocks can refer to it. */
         id: string;
@@ -971,7 +971,7 @@ declare module "@mrstudio/sdk/site-types" {
         side?: ButtonSide | null;
     }
     /** The table's palette: one of the built-in sets the SDK knows (`night` when missing) and
-     * the slots this table overrides, by slot name, as `#rrggbb`. Layers and custom layers
+     * the slots this table overrides, by slot name, as `#rrggbb`. Layers
      * refer to slots (`@accent`, `@cat3`), so changing the palette recolours them all. */
     export interface Palette {
         set?: string | null;
@@ -1731,7 +1731,7 @@ declare module "@mrstudio/sdk/feed-map" {
      */
     export function feedFirstPage(base: string, feed: Pick<SiteFeed, 'path' | 'pages'>): string;
     /**
-     * The credits of the feeds a custom layer reads (#831), as they are shown while it is on:
+     * The credits of the feeds a layer drawn by blocks reads (#831), as they are shown while it is on:
      * "Source: goteborg.com/Göteborg & Co (CC BY 4.0)". Needs no setup by the author.
      */
     export function feedCredits(recipe: {
@@ -2118,7 +2118,7 @@ declare module "@mrstudio/sdk/types" {
          * only there; the controller lists them as usual.
          */
         dialogs?: LayerDialog[];
-        /** The layer reveals its items through a shape it sets with `ctx.reveal` (the Magnifier, the Reveal line, #287). Default false. */
+        /** The layer draws a reveal: the reveal's members show through a shape it sets with `ctx.reveal` (the Magnifier, the Reveal line, #287). Default false. */
         reveals?: boolean;
         /**
          * For a site's own code layer (#277): the address its built module is imported from, set by the
@@ -2134,8 +2134,8 @@ declare module "@mrstudio/sdk/types" {
         needs_app?: string;
         /** With `needs_app`: this computer's version. */
         this_app?: string;
-        /** For a custom layer saved in the site: the recipe the runtime draws. Absent for a code layer. */
-        custom?: CustomLayer;
+        /** For a layer drawn by blocks (no package): the recipe the runtime draws, which the host makes from the layer. Absent for a code layer. */
+        recipe?: Recipe;
         /** Rows of the layer's legend on the controller (docs/contracts/present.md). */
         legend?: LegendItem[];
         /** The effect behind the layer on the controller's attract loop (docs/contracts/present.md). */
@@ -2179,8 +2179,11 @@ declare module "@mrstudio/sdk/types" {
         /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
         group?: string;
     }
-    /** A custom layer: a recipe of blocks, saved under `custom` in site.json and used as `custom:<id>`. */
-    export interface CustomLayer {
+    /**
+     * What the recipe player draws for a layer drawn by blocks: the host makes it from the layer (its
+     * card, the data it draws, its blocks), and the SDK's ready-made layers (Events) start as one.
+     */
+    export interface Recipe {
         name: string;
         description?: string;
         icon?: string;
@@ -2198,7 +2201,7 @@ declare module "@mrstudio/sdk/types" {
             effect: string;
         };
     }
-    /** One source of a custom layer: exactly one of dataset, path, wms and tiles. */
+    /** One source of a recipe: exactly one of dataset, path, wms and tiles. */
     export interface RecipeData {
         id: string;
         dataset?: string;
@@ -3497,13 +3500,13 @@ declare module "@mrstudio/sdk/model" {
 declare module "@mrstudio/sdk/reveal" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     /**
-     * Where a revealing layer's items show, in table metres (x right, y down from the top left).
+     * Where a reveal's members show, in table metres (x right, y down from the top left).
      * - `circle`: inside a circle, a magnifying glass; with `outside`, everywhere but the circle
      *   (the surface around an X-ray, #606).
      * - `side`: on one side of a straight line across the table, `before` the smaller coordinate
      *   (left of a vertical line, above a horizontal one) or `after` it.
-     * - `none`: nowhere; the items are hidden.
-     * `null` instead of a shape shows the items everywhere.
+     * - `none`: nowhere; the members are hidden.
+     * `null` instead of a shape shows the members everywhere.
      */
     export type RevealShape = {
         kind: 'circle';
@@ -3520,24 +3523,24 @@ declare module "@mrstudio/sdk/reveal" {
     };
     /** What a revealing layer's context offers: `ctx.reveal`. */
     export interface LayerReveal {
-        /** Shows the layer's items only inside `shape`; null shows them everywhere. Cheap to call every frame. */
+        /** Shows the reveal's members only inside `shape`; null shows them everywhere. Cheap to call every frame. */
         set(shape: RevealShape | null): void;
         /**
-         * Gives one item, by its place among the layer's items (0 is the first), a shape of its own
-         * instead of the layer's: the Reveal line's second map on the other side of the line (#349).
-         * `undefined` hands the item back to the layer's shape.
+         * Gives one member, by its place in the reveal (0 is the first), a shape of its own instead of
+         * the layer's: the Reveal line's second map on the other side of the line (#349). `undefined`
+         * hands the member back to the layer's shape.
          */
-        item(index: number, shape: RevealShape | null | undefined): void;
+        member(index: number, shape: RevealShape | null | undefined): void;
     }
     /** The other side of a line; any other shape is returned as it is. */
     export function otherSide(shape: RevealShape): RevealShape;
     /**
-     * Everywhere the shape is not (#606): stack 1 of a revealing layer, the surface, shows here while
-     * stack 2 shows through the shape. Outside a glass, the other side of a line; everywhere for
+     * Everywhere the shape is not (#606): a reveal's member on top (the surface) shows here while the
+     * other member shows through the shape. Outside a glass, the other side of a line; everywhere for
      * nowhere, and nowhere for everywhere (`null`).
      */
     export function revealComplement(shape: RevealShape | null): RevealShape | null;
-    /** Whether a point (table metres) is where the items show. */
+    /** Whether a point (table metres) is where the members show. */
     export function revealContains(shape: RevealShape | null, point: Point): boolean;
     /**
      * The shape as a polygon in table metres, inside a table of `width` by `height` metres:
@@ -3668,7 +3671,7 @@ declare module "@mrstudio/sdk/widgets" {
          */
         link?: PanelLink;
         /** For `custom` only: hands the element to the layer's `panel` function. */
-        custom?: (el: HTMLElement) => {
+        drawPanel?: (el: HTMLElement) => {
             update?(): void;
         } | void;
         /**
@@ -3943,7 +3946,7 @@ declare module "@mrstudio/sdk/layer" {
         }): DrawingOverlay;
         /**
          * A canvas above the scene, in CSS pixels, with a projection from WGS84. With `top` it stays
-         * above the other canvases, the layer's own items included, as the Magnifier's glass must (#554).
+         * above the other canvases, the members of the reveal it draws included, as the Magnifier's glass must (#554).
          */
         addCanvas(id: string, style?: {
             opacity?: number;
@@ -4121,20 +4124,27 @@ declare module "@mrstudio/sdk/layer" {
         publish(values: Record<string, unknown>): void;
         /** Sub-steps: parts of the layer that Next reveals one at a time, such as the categories of a map. */
         readonly steps: LayerSteps;
+        /**
+         * What the layer plays (its Sound tab), as it is now; absent when it plays nothing. The table
+         * plays a file itself; a layer with a built-in sound (`{ play: { builtin } }`, such as the
+         * isovist's soundscape) plays that itself, at this volume.
+         */
+        readonly sound: import("@mrstudio/sdk/sound").LayerSound | undefined;
         /** The legend on the controller's stage, when it changes as the layer runs. */
         readonly legend: LayerLegend;
         /**
-         * For a layer whose layer.json says `reveals: true` (the Magnifier, the Reveal line): where its
-         * items show on the table. The runtime clips everything the items draw to the shape. Other
-         * layers' calls do nothing.
+         * For a layer whose layer.json says `reveals: true` (the Magnifier, the Reveal line), drawing a
+         * reveal: where the reveal's members show on the table. The runtime clips everything they draw
+         * to the shape. Other layers' calls do nothing.
          */
         readonly reveal: LayerReveal;
         /**
-         * The layers inside this one (#453), in site.json order, as they are now: read it when you
-         * need it (it is live). A layer that draws something an item may also draw, such as Wind's
-         * faint tree crowns under a Trees item, can leave its own out while that item is on (#623).
+         * The layers shown with this one, as they are now (it is live): the other members of a set
+         * whose main layer this is, or the members of a reveal this layer draws. A layer that draws
+         * something a member may also draw, such as Wind's faint tree crowns under Trees, can leave its
+         * own out while that member is on (#623).
          */
-        readonly items: readonly LayerItem[];
+        readonly members: readonly LayerMember[];
         /** Runs every animation frame while the layer is active. `dt` is seconds since the last call. */
         onFrame(callback: (dt: number) => void): void;
         /** Registers cleanup to run when the layer is turned off. */
@@ -4170,10 +4180,10 @@ declare module "@mrstudio/sdk/layer" {
      * and inside a slideshow moves on to the next slide after the last one (or stops there,
      * as the slide's Next behaviour says).
      */
-    /** A layer inside another one (#453): its instance id, the layer it uses and whether it is on. */
-    export interface LayerItem {
+    /** A layer shown with another one (`ctx.members`): its id, its package and whether it is on. */
+    export interface LayerMember {
         readonly id: string;
-        /** The layer it is an instance of, such as `trees` or `custom:aerial-1960`. */
+        /** Its package, such as `trees`, or its catalogue source when blocks draw it (`blocks:aerial-1960`). */
         readonly use: string;
         readonly active: boolean;
     }
@@ -7073,7 +7083,7 @@ declare module "@mrstudio/sdk/recipe" {
     import type { PlaceExtras, PlaceTables } from "@mrstudio/sdk/places";
     import type { PlaceStage } from "@mrstudio/sdk/place-motions";
     import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
-    import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
+    import type { Recipe, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
     import type { ExpressionScope } from "@mrstudio/sdk/expression";
     import type { EventBars, OwnPeriod, WhatsOn } from "@mrstudio/sdk/event-time";
     import type { Paint, Size } from "@mrstudio/sdk/recipe-scales";
@@ -7310,6 +7320,8 @@ declare module "@mrstudio/sdk/recipe" {
         network: NetworkProps;
         rays: RaysProps;
         ambience: AmbienceProps;
+        /** Next brings out one category of the look at a time (`revealLook`); it has no props of its own. */
+        reveal: {};
     };
     /** Which motions fit which look (L1: verbs fit the form). */
     export const MOTIONS_FOR: Record<GeometryKind, (keyof typeof MOTION_DEFAULTS)[]>;
@@ -7459,7 +7471,7 @@ declare module "@mrstudio/sdk/recipe" {
         };
     }
     /** Whether a recipe needs the buildings as obstacles: rings that stop at walls, rays, or direction wedges, which always stop at walls (#980, #981, #982). */
-    export function needsObstacles(recipe: Pick<CustomLayer, 'motion'> & Partial<Pick<CustomLayer, 'look'>>): boolean;
+    export function needsObstacles(recipe: Pick<Recipe, 'motion'> & Partial<Pick<Recipe, 'look'>>): boolean;
     /** Props of a look block over its defaults, with control overrides (`look.<id>.<prop>`) applied. */
     export function lookProps<K extends GeometryKind>(kind: K, block: RecipeBlock, overrides?: Record<string, unknown>): (typeof LOOK_DEFAULTS)[K];
     /**
@@ -7484,12 +7496,12 @@ declare module "@mrstudio/sdk/recipe" {
         tables: Partial<Record<'activity' | 'flows' | 'links', string>>;
     };
     /** The motion blocks acting on a look block, as compileLook takes them. */
-    export function motionFor(recipe: Pick<CustomLayer, 'motion'>, look: string, overrides?: Record<string, Record<string, unknown>>): LookMotion;
+    export function motionFor(recipe: Pick<Recipe, 'motion'>, look: string, overrides?: Record<string, Record<string, unknown>>): LookMotion;
     /**
      * Control values as overrides of block props: a control whose `bind` is
      * `look.<block>.<prop>` or `motion.<block>.<prop>` sets that prop.
      */
-    export function boundOverrides(recipe: Pick<CustomLayer, 'controls'>, params: Record<string, unknown>): {
+    export function boundOverrides(recipe: Pick<Recipe, 'controls'>, params: Record<string, unknown>): {
         look: Record<string, Record<string, unknown>>;
         motion: Record<string, Record<string, unknown>>;
     };
@@ -7504,7 +7516,21 @@ declare module "@mrstudio/sdk/recipe" {
      * `filter.<look>.<column>`. A choice keeps the features with that value (an empty choice keeps
      * all); a slider keeps those at or above its value.
      */
-    export function boundFilters(recipe: Pick<CustomLayer, 'controls'>, params: Record<string, unknown>): Record<string, ShapeFilter[]>;
+    export function boundFilters(recipe: Pick<Recipe, 'controls'>, params: Record<string, unknown>): Record<string, ShapeFilter[]>;
+    /** How strongly a category still to come shows during a category reveal. */
+    export const REVEAL_WAITING = 0.18;
+    /**
+     * A category reveal (the `reveal` motion block, on a look painted by a category column): Next
+     * brings out one category more each time, in the legend's order (energy classes A to G), while
+     * the ones still to come stay faint. Before the first Next, and after the last, every category
+     * shows in full. The look comes back with each category's colour pinned (so no colour moves as
+     * categories come out), and the categories, which are the layer's own steps' titles. Shapes in
+     * no category ("Others") stay faint until every category is out.
+     */
+    export function revealLook(look: RecipeBlock, rows: readonly Record<string, unknown>[], palette: ResolvedPalette, revealed: number): {
+        look: RecipeBlock;
+        titles: string[];
+    };
     /** The shapes that pass every rule. The same object when there are no rules, so nothing is copied. */
     export function filterShapes<S extends Shapes>(shapes: S, filters: readonly ShapeFilter[] | undefined): S;
     /**
@@ -7530,6 +7556,19 @@ declare module "@mrstudio/sdk/recipe" {
         block: RecipeBlock;
         rows: readonly LegendItem[];
     }[]): LegendItem[];
+}
+declare module "@mrstudio/sdk/recipe-layer" {
+    import type { Recipe } from "@mrstudio/sdk/types";
+    import type * as SiteModel from "@mrstudio/sdk/site-types";
+    /**
+     * The blocks of a layer drawn by blocks, from a recipe (the builder's working copy, or a
+     * ready-made layer such as Events): its sources become the data ids it draws, and its blocks name
+     * those ids. The card is left out: its words live in the Card tab. Every block list is present,
+     * empty when it has none, so a patch with it replaces the layer's lists whole.
+     */
+    export function blocksOf(recipe: Recipe): Required<Pick<SiteModel.Layer, 'draws' | 'look' | 'motion' | 'interaction' | 'controls' | 'legend'>> & Pick<SiteModel.Layer, 'enter' | 'attract'>;
+    /** A new layer drawn by blocks, from a recipe: its blocks and its card (name, words, icon). */
+    export function layerOf(recipe: Recipe): SiteModel.Layer;
 }
 declare module "@mrstudio/sdk/raster-look" {
     import type { Paint } from "@mrstudio/sdk/recipe";
@@ -7615,7 +7654,7 @@ declare module "@mrstudio/sdk/raster-look" {
     };
 }
 declare module "@mrstudio/sdk/feed-presets" {
-    import type { CustomLayer, SiteFeed } from "@mrstudio/sdk/types";
+    import type { Recipe, SiteFeed } from "@mrstudio/sdk/types";
     export interface FeedPreset {
         id: string;
         /** What Sources and the Data feed dialog call it. */
@@ -7644,7 +7683,7 @@ declare module "@mrstudio/sdk/feed-presets" {
      * spot (#827), shown while each is on through the next seven days (#828), each group with its
      * effect (#830). Events up to 500 m off the table show at its edge, pointing their way (#834). Phones, the controller and the TV get What's on (#832) and the credit (#831).
      */
-    export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): CustomLayer;
+    export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): Recipe;
 }
 declare module "@mrstudio/sdk/hero" {
     export interface HeroFact {
@@ -8148,6 +8187,7 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/blocks/index";
     export * from "@mrstudio/sdk/palette";
     export * from "@mrstudio/sdk/recipe";
+    export * from "@mrstudio/sdk/recipe-layer";
     export * from "@mrstudio/sdk/raster-look";
     export * from "@mrstudio/sdk/marks";
     export * from "@mrstudio/sdk/places";

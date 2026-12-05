@@ -470,12 +470,12 @@ test.describe('editor', () => {
     await editorAt(studio);
     const remote = await studio.join('dev');
     const series = [2000, 2005, 2010, 2015, 2020].map((y) => `pop_${y}`);
-    await remote.request('custom.save', {
+    await remote.request('layer.create', {
       id: 'growth',
-      recipe: {
-        name: 'Growth',
-        data: [{ id: 'zones', dataset: 'growth' }],
-        look: [{ id: 'look', block: 'fill', data: 'zones', props: { colour: { by: 'pop_2000', kind: 'number' } } }],
+      layer: {
+        card: { name: 'Growth' },
+        draws: ['growth'],
+        look: [{ id: 'look', block: 'fill', data: 'growth', props: { colour: { by: 'pop_2000', kind: 'number' } } }],
         motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { series } }],
       },
     });
@@ -606,9 +606,13 @@ test.describe('editor', () => {
     const dial = write('Dial.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120"><path d="M20 110a80 80 0 0 1 160 0" fill="none" stroke="var(--mrs-accent)" stroke-width="14"/><text x="100" y="100" text-anchor="middle" data-bind="shared.share">0</text></svg>');
     const glow = write('Glow.svg', '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4" style="filter: blur(3px)"/><script>alert(1)</script></svg>');
     const remote = await studio.join('dev');
-    await remote.request('custom.save', {
+    await remote.request('layer.create', {
       id: 'stops',
-      recipe: { name: 'Stops', data: [{ id: 'data', dataset: 'transit' }], look: [{ id: 'look', block: 'points', data: 'data', props: { shape: 'circle' } }] },
+      layer: {
+        card: { name: 'Stops' },
+        draws: ['transit'],
+        look: [{ id: 'look', block: 'points', data: 'transit', props: { shape: 'circle' } }],
+      },
     });
     await remote.request('group.move', { ref: 'stops', to: { in: 'top', index: 0 } });
     await remote.request('place.set', { at: { in: 'top', index: 0 }, patch: { side: 'left' } });

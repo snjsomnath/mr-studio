@@ -13,7 +13,7 @@ Re-run on 2026-11-25 on main 0.32 plus #390 and #393.
 | Time zone | 1 | 1 | Design › Table size and place… | |
 | Turn a piece of map life on or off | 4 | 1 | The eye on its At rest row | Home › Hide and right-click › Hide run the same toggle |
 | Base map style | 2 | 1 | Format pane of the Base map row | Design › Base map style ▾ selects that row |
-| Add a layer | 8 (journey of 2026-12-04) | 1 | Insert › New layer: Show your data, or Ask a question (#1031) | A Library row's right-click Show on the table and the empty map's Insert a layer open or run the same. Custom layer, Bring in a file, Add a slide and the pickers' Add media no longer make layers. Map life stays open for several picks |
+| Add a layer | 8 (journey of 2026-12-04) | 1 | Insert › New layer: Show your data, or Ask a question (#1031) | A Library row's right-click Show on the table and the empty map's Insert a layer open or run the same. Layer drawn by blocks, Bring in a file, Add a slide and the pickers' Add media no longer make layers. Map life stays open for several picks |
 | A button's name, words, icon | 4 | 1 | Format pane of the layer, Button section | F2 in the list renames (same field) |
 | A button's side and order | 4 | 1 field | Format pane of the layer (Side) | None. Order: Move up and Move down. See note 1 |
 | Controller title and welcome line | 1, wrong home | 1 | Design › Welcome and languages… | |

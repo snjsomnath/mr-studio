@@ -22,10 +22,10 @@ use tokio::sync::{broadcast, Notify};
 
 use crate::layers::{LayerDef, ToolKind};
 
-mod custom;
 mod edit;
 pub mod feeds;
 mod groups;
+mod library;
 mod load;
 mod playback;
 mod privacy;
@@ -54,8 +54,10 @@ pub use recording::{
 
 pub const PROTOCOL: u32 = 1;
 pub const MAX_PHONES: usize = 8;
-/// More layers than this in one scene is a mistake, not a design.
-pub const MAX_SCENE_LAYERS: usize = 64;
+/// More layers than this placed on one table is a mistake, not a design. Every placement counts,
+/// each slide of a slideshow and each side of a reveal included (format 4): the Chalmers table
+/// places 70, so the guard sits well above that.
+pub const MAX_SCENE_LAYERS: usize = 256;
 const SLOT_COLOURS: [&str; 8] = ["#ff6b6b", "#4dabf7", "#51cf66", "#fcc419", "#cc5de8", "#ff922b", "#20c997", "#f06595"];
 /// The animals a phone can be (#339). Each phone gets one nobody else has, and may pick another.
 pub const AVATARS: [&str; 12] =
@@ -693,7 +695,7 @@ pub struct Hub {
     /// The code the guide's phone joins with (#98). Only the operator's screens are told it.
     guide_code: String,
     options: SessionOptions,
-    /// Every layer that can be added to a scene. Replaced whole when a custom layer is
+    /// Every layer that can be added to a scene. Replaced whole when a layer drawn by blocks is
     /// saved or removed; instances keep their index into it, which removal recomputes.
     catalog: RwLock<Arc<Vec<LayerDef>>>,
     inner: Mutex<Inner>,

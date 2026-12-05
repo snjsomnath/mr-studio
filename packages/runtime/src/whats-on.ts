@@ -1,6 +1,6 @@
 /**
  * What's on (#832): a list of the things on at the play head, for any layer that publishes
- * `whats_on` (a custom layer whose Time motion reads a start and an end). Phones and the
+ * `whats_on` (a layer drawn by blocks whose Time motion reads a start and an end). Phones and the
  * controller show it under the layer's controls. It follows the shared time, so when the guide
  * scrubs the controller, every phone's list moves with it. Filters by kind and Free stay on
  * this screen. A tap opens the details: time, place, kind, link and the source's credit. Never

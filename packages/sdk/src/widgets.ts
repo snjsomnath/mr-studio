@@ -81,7 +81,7 @@ export interface WidgetEnv {
    */
   link?: PanelLink;
   /** For `custom` only: hands the element to the layer's `panel` function. */
-  custom?: (el: HTMLElement) => { update?(): void } | void;
+  drawPanel?: (el: HTMLElement) => { update?(): void } | void;
   /**
    * A widget's own words in the visitors' language (#373): the layer's `locales`, then the site's,
    * then the runtime's; `{name}` is filled from `vars`. Absent outside the runtime: say the text as it is.

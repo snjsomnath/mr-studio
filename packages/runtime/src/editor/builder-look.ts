@@ -1,4 +1,4 @@
-/** The Look tab of the custom layer builder (#542, from builder.ts): a card per look, with its colour, size, shape and legend. */
+/** The Look tab of the layer builder (#542, from builder.ts): a card per look, with its colour, size, shape and legend. */
 import { CATEGORY_SCHEMES, LOOK_DEFAULTS, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, schemeFor, paintScale, rasterSample } from '@mrstudio/sdk';
 import type { GeometryKind, Paint, RecipeBlock, Size } from '@mrstudio/sdk';
 import { el } from '../controls.ts';

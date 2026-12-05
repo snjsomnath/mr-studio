@@ -427,7 +427,7 @@ export interface Layer {
   card?: Card;
 }
 
-/** One block in a custom layer's recipe. The block names are the SDK's (docs/blocks.md). */
+/** One block of a layer drawn by blocks. The block names are the SDK's (docs/blocks.md). */
 export interface RecipeBlock {
   /** Names the block so controls and other blocks can refer to it. */
   id: string;
@@ -585,7 +585,7 @@ export interface Label {
 }
 
 /** The table's palette: one of the built-in sets the SDK knows (`night` when missing) and
- * the slots this table overrides, by slot name, as `#rrggbb`. Layers and custom layers
+ * the slots this table overrides, by slot name, as `#rrggbb`. Layers
  * refer to slots (`@accent`, `@cat3`), so changing the palette recolours them all. */
 export interface Palette {
   set?: string | null;

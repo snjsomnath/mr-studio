@@ -378,7 +378,7 @@ export interface LayerManifest {
    * only there; the controller lists them as usual.
    */
   dialogs?: LayerDialog[];
-  /** The layer reveals its items through a shape it sets with `ctx.reveal` (the Magnifier, the Reveal line, #287). Default false. */
+  /** The layer draws a reveal: the reveal's members show through a shape it sets with `ctx.reveal` (the Magnifier, the Reveal line, #287). Default false. */
   reveals?: boolean;
   /**
    * For a site's own code layer (#277): the address its built module is imported from, set by the
@@ -394,8 +394,8 @@ export interface LayerManifest {
   needs_app?: string;
   /** With `needs_app`: this computer's version. */
   this_app?: string;
-  /** For a custom layer saved in the site: the recipe the runtime draws. Absent for a code layer. */
-  custom?: CustomLayer;
+  /** For a layer drawn by blocks (no package): the recipe the runtime draws, which the host makes from the layer. Absent for a code layer. */
+  recipe?: Recipe;
   /** Rows of the layer's legend on the controller (docs/contracts/present.md). */
   legend?: LegendItem[];
   /** The effect behind the layer on the controller's attract loop (docs/contracts/present.md). */
@@ -442,8 +442,11 @@ export interface LegendItem {
   group?: string;
 }
 
-/** A custom layer: a recipe of blocks, saved under `custom` in site.json and used as `custom:<id>`. */
-export interface CustomLayer {
+/**
+ * What the recipe player draws for a layer drawn by blocks: the host makes it from the layer (its
+ * card, the data it draws, its blocks), and the SDK's ready-made layers (Events) start as one.
+ */
+export interface Recipe {
   name: string;
   description?: string;
   icon?: string;
@@ -458,7 +461,7 @@ export interface CustomLayer {
   attract?: { effect: string };
 }
 
-/** One source of a custom layer: exactly one of dataset, path, wms and tiles. */
+/** One source of a recipe: exactly one of dataset, path, wms and tiles. */
 export interface RecipeData {
   id: string;
   dataset?: string;

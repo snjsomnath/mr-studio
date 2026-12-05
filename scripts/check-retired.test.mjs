@@ -29,3 +29,10 @@ test('up fails, down asks for an update', () => {
   assert.deepEqual(up, [{ word: 'items', was: 5, now: 6 }]);
   assert.deepEqual(down, [{ word: 'steps', was: 5, now: 4 }]);
 });
+
+test('a plain English word is counted by its old-model forms only', () => {
+  const forms = { items: ['\\bLayerItem\\b', '\\bctx\\.items\\b'], stack: ['\\bsurface stack\\b'] };
+  const files = [{ rel: 'a.ts', text: 'align-items: center; const items = []; ctx.items; type T = LayerItem;\nthe surface stack, an error stack' }];
+  const { totals } = count(['items', 'stack', 'custom layer'], files, {}, forms);
+  assert.deepEqual(totals, { items: 2, stack: 1, 'custom layer': 0 });
+});

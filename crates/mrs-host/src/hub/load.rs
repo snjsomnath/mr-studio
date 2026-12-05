@@ -24,7 +24,7 @@ fn top_button(model: &SiteManifest, id: &str, card: &mrs_site::model::Card) -> (
 
 /// The code a layer runs: its package, or the recipe player for one drawn by blocks.
 fn used(id: &str, layer: &mrs_site::model::Layer) -> String {
-    layer.package.clone().unwrap_or_else(|| format!("{}{id}", mrs_site::CUSTOM_PREFIX))
+    layer.package.clone().unwrap_or_else(|| format!("{}{id}", mrs_site::BLOCKS_PREFIX))
 }
 
 impl Hub {
@@ -62,7 +62,10 @@ impl Hub {
             b.group(id)?;
         }
         if b.scene.len() > MAX_SCENE_LAYERS {
-            anyhow::bail!("a table plays at most {MAX_SCENE_LAYERS} layers at once; this one places {}", b.scene.len());
+            anyhow::bail!(
+                "a table places at most {MAX_SCENE_LAYERS} layers, slides and reveal sides included; this one places {}",
+                b.scene.len()
+            );
         }
         // Groups that start on (At rest's attract loop) open their members.
         Ok((b.scene, b.groups))
@@ -100,7 +103,7 @@ impl Hub {
     /// built again, and what did not change carries on as it was.
     pub(super) fn play(&self, inner: &mut Inner, model: SiteManifest) -> anyhow::Result<()> {
         let old_catalog = self.catalog();
-        let mut next: Vec<LayerDef> = old_catalog.iter().filter(|d| !d.source.starts_with(mrs_site::CUSTOM_PREFIX)).cloned().collect();
+        let mut next: Vec<LayerDef> = old_catalog.iter().filter(|d| !d.source.starts_with(mrs_site::BLOCKS_PREFIX)).cloned().collect();
         for id in model.layers.keys() {
             if let Some(recipe) = model.recipe(id) {
                 next.push(crate::layers::custom_def(id, &recipe)?);
@@ -174,12 +177,12 @@ impl Hub {
         }
         if !Arc::ptr_eq(&catalog, &old_catalog) {
             *self.catalog.write() = catalog.clone();
-            for old in old_catalog.iter().filter(|d| d.source.starts_with(mrs_site::CUSTOM_PREFIX)) {
+            for old in old_catalog.iter().filter(|d| d.source.starts_with(mrs_site::BLOCKS_PREFIX)) {
                 if !catalog.iter().any(|d| d.source == old.source) {
                     self.emit("catalog.removed", json!({ "id": old.id }));
                 }
             }
-            for def in catalog.iter().filter(|d| d.source.starts_with(mrs_site::CUSTOM_PREFIX)) {
+            for def in catalog.iter().filter(|d| d.source.starts_with(mrs_site::BLOCKS_PREFIX)) {
                 if !old_catalog.iter().any(|d| d.source == def.source && d.manifest == def.manifest) {
                     self.emit("catalog.changed", json!({ "manifest": def.manifest }));
                 }

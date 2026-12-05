@@ -191,6 +191,24 @@ mod tests {
     }
 
     #[test]
+    fn a_reveal_shown_as_a_slide_opens_its_members_and_closes_them_on_next() {
+        // The reveal's drawing is in the scene under the group's own id, so a slide that names it
+        // must open the group, not only the drawing (the Chalmers showcase's X-ray drew an empty glass).
+        let hub = scratch_hub("reveal-slide");
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        dev("group.make", json!({ "kind": "reveal", "members": ["wind"], "id": "glass", "settings": { "shape": "lens" } })).unwrap();
+        dev("group.make", json!({ "kind": "slideshow", "members": ["glass", "mobility"], "id": "story" })).unwrap();
+        dev("group.activate", json!({ "group": "story", "active": true })).unwrap();
+        assert_eq!(group(&hub, "glass")["active"], true);
+        assert_eq!(layer(&hub, "glass")["active"], true, "the drawing");
+        assert_eq!((layer(&hub, "wind")["active"].clone(), layer(&hub, "wind")["by"].clone()), (json!(true), json!("glass")));
+        dev("group.step", json!({ "group": "story", "to": "next" })).unwrap();
+        assert_eq!(group(&hub, "glass")["active"], false);
+        assert_eq!(layer(&hub, "wind")["active"], false);
+        assert_eq!(layer(&hub, "mobility")["active"], true);
+    }
+
+    #[test]
     fn a_set_opens_its_layers_and_the_guide_switches_the_others() {
         let hub = scratch_hub("set");
         let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);

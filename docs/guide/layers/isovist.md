@@ -16,6 +16,7 @@ Views and sightlines, how open or closed a square feels, and how much greenery p
 2. Add **Isovist** from **Insert › New layer**.
 3. Click on the table to stand somewhere. The viewer looks towards the pointer and walks after it. On a phone, use **Where you stand** and **Where you look**.
 4. Choose a **Field of view**: a person's 120°, or all round.
+5. For its soundscape (birdsong and traffic, mixed by how green the view is), open the layer's **Sound** tab and set **Plays** to **Its own built-in sound**. The volume is there too, and **Nature sound** and **City sound** swap the built-in beds for your own recordings.
 
 ## Tips
 

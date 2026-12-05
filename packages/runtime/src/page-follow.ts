@@ -4,16 +4,16 @@
 
 import type { LayerState, PageFollow, TvPage } from '@mrstudio/sdk';
 
-/** A slideshow, as `Store.items` gives it. */
+/** A slideshow, as `Store.states` gives it. */
 const isSlideshow = (state: LayerState) => state.layer === 'group:slideshow';
 
 /**
  * Whether the table is where a rule says now. A step is the number the controller shows: a
- * slideshow's slide counted from 1, or how many of a layer's own steps are out. `items` are
- * the layers and groups by id (`Store.items`).
+ * slideshow's slide counted from 1, or how many of a layer's own steps are out. `states` are
+ * the layers and groups by id (`Store.states`).
  */
-export function followMatches(rule: PageFollow, items: Readonly<Record<string, LayerState>>): boolean {
-  const state = items[rule.layer];
+export function followMatches(rule: PageFollow, states: Readonly<Record<string, LayerState>>): boolean {
+  const state = states[rule.layer];
   if (!state?.active) return false;
   if (rule.step === undefined) return true;
   const at = state.step;
@@ -58,8 +58,8 @@ export class PageChooser {
 }
 
 /** What a page's rule says, for the editor and warnings: problems with it, or none. */
-export function followProblem(rule: PageFollow, items: Readonly<Record<string, LayerState>>): string | undefined {
-  const state = items[rule.layer];
+export function followProblem(rule: PageFollow, states: Readonly<Record<string, LayerState>>): string | undefined {
+  const state = states[rule.layer];
   if (!state) return `follows '${rule.layer}', which is not on this table`;
   if (rule.step === undefined) return undefined;
   const count = isSlideshow(state) ? state.step?.count : undefined;

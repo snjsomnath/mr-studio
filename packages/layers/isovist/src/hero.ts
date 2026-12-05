@@ -159,7 +159,7 @@ export function isovistHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHa
 
     const list: [string, string][] = [];
     if (s.seenBuildings !== undefined) list.push([ctx.say('In view'), ctx.say('{buildings} buildings, {trees} trees', { buildings: s.seenBuildings, trees: s.seenTrees ?? 0 })]);
-    if (ctx.params.sound) list.push([ctx.say('Sounds like'), ctx.say(mixWord(s.mix))]);
+    if (s.mix) list.push([ctx.say('Sounds like'), ctx.say(mixWord(s.mix))]);
     facts.replaceChildren(
       ...list.map(([label, value]) => {
         const card = document.createElement('div');

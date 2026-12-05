@@ -260,17 +260,17 @@ export class LayerManager {
   private engine: EngineClient;
   private readonly cues: Cues;
   private last = performance.now();
-  /** Steps of a sequence fading in or out, by instance. */
+  /** Slides of a slideshow fading in or out, by layer id. */
   private fades = new Map<string, Fade>();
   /** How strongly each instance shows while it fades: multiplied with its intensity. */
   private gains = new Map<string, number>();
   private readonly store: Store;
   private readonly connection: Connection;
   private readonly view: TableView;
-  /** The shape each revealing layer shows its items through (#287); absent until it sets one. */
+  /** The shape each reveal's drawing shows its members through (#287); absent until it sets one. */
   private reveals = new Map<string, RevealShape | null>();
-  /** Items a revealing layer gave a shape of their own (#349), by item instance id. */
-  private itemReveals = new Map<string, RevealShape | null>();
+  /** Members a reveal's drawing gave a shape of their own (#349), by layer id. */
+  private memberReveals = new Map<string, RevealShape | null>();
   /** Layers in trouble (#259), by instance: started again with a growing wait until they run. */
   private trouble = new Map<string, Trouble>();
   /** Layers starting now, with the first data problem heard while they did. */
@@ -406,7 +406,7 @@ export class LayerManager {
   private groupChanged(id: string, state: GroupState, previous: GroupState | undefined): void {
     if (state.kind === 'slideshow' && state.active && !previous?.active) this.prefetch(state);
     if (state.kind === 'reveal' && JSON.stringify(state.settings?.top) !== JSON.stringify(previous?.settings?.top)) {
-      for (const member of this.itemsOf(id)) {
+      for (const member of this.membersOf(id)) {
         const clip = this.clipOf(member, id);
         if (clip !== undefined) this.view.setClip(member, clip);
       }
@@ -553,7 +553,7 @@ export class LayerManager {
    * drawing has set no shape yet.
    */
   private clipOf(id: string, drawing: string): RevealShape | null | undefined {
-    if (this.itemReveals.has(id)) return this.itemReveals.get(id) ?? null;
+    if (this.memberReveals.has(id)) return this.memberReveals.get(id) ?? null;
     if (!this.reveals.has(drawing)) return undefined;
     const shape = this.reveals.get(drawing) ?? null;
     return this.store.group(drawing)?.settings?.top === id ? revealComplement(shape) : shape;
@@ -562,24 +562,24 @@ export class LayerManager {
   /** A reveal's drawing set its shape: its members show only inside it, the one on top outside. */
   private reveal(drawing: string, shape: RevealShape | null): void {
     this.reveals.set(drawing, shape);
-    for (const id of this.itemsOf(drawing)) {
-      if (!this.itemReveals.has(id) && this.store.state.scene.includes(id)) this.view.setClip(id, this.clipOf(id, drawing) ?? null);
+    for (const id of this.membersOf(drawing)) {
+      if (!this.memberReveals.has(id) && this.store.state.scene.includes(id)) this.view.setClip(id, this.clipOf(id, drawing) ?? null);
     }
   }
 
   /** The layers a reveal's drawing shows, in the order of the reveal's members. */
-  private itemsOf(drawing: string): string[] {
+  private membersOf(drawing: string): string[] {
     const group = this.store.group(drawing);
     if (group?.kind !== 'reveal') return [];
     return group.members.filter((m) => m in this.store.state.layers);
   }
 
-  /** A revealing layer gave one of its items a shape of its own, or handed it back (`undefined`). */
-  private revealItem(parent: string, index: number, shape: RevealShape | null | undefined): void {
-    const id = this.itemsOf(parent)[index];
+  /** A reveal's drawing gave one of its members a shape of its own, or handed it back (`undefined`). */
+  private revealMember(parent: string, index: number, shape: RevealShape | null | undefined): void {
+    const id = this.membersOf(parent)[index];
     if (!id) return;
-    if (shape === undefined) this.itemReveals.delete(id);
-    else this.itemReveals.set(id, shape);
+    if (shape === undefined) this.memberReveals.delete(id);
+    else this.memberReveals.set(id, shape);
     if (!this.store.state.scene.includes(id)) return;
     const own = this.clipOf(id, parent);
     if (own !== undefined) this.view.setClip(id, own);
@@ -588,15 +588,15 @@ export class LayerManager {
   private async start(id: string): Promise<void> {
     // `id` names the instance; the code comes from the layer package it runs.
     const layer = this.store.layer(id).layer;
-    // An item of a Magnifier or a Reveal line is clipped to its shape, and shows nowhere until there is one.
+    // A member of a Magnifier's or a Reveal line's reveal is clipped to its shape, and shows nowhere until there is one.
     const revealer = this.revealedBy(id);
     this.view.setClippable(id, revealer !== null);
     const clip = revealer !== null ? this.clipOf(id, revealer) : undefined;
     if (clip !== undefined) this.view.setClip(id, clip);
-    // A custom layer has no code: the recipe player draws it from its manifest, and restyles as it is saved again.
+    // A layer drawn by blocks has no code: the recipe player draws it from its manifest, and restyles as it is saved again.
     const manifest = this.store.manifest(layer);
     const module = (layerModule(layer) as LayerModule | undefined) ??
-      (manifest?.custom
+      (manifest?.recipe
         ? recipeModule(
             () => this.store.manifest(layer),
             (callback) => this.store.onCatalog((changed) => (changed === layer || changed === '') && callback()),
@@ -641,7 +641,7 @@ export class LayerManager {
     };
     const published: Record<string, unknown> = {};
     const { store, engine } = this;
-    const itemsOf = (parent: string) => this.itemsOf(parent);
+    const membersOf = (parent: string) => this.membersOf(parent);
     let edited = false;
     const extras: Omit<TableContext, keyof Base> = {
       engine: {
@@ -696,16 +696,19 @@ export class LayerManager {
           if (running.stopped || !manifest?.reveals) return;
           this.reveal(id, shape);
         },
-        item: (index, shape) => {
+        member: (index, shape) => {
           if (running.stopped || !manifest?.reveals) return;
-          this.revealItem(id, index, shape);
+          this.revealMember(id, index, shape);
         },
       },
-      get items() {
+      get sound() {
+        return store.state.layers[id]?.sound ?? undefined;
+      },
+      get members() {
         // A reveal's drawing has its members; a set's main layer has the layers shown under it.
         const set = store.group(store.state.layers[id]?.by ?? '');
         const under = set?.kind === 'set' && set.members[0] === id ? set.members.slice(1).filter((m) => m in store.state.layers) : [];
-        return [...itemsOf(id), ...under].map((item) => {
+        return [...membersOf(id), ...under].map((item) => {
           const state = store.state.layers[item];
           return { id: item, use: state?.layer ?? '', active: Boolean(state?.active) };
         });
@@ -716,7 +719,7 @@ export class LayerManager {
     if (manifest?.reveals) {
       track(() => {
         this.reveals.delete(id);
-        for (const item of this.itemsOf(id)) this.itemReveals.delete(item);
+        for (const item of this.membersOf(id)) this.memberReveals.delete(item);
       });
     }
     // The base context has live getters, so it is the prototype rather than a copy.

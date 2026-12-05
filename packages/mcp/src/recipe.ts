@@ -21,7 +21,7 @@ const meant = (known: readonly string[], key: string): string => {
   return near ? ` (did you mean '${near}'?)` : '';
 };
 import type { Layer, Palette } from './site-types.ts';
-import type { CustomLayer } from '../../sdk/src/types.ts';
+import type { Recipe } from '../../sdk/src/types.ts';
 import { resolvePalette } from '../../sdk/src/palette.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,14 +44,14 @@ export function fileOf(entry: unknown): string | undefined {
   return typeof path === 'string' ? path : undefined;
 }
 
-export function asRecipe(layer: Layer, id: string): CustomLayer {
+export function asRecipe(layer: Layer, id: string): Recipe {
   const ids = [...new Set([...(layer.draws ?? []), ...(layer.inputs ?? [])])];
-  const out: CustomLayer = { name: layer.card?.name ?? id, data: ids.map((d) => ({ id: d, dataset: d })) };
+  const out: Recipe = { name: layer.card?.name ?? id, data: ids.map((d) => ({ id: d, dataset: d })) };
   if (layer.card?.description) out.description = layer.card.description;
   if (layer.card?.icon) out.icon = layer.card.icon;
-  for (const stage of ['look', 'motion', 'interaction'] as const) if (layer[stage]?.length) out[stage] = layer[stage] as CustomLayer['look'];
-  if (layer.controls?.length) out.controls = layer.controls as CustomLayer['controls'];
-  if (layer.legend?.length) out.legend = layer.legend as CustomLayer['legend'];
+  for (const stage of ['look', 'motion', 'interaction'] as const) if (layer[stage]?.length) out[stage] = layer[stage] as Recipe['look'];
+  if (layer.controls?.length) out.controls = layer.controls as Recipe['controls'];
+  if (layer.legend?.length) out.legend = layer.legend as Recipe['legend'];
   if (layer.enter) out.enter = layer.enter;
   if (layer.attract) out.attract = layer.attract;
   return out;
@@ -114,7 +114,7 @@ export function checkIcon(value: unknown): string | null {
 }
 
 /** Checks a recipe's blocks and props against the player. Data and `on` references are checked by the caller. */
-export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
+export function checkRecipe(recipe: Recipe, at: string): Issue[] {
   const issues: Issue[] = [];
   const err = (path: string, message: string) => issues.push({ level: 'error', path, message });
   const warn = (path: string, message: string) => issues.push({ level: 'warning', path, message });
@@ -222,7 +222,7 @@ function readGeo(file: string): GeoJsonCollection | null {
  * no look could be read (data missing, a WMS map, or no looks), or when a look is a raster:
  * the table works that legend out from the raster itself (#622).
  */
-export function legendFor(recipe: CustomLayer, dir: string, siteData: Record<string, unknown> = {}, palette?: Palette | null): { id: string; label: string; color?: string; shape?: string }[] | null {
+export function legendFor(recipe: Recipe, dir: string, siteData: Record<string, unknown> = {}, palette?: Palette | null): { id: string; label: string; color?: string; shape?: string }[] | null {
   const data = Array.isArray(recipe.data) ? recipe.data : [];
   // Legend rows need only the values, not where they are: positions stay in lon/lat.
   const frame = { toTable: (c: [number, number]) => c } as TableFrame;
@@ -283,7 +283,7 @@ function namedColumns(block: { block?: string; props?: Record<string, unknown> |
  * `landuse` draws everything in one colour and says nothing. Warned with the near names, and the
  * sounds an ambience or sound motion names that are not in data/sounds/.
  */
-export function checkRecipeData(recipe: CustomLayer, at: string, dir: string, siteData: Record<string, unknown> = {}): Issue[] {
+export function checkRecipeData(recipe: Recipe, at: string, dir: string, siteData: Record<string, unknown> = {}): Issue[] {
   const issues: Issue[] = [];
   const data = Array.isArray(recipe.data) ? recipe.data : [];
   const looks = Array.isArray(recipe.look) ? recipe.look : [];

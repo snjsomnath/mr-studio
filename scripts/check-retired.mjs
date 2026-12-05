@@ -5,7 +5,11 @@
 //   node scripts/check-retired.mjs --update  write the new, lower counts to scripts/retired-words.json
 //   node scripts/check-retired.mjs --where <word>   list the files and lines that still use a word
 //
-// Each word of the old model (format 3) is counted in source, docs and the MCP server. A count may
+// Each word of the old model (format 3) is counted in source, docs and the MCP server. A word that
+// is also plain English (items, steps, stack) is counted by its old-model forms instead, listed
+// under `forms` in retired-words.json: the format 3 keys and types, and the phrases the old model
+// used them in. A CSS `align-items`, a wind kernel's time steps or an error's call stack is not the
+// old model and is not counted. A count may
 // only go down: a pull request that adds a use fails. A pull request that removes uses runs
 // --update in the same pull request, so the lower count is locked in and cannot creep back. Every
 // count must be 0 before `authoring-model` merges to main.
@@ -48,17 +52,22 @@ export function pattern(word) {
   return new RegExp(`\\b${escaped}${end}`, 'gi');
 }
 
+/** The patterns that find a word: its old-model forms (regular expressions, any case) when it has them, else the word. */
+export function patterns(word, forms = {}) {
+  return forms[word]?.length ? forms[word].map((form) => new RegExp(form, 'gi')) : [pattern(word)];
+}
+
 /** How many times each word appears in each text, leaving out allowed files. */
-export function count(words, files, allow = {}) {
+export function count(words, files, allow = {}, forms = {}) {
   const totals = Object.fromEntries(words.map((w) => [w, 0]));
   const where = Object.fromEntries(words.map((w) => [w, []]));
   for (const { rel, text } of files) {
     for (const word of words) {
       if ((allow[word] ?? {})[rel]) continue;
       const lines = text.split('\n');
-      const re = pattern(word);
+      const res = patterns(word, forms);
       lines.forEach((line, i) => {
-        const n = (line.match(re) ?? []).length;
+        const n = res.reduce((sum, re) => sum + (line.match(re) ?? []).length, 0);
         if (n) {
           totals[word] += n;
           where[word].push(`${rel}:${i + 1}: ${line.trim().slice(0, 120)}`);
@@ -88,7 +97,7 @@ function main() {
     .map((f) => ({ rel: path.relative(root, f).split(path.sep).join('/'), full: f }))
     .filter(({ rel }) => !OWN.has(rel))
     .map(({ rel, full }) => ({ rel, text: fs.readFileSync(full, 'utf8') }));
-  const { totals, where } = count(words, files, list.allow);
+  const { totals, where } = count(words, files, list.allow, list.forms);
 
   const at = process.argv.indexOf('--where');
   if (at > 0) {

@@ -376,7 +376,7 @@
   color: var(--ed-text-2);
 }
 
-/* ---- New custom layer ---- */
+/* ---- New layer ---- */
 
 /* Test data (#308): set apart from the table's own datasets. */
 
@@ -586,7 +586,7 @@
   cursor: pointer;
 }
 
-/* Delete custom layers (#154): a card per saved layer with its Delete button at the end. */
+/* Delete layers drawn by blocks (#154): a card per saved layer with its Delete button at the end. */
 
 /* ---- Interaction (#38) ---- */
 

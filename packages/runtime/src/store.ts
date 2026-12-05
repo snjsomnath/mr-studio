@@ -96,7 +96,7 @@ export class Store {
       this.state.site = { ...this.state.site, display: p.display };
       for (const listener of this.displayListeners) listener(p.display?.quality ?? 'good');
     });
-    // A custom layer was saved or removed (the layer builder), or the table's palette changed.
+    // A layer drawn by blocks was saved or removed (the layer builder), or the table's palette changed.
     connection.on('catalog.changed', (p: { manifest: LayerManifest }) => {
       const at = this.manifests.findIndex((m) => m.id === p.manifest.id);
       if (at >= 0) this.manifests[at] = p.manifest;
@@ -216,7 +216,7 @@ export class Store {
   }
 
   /** Every layer and group by id, groups as buttons; a slideshow always says how many slides it has. */
-  items(): Record<string, LayerState> {
+  states(): Record<string, LayerState> {
     const out: Record<string, LayerState> = { ...this.state.layers };
     for (const [id, group] of Object.entries(this.state.groups ?? {})) {
       if (id in out) continue;

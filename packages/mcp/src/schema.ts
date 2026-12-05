@@ -257,12 +257,12 @@ function objectOf(schema: Schema): SchemaObject | null {
 }
 
 /** The list item behind a schema, through $ref and Option. */
-function itemsOf(schema: Schema): Schema | null {
+function arrayItemsOf(schema: Schema): Schema | null {
   const s = resolveRef(schema);
   if (typeof s !== 'object') return null;
   if (s.items && ([] as string[]).concat(s.type ?? []).includes('array')) return s.items;
   for (const option of (s.anyOf ?? s.oneOf ?? []) as Schema[]) {
-    const found = itemsOf(option);
+    const found = arrayItemsOf(option);
     if (found) return found;
   }
   return null;
@@ -296,7 +296,7 @@ export function fieldsOf(schema: JsonSchema): SiteSchema {
       for (const [key, sub] of Object.entries(object.properties ?? {})) visit(sub, path ? `${path}.${key}` : key, depth + 1);
       return;
     }
-    const items = itemsOf(at);
+    const items = arrayItemsOf(at);
     if (items) return visit(items, `${path}[]`, depth + 1);
     const values = mapOf(at);
     if (values) visit(values, `${path}.*`, depth + 1);

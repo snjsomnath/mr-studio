@@ -2,7 +2,7 @@
 
 This is the guiding model for what an author builds in MR Studio. It defines the things a table is made of, how they nest, which settings belong to which thing, and how the code, `site.json`, the host, the MCP server and the editor name them. When a design, a setting, a host request or a module does not fit this model, change the model first (with Sanjay's agreement) or change the work.
 
-Agreed with Sanjay on 2026-12-05 as the direction. **It is not built yet.** Today's editor, `site.json` format 3 and the runtime still work the old way; "Where today differs" below lists the gaps. Living copy with comments: [What a layer is: the MR Studio authoring model](https://claude.ai/artifact/Whp9QesjmVukbG1CiBiVb3). The evidence behind it is the Chalmers rebuild journey of 2026-12-04, tested against all 69 layer placements on the Chalmers table.
+Agreed with Sanjay on 2026-12-05 as the direction, and built on the `authoring-model` branch in seven steps (#1026 to #1032, tracking #1033): site format 4, the library and known data, the group player and one sound model, the editor's Table and Library tree, one Format pane, the Data tab with one New layer, and the clean-up. "Where today differs" below was the gap list; each row says what closed it. Living copy with comments: [What a layer is: the MR Studio authoring model](https://claude.ai/artifact/Whp9QesjmVukbG1CiBiVb3). The evidence behind it is the Chalmers rebuild journey of 2026-12-04, tested against all 69 layer placements on the Chalmers table.
 
 [editor-ui.md](editor-ui.md) decides **where** things go in the editor window. This document decides **what** the things are. When the two disagree, this document wins and editor-ui.md is updated.
 
@@ -276,14 +276,14 @@ Status on main at 0.86.0. Each line is a gap to close.
 | Today | In this model |
 | --- | --- |
 | Eight ways to start a layer (New layer, Custom layer, Bring in a file, Data file, Map data, Add inside, Add a slide, a picker's Add media…) | Add data, New layer, and the right-click verbs. Closed by #1031: Data › Add data fills the library, Insert › New layer (from data or a question) is the one way to make a layer |
-| Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data. Panels closed by #1030: every layer has the same six Format pane tabs, the builder's Data, Look and Motion are those tabs, and its Button tab is the Card tab; the `custom` and `mapdata` words stay until #1031 |
+| Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data. Panels closed by #1030: every layer has the same six Format pane tabs, the builder's Data, Look and Motion are those tabs, and its Button tab is the Card tab. Closed by #1032: the map data package is gone (a layer drawn by blocks with the `reveal` motion does the same: one category at a time), and the host's `custom.save` and `custom.remove` are gone (the builder saves with `layer.create` and `layer.update` like any edit) |
 | Sunlight, Wind, Stormwater, Cool paths and Isovist keep their date, hour, speed and rain on the layer, in their own panel | Closed by #1030: an analysis's settings (`settings` in analyses.json) live on the computed data it makes (`data.<id>.analysis.settings`), edited in that data's Format pane (Settings · Needs · Used by); the layer that draws it is an ordinary layer and the sun study drawing is one of its Look options. Two layers drawing the same analysis share its settings |
 | A button's name, words, icon and side in a Button section, the rail side again on the layer, a More settings fold | Closed by #1030: the Card tab holds the words, the side of an unlabelled button is in its "On the controller" place strip, a labelled one takes its label's side (Label pane: Name · Side · Order). No folds: Look shows its settings, at most 12 per layer |
 | Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal. Closed by #1028: one group player; the slideshow package is gone, lens and swipe are a reveal's drawing |
 | The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |
 | Slide title, description and source in `steps.sequence` | The member's card. Closed by #1028 |
 | Rail `side`, `group` and `order` on each button | Labels |
-| Five sound forms (per-layer `sound` and `soundVolume` settings, the isovist's soundscape, `table.intro_sound`) | One Sound per layer and the table's mix. Closed by #1028 except the isovist's soundscape, which stays a built-in sound |
+| Five sound forms (per-layer `sound` and `soundVolume` settings, the isovist's soundscape, `table.intro_sound`) | One Sound per layer and the table's mix. Closed by #1028; the isovist's soundscape by #1032: it is the isovist's built-in sound in its Sound tab (`{ "play": { "builtin": "soundscape" } }`), at that tab's volume |
 
 ## How to check a change
 

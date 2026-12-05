@@ -8,7 +8,7 @@
 
 MR Studio projects a living map onto a physical model of a neighbourhood. Sun, wind, rain, traffic and data play out on the model,
 a screen beside it holds the buttons and the story, and visitors join from their own phones.
-No code needed: you make a table in the app, and present it.
+No code needed: bring your data into the app, make layers from it, arrange them into sets, reveals and slideshows, and present.
 
 [**Download**](https://github.com/snjsomnath/mr-studio/releases/latest) ·
 [Guide](docs/guide/README.md) ·
@@ -89,7 +89,7 @@ Visitors mark places, draw routes and collect photos and sounds on a field walk 
 </tr>
 </table>
 
-Plus street glow, swaying trees, a magnifier glass and a reveal line people move across the table, and more. The full list is under [Core layers](#core-layers).
+Plus street glow, swaying trees, and reveals: a magnifier glass, an X-ray or a line people move across the table to see one layer through another. The full list is under [Core layers](#core-layers).
 
 ## Domains
 
@@ -98,26 +98,29 @@ Plus street glow, swaying trees, a magnifier glass and a reveal line people move
 | Sun and daylight | Shadows at any hour, sun hours, seasons, golden hour, the sun at one spot | Sunlight |
 | Wind | Flow between buildings and through trees, live | Wind |
 | Water | Rain running off, gathering and pooling, live | Stormwater |
-| Heat and comfort | The coolest walk by thermal comfort (PET), heat and comfort maps from your rasters | Cool paths, custom layers |
+| Heat and comfort | The coolest walk by thermal comfort (PET), heat and comfort maps from your rasters | Cool paths, layers drawn by blocks |
 | Mobility | Traffic, trams, buses, trains and ferries (live from Västtrafik or simulated), trips over time, walkers and cyclists | Traffic, Public transport, Mobility, Street life |
 | Views and greenery | What a person can see from a spot, how green and how loud that view is, trees | Isovist, Trees |
-| Energy and buildings | Buildings coloured by energy class or any value, lit windows, live numbers and charts on the controller | Map data, custom layers, Building lights, controller pages |
-| Ground and underground | Soil depth, rock surface and geology, a Dig slider, borehole logs, X-ray glass and reveal line | Custom layers (raster look), Magnifier, Reveal line |
-| Waves, radio and sound | Coverage and noise maps that play over time, beams, pulses stopped by buildings, bouncing rays, sound by area | Custom layers (look and motion blocks) |
-| Events and city life | A live events feed with an effect per kind of event, What's on, the table's one play head | Custom layers from a data feed |
+| Energy and buildings | Buildings coloured by energy class or any value, lit windows, live numbers and charts on the controller | Layers drawn by blocks (colour by category, one category at a time), Building lights, controller pages |
+| Ground and underground | Soil depth, rock surface and geology, a Dig slider, borehole logs, X-ray glass and reveal line | Layers drawn by blocks (raster look), a reveal (X-ray glass, lens or line) |
+| Waves, radio and sound | Coverage and noise maps that play over time, beams, pulses stopped by buildings, bouncing rays, sound by area | Layers drawn by blocks (look and motion blocks) |
+| Events and city life | A live events feed with an effect per kind of event, What's on, the table's one play head | Layers drawn by blocks from a data feed |
 | Plans and history | Masterplans that trace themselves in phase by phase, old maps and photos, aerials, planning maps | Masterplan, Picture or video, Base map, Web map (WMS) |
-| Stories and tours | Slideshows, guided tours from the guide's phone, video walks, an opening with music | Slideshow, Video walk, Present |
+| Stories and tours | Slideshows, guided tours from the guide's phone, video walks, an opening with music | A slideshow of any layers, Video walk, Present |
 | Participation | Phones mark places, routes and areas, field walks with photos and sounds, recorded workshops | Sketch, Field walk, recorded sessions |
 | Your own models | A research model or solver run as a service beside the table, layers in code for what blocks can't do | Services, the SDK |
 
 ## Make a table without code
 
-<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/db9ac170386d7a2cf1d82366f5eae8a0ca43fd46/801-editor.jpg" alt="The editor: the layer list on the left, the table map and the controller in the middle, the selected layer's settings on the right">
+<img src="https://raw.githubusercontent.com/snjsomnath/mr-studio/df5b64c5499ea60bca0330a978bbb785e9b52baa/1032-rewalk-editor.jpg" alt="The editor: the Table list on the left with Base, At rest, a labelled wind set and a slideshow; the table map and the controller in the middle; the slideshow's settings on the right">
 
-The editor works like the office apps you know: a ribbon on top, the layers on the left, the table and the controller in the middle, settings on the right.
+The editor works like the office apps you know: a ribbon on top, the table's layers on the left, the table and the controller in the middle, the selected thing's settings on the right. It is built on [five plain words](docs/authoring-model.md): data, layers, sets, arrangements and labels.
 
 - **New table** asks for a name, a place on the map and the size of your model, then fetches the buildings, streets, trees and ground from open data in one go, or takes your own files.
-- **Insert** a layer or drop in a data file. Every change is saved as you make it, with undo and a full history.
+- **Data › Add data** brings files into the table's library, several at once, and never makes a layer by itself. Buildings, ground, trees and streets are the table's known data; the simulations work from them.
+- **Insert › New layer** shows anything in the library (a dataset, a drawing, a picture, a video, a feed, a ready-made web map) or asks a question such as "Where does the sun fall?". Each layer has one set of tabs: Data, Look, Motion, Sound, Interaction and Card.
+- **Arrange** what you select: a **set** keeps context under a layer (trees under the wind), a **reveal** shows one layer through another with a lens, a line or an X-ray, and a **slideshow** plays layers one after another, a guided tour with notes on the guide's phone. One layer can sit in several places without a copy. **Labels** group the buttons on the controller.
+- Every change is saved as you make it, with undo and a full history.
 - **Present** puts the table, the controller and any dashboards on their screens, full screen. Calibrate the projector to the corners of your model from the controller.
 - **Share** packs the whole table into one `.mrstable` file you can email to the computer that runs the table.
 - Run it unattended at an exhibition: it starts by itself, resets when nobody is using it and restarts each night.
@@ -140,7 +143,7 @@ After that, Home tells you when a new version is out, shows what it brings, and 
 
 1. Install the app and open it. Home shows your tables and a sample.
 2. Choose **New table**, name it, find your place on the map and enter the size of your physical model.
-3. The editor walks you through the map, the layers and the controller. Add a few layers from **Insert**.
+3. The editor walks you through the map, the layers and the controller. Bring data in from **Data**, then make layers with **Insert › New layer**.
 4. Plug in the projector and the TV, then **Present**. Use **Screens and colour…** on the Present tab to pick the screens, and **Calibrate** to line the projection up with the model.
 5. Phones join by scanning the QR code on the controller.
 
@@ -166,18 +169,16 @@ You can also build a table with an AI assistant: the app ships an MCP server for
 | Building lights | Lit windows that come on and go off | `building-lights` |
 | Trees | Tree crowns swaying in a light wind | `trees` |
 | Table grid | A glowing grid on the model's tile seams, to check the projection | `grid` |
-| Map data | A GeoJSON dataset coloured by category, revealed one category at a time | `mapdata` |
 | Masterplan | A plan drawing (SVG or picture) revealed phase by phase; its lines can trace in and turn to colour, and pointing at a phase lights it | `plan` |
-| Magnifier | A glass people move over the table: a larger view of what is under it, or an X-ray of the layers placed inside it | `lens` |
-| Reveal line | A line people move across the table: on one side the layers placed inside it show, such as pipes and tunnels | `swipe` |
 | Video walk | A video on the controller, its walker moving along the path on the table | `walkthrough` |
 | Field walk | Spots visitors marked on a walk with their phones, each with a photo or a sound; the controller shows or plays it | `fieldwalk` |
-| Slideshow | Images, video, map data and layers one after another; with presenter notes it is a guided tour on the guide's phone | `slideshow` |
 | Picture or video | A picture or video of the site over the whole table: a simulation, an old photo, a film of a sun study | `media` |
 | Web map (WMS) | A map from a WMS or ArcGIS service laid over the table | `wms` |
 | Sketch | Places, routes and areas marked from a phone | `sketch` |
 
-Custom layers made in the editor's layer builder (data, look, motion and interaction blocks) are saved in the table itself, not as packages.
+Layers drawn by blocks (data, look, motion and interaction blocks, such as a dataset coloured by a column that reveals one category per Next) are made in the editor and saved in the table itself, not as packages.
+
+Sets, reveals and slideshows are not layers but ways to arrange them. A reveal is drawn as a magnifying glass, an X-ray glass or a line people move across the table (`lens` and `swipe` are its drawings).
 
 ## Documentation
 

@@ -1,6 +1,6 @@
-/** The Interaction tab of the custom layer builder (#38, #542, from builder.ts): what a visitor can do with the layer. */
+/** The Interaction tab of the layer builder (#38, #542, from builder.ts): what a visitor can do with the layer. */
 import { LOOK_DEFAULTS, profileColumns, columnCategories, columnNumbers } from '@mrstudio/sdk';
-import type { CustomLayer, GeometryKind, RecipeBlock, RecipeData } from '@mrstudio/sdk';
+import type { Recipe, GeometryKind, RecipeBlock, RecipeData } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { dataUrl, loadData } from '../recipe-player.ts';
 import { icon } from './icons.ts';
@@ -22,7 +22,7 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
 
   /** Controls of this layer that this look owns, by what they do. */
   const controlsOf = (block: RecipeBlock, stage: 'filter' | 'look') => (recipe.controls ??= []).filter((c) => (c.bind ?? '').startsWith(`${stage}.${block.id}.`));
-  const dropControls = (keep: (c: NonNullable<CustomLayer['controls']>[number]) => boolean) => {
+  const dropControls = (keep: (c: NonNullable<Recipe['controls']>[number]) => boolean) => {
     recipe.controls = (recipe.controls ?? []).filter(keep);
     if (recipe.controls.length === 0) delete recipe.controls;
   };

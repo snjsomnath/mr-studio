@@ -10,7 +10,7 @@ import { language, offered, t } from './i18n.ts';
 import { baseContext, isAtRest, paramSender } from './layer-manager.ts';
 import { mountStage } from './dashboard.ts';
 import { layerModule } from './registry.ts';
-import { customHero, hasCustomHero } from './custom-hero.ts';
+import { recipeHero, hasRecipeHero } from './recipe-hero.ts';
 import { PHONE_SEND_INTERVAL, toolSection } from './phone-tools.ts';
 import { whatsOnSection } from './whats-on.ts';
 import { hasHow, howItWorks } from './layer-how.ts';
@@ -383,10 +383,10 @@ export class Controller {
     const heroCleanups: (() => void)[] = [];
     let heroHandlers: PanelHandlers | void = undefined;
     const module = layerModule(manifest.id);
-    // A custom layer has no code; its hero is a small map of its data and its places (#342).
+    // A layer drawn by blocks has no code; its hero is a small map of its data and its places (#342).
     const heroOf =
       module?.hero ??
-      (!module && hasCustomHero(manifest.custom) ? (ctx: PanelContext, place: HTMLElement) => customHero(ctx, place, () => store.manifest(manifest.id)?.custom) : undefined);
+      (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe, () => store.state.layers[manifest.id]?.step?.index ?? 0) : undefined);
     if (heroOf) {
       const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, id)), {
         panel: 'hero',
@@ -508,7 +508,7 @@ export class Controller {
         setText(about, button.description);
         about.hidden = !button.description;
         // The layer's own credit, and those of the feeds it reads (#831), with no setup.
-        setText(credit, [state.button?.credit ? t(state.button.credit) : '', ...feedCredits(store.manifest(id)?.custom ?? manifest.custom, store.state.site.feeds)].filter(Boolean).join(' · '));
+        setText(credit, [state.button?.credit ? t(state.button.credit) : '', ...feedCredits(store.manifest(id)?.recipe ?? manifest.recipe, store.state.site.feeds)].filter(Boolean).join(' · '));
         credit.hidden = !credit.textContent;
         syncHow();
         // A layer a group is showing is part of the group: its button is marked, not pressed. Its

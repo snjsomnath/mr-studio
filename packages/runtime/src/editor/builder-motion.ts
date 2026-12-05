@@ -1,4 +1,4 @@
-/** The Motion tab of the custom layer builder (#542, from builder.ts): how marks move, sound and gather on the table. */
+/** The Motion tab of a layer drawn by blocks (#542, from builder.ts): how marks move, sound and gather on the table. */
 import { EVENT_PERIODS, EVENT_TIME_DEFAULTS, LISTEN_KEY, SHARED_KNOBS, MOTIONS_FOR, MOTION_DEFAULTS, profileColumns, timeColumns, seriesColumns, EVENT_EFFECT_IDS, PLACE_DATA_HELP, PLACE_MOTIONS, eventEffectFor, placeMotion, soundColumns, soundPath } from '@mrstudio/sdk';
 import type { GeometryKind, RecipeBlock } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
@@ -22,6 +22,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     network: ['Network of flows', 'The points are nodes joined by links: flows run along them, as wide and quick as a time series says, rings show which nodes give and take, and gauges fill. Energy, heat, water or people.'],
     rays: ['Cast rays', 'Rays leave each point and bounce off the buildings, fainter at each bounce, with lights travelling along them: how a radio signal, a sound or light reaches a place.'],
     ambience: ['Sound by area', 'A sound for each kind of area (park, road, water), blended by how much of each is around the listener: move the mouse or a finger and hear the place change.'],
+    reveal: ['One category at a time', 'Next brings out the categories one at a time, in the legend\'s order (energy classes A to G), with the rest faint until their turn. Colour the look by a category first.'],
     place: ['Place motion', 'Twenty-two ways to bring places alive, from ripples and orbiters to gravity wells that bend the streets, plus six event effects that follow when each event is on. Pick one, then tune it.'],
   };
   /** The rows of sound by area (#984): the column, a sound per value, the listener and the circle. */
