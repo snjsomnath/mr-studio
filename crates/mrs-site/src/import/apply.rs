@@ -10,7 +10,20 @@ pub fn apply(site: &Site, mut prepared: Prepared) -> Result<(Site, Report), Site
         (Some(content), true) => content,
         _ => return Err(SiteError::Invalid(prepared.report.issues.iter().map(|i| i.message.clone()).collect())),
     };
-    let relative = prepared.file.clone().unwrap_or_else(|| prepared.target.path());
+    // Known data goes to the dataset in use for its kind, or to a new one for a new version.
+    let known_id = prepared.target.known().map(|kind| match &prepared.variant {
+        Some(variant) => format!("{}-{}", kind.id(), variant_id(variant)),
+        None => site.known_entry(kind).map_or_else(|| kind.id().to_string(), |(id, _)| id.to_string()),
+    });
+    let relative = match (&prepared.file, &prepared.variant, &known_id) {
+        (Some(file), _, _) => file.clone(),
+        (None, Some(_), Some(id)) => {
+            let usual = prepared.target.path();
+            let extension = usual.rsplit_once('.').map_or("geojson", |(_, e)| e);
+            format!("data/{id}.{extension}")
+        }
+        _ => prepared.target.path(),
+    };
     let file = site.dir.join(&relative);
     let io = |path: &Path| {
         let path = path.to_path_buf();
@@ -31,8 +44,17 @@ pub fn apply(site: &Site, mut prepared: Prepared) -> Result<(Site, Report), Site
     let before = std::fs::read_to_string(&manifest_path).map_err(io(&manifest_path))?;
     let parse = |e: serde_json::Error| SiteError::Parse { path: manifest_path.clone(), message: e.to_string() };
     let mut document: Value = serde_json::from_str(&before).map_err(parse)?;
-    point_at(&mut document, &prepared.target, &relative, prepared.report.height_property.as_deref(), prepared.terrain_crs.as_deref());
+    let at = Pointing {
+        known_id: known_id.as_deref(),
+        variant: prepared.variant.as_deref(),
+        height_property: prepared.report.height_property.as_deref(),
+        terrain_crs: prepared.terrain_crs.as_deref(),
+    };
+    point_at(&mut document, &prepared.target, &relative, at);
     if prepared.target == Target::Terrain && prepared.flatten {
+        if !document["scene"]["terrain"].is_object() {
+            document["scene"]["terrain"] = json!({});
+        }
         document["scene"]["terrain"]["flatten_buildings"] = json!(true);
     }
     if let Target::Data(name) = &prepared.target {
@@ -161,53 +183,69 @@ pub(super) fn add_surface_source(site: &Site, document: &mut Value, name: &str) 
     }
 }
 
-/// Points the manifest at the imported file, keeping any settings already there.
-pub(super) fn point_at(document: &mut Value, target: &Target, path: &str, height_property: Option<&str>, terrain_crs: Option<&str>) {
-    let scene_entry = |document: &mut Value, key: &str| {
-        let scene = &mut document["scene"];
-        if !scene[key].is_object() {
-            scene[key] = json!({});
+/// What `point_at` writes beside the path.
+#[derive(Default, Clone, Copy)]
+pub(super) struct Pointing<'a> {
+    /// The library's dataset known data goes to.
+    pub known_id: Option<&'a str>,
+    /// The version it is, for a new version of known data.
+    pub variant: Option<&'a str>,
+    /// Buildings and trees: the column with their heights.
+    pub height_property: Option<&'a str>,
+    /// Terrain: the coordinate system the author named.
+    pub terrain_crs: Option<&'a str>,
+}
+
+/// Points the manifest at the imported file: a dataset of the library, keeping what it
+/// already says (a name, a credit, one height for all), now from this file.
+pub(super) fn point_at(document: &mut Value, target: &Target, path: &str, at: Pointing) {
+    if let Target::Context = target {
+        // A reach already set stays.
+        let reach = document["scene"]["context"]["reach_m"].clone();
+        document["scene"]["context"] = json!({ "path": path });
+        if !reach.is_null() {
+            document["scene"]["context"]["reach_m"] = reach;
         }
-        let entry = scene[key].as_object_mut().expect("object");
-        entry.insert("path".into(), json!(path));
-        if let Some(property) = height_property {
-            entry.insert("height_property".into(), json!(property));
-        }
-    };
+        return;
+    }
+    if !document["data"].is_object() {
+        document["data"] = json!({});
+    }
+    let id = at.known_id.unwrap_or(target.name()).to_string();
+    let entry = &mut document["data"][&id];
+    if !entry.is_object() {
+        *entry = json!({});
+    }
+    let entry = entry.as_object_mut().expect("object");
+    entry.insert("source".into(), json!("file"));
+    entry.insert("path".into(), json!(path));
+    if let Some(kind) = target.known() {
+        entry.insert("known".into(), json!(kind.id()));
+    }
+    if let Some(variant) = at.variant {
+        entry.insert("variant".into(), json!(variant));
+    }
+    if let Some(property) = at.height_property {
+        // The file now has each one's height in this column (storeys were worked out on the way in).
+        let mut height = entry.get("height").and_then(Value::as_object).cloned().unwrap_or_default();
+        height.remove("storeys");
+        height.insert("column".into(), json!(property));
+        entry.insert("height".into(), Value::Object(height));
+    }
     match target {
-        Target::Buildings => scene_entry(document, "buildings"),
-        Target::Trees => scene_entry(document, "trees"),
-        Target::Water => {
-            // A mask's `crs` belonged to the old file.
-            document["scene"]["water"] = json!({ "path": path });
-        }
-        Target::Context => {
-            // A reach already set stays.
-            let reach = document["scene"]["context"]["reach_m"].clone();
-            document["scene"]["context"] = json!({ "path": path });
-            if !reach.is_null() {
-                document["scene"]["context"]["reach_m"] = reach;
-            }
-        }
+        // A GeoTIFF carries its own size and place, so the raw format's size and the old file's
+        // `crs` go; `crs` is written only when the author had to name it.
         Target::Terrain => {
-            // A GeoTIFF carries its own size and place, so the raw format's keys and the old
-            // file's `crs` go; `crs` is written only when the author had to name it.
-            document["scene"]["terrain"] = json!({ "path": path });
-            if let Some(code) = terrain_crs {
-                document["scene"]["terrain"]["crs"] = json!(code);
+            entry.remove("cells");
+            entry.remove("crs");
+            if let Some(code) = at.terrain_crs {
+                entry.insert("crs".into(), json!(code));
             }
         }
-        other => {
-            if !document["data"].is_object() {
-                document["data"] = json!({});
-            }
-            // One dataset of the library (format 4): what it already says, now from this file.
-            let entry = &mut document["data"][other.name()];
-            if !entry.is_object() {
-                *entry = json!({});
-            }
-            entry["source"] = json!("file");
-            entry["path"] = json!(path);
+        // A mask's `crs` belonged to the old file.
+        Target::Water => {
+            entry.remove("crs");
         }
+        _ => {}
     }
 }

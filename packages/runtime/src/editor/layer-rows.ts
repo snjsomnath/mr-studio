@@ -97,7 +97,7 @@ export function dataMenu(ed: Editor, anchor: HTMLElement, name: string, path: st
   item('Make a layer from it', 'brush', () => void customFromDataset(ed.builderHost(), name), !vector, vector ? 'A custom layer of this data, opened in the builder' : 'Only map data and tables with places can be drawn');
   // The files the table is made of are replaced where they were brought in: Your place.
   const yourPlace = known && !known.target.startsWith('data:');
-  item('Replace with another file\u2026', 'reset', () => (yourPlace ? bringIn(ed, known.target) : addData(ed, undefined, name)));
+  item('Replace with another file\u2026', 'reset', () => (yourPlace ? bringIn(ed, known.target) : addData(ed, [], name)));
   item('Take out of the table', 'trash', () => void forgetData(ed, name, known?.name ?? name), Boolean(yourPlace), yourPlace ? 'Part of Your place: replace it there' : `The file ${path} stays in the table folder`);
   const box = anchor.getBoundingClientRect();
   menu.style.position = 'fixed';

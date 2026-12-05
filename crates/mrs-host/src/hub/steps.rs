@@ -262,14 +262,15 @@ impl Hub {
     }
 
     /// Moves on every playing layer whose time has come. The host calls it a few times a second.
-    pub fn tick(&self) {
-        self.tick_at(Instant::now());
+    /// True when the idle reset put the table back to rest on this tick: the visit is over.
+    pub fn tick(&self) -> bool {
+        self.tick_at(Instant::now())
     }
 
-    pub(super) fn tick_at(&self, now: Instant) {
+    pub(super) fn tick_at(&self, now: Instant) -> bool {
         let mut inner = self.inner.lock();
         let scene = &mut inner.scene;
-        self.idle_reset(scene, now);
+        let home = self.idle_reset(scene, now);
         let due: Vec<String> = scene
             .iter()
             .filter(|i| i.state.active && i.state.step.as_ref().is_some_and(|s| s.playing && s.due.is_some_and(|d| d <= now)))
@@ -282,6 +283,7 @@ impl Hub {
                 }
             }
         }
+        home
     }
 
     /// After `tv.idle_reset_s` seconds (default 180, 0 for never) with nobody doing anything on
@@ -292,25 +294,25 @@ impl Hub {
     ///
     /// The table's curtain closes first (#775): the screens are told, and the table goes home
     /// under it on the first tick after it has closed, so the projector never cuts from the last
-    /// visitor's layer.
-    pub(super) fn idle_reset(&self, scene: &mut [Instance], now: Instant) {
+    /// visitor's layer. True when the table went home.
+    pub(super) fn idle_reset(&self, scene: &mut [Instance], now: Instant) -> bool {
         let closed = self.curtain_due.lock().take_if(|due| *due <= now).is_some();
         if closed {
             self.reset(scene);
             self.emit("table.intro", json!({}));
-            return;
+            return true;
         }
         if self.curtain_due.lock().is_some() {
-            return;
+            return false;
         }
         let seconds = self.info.read().tv.as_ref().and_then(|tv| tv["idle_reset_s"].as_f64()).unwrap_or(DEFAULT_IDLE_RESET_S);
         if seconds <= 0.0 || self.controllers.lock().is_empty() {
-            return;
+            return false;
         }
         {
             let mut last = self.last_input.lock();
             if now.saturating_duration_since(*last) < Duration::from_secs_f64(seconds) {
-                return;
+                return false;
             }
             *last = now;
         }
@@ -321,6 +323,7 @@ impl Hub {
             self.emit("table.curtain", json!({ "ms": CURTAIN_MS }));
             *self.curtain_due.lock() = Some(now + Duration::from_millis(CURTAIN_MS));
         }
+        false
     }
 
     /// Reads the `steps` of a `scene.set`; null clears them. Steps that show other layers are
@@ -396,9 +399,9 @@ mod tests {
         let quiet = Instant::now();
         let _ = hub.request(Role::Table, 0, "layer.set", &json!({ "layer": "sunlight", "params": { "hour": 10 } }));
         let mut events = hub.subscribe();
-        hub.tick_at(quiet + Duration::from_secs(181));
+        assert!(!hub.tick_at(quiet + Duration::from_secs(181)), "not home yet");
         assert!(open(&hub), "the curtain closes first (#775)");
-        hub.tick_at(quiet + Duration::from_secs(182));
+        assert!(hub.tick_at(quiet + Duration::from_secs(182)), "the visit is over (visitor data kept for a visit goes)");
         assert!(!open(&hub), "nobody for 3 minutes: home");
         let sent: Vec<Value> = std::iter::from_fn(|| events.try_recv().ok()).map(|e| serde_json::from_str(&e).unwrap()).collect();
         assert!(sent.iter().any(|e| e["m"] == "table.curtain"), "the curtain closes over the table");

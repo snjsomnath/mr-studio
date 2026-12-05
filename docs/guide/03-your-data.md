@@ -69,7 +69,7 @@ lat;lon;höjd
 
 ### Water (GeoJSON or GeoTIFF)
 
-GeoJSON areas where there is water: a river, a lake, a harbour, the sea. Thermal comfort counts it as cool, stormwater lets the rain run into it, and the base map draws it. A GeoTIFF mask works too (water cells 1, land 0) in site.json under scene.water.
+GeoJSON areas where there is water: a river, a lake, a harbour, the sea. Thermal comfort counts it as cool, stormwater lets the rain run into it, and the base map draws it. A GeoTIFF mask works too (water cells 1, land 0), as the known `water` dataset in site.json.
 
 ```
 { "type": "Feature",

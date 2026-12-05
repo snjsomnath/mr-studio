@@ -16,8 +16,8 @@ impl Site {
 
     /// The building number of every cell, 0 where no footprint covers it. `None` without footprints.
     fn building_numbers(&self, scene: &SceneData) -> Result<Option<Vec<u32>>, SiteError> {
-        let Some(buildings) = &self.manifest.scene.buildings else { return Ok(None) };
-        let path = self.resolve(&buildings.path).expect("validated");
+        let Some(buildings) = self.known_path(crate::model::KnownKind::Buildings) else { return Ok(None) };
+        let path = self.resolve(buildings).expect("validated");
         let (grid, projection) = (scene.grid, self.projection());
         let mut ids = vec![0u32; grid.len()];
         for (index, feature) in features(&path)?.iter().enumerate() {

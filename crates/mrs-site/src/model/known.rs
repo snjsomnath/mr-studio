@@ -1,4 +1,4 @@
-//! KnownKind data (docs/authoring-model.md, "KnownKind data and analyses"): data that describes the place
+//! Known data (docs/authoring-model.md, "Known data and analyses"): data that describes the place
 //! itself, whose meaning the table knows. Each kind has one slot. Analyses and layers that read it
 //! declare it in `needs`, and `Site::unmet` says what is missing and how to fix it.
 
@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::{Data, Height};
 use crate::Site;
 
 /// A kind of known data.
@@ -67,6 +68,14 @@ impl KnownKind {
             KnownKind::Walkways => "walkways",
             KnownKind::Water => "water",
             KnownKind::Table => "the table's outline",
+        }
+    }
+
+    /// The height of one without a height of its own, when its `height` gives none.
+    pub fn usual_height_m(self) -> f64 {
+        match self {
+            KnownKind::Trees => 8.0,
+            _ => 12.0,
         }
     }
 
@@ -137,25 +146,44 @@ fn fixes(known: KnownKind, column: Option<&str>) -> Vec<&'static str> {
 }
 
 impl Site {
-    /// The file that fills a kind of known data, relative to the site folder; `None` when the
-    /// table has none. The table itself always has its outline and has no file.
-    pub fn known_path(&self, known: KnownKind) -> Option<String> {
-        let scene = &self.manifest.scene;
-        match known {
-            KnownKind::Buildings => scene.buildings.as_ref().map(|b| b.path.clone()),
-            KnownKind::Terrain => scene.terrain.as_ref().map(|t| t.path.clone()),
-            KnownKind::Trees => scene.trees.as_ref().map(|t| t.path.clone()),
-            KnownKind::Water => scene.water.as_ref().map(|w| w.path.clone()),
-            KnownKind::Streets | KnownKind::Walkways => self.known_data(known).and_then(|d| d.path.clone()),
-            KnownKind::Table => None,
+    /// The library's dataset in use for a kind of known data, with its id: the one the site's
+    /// `known` picks, else the only one of the kind, else the one without a variant, else the
+    /// one with the kind's id.
+    pub fn known_entry(&self, known: KnownKind) -> Option<(&str, &Data)> {
+        let data = &self.manifest.data;
+        if let Some(id) = self.manifest.known.get(&known) {
+            return data.get_key_value(id).map(|(id, d)| (id.as_str(), d));
         }
+        let mut of_kind = data.iter().filter(|(_, d)| d.known == Some(known));
+        let first = of_kind.clone().next();
+        let plain = of_kind.find(|(_, d)| d.variant.is_none());
+        plain.or(first).map(|(id, d)| (id.as_str(), d))
     }
 
-    /// The library's dataset of a kind of known data: the one marked `known`, else the one with
-    /// the kind's id.
-    pub fn known_data(&self, known: KnownKind) -> Option<&super::Data> {
-        let data = &self.manifest.data;
-        data.values().find(|d| d.known == Some(known)).or_else(|| data.get(known.id()))
+    /// Every dataset of a kind of known data, the one in use first: Buildings today, Buildings 2035.
+    pub fn known_versions(&self, known: KnownKind) -> Vec<(&str, &Data)> {
+        let used = self.known_entry(known).map(|(id, _)| id);
+        let mut out: Vec<(&str, &Data)> =
+            self.manifest.data.iter().filter(|(_, d)| d.known == Some(known)).map(|(id, d)| (id.as_str(), d)).collect();
+        out.sort_by_key(|(id, _)| Some(*id) != used);
+        out
+    }
+
+    /// The file that fills a kind of known data, relative to the site folder; `None` when the
+    /// table has none. The table itself always has its outline and has no file.
+    pub fn known_path(&self, known: KnownKind) -> Option<&str> {
+        // Data that stayed on the computer it came from is not here: the table goes without it.
+        self.known_entry(known).and_then(|(_, d)| d.path.as_deref().filter(|p| !d.local || self.dir.join(p).exists()))
+    }
+
+    /// The dataset in use for a kind of known data.
+    pub fn known_data(&self, known: KnownKind) -> Option<&Data> {
+        self.known_entry(known).map(|(_, d)| d)
+    }
+
+    /// Where the known buildings' or trees' heights come from.
+    pub fn known_height(&self, known: KnownKind) -> Height {
+        self.known_data(known).and_then(|d| d.height.clone()).unwrap_or_default()
     }
 
     /// Whether the table has this kind of known data.
@@ -163,21 +191,20 @@ impl Site {
         known == KnownKind::Table || self.known_path(known).is_some_and(|p| self.dir.join(p).exists())
     }
 
-    /// Whether the known data of a kind has a column. A 3D model of the site gives buildings their heights.
+    /// Whether the known data of a kind has a column. A 3D model of the site gives buildings
+    /// their heights, and so does one height for every building.
     fn has_column(&self, known: KnownKind, column: &str) -> bool {
-        let scene = &self.manifest.scene;
-        let (path, property) = match (known, column) {
-            (KnownKind::Buildings, "height") if scene.mesh.is_some() => return true,
-            (KnownKind::Buildings, "height") => match &scene.buildings {
-                Some(b) => (b.path.as_str(), b.height_property.as_str()),
-                None => return false,
-            },
-            (KnownKind::Trees, "height") => match &scene.trees {
-                Some(t) => (t.path.as_str(), t.height_property.as_str()),
-                None => return false,
-            },
-            _ => return false,
-        };
+        if !matches!((known, column), (KnownKind::Buildings | KnownKind::Trees, "height")) {
+            return false;
+        }
+        if known == KnownKind::Buildings && self.manifest.scene.mesh.is_some() {
+            return true;
+        }
+        let height = self.known_height(known);
+        if height.metres.is_some() {
+            return true;
+        }
+        let (Some(path), Some(property)) = (self.known_path(known), height.read_column()) else { return false };
         let Ok(text) = std::fs::read_to_string(self.dir.join(path)) else { return false };
         let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
         json["features"].as_array().is_some_and(|features| {

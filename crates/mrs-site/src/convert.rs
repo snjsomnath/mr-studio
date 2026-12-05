@@ -111,6 +111,9 @@ pub fn document(doc: &mut Value, category: Category) -> Result<Option<Report>, S
             (name, Data { known, ..Data::file(path) })
         }));
     }
+    if known_from_scene(object, &mut data)? {
+        notes.push("the scene's buildings, terrain, trees and water are known data in the library".into());
+    }
     if let Some(feeds) = object.remove("feeds") {
         let feeds: BTreeMap<String, crate::Feed> = serde_json::from_value(feeds).map_err(|e| format!("feeds: {e}"))?;
         for (name, feed) in feeds {
@@ -152,6 +155,44 @@ pub fn document(doc: &mut Value, category: Category) -> Result<Option<Report>, S
     }
     object.insert("format".into(), FORMAT.into());
     Ok(Some(Report { from, notes }))
+}
+
+/// Moves the files of format 3's `scene.buildings`, `terrain`, `trees` and `water` into the
+/// library as known data (#1027), with their heights and coordinate systems; the scene keeps
+/// only how they are baked. True when there was any.
+fn known_from_scene(object: &mut Map<String, Value>, data: &mut BTreeMap<String, Data>) -> Result<bool, String> {
+    let Some(scene) = object.get_mut("scene").and_then(Value::as_object_mut) else { return Ok(false) };
+    let mut moved = false;
+    for kind in [KnownKind::Buildings, KnownKind::Terrain, KnownKind::Trees, KnownKind::Water] {
+        let Some(Value::Object(mut old)) = scene.remove(kind.id()) else { continue };
+        let path = old.remove("path").and_then(|p| p.as_str().map(str::to_string)).ok_or(format!("scene.{}: needs a path", kind.id()))?;
+        let mut entry = Data { known: Some(kind), ..Data::file(path.clone()) };
+        let text = |v: Option<Value>| v.and_then(|v| v.as_str().map(str::to_string));
+        let number = |v: Option<Value>| v.and_then(|v| v.as_f64());
+        entry.crs = text(old.remove("crs"));
+        if matches!(kind, KnownKind::Buildings | KnownKind::Trees) {
+            let column = text(old.remove("height_property")).unwrap_or_else(|| "height".into());
+            let metres = number(old.remove("default_height_m")).filter(|m| *m != kind.usual_height_m());
+            entry.height = Some(crate::model::Height { column: Some(column), storeys: None, metres });
+        }
+        if kind == KnownKind::Terrain {
+            if let (Some(w), Some(h)) = (number(old.remove("width")), number(old.remove("height"))) {
+                entry.cells = Some(crate::model::Cells { columns: w as u32, rows: h as u32 });
+            }
+        }
+        // What is left is how the scene bakes it: extrude, crown_radius_m, flatten_buildings.
+        if !old.is_empty() {
+            scene.insert(kind.id().into(), Value::Object(old));
+        }
+        let id = match data.get(kind.id()) {
+            None => kind.id().to_string(),
+            Some(d) if d.path.as_deref() == Some(path.as_str()) => kind.id().to_string(),
+            Some(_) => format!("scene-{}", kind.id()),
+        };
+        data.insert(id, entry);
+        moved = true;
+    }
+    Ok(moved)
 }
 
 /// Renames format 3's `roads` dataset to `streets`, with every place that names it as a dataset:

@@ -37,7 +37,6 @@ import type {
   GeometryKind,
   LegendItem,
   LayerManifest,
-  Paint,
   RecipeBlock,
   ResolvedPalette,
   Shapes,
@@ -426,18 +425,6 @@ export function startingRecipe(name: string, dataset: string, kind: GeometryKind
     data: [{ id: 'data', dataset }],
     look: [{ id: 'look', block: kind, data: 'data', props: { ...LOOK_DEFAULTS[kind], ...preset.props } }],
   };
-}
-
-/**
- * A layer for a dataset just brought in, coloured as the author chose in the import (#94):
- * the starting recipe for its geometry with that paint, saved and put on the table.
- */
-export async function layerFromImport(host: BuilderHost, layer: { dataset: string; kind: GeometryKind; paint: Paint }): Promise<void> {
-  const title = layer.dataset.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
-  const id = freeId(host.store, title);
-  const recipe = startingRecipe(title, layer.dataset, layer.kind);
-  recipe.look![0]!.props = { ...recipe.look![0]!.props, color: layer.paint };
-  if (await host.send('custom.save', { id, recipe })) await host.addLayer(`custom:${id}`);
 }
 
 /**
