@@ -1,13 +1,15 @@
-// The Library tab of the editor's left panel: known data, the rest of the data, and the layers and
-// groups placed nowhere yet. Its rows come from model.ts. A dataset opens what can be done with
-// it; a loose layer or group is dragged into the Table tab to place it.
+// The Library tab of the editor's left panel: known data, what the table works out from it
+// (analyses), the rest of the data, and the layers and groups placed nowhere yet. Its rows come
+// from model.ts. Clicking a dataset or an analysis picks it, and the Format pane shows it;
+// right-clicking opens what can be done with it. A loose layer or group is dragged into the Table
+// tab to place it.
 
 import { el } from '../../controls.ts';
 import { icon } from '../icons.ts';
 import type { TableModel } from '../tree/model.ts';
 import { kindWord } from '../tree/model.ts';
 import type { DataRow } from './model.ts';
-import { dataRows, loose, usedWords } from './model.ts';
+import { dataRows, dataUsers, loose, usedWords } from './model.ts';
 
 export interface LibraryHost {
   model(): TableModel;
@@ -17,6 +19,12 @@ export interface LibraryHost {
   fallback(ref: string): { name: string; icon?: string };
   /** What can be done with a dataset, in a menu under its row. */
   dataMenu(anchor: HTMLElement, id: string): void;
+  /** The analyses: data the table works out, by id, with its name and what it is. */
+  analyses(): { id: string; name: string; detail: string; icon?: string }[];
+  /** Picks a dataset or an analysis; the Format pane shows it. */
+  pick(id: string): void;
+  /** The dataset or analysis picked now, if any. */
+  picked(): string | null;
   addData(): void;
   /** A loose layer or group is being dragged to the Table tab, or the drag ended. */
   offer(ref: string | null): void;
@@ -42,6 +50,14 @@ export class LibraryList {
     nodes.push(el('div', 'tt-section', 'Known data'));
     if (!known.length) nodes.push(el('p', 'tt-empty', 'No buildings, terrain, trees or streets yet. Data › Open data fetches them for this place.'));
     for (const row of known) nodes.push(this.dataRow(row));
+    const analyses = this.host.analyses();
+    if (analyses.length) {
+      nodes.push(el('div', 'tt-section', 'Worked out by the table'));
+      for (const a of analyses) {
+        const users = dataUsers(model, a.id);
+        nodes.push(this.dataRow({ id: a.id, label: a.name, detail: a.detail, icon: a.icon ?? 'sparkle', users, feed: false }, false));
+      }
+    }
     const head = el('div', 'tt-section', 'Data');
     const plus = el('button', 'ed-icon-button');
     plus.type = 'button';
@@ -79,11 +95,12 @@ export class LibraryList {
     this.element.replaceChildren(...nodes);
   }
 
-  private dataRow(data: DataRow): HTMLElement {
+  private dataRow(data: DataRow, menu = true): HTMLElement {
     const row = el('button', 'ed-row lib-data');
     row.type = 'button';
     row.dataset.dataset = data.id;
-    row.setAttribute('aria-haspopup', 'menu');
+    row.setAttribute('aria-selected', String(this.host.picked() === data.id));
+    if (menu) row.setAttribute('aria-haspopup', 'menu');
     const iconBox = el('span', 'ed-row-icon');
     iconBox.append(icon(data.icon));
     const text = el('span', 'ed-row-text');
@@ -92,7 +109,13 @@ export class LibraryList {
     uses.title = `${usedWords(data.users)}${data.users.length ? `: ${data.users.join(', ')}` : ''}`;
     row.append(iconBox, text, uses);
     row.title = `${data.label}: ${usedWords(data.users).toLowerCase()}`;
-    row.addEventListener('click', () => this.host.dataMenu(row, data.id));
+    row.addEventListener('click', () => this.host.pick(data.id));
+    if (menu)
+      row.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        this.host.pick(data.id);
+        this.host.dataMenu(row, data.id);
+      });
     return row;
   }
 }

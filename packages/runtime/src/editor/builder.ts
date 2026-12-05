@@ -737,15 +737,19 @@ export async function addTestData(host: BuilderHost, def: TestDataDef): Promise<
 
 // ---- The builder ------------------------------------------------------------------
 
-export type Tab = 'data' | 'look' | 'motion' | 'interaction' | 'button';
-/** The tab last open per custom layer, so a re-render keeps the author where they were; a new layer opens on Look. */
-const lastTabs = new Map<string, Tab>();
+/** A builder tab: the four of a layer drawn by blocks, which the Format pane shows as its own tabs. */
+export type Tab = 'data' | 'look' | 'motion' | 'interaction';
+
+/** The four tabs of a layer drawn by blocks, each drawn into the Format pane's body. */
+export interface BuilderTabs {
+  draw(tab: Tab): void;
+}
 
 /**
- * The builder for one custom layer, shown in the inspector: tabs for its data, look,
- * motion and interaction, and its button on the controller (`buttonSection`).
+ * The blocks of one layer drawn by blocks (#38), as the Format pane's Data, Look, Motion and
+ * Interaction tabs. Every change is saved at once, and a tab redraws itself in `body`.
  */
-export function builderSection(host: BuilderHost, manifest: LayerManifest, buttonSection: HTMLElement): HTMLElement {
+export function builderTabs(host: BuilderHost, manifest: LayerManifest, body: HTMLElement): BuilderTabs {
   const id = manifest.id;
   const recipe: CustomLayer = structuredClone(manifest.custom ?? { name: manifest.name });
   recipe.look ??= [];
@@ -821,29 +825,7 @@ export function builderSection(host: BuilderHost, manifest: LayerManifest, butto
     legendBox.replaceChildren(...(rows.length ? rows : [el('p', 'ed-empty', 'A single colour has no legend rows. Colour by a column to get one, or give the look a legend name.')]));
   };
 
-  const section = el('section', 'ed-section lb');
-  const tabs = el('div', 'lb-tabs');
-  tabs.setAttribute('role', 'tablist');
-  const body = el('div', 'lb-body');
-  const TABS: [Tab, string, string][] = [
-    ['data', 'Data', 'layers'],
-    ['look', 'Look', 'brush'],
-    ['motion', 'Motion', 'sparkle'],
-    ['interaction', 'Interaction', 'pointer'],
-    ['button', 'Button', 'tv'],
-  ];
-  const show = (tab: Tab) => {
-    lastTabs.set(id, tab);
-    for (const b of tabs.children) b.setAttribute('aria-selected', String((b as HTMLElement).dataset.tab === tab));
-    body.replaceChildren(...(tab === 'data' ? dataTab() : tab === 'look' ? lookTab() : tab === 'motion' ? motionTab() : tab === 'interaction' ? interactionTab() : [buttonSection]));
-  };
-  for (const [tab, label, iconName] of TABS) {
-    const b = button('lb-tab', label, iconName);
-    b.dataset.tab = tab;
-    b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => show(tab));
-    tabs.append(b);
-  }
+  const show = (tab: Tab) => body.replaceChildren(...(tab === 'data' ? dataTab() : tab === 'look' ? lookTab() : tab === 'motion' ? motionTab() : interactionTab()));
 
   // -- Data
   const dataTab = (): HTMLElement[] => {
@@ -891,13 +873,8 @@ export function builderSection(host: BuilderHost, manifest: LayerManifest, butto
     });
     const bring = button('action', 'Bring in a file…');
     bring.addEventListener('click', () => host.addData());
-    const enter = segmented([['fade', 'Fade in'], ['cut', 'Appear']] as const, recipe.enter === 'cut' ? 'cut' : 'fade', (value) => {
-      recipe.enter = value;
-      save();
-    }, 'How it comes on');
     nodes.push(el('div', 'lb-actions'));
     nodes[nodes.length - 1]!.append(add, bring);
-    nodes.push(el('h4', undefined, 'Coming onto the table'), field('Enter', enter));
     return nodes;
   };
 
@@ -905,12 +882,18 @@ export function builderSection(host: BuilderHost, manifest: LayerManifest, butto
   const rasterRanges = new Map<string, [number, number]>();
   const context = (): BuilderContext => ({ host, manifest, id, recipe, palette, save, shapes, rasterField, legendBox, drawLegend, updateLegend, show, body, rasterRanges });
   const lookTab = () => buildLookTab(context());
-  const motionTab = () => buildMotionTab(context());
+  // How it comes onto the table heads Motion, kept in the recipe like the rest.
+  const motionTab = () => {
+    const enter = segmented([['fade', 'Fade in'], ['cut', 'Appear']] as const, recipe.enter === 'cut' ? 'cut' : 'fade', (value) => {
+      recipe.enter = value;
+      save();
+    }, 'How it comes on');
+    const row = setting('layer.enter', 'format:layer', field('Comes on', enter));
+    return [row, ...buildMotionTab(context())];
+  };
   const interactionTab = () => buildInteractionTab(context());
 
-  section.append(tabs, body);
-  show(lastTabs.get(id) ?? 'look');
-  return section;
+  return { draw: show };
 }
 
 // ---- The palette ----------------------------------------------------------------------

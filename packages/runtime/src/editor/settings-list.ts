@@ -29,20 +29,24 @@ export type Home =
   | 'ribbon:design'
   /** A toggle on the Present ribbon */
   | 'ribbon:present'
-  /** The Format pane of a selected layer, map life or item */
+  /** The tabs of a selected layer's Format pane: Data, Look, Motion, Sound, Interaction */
   | 'format:layer'
-  /** The Button section of a layer's Format pane */
-  | 'format:button'
-  /** The Format pane of a selected set, reveal or slideshow */
+  /** The Card tab of a selected layer or group's Format pane */
+  | 'format:card'
+  /** The Format pane of a selected set, reveal or slideshow: its Settings tab */
   | 'format:group'
-  /** The strip at the top of the Format pane of something inside a group, Base or At rest */
+  /** The strip at the top of the Format pane of a placed item: "On the controller", "In this slideshow", "In At rest" */
   | 'format:place'
+  /** The Format pane of a dataset or an analysis picked in the Library */
+  | 'format:data'
+  /** The Format pane of a label picked on a rail of the Table tree */
+  | 'format:label'
   /** The eye on a row of the left list */
   | 'list:eye'
   /** A row selected in the left list, moved with Move up and Move down */
   | 'list:move';
 
-export type Owner = 'table' | 'layer' | 'group' | 'place' | 'button' | 'computer';
+export type Owner = 'table' | 'data' | 'layer' | 'group' | 'card' | 'place' | 'label' | 'computer';
 
 export interface SettingInfo {
   label: string;
@@ -87,15 +91,23 @@ export const SETTINGS = {
   'place.on': { label: 'On or off where it sits (saved)', owner: 'place', home: 'list:eye' },
   'place.order': { label: 'Drawing, slide and button order', owner: 'place', home: 'list:move' },
   'place.settings': { label: 'Settings of the place: a slide’s time and transition, a supporting layer’s opacity, volume', owner: 'place', home: 'format:place' },
-  'layer.settings': { label: 'A layer’s own settings', owner: 'layer', home: 'format:layer' },
+  'place.top': { label: 'On the controller: an item’s label, its side when it has none, kept off the controller', owner: 'place', home: 'format:place' },
+  'data.words': { label: 'A dataset’s name, credit and licence', owner: 'data', home: 'format:data' },
+  'analysis.settings': { label: 'An analysis’s settings (Sunlight’s day and what it shows, Wind’s speed and direction)', owner: 'data', home: 'format:data' },
+  'layer.settings': { label: 'A layer’s own settings, in its Data, Look, Motion and Interaction tabs', owner: 'layer', home: 'format:layer' },
+  'layer.enter': { label: 'How a layer comes onto the table', owner: 'layer', home: 'format:layer' },
+  'layer.covers_map': { label: 'A layer covers the map (Base hides under it)', owner: 'layer', home: 'format:layer' },
+  'layer.legend': { label: 'How a layer’s legend shows on the controller', owner: 'layer', home: 'format:layer' },
+  'layer.sound': { label: 'What a layer plays, when and how loud', owner: 'layer', home: 'format:layer' },
   'group.settings': { label: 'A slideshow’s timing and transitions, a reveal’s line or glass', owner: 'group', home: 'format:group' },
-  'group.card': { label: 'A group’s name, description and icon', owner: 'group', home: 'format:group' },
-  'button.words': { label: 'A button’s name, description and group', owner: 'button', home: 'format:button' },
-  'button.icon': { label: 'A button’s icon', owner: 'button', home: 'format:button' },
-  'button.credit': { label: 'A layer’s credit line on the controller', owner: 'button', home: 'format:button' },
-  'button.info': { label: 'How this works: what visitors read about a layer', owner: 'button', home: 'format:button' },
-  'button.legend': { label: 'How a layer’s legend shows on the controller', owner: 'button', home: 'format:button' },
-  'button.side': { label: 'A button’s side of the controller', owner: 'button', home: 'format:button' },
+  'card.words': { label: 'A card’s name and description: the button, the slide’s title and caption, the switch’s name', owner: 'card', home: 'format:card' },
+  'card.icon': { label: 'A card’s icon', owner: 'card', home: 'format:card' },
+  'card.credit': { label: 'A card’s credit line and source', owner: 'card', home: 'format:card' },
+  'card.notes': { label: 'What the guide says about it (the guide’s phone)', owner: 'card', home: 'format:card' },
+  'card.info': { label: 'How this works: what visitors read about a layer', owner: 'card', home: 'format:card' },
+  'label.name': { label: 'A label’s name', owner: 'label', home: 'format:label' },
+  'label.side': { label: 'The rail a label’s buttons sit on', owner: 'label', home: 'format:label' },
+  'label.order': { label: 'The order of the labels on the rails', owner: 'label', home: 'format:label' },
   'computer.screens': { label: 'Which screen shows what', owner: 'computer', home: 'app:settings' },
   'computer.calibration': { label: 'Projector calibration', owner: 'computer', home: 'dialog:screens' },
   'computer.colour': { label: 'Colour of each display', owner: 'computer', home: 'app:settings' },

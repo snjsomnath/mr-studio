@@ -9,7 +9,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::{Card, Group, GroupKind, Layer, Member, Place, TopItem};
+use super::{Card, Data, Group, GroupKind, Layer, Member, Place, TopItem};
 use crate::{is_instance_id, ButtonSide, SiteManifest};
 
 /// The list a place is in.
@@ -226,6 +226,33 @@ pub fn layer_update(m: &mut SiteManifest, id: &str, patch: &Value) -> Done {
     let keys: Vec<&str> = patch.as_object().map(|o| o.keys().map(String::as_str).collect()).unwrap_or_default();
     m.layers.insert(id.to_string(), next);
     Ok(format!("Changed {} of {}", keys.join(", "), name_of(m, id)))
+}
+
+/// `data.update`: merges a partial dataset into it: its name, credit and licence, and an
+/// analysis's settings (`{ "analysis": { "settings": { "mode": "day" } } }`). Where it comes from
+/// (`source`, `path`, `feed`) is changed by bringing data in again, not here.
+pub fn data_update(m: &mut SiteManifest, id: &str, patch: &Value) -> Done {
+    let data = m.data.get(id).ok_or_else(|| format!("there is no data '{id}'"))?;
+    let Some(object) = patch.as_object() else {
+        return Err("patch is part of a dataset, such as { \"credit\": \"Lantmäteriet\" }".into());
+    };
+    if let Some(key) = object.keys().find(|k| !["name", "credit", "licence", "analysis"].contains(&k.as_str())) {
+        return Err(format!("'{key}' of a dataset is not changed here; bring the data in again to change where it comes from"));
+    }
+    if object.get("analysis").is_some_and(|a| a.as_object().is_none_or(|a| a.keys().any(|k| k != "settings"))) {
+        return Err("only an analysis's settings change, as { \"analysis\": { \"settings\": { … } } }".into());
+    }
+    if object.contains_key("analysis") && data.analysis.is_none() {
+        return Err(format!("'{id}' is not made by an analysis"));
+    }
+    let next: Data = patched(data, patch, &format!("data '{id}'"))?;
+    if let Some(problem) = next.problem() {
+        return Err(problem.to_string());
+    }
+    let keys: Vec<&str> = object.keys().map(String::as_str).collect();
+    let name = next.name.clone().unwrap_or_else(|| id.to_string());
+    m.data.insert(id.to_string(), next);
+    Ok(format!("Changed {} of {name}", keys.join(", ").replace("analysis", "the settings")))
 }
 
 /// `layer.remove`: takes it out of the library and every place. Refused while it is used in
@@ -642,10 +669,16 @@ pub fn place_set(m: &mut SiteManifest, at: &At, patch: &Value) -> Done {
 }
 
 /// `label.update`: a label's rail, and with `rename` its name on every item that carries it.
-pub fn label_update(m: &mut SiteManifest, name: &str, side: Option<Option<ButtonSide>>, rename: Option<&str>) -> Done {
-    let at = m.labels.iter().position(|l| l.name == name).ok_or_else(|| format!("there is no label '{name}'"))?;
+pub fn label_update(m: &mut SiteManifest, name: &str, side: Option<Option<ButtonSide>>, rename: Option<&str>, order: Option<usize>) -> Done {
+    let mut at = m.labels.iter().position(|l| l.name == name).ok_or_else(|| format!("there is no label '{name}'"))?;
     if let Some(side) = side {
         m.labels[at].side = side;
+    }
+    if let Some(order) = order {
+        // Its place among the labels: the order of the label groups on the rails.
+        let label = m.labels.remove(at);
+        at = order.min(m.labels.len());
+        m.labels.insert(at, label);
     }
     if let Some(new) = rename {
         let new = new.trim();
@@ -753,8 +786,26 @@ mod tests {
         assert!(place_set(&mut m, &at(&show, Some(0)), &json!({ "hour": 9 })).is_err(), "a layer's settings are not the place's");
         place_set(&mut m, &at("top", Some(0)), &json!({ "labels": ["Stories"], "hidden": true })).unwrap();
         assert!(m.labels.iter().any(|l| l.name == "Stories"), "a new label is added to the list");
-        label_update(&mut m, "Stories", Some(Some(ButtonSide::Right)), Some("Tours")).unwrap();
+        label_update(&mut m, "Stories", Some(Some(ButtonSide::Right)), Some("Tours"), None).unwrap();
         assert_eq!(m.top[0].labels, ["Tours"]);
+        label_update(&mut m, "Tours", None, None, Some(0)).unwrap();
+        assert_eq!(m.labels[0].name, "Tours", "order moves a label among the labels");
+    }
+
+    #[test]
+    fn a_datasets_words_and_analysis_settings_change_but_not_its_source() {
+        let mut m = table();
+        m.data.insert("sun".into(), Data { analysis: Some(super::super::data::Analysis { kind: "sunlight".into(), settings: Map::new() }), ..Data::empty(super::super::DataSource::Analysis) });
+        m.data.insert("trees".into(), Data::file("data/trees.geojson"));
+        data_update(&mut m, "sun", &json!({ "name": "Sun at noon", "analysis": { "settings": { "mode": "day" } } })).unwrap();
+        assert_eq!(m.data["sun"].analysis.as_ref().unwrap().settings["mode"], "day");
+        data_update(&mut m, "sun", &json!({ "analysis": { "settings": { "mode": null } } })).unwrap();
+        assert!(m.data["sun"].analysis.as_ref().unwrap().settings.is_empty(), "null takes a setting back");
+        data_update(&mut m, "trees", &json!({ "credit": "Göteborgs Stad" })).unwrap();
+        assert_eq!(m.data["trees"].credit.as_deref(), Some("Göteborgs Stad"));
+        assert!(data_update(&mut m, "trees", &json!({ "path": "x.geojson" })).is_err(), "where it comes from is not changed here");
+        assert!(data_update(&mut m, "trees", &json!({ "analysis": { "settings": {} } })).is_err(), "a file has no analysis");
+        assert!(data_update(&mut m, "nope", &json!({})).is_err());
     }
 
     #[test]

@@ -71,6 +71,8 @@ export class LeftPanel {
         },
         picked: (rows) => ed.picked(rows),
         view: (kind) => ed.go({ kind }),
+        pickLabel: (name) => ed.go({ kind: 'label', name }),
+        labelOpen: () => (ed.context.kind === 'label' ? ed.context.name : null),
         viewOpen: () => (ed.context.kind === 'controller' || ed.context.kind === 'phone' ? ed.context.kind : null),
         ask: (title, text, choices) => ask(ed, title, text, choices),
         solo: (ref) => ed.solo(ref),
@@ -88,6 +90,16 @@ export class LeftPanel {
       },
       fallback,
       dataMenu: (anchor, id) => dataMenu(ed, anchor, id),
+      analyses: () =>
+        Object.entries(ed.store.state.library?.data ?? {})
+          .filter(([, d]) => d.source === 'analysis' && d.analysis)
+          .map(([id, d]) => {
+            const manifest = ed.store.manifests.find((m) => m.analysis === d.analysis!.kind && !m.custom);
+            return { id, name: d.name || manifest?.name || id, detail: `Analysis · ${manifest?.name ?? d.analysis!.kind}`, icon: manifest?.icon };
+          })
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      pick: (id) => ed.go({ kind: 'data', id }),
+      picked: () => (ed.context.kind === 'data' ? ed.context.id : null),
       addData: () => addData(ed),
       offer: (ref) => this.tree.offer(ref),
       place: (ref) => void ed.send('group.move', { ref, to: { in: 'top' } }).then(() => this.show('table')),
