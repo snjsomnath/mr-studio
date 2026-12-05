@@ -6,15 +6,15 @@
  * This is the task audit of #384, run on every pull request.
  *
  * The new-table guide (wizard.ts) may ask for any of these as it starts a table (rule 9), so
- * its own steps are not placements. Its first step reuses the Table size and place component.
+ * its own steps are not placements. Its first step is the table's Place tab, the same component.
  *
  * Plain data with no page code, so the tests can read it.
  */
 
 /** Where a setting can be edited. */
 export type Home =
-  /** Design › Table size and place… */
-  | 'dialog:place'
+  /** The Format pane of the table itself, its row at the top of the Table tree: Place, Room, Opening and Sound */
+  | 'format:table'
   /** Design › Welcome and languages… */
   | 'dialog:welcome'
   /** Design › Controller pages… (#155) */
@@ -55,16 +55,17 @@ export interface SettingInfo {
 }
 
 export const SETTINGS = {
-  'table.name': { label: 'Name of the table', owner: 'table', home: 'dialog:place' },
-  'table.place': { label: 'Where the table is, its ground and its turn', owner: 'table', home: 'dialog:place' },
-  'table.size': { label: 'Size of the physical table and its tiles', owner: 'table', home: 'dialog:place' },
-  'table.timezone': { label: 'Time zone', owner: 'table', home: 'dialog:place' },
-  'table.front': { label: 'Side visitors stand at', owner: 'table', home: 'dialog:place' },
-  'table.ribbons': { label: 'Ribbons beside the model', owner: 'table', home: 'dialog:place' },
-  'table.glow': { label: 'Ambient glow around the model', owner: 'table', home: 'dialog:place' },
-  'table.intro': { label: 'How the table opens', owner: 'table', home: 'dialog:place' },
-  'table.sound.intro': { label: 'Opening music', owner: 'table', home: 'dialog:place' },
-  'table.intro_length': { label: 'Opening length', owner: 'table', home: 'dialog:place' },
+  'table.name': { label: 'Name of the table', owner: 'table', home: 'format:table' },
+  'table.place': { label: 'Where the table is, its ground and its turn', owner: 'table', home: 'format:table' },
+  'table.size': { label: 'Size of the physical table and its tiles', owner: 'table', home: 'format:table' },
+  'table.timezone': { label: 'Time zone', owner: 'table', home: 'format:table' },
+  'table.front': { label: 'Side visitors stand at', owner: 'table', home: 'format:table' },
+  'table.ribbons': { label: 'Ribbons beside the model', owner: 'table', home: 'format:table' },
+  'table.glow': { label: 'Ambient glow around the model', owner: 'table', home: 'format:table' },
+  'table.intro': { label: 'How the table opens', owner: 'table', home: 'format:table' },
+  'table.sound.intro': { label: 'Opening music', owner: 'table', home: 'format:table' },
+  'table.intro_length': { label: 'Opening length', owner: 'table', home: 'format:table' },
+  'table.sound.mix': { label: 'The table’s mix: how loud every layer plays, At rest under an open layer, quiet when idle', owner: 'table', home: 'format:table' },
   'controller.title': { label: 'Controller title', owner: 'table', home: 'dialog:welcome' },
   'controller.welcome': { label: 'Welcome line', owner: 'table', home: 'dialog:welcome' },
   'controller.logo': { label: 'Logo', owner: 'table', home: 'dialog:welcome' },

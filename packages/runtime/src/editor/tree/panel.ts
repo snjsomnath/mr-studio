@@ -1,5 +1,5 @@
-// The Table tab of the editor's left panel (docs/authoring-model.md, "Left panel"): Base and At
-// rest pinned, then the controller's rails, each group opening onto its members. Its rules are in
+// The Table tab of the editor's left panel (docs/authoring-model.md, "Left panel"): the table
+// itself on top, Base and At rest pinned, then the controller's rails, each group opening onto its members. Its rules are in
 // model.ts (the rows), arrange.ts (the commands) and drag.ts (drops); this file draws them and
 // turns clicks, keys and drags into those commands.
 
@@ -25,6 +25,10 @@ export interface TreeHost {
   picked(rows: Row[]): void;
   /** A row that is not an item: the controller or the phones. */
   view(kind: 'controller' | 'phone'): void;
+  /** The table's own row was picked: its settings show in the Format pane. */
+  table(): void;
+  /** The table's name, and whether its row is the one picked now. */
+  tableRow(): { name: string; open: boolean };
   /** A label on a rail was picked: its name, side and order show in the Format pane. */
   pickLabel(name: string): void;
   /** The label picked now, if any. */
@@ -170,6 +174,7 @@ export class TableTree {
       for (const row of rows) this.rows(row, nodes);
       if (!rows.length) nodes.push(el('p', 'ed-empty', filterOn(this.filter) ? 'Nothing here matches the filter.' : 'This group is empty.'));
     } else {
+      nodes.push(this.tableRow());
       for (const section of shown) {
         const head = el('div', 'tt-section');
         head.dataset.section = section.id;
@@ -234,6 +239,30 @@ export class TableTree {
       this.pending = null;
       this.pick(pending);
     }
+  }
+
+  /**
+   * The table itself, the first row (docs/authoring-model.md, "The table row"): picking it shows
+   * its place, room, opening and sound in the Format pane, as picking a layer shows the layer's.
+   */
+  private tableRow(): HTMLElement {
+    const { name, open } = this.host.tableRow();
+    const row = el('button', 'ed-row tt-view tt-table');
+    row.type = 'button';
+    row.dataset.context = 'table';
+    row.setAttribute('aria-current', String(open));
+    row.title = `${name}: the table itself. Pick it for its place, how it stands in the room, how it opens and its sound.`;
+    const text = el('span', 'ed-row-text');
+    text.append(el('span', 'ed-row-label', name));
+    const badges = el('span', 'tt-badges');
+    badges.append(badge('tt-kind', 'Table', 'The table itself'));
+    row.append(wrapIcon('table'), text, badges);
+    row.addEventListener('click', () => {
+      this.pickedKeys = [];
+      this.host.table();
+      this.draw();
+    });
+    return row;
   }
 
   // ---- Rows -------------------------------------------------------------------

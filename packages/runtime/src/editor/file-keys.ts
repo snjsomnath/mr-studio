@@ -13,7 +13,7 @@ import type { FileAction } from './file-menu.ts';
 import { openStarterPack } from './starter-pack.ts';
 import { AT_REST } from './wizard.ts';
 import { copyDiagnostics } from './ribbon-commands.ts';
-import { ask, closeDialog, openDialog } from './dialogs.ts';
+import { ask, closeDialog } from './dialogs.ts';
 import { Editor } from './editor.ts';
 import { type Context, shell, openHelp, NARROW } from './editor.ts';
 import { closeWizard } from './setup-guide.ts';
@@ -222,7 +222,7 @@ export function menuAction(ed: Editor, action: string, from: 'menu' | 'key' | 'p
   if (last && last.action === action && last.from !== from && from !== 'page' && last.from !== 'page' && now - last.at < 400) return;
   switch (action) {
     case 'table-settings':
-      openDialog(ed, 'place');
+      ed.openTable();
       break;
     case 'starter-pack':
       void fileAction(ed, 'starter');

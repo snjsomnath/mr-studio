@@ -563,7 +563,7 @@ declare module "@mrstudio/sdk/site-types" {
         /** Master volume of every layer's sound, 0 to 1. Default 1. */
         volume?: number | null;
         /** The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,
-         * or a sunrise of two chords. Its volume is `display.sounds`. */
+         * or a sunrise of two chords, or none. Its volume is `display.sounds`. */
         intro?: IntroSound | null;
         /** At rest sounds go silent while the table is idle: since it went home, nobody has opened anything. */
         quiet_when_idle?: boolean;
@@ -571,7 +571,7 @@ declare module "@mrstudio/sdk/site-types" {
         duck?: number | null;
     }
     /** The opening's music (present.md, Opening), made live on the table, timed to the build. */
-    export type IntroSound = 'reveal' | 'bloom' | 'sunrise';
+    export type IntroSound = 'reveal' | 'bloom' | 'sunrise' | 'none';
     /** The opening's length (present.md, Opening): how long the build lasts. */
     export type IntroLength = 'short' | 'normal' | 'long';
     export interface SceneSpec {

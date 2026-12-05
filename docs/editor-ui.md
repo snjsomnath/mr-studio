@@ -37,7 +37,7 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 2. **Mirrors are read-only and link home.** A setting may be shown elsewhere ("Button: Wind, left side"), only as text with a link to its home.
 3. **Tabs hold commands, not places.** Opening a tab changes the ribbon only. It never changes the canvas, the left list, the selection or what the map shows.
 4. **Select, then format.** Select something (in the list or on the canvas) and edit it in the Format pane. The ribbon acts on the selection; it never carries its own copy of the selection's settings.
-5. **Table-wide settings are dialogs.** Settings of the whole table open as a dialog from the ribbon (like Slide Size): Table size and place, Welcome and languages, Controller pages, Quality and sounds (Screens and calibration in a browser). A dialog closes back to where you were.
+5. **The table is selectable; other table-wide settings are dialogs.** The table itself is the first row of the Table tree: select it and its Place, Room, Opening and Sound tabs show in the Format pane, as a layer's do (redesign change 6). Design › Table's Place, Room, Opening and Table sound only select that row at that tab. The rest of the table-wide settings open as a dialog from the ribbon (like Slide Size): Welcome and languages, Controller pages, Quality and sounds (Screens and calibration in a browser). A dialog closes back to where you were.
 6. **This computer is not the table.** Screens, calibration, colour and phones joining on this network belong to the computer (#73): they live in File › Settings › This computer (#393), never in the table's settings.
 7. **Every move is a command; dragging is a shortcut.** A button's side of the controller is set in one place: the Side switch in its layer's Format pane (with the authoring model, its label). Order is set with Move up and Move down (Home › Selection, the right-click menu). In the layers list, dragging reorders items and moves them into and out of groups, as in Photoshop, Illustrator and QGIS (Sanjay, 2026-12-05), but nothing is drag-only: every drag has a command that does the same. The earlier no-drag rule (2026-11-25) was about a hidden drag between the Left and Right groups, which stays removed.
 8. **Rehearse in place.** Trying the table as a visitor happens on the canvas, one key away, and stops back where you were. Windows are for real displays (Present).
@@ -53,19 +53,22 @@ Six regions. Their places never change, whatever tab is open or whatever is sele
 | Home | Selection: Duplicate, Delete, Rename, Reset settings · Arrange: Arrange (2 picked make a reveal, more a slideshow), Make set (Ctrl+G), Make reveal, Make slideshow, Ungroup (Ctrl+Shift+G), Change to, Use in, Make separate · Organise: Move up/down, Label, Show/Hide, Lock · Find a command (⌘K, #65) | Home |
 | Insert | Layers: **New layer** (#1031): Show your data (every dataset, drawing, picture, video, feed and web map in the library, plus the web maps that come with MR Studio; a picture is named from its file, a built-in map by its name), Ask a question (an analysis and its layer together, greyed out with the known data it needs and one click to add it), Map life (stays open for several picks), For visitors (sketch, field walk, table grid, test data) · Draw elsewhere: Starter pack… (#450, the table's basics for QGIS, Illustrator, Photoshop, PowerPoint; also File › Export starter pack) | Insert |
 | Data | Add: **Add data** (many files at once, any kind, #1027), From a web address (a data feed from Sources, its fields matched with pickers, #820, #822, #841), Open data (OpenStreetMap, elevation), 3D model… · Known data: Buildings, Ground, Trees, Streets, Walking paths (pressed when the table has it; opens Add data at that kind) · Keep up to date: Refresh feeds, Kept for offline… (#516) · Sources: Sources and keys… (the app's Sources window) | none: PowerPoint has no library |
-| Design | Controller theme gallery · Controller: Icons / Icons and names, Controller pages… (#155) · Map: Base map style ▾, Palette · Table: Table size and place…, Welcome and languages…, Starter tables… (#469) | Design |
+| Design | Controller theme gallery · Controller: Icons / Icons and names, Controller pages… (#155) · Map: Base map style ▾, Palette · Table: Place, Room, Opening, Table sound (each selects the table's row at that tab), Welcome and languages…, Starter tables… (#469) | Design |
 | Present | Check: Ready to present? (#63) · Start: Rehearse, Present · Session: Record, Mark chapter (#839), Phones…, Pause phones, Show how it works (#1023, a table switch, on by default), Guide's phone… (#847) · Set up: Calibrate (#935), Screens and colour… (the app's Settings), Quality and sounds… (Screens and calibration… in a browser) · Send: Share by email (#372), Export | Slide Show |
 | View | Map / Controller / Both, Phone (#389), zoom, table outline · Open in a window | View |
 | Help | Guides, features, Copy diagnostics (#88, #260) | Help |
 
-In no tab: button names and words (the Card tab of the button's Format pane), button sides (the label's Format pane, or the button's On the controller strip) and order (Move up and Move down), map life switches (the eye on each At rest row), table name and place (the dialog). The controller theme lives only on the Design ribbon; the Controller row's Format pane shows the welcome screen and links there.
+In no tab: button names and words (the Card tab of the button's Format pane), button sides (the label's Format pane, or the button's On the controller strip) and order (Move up and Move down), map life switches (the eye on each At rest row), table name and place (the table's row, Place tab). The controller theme lives only on the Design ribbon; the Controller row's Format pane shows the welcome screen and links there.
 
 ## Where every setting lives
 
 | Task | Home | Ways before #382 |
 | --- | --- | --- |
-| Rename the table, move or resize it | Design › Table size and place… | 3 |
-| Time zone | Design › Table size and place… | 1 |
+| Rename the table, move or resize it | The table's row › Place | 3 |
+| Time zone | The table's row › Place | 1 |
+| Visitors' side, ribbons, ambient glow | The table's row › Room | 1 |
+| Opening, its music and length | The table's row › Opening | 1 |
+| The table's mix (volume, At rest under a layer, quiet when idle) | The table's row › Sound | 0 (had no home) |
 | Controller title, welcome line, logo, languages | Design › Welcome and languages… | 1 (in Table settings) |
 | Controller theme and button style | Design ribbon | 2 |
 | Hand-made controller pages, their panels and page time | Design › Controller pages… (#155) | 0 (site.json only) |
@@ -111,7 +114,7 @@ Right-click is a shortcut, never a home. A command may run from several places (
 | A button on the controller preview | Rename, Hide from the controller, Settings… |
 | Something drawn on the map | Select the layer that drew it, then that layer's menu (needs layers to report what they drew, #60) |
 | Empty map | Add a layer…, Base map style, Settings… for At rest |
-| The place map in Table size and place | Turn the table (right-drag), as today |
+| The place map in the table's Place tab | Turn the table (right-drag), as today |
 
 ## Help and hints
 
@@ -136,7 +139,7 @@ Like Office's File screen and Options (#393). **File** holds the table's file ac
 
 PowerPoint's new-presentation screen: three steps to a working table, then the editor (#390).
 
-1. **Name and place**: the same component as Design › Table size and place…
+1. **Name and place**: the same component as the table's Place tab
 2. **Data**: fetch open data in one go, or bring in files (the Data › Add data component).
 3. **Start from…** a starter table: Climate (sunlight, wind, cool paths), Movement (traffic, mobility, transit), Story (slideshow), or Blank. Each sets the layers, the map life and a controller theme.
 
@@ -217,7 +220,7 @@ Every editor pull request answers these in its description:
 | Today | Becomes | Issue |
 | --- | --- | --- |
 | Edit tab | Home (selection) and Insert (adding) | #382, #383 |
-| Name and place tab | Design › Table size and place… dialog | #382 (was #313) |
+| Name and place tab | The table's row › Place tab (was the Table size and place… dialog of #382) | #382 (was #313), redesign change 6 |
 | At rest tab | At rest rows in the list, each with an eye; Base map style in its Format pane | #382 (was #312) |
 | Design tab | Design (themes, button style); button words only in the Format pane | #382 (was #311), #384 |
 | Display tab | Present › Calibrate, Screens and colour… (File › Settings › This computer in the app) and Quality and sounds… | #382, #73, #393, #935 |

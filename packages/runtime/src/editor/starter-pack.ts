@@ -22,7 +22,7 @@ const FEATURES: { id: string; name: string; tip: string }[] = [
   { id: 'buildings', name: 'Building footprints', tip: 'The buildings the table has' },
   { id: 'streets', name: 'Street network', tip: 'The streets dataset (roads)' },
   { id: 'projection', name: 'Projection area', tip: 'Where the projector’s image lands around the model' },
-  { id: 'glance', name: 'At-a-glance boxes', tip: 'The ribbons in the projector’s blank space, from Table size and place' },
+  { id: 'glance', name: 'At-a-glance boxes', tip: 'The ribbons in the projector’s blank space, set in the table’s Room tab' },
 ];
 
 const APPS: { id: string; name: string; gets: string }[] = [

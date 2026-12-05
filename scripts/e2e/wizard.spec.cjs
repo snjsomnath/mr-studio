@@ -144,12 +144,11 @@ test.describe('setup guide', () => {
     assert.equal(await guide.getByRole('button', { name: 'Setup guide' }).count(), 0);
     // A table with its place, its map at rest and its layers has nothing left to ask for.
     assert.equal(await guide.locator('.ed-next').isVisible(), false);
-    // Its first step is Design › Table size and place… (#382).
+    // Its first step is the table's Place tab (#382, redesign change 6), which Design › Place picks.
     await guide.locator('.ed-tab[data-tab="design"]').click();
-    await guide.locator('[data-command="dialog.place"]').click();
-    await guide.locator('dialog.is-place [data-setting="table.name"]').waitFor();
-    assert.equal(await guide.locator('dialog.is-place [data-setting="table.timezone"]').count(), 1);
-    await guide.keyboard.press('Escape');
-    await guide.locator('dialog.is-place').waitFor({ state: 'detached' });
+    await guide.locator('[data-command="table.place"]').click();
+    await guide.locator('.ed-inspector [data-setting="table.name"]').waitFor();
+    assert.equal(await guide.locator('.ed-inspector [data-setting="table.timezone"]').count(), 1);
+    assert.equal(await guide.locator('.tt-table[aria-current="true"]').count(), 1);
   });
 });

@@ -15,6 +15,8 @@ import { runTour } from './tour.ts';
 import { START, chosenTheme, themeChoice, themeSwatch } from './wizard.ts';
 import { THEMES } from '@mrstudio/dashboard';
 import { resetLayer } from './format/layer.ts';
+import { tableTab } from './format/table.ts';
+import type { TableTab } from './format/table.ts';
 import { eye } from './tree/arrange.ts';
 import type { MenuItem } from './tree-tools.ts';
 import { contextMenu } from './tree-tools.ts';
@@ -56,6 +58,11 @@ export function commandHandlers(ed: Editor): CommandHandlers {
   const style = (value: 'icons' | 'labelled') => ({
     pressed: () => (ed.store.state.site.tv?.rail_style ?? 'icons') === value,
     run: () => void ed.send('site.tv', { tv: { rail_style: value === 'icons' ? null : value } }),
+  });
+  /** One of the table's own tabs: picks the table's row at that tab, pressed while it is open there. */
+  const table = (tab: TableTab) => ({
+    pressed: () => ed.context.kind === 'table' && tableTab() === tab,
+    run: () => ed.openTable(tab),
   });
   /** A kind of known data: pressed when the table has it; opens Add data for that kind (as another version when it has it). */
   const known = (dataset: string) => ({
@@ -196,7 +203,10 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       },
     },
     'map.palette': { run: () => paletteDialog(ed.builderHost(), ed.shell) },
-    'dialog.place': { run: () => openDialog(ed, 'place') },
+    'table.place': table('place'),
+    'table.room': table('room'),
+    'table.opening': table('opening'),
+    'table.sound': table('sound'),
     'dialog.welcome': { run: () => openDialog(ed, 'welcome') },
     'dialog.pages': { run: () => openDialog(ed, 'pages') },
     // The starter tables have a home outside the guide (#469): the guide opens at Start from….

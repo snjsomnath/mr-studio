@@ -328,7 +328,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Table size and place › Opening music (#784): the choice and a Listen button on one row. */
+/* The table's Opening tab › Music (#784): the choice and a Listen button on one row. */
 .ed-music {
   display: flex;
   align-items: center;

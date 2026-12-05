@@ -464,17 +464,17 @@ export class Wizard {
     );
     // The map comes right after the centre, so the place is seen before it is fine-tuned.
     const mapSlot = el('div', 'wz-map-slot');
-    // The same form is the guide's first step and Design › Table size and place… (rule 9): one home
-    // for these settings. The table first, then the place and the scale (change 1 of the editor
+    // The same form is the guide's first step and the table's Place tab (rule 9): one home for
+    // these settings. The table first, then the place and the scale (change 1 of the editor
     // redesign): the ground is said, not typed, so the table never changes as a side effect.
     form.append(
-      field('Name', setting('table.name', 'dialog:place', input('name', { type: 'text', maxLength: 60 }))),
-      setting('table.size', 'dialog:place', this.scaleFields.tablePart),
-      placeField('Place', setting('table.place', 'dialog:place', input('centre', { type: 'text', placeholder: 'Järntorget, Göteborg or 57.6898, 11.9742' })), 'An address or a place, or paste coordinates or a link copied from Google Maps or OpenStreetMap.'),
-      setting('table.place', 'dialog:place', mapSlot),
-      setting('table.size', 'dialog:place', this.scaleFields.scalePart),
-      setting('table.size', 'dialog:place', this.scaleFields.morePart),
-      field('Turned', setting('table.place', 'dialog:place', input('rotation', { type: 'number', min: '-180', max: '360', step: '1' })), 'Turns the map under the table, in degrees clockwise from north. 0 puts north at the top. The table itself stays as it stands.'),
+      field('Name', setting('table.name', 'format:table', input('name', { type: 'text', maxLength: 60 }))),
+      setting('table.size', 'format:table', this.scaleFields.tablePart),
+      placeField('Place', setting('table.place', 'format:table', input('centre', { type: 'text', placeholder: 'Järntorget, Göteborg or 57.6898, 11.9742' })), 'An address or a place, or paste coordinates or a link copied from Google Maps or OpenStreetMap.'),
+      setting('table.place', 'format:table', mapSlot),
+      setting('table.size', 'format:table', this.scaleFields.scalePart),
+      setting('table.size', 'format:table', this.scaleFields.morePart),
+      field('Turned', setting('table.place', 'format:table', input('rotation', { type: 'number', min: '-180', max: '360', step: '1' })), 'Turns the map under the table, in degrees clockwise from north. 0 puts north at the top. The table itself stays as it stands.'),
     );
     // The table on a map: click or drag to move it, drag the corner to scale it, the top handle to turn it.
     if (!this.placeMap) {
