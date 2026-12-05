@@ -287,7 +287,10 @@ class Stage {
   }
   /** A screenshot of one frame (or the whole stage), at the frame's own size when the scale is 2. */
   async shot(file, id) {
-    const target = id ? this.page.locator(`#${id}`) : this.page;
+    // A frame's picture is a clip of the stage where the frame sits (its place never moves), so a
+    // busy page that never holds still is still pictured.
+    const clip = id ? await this.page.locator(`#${id}`).boundingBox().catch(() => null) : null;
+    const target = { screenshot: (o) => this.page.screenshot({ ...o, ...(clip ? { clip } : {}) }) };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     // A frame's picture is the page alone, without the pointer and the rings over it.
     if (id) await this.page.evaluate(() => document.body.classList.add('shooting')).catch(() => {});

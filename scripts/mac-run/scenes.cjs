@@ -81,7 +81,7 @@ async function tryControls(stage, tv, name, dir, record, max) {
   const card = openCard(tv);
   if (!(await card.isVisible().catch(() => false))) return;
   const more = card.locator('details.controls-more:not([open]) > summary');
-  if (await more.isVisible().catch(() => false)) await stage.act(more, `${name}: More settings`, { count: false });
+  if (await more.isVisible().catch(() => false)) await stage.act(more, `${name}: More settings`, { how: 'tap', count: false });
   const controls = card
     .locator(':is([role="radio"],[role="switch"],[role="checkbox"],input[type="range"],select,button):not(.step-button):not(.layer-close):not([disabled])')
     .filter({ visible: true });
@@ -151,6 +151,8 @@ async function compareSide(browser, opts, side) {
 
   // Two recordings: the public one, and the buttons that show licensed data, kept apart.
   for (const part of ['public', 'private']) {
+    // No button shows licensed data: no second recording.
+    if (part === 'private' && result.names && !result.names.some((n) => hidden.has(n))) continue;
     const stage = await openStage(browser, host, { name: `compare-${side.label}${part === 'private' ? '-PRIVATE' : ''}`, layout: 'pair', out, video, scale });
     stage.scene = `${side.label === 'main' ? 'Main' : 'Authoring model'}`;
     stage.result = result;
