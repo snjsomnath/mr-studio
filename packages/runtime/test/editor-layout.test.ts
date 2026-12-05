@@ -71,6 +71,6 @@ test('the table is a row with its own tabs, not a dialog (editor redesign, chang
   // Its settings live in the table's Format pane; the Design commands only pick that row.
   assert.ok(!Object.keys(COMMANDS).includes('dialog.place'), 'no Table size and place… dialog');
   for (const tab of ['place', 'room', 'opening', 'sound']) assert.ok(`table.${tab}` in COMMANDS, `a command picks the table at its ${tab} tab`);
-  for (const [id, info] of Object.entries(SETTINGS)) if (id.startsWith('table.') && !['table.palette', 'table.sounds'].includes(id)) assert.equal(info.home, 'format:table', id);
+  for (const [id, info] of Object.entries(SETTINGS)) if (id.startsWith('table.') && !['table.palette', 'table.style', 'table.sounds'].includes(id)) assert.equal(info.home, 'format:table', id);
   assert.ok(!sources.some(({ text }) => /'dialog:place'|openDialog\([^)]*'place'\)/.test(text)), 'nothing opens the old dialog');
 });

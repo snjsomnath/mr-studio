@@ -13,6 +13,11 @@
   overflow-x: auto;
 }
 
+/* Beside Table styles the controller's themes scroll sideways rather than push the ribbon wider. */
+.ed-themes:not(.ed-styles) {
+  max-width: 320px;
+}
+
 .ed-theme {
   flex: none;
   display: flex;
@@ -82,4 +87,74 @@
   border-radius: 4px;
   background: #fff;
   padding: 2px;
+}
+
+/* Design › Table styles (docs/editor-ui.md): the style gallery and its four variants. */
+.ed-styles .ed-theme {
+  width: 70px;
+}
+
+.ed-style svg {
+  display: block;
+  width: 58px;
+  height: auto;
+  border-radius: 4px;
+}
+
+.ed-variants {
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  align-content: start;
+  gap: 4px 6px;
+  flex: none;
+}
+
+.ed-variant-row {
+  display: contents;
+  font-size: 11px;
+  color: var(--ed-text-2);
+}
+
+.ed-variant-row select {
+  font-size: 11px;
+  min-width: 6.5em;
+}
+
+/* A narrower window: both galleries scroll sideways rather than push the ribbon off the edge (#66). */
+@media (max-width: 1500px) {
+  .ed-styles .ed-theme {
+    width: 54px;
+    font-size: 11px;
+  }
+
+  .ed-style svg {
+    width: 44px;
+  }
+
+  .ed-themes:not(.ed-styles) {
+    max-width: 182px;
+  }
+}
+
+@media (max-width: 1340px) {
+  .ed-themes:not(.ed-styles) {
+    max-width: 92px;
+  }
+}
+
+.ed-variant-row span {
+  align-self: center;
+}
+
+.ed-variant-row:nth-child(even) span {
+  margin-left: 8px;
+}
+
+/* Colours sits under the four variants, as the third row of the ribbon, rather than beside them. */
+.ed-group-tools:has(> .ed-variants) {
+  flex-direction: column;
+}
+
+.ed-group-tools:has(> .ed-variants) > :not(.ed-variants) {
+  align-self: flex-start;
 }

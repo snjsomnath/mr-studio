@@ -210,6 +210,12 @@ How common profiles turn into a design, with the 2.0 layer that shows it.
   Exception: a category that already has colours everyone knows keeps them (#207). Energy classes are green A
   to red G, in that order, whatever the palette; a layer can turn that off ("The table palette") or pick a
   colour per value, and picked colours win. Schemes live in `@mrstudio/sdk` `schemes.ts`.
+- **C8b** **One table style** (Design › Table styles). The palette is the colour half of a style; the other half
+  is its variants: line weight, glow, backdrop (how far Base dims under an open layer) and pace. Every look
+  follows the style until it is changed by hand, so a table restyles in one click and reads as one piece. Scales
+  that carry meaning (energy classes, signal strength on `signal`, soil depth on `earth`, a change around zero on
+  `diverging`) never follow it: a research table stays honest. Looks are written per kind of data
+  (`look-presets.ts`), so a soil-depth raster arrives as Soil depth and an antenna file as Antennas.
 - **C9** **Colour by data on import** (#94): categorical (a slot per value, "others" grouped) or numeric
   (sequential or diverging; equal, quantile, natural breaks or custom classes). It becomes the dataset's
   default style and legend. Built: Add data's "Show it on the table" step colours an own dataset by a

@@ -37,6 +37,9 @@ import {
   lookLegend,
   readShapes,
   resolvePalette,
+  styleLook,
+  styleMotion,
+  followsStyle,
   tableFrame,
   OWN_PERIODS,
   needsObstacles,
@@ -214,7 +217,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             };
             rasters.set(block.id, overlay);
           }
-          const props = rasterProps(block.props, overrides[block.id]);
+          // The table style's glow reaches the cut too, unless the look was changed by hand.
+          const props = rasterProps(styleLook(block, resolvePalette(ctx.site.palette).style).props, overrides[block.id]);
           const key = JSON.stringify([props, stack.frames.map((f) => [f.revision, f.width, f.height]), ctx.site.palette]);
           if (key === overlay.key) continue;
           overlay.key = key;
@@ -474,7 +478,10 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         let revealTitles: string[] = [];
         looks = (recipe.look ?? [])
           .map((block) => {
-            const motion = motionFor(recipe, block.id, overrides.motion);
+            // The table style (Design › Table styles): its pace on the look's motion, its lines and glow on the look.
+            const follows = followsStyle(block);
+            const paced = follows ? { motion: (recipe.motion ?? []).map((m) => (m.on === block.id ? { ...m, props: styleMotion(m.block, m.props ?? {}, palette.style) } : m)) } : recipe;
+            const motion = motionFor(paced, block.id, overrides.motion);
             if (motion.gravity) motion.gravity = { ...motion.gravity, streets: streets.get(String(motion.gravity.network ?? 'streets')) };
             if (motion.sound) motion.sound = { ...motion.sound, stage: sounds };
             if (motion.ambience) motion.ambience = { ...motion.ambience, stage: ambience, at: () => pointerAt, mix: sendMix };
@@ -541,10 +548,10 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             // A look's own worked-out columns and "where" rule (#669), then the controller's "show only".
             const own = applyLookExpressions((block.data && shapes.get(block.data)) || EMPTY, block.props, vars);
             const shown = filterShapes(own, filters[block.id]);
-            let drawn = block;
+            let drawn = styleLook(block, palette.style);
             if (revealing?.on === block.id) {
               const rows = [...shown.areas, ...shown.paths, ...shown.spots].map((shape) => shape.properties ?? {});
-              ({ look: drawn, titles: revealTitles } = revealLook(block, rows, palette, placeStage.revealed));
+              ({ look: drawn, titles: revealTitles } = revealLook(drawn, rows, palette, placeStage.revealed));
             }
             return compileLook(drawn, shown, palette, mm, { ...motion, table: { width: frame.width, height: frame.height, north } }, overrides.look[block.id]);
           })

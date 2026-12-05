@@ -63,6 +63,10 @@ export class Store {
   private clockListeners = new Set<(layer: string) => void>();
   private clockTimer = 0;
   private readonly connection: Connection;
+  /** Recipes tried on hover in the Look gallery, by layer: drawn on this page only, never sent or saved. */
+  private previews = new Map<string, LayerManifest>();
+  /** The table style as saved, while another is tried on hover (Design › Table styles). */
+  private savedPalette: { palette: SessionState['site']['palette'] } | null = null;
 
   constructor(connection: Connection, welcome: Welcome) {
     this.connection = connection;
@@ -101,6 +105,7 @@ export class Store {
       const at = this.manifests.findIndex((m) => m.id === p.manifest.id);
       if (at >= 0) this.manifests[at] = p.manifest;
       else this.manifests.push(p.manifest);
+      this.previews.delete(p.manifest.id);
       for (const listener of this.catalogListeners) listener(p.manifest.id);
     });
     connection.on('catalog.removed', (p: { id: string }) => {
@@ -114,6 +119,8 @@ export class Store {
       for (const listener of this.settingsListeners) listener();
     });
     connection.on('palette.changed', (p: { palette: SessionState['site']['palette'] }) => {
+      // A style tried on hover stays on show until the pointer leaves; the saved one waits behind it.
+      if (this.savedPalette) return void (this.savedPalette = { palette: p.palette });
       this.state.site = { ...this.state.site, palette: p.palette };
       for (const listener of this.catalogListeners) listener('');
     });
@@ -249,7 +256,7 @@ export class Store {
 
   manifest(layer: string): LayerManifest | undefined {
     const kind = layer.startsWith('group:') ? (layer.slice(6) as GroupState['kind']) : undefined;
-    const manifest = (kind && GROUP_MANIFESTS[kind]) || this.manifests.find((manifest) => manifest.id === layer);
+    const manifest = (kind && GROUP_MANIFESTS[kind]) || this.previews.get(layer) || this.manifests.find((manifest) => manifest.id === layer);
     if (!manifest || !this.translate) return manifest;
     let done = this.translated.get(manifest);
     if (!done) this.translated.set(manifest, (done = this.translate(manifest)));
@@ -264,6 +271,36 @@ export class Store {
   onSettings(listener: () => void): () => void {
     this.settingsListeners.add(listener);
     return () => this.settingsListeners.delete(listener);
+  }
+
+  /**
+   * Shows layer `layer` drawn by `recipe` on this page only (a look tried on hover in the Look
+   * gallery), or as saved again with null. Nothing is sent: moving off leaves nothing changed.
+   */
+  previewRecipe(layer: string, recipe: LayerManifest['recipe'] | null): void {
+    const saved = this.manifests.find((m) => m.id === layer);
+    if (!saved) return;
+    if (recipe) this.previews.set(layer, { ...saved, recipe });
+    else if (!this.previews.delete(layer)) return;
+    for (const listener of this.catalogListeners) listener(layer);
+  }
+
+  /** Whether a look or a style is being tried on hover: the editor's chrome waits until it is over. */
+  get previewing(): boolean {
+    return this.savedPalette !== null || this.previews.size > 0;
+  }
+
+  /** Shows the table in another style on this page only (hovering Design › Table styles), or the saved one again with undefined. */
+  previewPalette(palette: SessionState['site']['palette'] | undefined): void {
+    if (palette === undefined) {
+      if (!this.savedPalette) return;
+      this.state.site = { ...this.state.site, palette: this.savedPalette.palette };
+      this.savedPalette = null;
+    } else {
+      this.savedPalette ??= { palette: this.state.site.palette };
+      this.state.site = { ...this.state.site, palette };
+    }
+    for (const listener of this.catalogListeners) listener('');
   }
 
   onCatalog(listener: (layer: string) => void): () => void {

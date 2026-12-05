@@ -23,7 +23,7 @@ export type Home =
   | 'dialog:screens'
   /** File › Settings › This computer, the app's own window outside the editor (#393) */
   | 'app:settings'
-  /** Design › Palette */
+  /** Design › Colours */
   | 'dialog:palette'
   /** A gallery or toggle on the Design ribbon */
   | 'ribbon:design'
@@ -88,7 +88,8 @@ export const SETTINGS = {
   'controller.panel.link': { label: 'A controller panel linked with the table', owner: 'table', home: 'dialog:pages' },
   'controller.theme': { label: 'Controller theme', owner: 'table', home: 'ribbon:design' },
   'controller.buttons': { label: 'Button style', owner: 'table', home: 'ribbon:design' },
-  'table.palette': { label: 'Palette', owner: 'table', home: 'dialog:palette' },
+  'table.style': { label: 'Table style: the style and its lines, glow, backdrop and pace', owner: 'table', home: 'ribbon:design' },
+  'table.palette': { label: 'Table style colours, one by one', owner: 'table', home: 'dialog:palette' },
   'place.on': { label: 'On or off where it sits (saved)', owner: 'place', home: 'list:eye' },
   'place.order': { label: 'Drawing, slide and button order', owner: 'place', home: 'list:move' },
   'place.settings': { label: 'Settings of the place: a slide’s time and transition, a supporting layer’s opacity, volume', owner: 'place', home: 'format:place' },
@@ -99,6 +100,7 @@ export const SETTINGS = {
   'layer.enter': { label: 'How a layer comes onto the table', owner: 'layer', home: 'format:layer' },
   'layer.covers_map': { label: 'A layer covers the map (Base hides under it)', owner: 'layer', home: 'format:layer' },
   'layer.legend': { label: 'How a layer’s legend shows on the controller', owner: 'layer', home: 'format:layer' },
+  'layer.look': { label: 'A layer’s look, from the Look gallery for its kind of data', owner: 'layer', home: 'format:layer' },
   'layer.sound': { label: 'What a layer plays, when and how loud', owner: 'layer', home: 'format:layer' },
   'group.settings': { label: 'A slideshow’s timing and transitions, a reveal’s line or glass', owner: 'group', home: 'format:group' },
   'card.words': { label: 'A card’s name and description: the button, the slide’s title and caption, the switch’s name', owner: 'card', home: 'format:card' },

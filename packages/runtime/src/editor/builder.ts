@@ -10,8 +10,6 @@ import {
   blocksOf,
   layerOf,
   LOOK_DEFAULTS,
-  MOTION_DEFAULTS,
-  PALETTE_SETS,
   PALETTE_SLOTS,
   SLOT_ROLES,
   compileLook,
@@ -31,8 +29,14 @@ import {
   mappingHasTimes,
   guessMapping,
   readRows,
+  presetProps,
+  profileColumns,
+  startingLook,
 } from '@mrstudio/sdk';
 import type {
+  DataClues,
+  LookColumn,
+  LookPreset,
   Recipe,
   FieldFrame,
   GeometryKind,
@@ -293,7 +297,7 @@ export function colourPicker(value: string | null, palette: () => ResolvedPalett
       custom.append(b);
     }
     const warning = value ? projectionWarning(paletteHex(value, resolved)) : null;
-    const nodes: HTMLElement[] = [el('h4', undefined, 'Table palette'), grid];
+    const nodes: HTMLElement[] = [el('h4', undefined, 'Table style colours'), grid];
     if (recent.length) nodes.push(el('h4', undefined, 'Recent'), recentRow);
     nodes.push(el('h4', undefined, 'Any colour'), custom);
     if (options.allowNone) {
@@ -381,34 +385,28 @@ export function describeShapes(shapes: Shapes): string {
 export const KIND_ICON: Record<GeometryKind, string> = { points: 'point', lines: 'line', fill: 'polygon', raster: 'grid' };
 export const KIND_LABEL: Record<GeometryKind, string> = { points: 'Points', lines: 'Lines', fill: 'Areas', raster: 'Raster' };
 
-/** Presets per geometry (L3): starting points, not the end. */
-export const PRESETS: Record<GeometryKind, { name: string; props: Record<string, unknown>; motion?: { block: string; props: Record<string, unknown> } }[]> = {
-  points: [
-    { name: 'Glowing points', props: { color: '@accent', radius_mm: 4, glow: 0.8, core: true, opacity: 1 } },
-    { name: 'Pulse from a hub', props: { color: '@warm', radius_mm: 5, glow: 0.6, core: true, opacity: 1 }, motion: { block: 'pulse', props: { period_s: 2, size_mm: 16, rings: 2, direction: 1 } } },
-    { name: 'Crowd to places', props: { color: '@warm', radius_mm: 4.5, glow: 0.7, core: true, opacity: 1 }, motion: { block: 'gravity', props: { ...MOTION_DEFAULTS.gravity } } },
-    { name: 'Quiet dots', props: { color: '@neutral', radius_mm: 2.5, glow: 0, core: false, opacity: 0.8 } },
-  ],
-  lines: [
-    { name: 'Bright route', props: { color: '@focus', width_mm: 3, glow: 0.5, casing: true, dash: 'solid' } },
-    { name: 'Flow lines', props: { color: '@accent', width_mm: 2, glow: 0.4, casing: true, dash: 'solid' }, motion: { block: 'flow', props: { speed_mm: 14 } } },
-    { name: 'Commuter flows', props: { color: '@cool', width_mm: 1, glow: 0.2, casing: false, dash: 'solid', opacity: 0.45 }, motion: { block: 'particles', props: { ...MOTION_DEFAULTS.particles } } },
-    { name: 'Drawn in', props: { color: '@warm', width_mm: 2.5, glow: 0.3, casing: true, dash: 'solid' }, motion: { block: 'draw-in', props: { duration_s: 2.5, stagger: true } } },
-    { name: 'Dashed plan', props: { color: '@cool', width_mm: 1.5, glow: 0, casing: false, dash: 'dashed', dash_mm: 5, gap_mm: 3 } },
-  ],
-  fill: [
-    { name: 'Calm zones', props: { color: '@cool', opacity: 0.35, stroke: '@cool', stroke_mm: 0.5, edge_glow: 0, shadow_mm: 0, hatch: false } },
-    { name: 'Glowing edges', props: { color: '@accent', opacity: 0.15, stroke: '@accent', stroke_mm: 0.8, edge_glow: 0.8, shadow_mm: 0, hatch: false } },
-    { name: 'Lifted', props: { color: '@warm', opacity: 0.55, stroke: null, stroke_mm: 0, edge_glow: 0, shadow_mm: 3, hatch: false } },
-    { name: 'Hatched', props: { color: '@warning', opacity: 0.5, stroke: '@warning', stroke_mm: 0.5, edge_glow: 0, shadow_mm: 0, hatch: true } },
-  ],
-  // Rasters of values (#601): a smooth ramp, bands, or a surface visitors cut away.
-  raster: [
-    { name: 'Smooth ramp', props: { color: { by: 'value', kind: 'number', ramp: 'sun', classes: 'continuous' }, opacity: 0.8 } },
-    { name: 'Bands', props: { color: { by: 'value', kind: 'number', ramp: 'sun', classes: 'natural', count: 5 }, opacity: 0.8 } },
-    { name: 'Dig away', props: { color: { by: 'value', kind: 'number', ramp: 'sun', classes: 'continuous' }, opacity: 0.9, hide_below: 0, edge_glow: 0.8, edge_color: '@focus' } },
-  ],
-};
+/**
+ * The look block a look of the gallery (look-presets.ts in the SDK) gives a dataset, with the
+ * motion it brings. `columns` are the data's, so a look can colour or point by one of them.
+ */
+export function lookBlock(preset: LookPreset, id: string, data: string, columns: readonly LookColumn[] = []): { look: RecipeBlock; motion?: RecipeBlock } {
+  const made = presetProps(preset, columns);
+  const look: RecipeBlock = { id, block: preset.block, data, props: { ...LOOK_DEFAULTS[preset.block], ...made.props } };
+  return { look, ...(made.motion ? { motion: { id: `${id}-${made.motion.block}`, block: made.motion.block, on: id, props: made.motion.props } } : {}) };
+}
+
+/** What a dataset tells about itself, for guessing which looks fit it: its name, columns and, for a raster, its values. */
+export async function dataClues(store: Store, dataset: string, block: GeometryKind): Promise<DataClues> {
+  const clues: DataClues = { name: `${dataset} ${store.state.site.data?.[dataset] ?? ''}`, block };
+  if (block === 'raster') {
+    const field = await rasterOf(store, dataset).catch(() => null);
+    if (field) clues.range = [field.min, field.max];
+    return clues;
+  }
+  const shapes = await datasetShapes(store, dataset);
+  if (shapes) clues.columns = profileColumns((block === 'points' ? shapes.spots : block === 'lines' ? shapes.paths : shapes.areas).map((x) => x.properties));
+  return clues;
+}
 
 /** A layer drawn by blocks from a recipe, put on the controller's list and selected. False when the host refused it. */
 async function makeLayer(host: BuilderHost, id: string, recipe: Recipe): Promise<boolean> {
@@ -430,16 +428,21 @@ export function freeId(store: Store, name: string): string {
   }
 }
 
-/** The recipe a dataset starts with: its main geometry gets that geometry's first preset (D2). */
-export function startingRecipe(name: string, dataset: string, kind: GeometryKind): Recipe {
-  const preset = PRESETS[kind][0]!;
+/**
+ * The recipe a dataset starts with (D2): its main geometry gets the first look written for the
+ * kind of data it is (`clues`, guessed from its name and columns), else that geometry's first look.
+ */
+export function startingRecipe(name: string, dataset: string, kind: GeometryKind, clues?: DataClues): Recipe {
+  const preset = startingLook(clues ?? { block: kind });
+  const { look, motion } = lookBlock(preset, 'look', 'data', clues?.columns);
   return {
     name,
     icon: kind === 'lines' ? 'route' : kind === 'points' ? 'point' : kind === 'raster' ? 'grid' : 'polygon',
     category: 'analysis',
     enter: 'fade',
     data: [{ id: 'data', dataset }],
-    look: [{ id: 'look', block: kind, data: 'data', props: { ...LOOK_DEFAULTS[kind], ...preset.props } }],
+    look: [look],
+    ...(motion ? { motion: [motion] } : {}),
   };
 }
 
@@ -457,7 +460,7 @@ export async function layerFromDataset(host: BuilderHost, name: string, kind?: G
   const given = host.store.state.library?.data?.[name]?.name;
   const title = given && given !== name ? given : name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
   const id = freeId(host.store, title);
-  await makeLayer(host, id, startingRecipe(title, name, kind));
+  await makeLayer(host, id, startingRecipe(title, name, kind, await dataClues(host.store, name, kind)));
 }
 
 /**
@@ -739,7 +742,10 @@ export function builderTabs(host: BuilderHost, manifest: LayerManifest, body: HT
       const dataId = `data-${n}`;
       recipe.data!.push({ id: dataId, dataset: next.name });
       const kind = lookFor(await shapesOf(host.store, `/site/${next.path}`).catch(() => ({ areas: [], paths: [], spots: [] }) as Shapes));
-      recipe.look!.push({ id: `look-${n}`, block: kind, data: dataId, props: { ...LOOK_DEFAULTS[kind], ...PRESETS[kind][0]!.props } });
+      const clues = await dataClues(host.store, next.name, kind);
+      const made = lookBlock(startingLook(clues), `look-${n}`, dataId, clues.columns);
+      recipe.look!.push(made.look);
+      if (made.motion) recipe.motion!.push(made.motion);
       save();
       show('data');
     });
@@ -773,19 +779,20 @@ export function builderTabs(host: BuilderHost, manifest: LayerManifest, body: HT
 /** The table's palette (#93): pick a set, then change any slot. Every layer that uses slots recolours at once. */
 export function paletteDialog(host: BuilderHost, shell: HTMLElement): void {
   const dialog = setting('table.palette', 'dialog:palette', el('dialog', 'im-dialog lb-palette'));
-  dialog.ariaLabel = 'Palette';
+  dialog.ariaLabel = 'Table style colours';
   const head = el('header', 'im-dialog-head');
   const close = el('button', 'ed-icon-button', '×');
   close.type = 'button';
   close.ariaLabel = 'Close';
   close.addEventListener('click', () => dialog.close());
-  head.append(el('h2', undefined, 'Table palette'), close);
+  head.append(el('h2', undefined, 'Table style colours'), close);
   let palette: SitePalette = structuredClone(host.store.state.site.palette ?? {}) ?? {};
   let timer: ReturnType<typeof setTimeout> | null = null;
   const save = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      const empty = !palette.set && Object.keys(palette.slots ?? {}).length === 0;
+      if (palette.slots && Object.keys(palette.slots).length === 0) delete palette.slots;
+      const empty = Object.keys(palette).length === 0;
       void host.send('palette.set', { palette: empty ? null : palette }).then(() => {
         // A controller in the table palette's theme follows it (#93).
         if (host.store.state.site.tv?.theme_name === PALETTE_THEME) void host.send('site.tv', paletteThemeChoice(empty ? null : palette));
@@ -795,25 +802,6 @@ export function paletteDialog(host: BuilderHost, shell: HTMLElement): void {
   const content = el('div', 'lb-palette-body');
   const draw = () => {
     const resolved = resolvePalette(palette);
-    const sets = el('div', 'lb-sets');
-    for (const set of PALETTE_SETS) {
-      const card = el('button', 'lb-set');
-      card.type = 'button';
-      card.setAttribute('aria-pressed', String(resolved.set.id === set.id));
-      const strip = el('span', 'lb-set-strip');
-      for (const slot of ['accent', 'warm', 'cool', 'green', 'cat3', 'cat6'] as const) {
-        const s = el('span');
-        s.style.background = set.slots[slot];
-        strip.append(s);
-      }
-      card.append(strip, el('strong', undefined, set.name), el('span', undefined, set.description));
-      card.addEventListener('click', () => {
-        palette = { set: set.id };
-        save();
-        draw();
-      });
-      sets.append(card);
-    }
     const slots = el('div', 'lb-slots');
     for (const slot of PALETTE_SLOTS) {
       const row = el('div', 'lb-slot');
@@ -858,15 +846,15 @@ export function paletteDialog(host: BuilderHost, shell: HTMLElement): void {
     const following = host.store.state.site.tv?.theme_name === PALETTE_THEME;
     follow.append(
       toggle(following, (on) => {
-        const empty = !palette.set && Object.keys(palette.slots ?? {}).length === 0;
+        const empty = Object.keys(palette).length === 0;
         void host.send('site.tv', on ? paletteThemeChoice(empty ? null : palette) : { tv: { theme: null, theme_name: null } });
       }, 'The controller in these colours too'),
       el('span', undefined, 'The controller in these colours too'),
     );
-    content.replaceChildren(el('h4', undefined, 'Start from'), sets, el('h4', undefined, 'Colours'), slots, el('h4', undefined, 'Ramps'), ramps, el('h4', undefined, 'Controller'), follow);
+    content.replaceChildren(el('h4', undefined, `Colours of ${resolved.set.name}`), slots, el('h4', undefined, 'Ramps'), ramps, el('h4', undefined, 'Controller'), follow);
   };
   draw();
-  dialog.append(head, el('p', 'wz-lead', 'Layers use these colours by name, so changing one here recolours every layer drawn by blocks and its legend at once. Colours marked ! are too dark to read on the projected table.'), content);
+  dialog.append(head, el('p', 'wz-lead', 'The colours of the table style (Design › Table styles picks the style). Looks use them by name, so changing one here recolours every look that uses it and its legend at once. Colours that carry meaning, such as energy classes or signal strength, keep their own. Colours marked ! are too dark to read on the projected table.'), content);
   dialog.addEventListener('close', () => dialog.remove());
   shell.append(dialog);
   dialog.showModal();

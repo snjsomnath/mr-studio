@@ -11,6 +11,7 @@ import type { WidgetId } from './layout.ts';
 import { columns, drawTab } from './ribbon-layout.ts';
 import type { CommandHandlers } from './ribbon-layout.ts';
 import { setting } from './settings-list.ts';
+import { styleGallery, styleVariants } from './table-styles.ts';
 import { runTour } from './tour.ts';
 import { START, chosenTheme, themeChoice, themeSwatch } from './wizard.ts';
 import { THEMES } from '@mrstudio/dashboard';
@@ -296,6 +297,13 @@ export function withSelected(ed: Editor, target: string | undefined, act: (id: s
 export function widgets(ed: Editor): Record<WidgetId, () => HTMLElement[]> {
   return {
     themes: () => [themeGallery(ed)],
+    'table.styles': () => [styleGallery(ed)],
+    'table.variants': () => {
+      // Two by two, so the four read as one set beside Colours.
+      const grid = el('div', 'ed-variants');
+      grid.append(...styleVariants(ed));
+      return [grid];
+    },
     'help.guides': () => {
       const guides = help(ed).filter((p) => p.kind === 'guide');
       const open = helpTool(ed, 'Open the guide', 'info', guides[0]?.id ?? '', 'Every feature and step-by-step guides, in a window of their own', true);

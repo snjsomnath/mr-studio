@@ -14,7 +14,7 @@ import { KNOWN, knownOfSite, layerNeeds, missingKnown, settingsToData } from './
 import { knownNeeds } from '../../sdk/src/types.ts';
 import { describeDataFile, listSiteFiles } from './files.ts';
 import { FEATURE_CARDS, layerCards, readSignals, suggest } from './suggest.ts';
-import { RECIPE_VOCABULARY, asRecipe, legendFor } from './recipe.ts';
+import { RECIPE_VOCABULARY, asRecipe, expandLooks, legendFor } from './recipe.ts';
 import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, buildFromDataPrompt, compareScenariosPrompt, designExperiencePrompt, planWorkshopPrompt, dashboardPrompt, newProjectPrompt, requestPrompt, serverInstructions } from './prompts.ts';
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../runtime/src/data-formats.ts';
@@ -1206,16 +1206,19 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         }
         if (!old && groupsOf(m)[id]) return `'${id}' is a group; give the layer another id.`;
         if ('package' in layer) return 'A layer drawn by blocks has no package; use add_layer for a core layer.';
-        // As the caller gave it; editScene checks the whole site before it is written.
-        const saved = { ...layer } as unknown as Layer;
-        let legendNote = '';
+        // As the caller gave it, with looks named by preset made into blocks as the editor's Look gallery makes them;
+        // editScene checks the whole site before it is written.
+        const expanded = expandLooks({ ...layer } as unknown as Layer, at(site), m.data ?? {});
+        if (expanded.unknown.length) return `There is no look '${expanded.unknown[0]}'${didYouMeanLine(RECIPE_VOCABULARY.looks.map((l) => l.id), expanded.unknown[0]!)} (or it draws another geometry). The looks are in read_doc "schema/recipe" under looks; "auto" picks one for the kind of data.`;
+        const saved = expanded.layer;
+        let legendNote = expanded.used.length ? ` Looks: ${expanded.used.join(', ')}; they follow the table style (table_settings palette).` : '';
         if (saved.legend === undefined) {
           const legend = legendFor(asRecipe(saved, id), at(site), m.data ?? {}, m.palette);
           if (legend?.length) {
             saved.legend = legend;
-            legendNote = ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'}, worked out from the looks and their data.`;
-          } else if ((saved.look ?? []).some((block) => block?.block === 'raster')) legendNote = ' The table works out the legend from the looks while it shows the layer.';
-          else if ((saved.look ?? []).length) legendNote = ' No legend yet: the looks\' data could not be read; save again once the data is in the site, or give legend yourself.';
+            legendNote += ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'}, worked out from the looks and their data.`;
+          } else if ((saved.look ?? []).some((block) => block?.block === 'raster')) legendNote += ' The table works out the legend from the looks while it shows the layer.';
+          else if ((saved.look ?? []).length) legendNote += ' No legend yet: the looks\' data could not be read; save again once the data is in the site, or give legend yourself.';
         }
         m.layers![id] = saved;
         const placed = spotsOf(m, id).length;
@@ -2045,7 +2048,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     {
       title: 'Make a layer from data',
       description:
-        'Make a layer drawn by blocks from the table\'s data with no code, check it and (place, default true) put it on the controller. A layer: draws (data ids from the library, e.g. ["buildings"]), look [{ id, block: points | lines | fill | raster, data: <data id>, props }], optional motion, interaction, controls and card { name, description, icon }. A colour is "@accent", "#rrggbb", { by: <column>, kind: "category" } or { by: <column>, kind: "number", ramp, classes: continuous | equal | quantile, count }; a size { by: <column>, range: [2, 8] } (millimetres on the table; points radius_mm, lines width_mm). Example: { card: { name: "Building use" }, draws: ["buildings"], look: [{ id: "f", block: "fill", data: "buildings", props: { color: { by: "kind", kind: "category" } } }] }. Take columns from get_table part files. The legend is worked out for you. layer null removes it. Full vocabulary: read_doc "schema/recipe".',
+        'Make a layer drawn by blocks from the table\'s data with no code, check it and (place, default true) put it on the controller. A layer: draws (data ids from the library, e.g. ["buildings"]), look [{ id, block: points | lines | fill | raster, data: <data id>, props }], optional motion, interaction, controls and card { name, description, icon }. A colour is "@accent", "#rrggbb", { by: <column>, kind: "category" } or { by: <column>, kind: "number", ramp, classes: continuous | equal | quantile, count }; a size { by: <column>, range: [2, 8] } (table mm; points radius_mm, lines width_mm). Example: { card: { name: "Building use" }, draws: ["buildings"], look: [{ id: "f", block: "fill", data: "buildings", props: { color: { by: "kind", kind: "category" } } }] }. Look preset: <id> or "auto". Take columns from get_table part files. The legend is worked out for you. layer null removes it. Full vocabulary: read_doc "schema/recipe".',
       inputSchema: {
         site: SITE,
         id: z.string().describe('Lowercase letters, digits and dashes'),

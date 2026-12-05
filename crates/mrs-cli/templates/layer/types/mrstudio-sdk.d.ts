@@ -143,18 +143,49 @@ declare module "@mrstudio/sdk/palette" {
         slots: Record<PaletteSlot, string>;
         /** Sequential ramps rise in lightness (C2); `diverging` has a lit middle (C6). */
         ramps: Record<string, Ramp>;
+        /** The style's own variants, where they differ from STYLE_DEFAULTS. */
+        variants?: Partial<StyleVariants>;
     }
+    /**
+     * The table style's variants (Design › Table styles): how every look that follows the style is
+     * drawn. Each is a factor on what a look sets, so a look keeps its own proportions. A look changed
+     * by hand (`own_style`) is drawn exactly as set, and colours that carry meaning (energy classes,
+     * signal in dBm, soil depth) never follow the style: they are ramps and schemes, not slots.
+     */
+    export interface StyleVariants {
+        /** Line widths, point sizes and outlines, 0.5 to 2. */
+        lines: number;
+        /** Glows, 0 (none) to 2. */
+        glow: number;
+        /** How far the map at rest dims while a layer is open, 0 (not at all) to 0.8. */
+        backdrop: number;
+        /** How fast things move: pulses, flows, particles, crowds, rays and draw-in, 0.5 to 2. */
+        pace: number;
+    }
+    export const STYLE_DEFAULTS: StyleVariants;
+    /** The limits of each variant. */
+    export const STYLE_LIMITS: Record<keyof StyleVariants, [number, number]>;
+    /** The steps the editor offers for each variant, in words. */
+    export const STYLE_STEPS: Record<keyof StyleVariants, readonly (readonly [number, string])[]>;
+    /** Ramps that stand for a measured quantity: a look using one keeps it when the table style changes. */
+    export const MEANING_RAMPS: readonly string[];
     /** The built-in sets. `night` is the default. */
     export const PALETTE_SETS: readonly PaletteSet[];
-    /** The palette as site.json has it: a set and the slots this table changes. */
+    /** The table style as site.json has it (`palette`): a set, the slots this table changes and its variants. */
     export interface SitePalette {
         set?: string;
         slots?: Record<string, string>;
+        lines?: number;
+        glow?: number;
+        backdrop?: number;
+        pace?: number;
     }
     export interface ResolvedPalette {
         set: PaletteSet;
         slots: Record<PaletteSlot, string>;
         ramps: Record<string, Ramp>;
+        /** The variants every look that follows the style is drawn with. */
+        style: StyleVariants;
     }
     /** The site's palette with its overrides applied over its set (or `night`). */
     export function resolvePalette(palette?: SitePalette | null): ResolvedPalette;
@@ -986,12 +1017,22 @@ declare module "@mrstudio/sdk/site-types" {
         /** The rail its buttons sit on. Without it, the controller shares the rails out. */
         side?: ButtonSide | null;
     }
-    /** The table's palette: one of the built-in sets the SDK knows (`night` when missing) and
-     * the slots this table overrides, by slot name, as `#rrggbb`. Layers
-     * refer to slots (`@accent`, `@cat3`), so changing the palette recolours them all. */
+    /** The table style (Design › Table styles): one of the built-in sets the SDK knows (`night`
+     * when missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's
+     * variants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so
+     * changing the palette recolours them all; every look that follows the style takes the
+     * variants (`packages/sdk/src/table-style.ts`). */
     export interface Palette {
         set?: string | null;
         slots?: Record<string, string>;
+        /** Line widths, point sizes and outlines, a factor from 0.5 to 2. */
+        lines?: number | null;
+        /** Glows, a factor from 0 (none) to 2. */
+        glow?: number | null;
+        /** How far Base dims while a layer is open, 0 (not at all) to 0.8. */
+        backdrop?: number | null;
+        /** How fast things move, a factor from 0.5 to 2. */
+        pace?: number | null;
     }
     /** One outside service (#278). Exactly one of `run` and `url`. Contract in docs/contracts/site.md. */
     export interface Service {
@@ -2466,10 +2507,14 @@ declare module "@mrstudio/sdk/types" {
             quality?: DisplayQuality;
             sounds?: number;
         } | null;
-        /** The table's palette (#93): a built-in set and the slots it changes. Resolve with `resolvePalette`. */
+        /** The table style (#93, Design › Table styles): a built-in set, the slots it changes and its variants. Resolve with `resolvePalette`. */
         palette?: {
             set?: string;
             slots?: Record<string, string>;
+            lines?: number;
+            glow?: number;
+            backdrop?: number;
+            pace?: number;
         } | null;
         /** The 3D model of the site (`scene.mesh`, docs/contracts/site.md), and whether footprints are raised beside it. */
         mesh?: SiteMesh;
@@ -7573,6 +7618,162 @@ declare module "@mrstudio/sdk/recipe" {
         rows: readonly LegendItem[];
     }[]): LegendItem[];
 }
+declare module "@mrstudio/sdk/table-style" {
+    import type { StyleVariants } from "@mrstudio/sdk/palette";
+    import type { Paint } from "@mrstudio/sdk/recipe-scales";
+    import type { RecipeBlock } from "@mrstudio/sdk/types";
+    type StyleProps = Record<string, any>;
+    /** Whether a look follows the table style: every look does until it is changed by hand. */
+    export function followsStyle(block: Pick<RecipeBlock, 'props'>): boolean;
+    /** The style props of a look (Look tab): changing one by hand stops the look following the table style. */
+    export const STYLED_PROPS: readonly string[];
+    /**
+     * A look block as the table style draws it. The block itself is not changed; a look changed by
+     * hand, or a style with every variant at 1, gives the block back as it is.
+     */
+    export function styleLook(block: RecipeBlock, style: StyleVariants | undefined): RecipeBlock;
+    /** Motion props as the table style's pace draws them: faster or slower, never different. */
+    export function styleMotion(block: string, props: StyleProps, style: StyleVariants | undefined): StyleProps;
+    /**
+     * Whether a colour carries meaning of its own: a category scheme (energy classes A to G) or a
+     * ramp that stands for a quantity (signal, soil depth, a change around a middle). The editor says
+     * such a scale stays as it is when the table style changes.
+     */
+    export function carriesMeaning(paint: Paint | undefined): boolean;
+}
+declare module "@mrstudio/sdk/look-presets" {
+    import type { GeometryKind } from "@mrstudio/sdk/recipe";
+    type PresetProps = Record<string, any>;
+    /** A column of the data, as `profileColumns` gives it. */
+    export interface LookColumn {
+        name: string;
+        kind: 'number' | 'category';
+    }
+    /** The kinds of data a look is written for. `any` fits every dataset of its geometry. */
+    export const DATA_KINDS: {
+        readonly any: {
+            readonly label: "Any data";
+            readonly family: "Any data";
+        };
+        readonly streets: {
+            readonly label: "Streets and roads";
+            readonly family: "City";
+        };
+        readonly routes: {
+            readonly label: "Routes and flows";
+            readonly family: "City";
+        };
+        readonly buildings: {
+            readonly label: "Buildings";
+            readonly family: "City";
+        };
+        readonly green: {
+            readonly label: "Trees and green";
+            readonly family: "City";
+        };
+        readonly water: {
+            readonly label: "Water";
+            readonly family: "City";
+        };
+        readonly places: {
+            readonly label: "Places";
+            readonly family: "City";
+        };
+        readonly zones: {
+            readonly label: "Zones and plans";
+            readonly family: "City";
+        };
+        readonly signal: {
+            readonly label: "Signal strength";
+            readonly family: "Waves and radio";
+        };
+        readonly 'signal-change': {
+            readonly label: "Change in coverage";
+            readonly family: "Waves and radio";
+        };
+        readonly antennas: {
+            readonly label: "Antennas and sources";
+            readonly family: "Waves and radio";
+        };
+        readonly 'soil-depth': {
+            readonly label: "Soil depth";
+            readonly family: "Underground";
+        };
+        readonly geology: {
+            readonly label: "Geology units";
+            readonly family: "Underground";
+        };
+        readonly faults: {
+            readonly label: "Faults and fractures";
+            readonly family: "Underground";
+        };
+        readonly wells: {
+            readonly label: "Wells and boreholes";
+            readonly family: "Underground";
+        };
+        readonly groundwater: {
+            readonly label: "Groundwater";
+            readonly family: "Underground";
+        };
+        readonly measure: {
+            readonly label: "Measured values";
+            readonly family: "Any data";
+        };
+    };
+    export type DataKind = keyof typeof DATA_KINDS;
+    /** One look of the gallery. */
+    export interface LookPreset {
+        id: string;
+        name: string;
+        /** The geometry it draws. */
+        block: GeometryKind;
+        /** The kinds of data it is written for; `any` fits all of its geometry. */
+        fits: readonly DataKind[];
+        /** One line on what it shows, for the gallery's tooltip and the MCP server. */
+        about: string;
+        props: PresetProps;
+        motion?: {
+            block: string;
+            props: PresetProps;
+        };
+        /** Props worked out from the data's columns: the column to colour or point by. */
+        adapt?: (columns: readonly LookColumn[]) => PresetProps;
+    }
+    export const LOOK_PRESETS: readonly LookPreset[];
+    /** The look named `id`, if there is one. */
+    export function lookPreset(id: string | null | undefined): LookPreset | undefined;
+    /** The looks for a geometry, those written for `kind` first, then the ones that fit any data. */
+    export function looksFor(block: GeometryKind, kind?: DataKind): {
+        fits: LookPreset[];
+        more: LookPreset[];
+    };
+    /** The props (and motion) a look gives a look block, worked out for the data's columns. */
+    export function presetProps(preset: LookPreset, columns?: readonly LookColumn[]): {
+        props: PresetProps;
+        motion?: {
+            block: string;
+            props: PresetProps;
+        };
+    };
+    /** What can be read about a dataset to guess what it is. */
+    export interface DataClues {
+        /** The dataset's name, its file name or its title, in any language. */
+        name?: string;
+        block: GeometryKind;
+        columns?: readonly LookColumn[];
+        /** A raster's unit, when it says. */
+        unit?: string;
+        /** A raster's values, low and high. */
+        range?: [number, number];
+    }
+    /**
+     * The kind of data a dataset most likely is, from its name, columns and unit. A guess: the
+     * gallery always offers every look of the geometry, and `any` when nothing fits.
+     */
+    export function guessDataKind(clues: DataClues): DataKind;
+    /** The look a new layer starts with: the first written for its kind of data, else the first for its geometry. */
+    export function startingLook(clues: DataClues): LookPreset;
+}
 declare module "@mrstudio/sdk/recipe-layer" {
     import type { Recipe } from "@mrstudio/sdk/types";
     import type * as SiteModel from "@mrstudio/sdk/site-types";
@@ -8202,6 +8403,8 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/projector";
     export * from "@mrstudio/sdk/blocks/index";
     export * from "@mrstudio/sdk/palette";
+    export * from "@mrstudio/sdk/table-style";
+    export * from "@mrstudio/sdk/look-presets";
     export * from "@mrstudio/sdk/recipe";
     export * from "@mrstudio/sdk/recipe-layer";
     export * from "@mrstudio/sdk/raster-look";

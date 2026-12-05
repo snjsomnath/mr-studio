@@ -11,6 +11,9 @@ import { PLACE_MOTION_IDS } from '../../sdk/src/place-motions.ts';
 import { EVENT_TIME_DEFAULTS } from '../../sdk/src/event-time.ts';
 import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe.ts';
 import { EXPRESSION_OPERATORS } from '../../sdk/src/expression.ts';
+import { DATA_KINDS, LOOK_PRESETS, guessDataKind, lookPreset, presetProps } from '../../sdk/src/look-presets.ts';
+import type { GeometryKind } from '../../sdk/src/recipe.ts';
+import { profileColumns } from '../../sdk/src/recipe-scales.ts';
 import { readShapes, type GeoJsonCollection } from '../../sdk/src/blocks/sources.ts';
 import type { TableFrame } from '../../sdk/src/blocks/geo.ts';
 import type { LegendItem, RecipeBlock as SdkRecipeBlock } from '../../sdk/src/types.ts';
@@ -60,7 +63,10 @@ export function asRecipe(layer: Layer, id: string): Recipe {
 /** The recipe vocabulary, for the schema resource and for messages. */
 export const RECIPE_VOCABULARY = {
   // `columns` and `where` are a look's own worked-out columns and filter, as expressions (#669).
-  look: Object.fromEntries(Object.entries(LOOK_DEFAULTS).map(([k, v]) => [k, [...Object.keys(v), 'legend', 'columns', 'where']])) as Record<Look, string[]>,
+  // `preset` names the look of the gallery it started from; `own_style` stops it following the table style.
+  look: Object.fromEntries(Object.entries(LOOK_DEFAULTS).map(([k, v]) => [k, [...Object.keys(v), 'legend', 'columns', 'where', 'preset', 'own_style']])) as Record<Look, string[]>,
+  /** The looks by kind of data (Format › Look's gallery): `{ preset: "<id>" }` on a look block starts it from one. */
+  looks: LOOK_PRESETS.map((p) => ({ id: p.id, name: p.name, block: p.block, for: p.fits.map((k) => DATA_KINDS[k].label), about: p.about, ...(p.motion ? { motion: p.motion.block } : {}) })),
   /** Safe expressions (#669): each operator with one line on what it does. */
   expression_operators: EXPRESSION_OPERATORS,
   // A timeline over things that start and end also takes the event time settings (#828).
@@ -68,6 +74,8 @@ export const RECIPE_VOCABULARY = {
   motions_for: MOTIONS_FOR as Record<Look, string[]>,
   place_motions: [...PLACE_MOTION_IDS],
   palette_slots: [...PALETTE_SLOTS],
+  /** The table styles (table_settings palette.set), each with its own lines, glow, backdrop and pace. */
+  table_styles: PALETTE_SETS.map((set) => ({ id: set.id, name: set.name, about: set.description })),
   ramps: RAMPS,
   classes: ['continuous', 'equal', 'quantile', 'natural'],
   point_shapes: [...POINT_SHAPES],
@@ -328,3 +336,48 @@ export function checkRecipeData(recipe: Recipe, at: string, dir: string, siteDat
   return issues;
 }
 
+
+
+/**
+ * Looks named by `preset` (the editor's Look gallery, look-presets.ts) made into blocks, as the
+ * editor makes them: the look's props under the caller's own, its motion when the look has none,
+ * and the column it colours or points by taken from the data. `preset: "auto"` picks the first
+ * look for the kind of data the dataset seems to be. Unknown names are left for checkRecipe.
+ */
+export function expandLooks(layer: Layer, dir: string, siteData: Record<string, unknown> = {}): { layer: Layer; used: string[]; unknown: string[] } {
+  const used: string[] = [];
+  const unknown: string[] = [];
+  const look = (layer.look ?? []).map((raw) => {
+    const block = raw as unknown as { id?: string; block?: string; data?: string; preset?: string; props?: Record<string, unknown> };
+    if (typeof block?.preset !== 'string') return raw;
+    const { preset: name, ...rest } = block;
+    const rows = rowsOf(dir, siteData, block.data);
+    const columns = rows ? profileColumns(rows).map((c) => ({ name: c.name, kind: c.kind })) : [];
+    let preset = lookPreset(name);
+    if (name === 'auto') {
+      const geometry = (block.block ?? 'points') as GeometryKind;
+      const kind = guessDataKind({ name: `${block.data ?? ''} ${fileOf(siteData[block.data ?? '']) ?? ''}`, block: geometry, columns });
+      preset = LOOK_PRESETS.find((p) => p.block === geometry && p.fits.includes(kind)) ?? LOOK_PRESETS.find((p) => p.block === geometry);
+    }
+    if (!preset || (block.block && block.block !== preset.block)) {
+      unknown.push(name);
+      return raw;
+    }
+    used.push(preset.id);
+    const made = presetProps(preset, columns);
+    const id = block.id ?? 'look';
+    if (made.motion && !(layer.motion ?? []).some((m) => (m as { on?: string }).on === id)) {
+      layer = { ...layer, motion: [...(layer.motion ?? []), { id: `${id}-${made.motion.block}`, block: made.motion.block, on: id, props: made.motion.props } as never] };
+    }
+    return { ...rest, id, block: preset.block, props: { ...made.props, ...(block.props ?? {}) } } as never;
+  });
+  return { layer: { ...layer, look }, used, unknown };
+}
+
+/** The rows of the vector data a look draws, when the file can be read. */
+function rowsOf(dir: string, siteData: Record<string, unknown>, data: string | undefined): Record<string, unknown>[] | null {
+  const path = data ? fileOf(siteData[data]) : undefined;
+  if (!path || !/\.((geo)?json|csv)$/i.test(path) || !existsSync(join(dir, path))) return null;
+  const geo = readGeo(join(dir, path));
+  return geo ? geo.features.map((f) => (f.properties ?? {}) as Record<string, unknown>) : null;
+}

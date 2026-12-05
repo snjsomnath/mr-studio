@@ -1,4 +1,4 @@
-import { EngineClient, VoiceBed, knownNeeds, clockControl, entityChanges, entityValues, hearsSound, layerRandom, onDataProblem, revealComplement, serviceClient, stepTransition, transitionGain } from '@mrstudio/sdk';
+import { EngineClient, VoiceBed, resolvePalette, knownNeeds, clockControl, entityChanges, entityValues, hearsSound, layerRandom, onDataProblem, revealComplement, serviceClient, stepTransition, transitionGain } from '@mrstudio/sdk';
 import type { LayerView, RevealShape } from '@mrstudio/sdk';
 import type { Connection, DataProblem, EntityChange, EntitySet, GroupState, LayerHealth, LayerManifest, LayerModule, LayerPlayHead, LayerState, PanelContext, Sender, StepTransitionKind, TableContext, TableHandlers, TablePlayHead, ToolInput } from '@mrstudio/sdk';
 
@@ -295,6 +295,8 @@ export class LayerManager {
       view.dropSlot(id);
     });
     store.onScene((scene) => view.setOrder(scene));
+    // The table style changed (palette.changed): Base dims by its new backdrop.
+    store.onCatalog((changed) => changed === '' && store.state.scene.forEach((id) => this.applyIntensity(id)));
     for (const id of store.state.scene) this.sync(id, store.layer(id), undefined);
     connection.on('layer.action', (p: { layer: string; action: string; participant?: Sender; words?: string }) =>
       this.running.get(p.layer)?.handlers.action?.(p.action, p.participant, p.words),
@@ -380,7 +382,18 @@ export class LayerManager {
   private applyIntensity(id: string): void {
     const state = this.store.state.layers[id];
     const opacity = state?.place?.opacity ?? 1;
-    this.view.setIntensity(id, (state?.intensity ?? 1) * opacity * (this.gains.get(id) ?? 1));
+    this.view.setIntensity(id, (state?.intensity ?? 1) * opacity * (this.gains.get(id) ?? 1) * this.backdrop(id));
+  }
+
+  /**
+   * The table style's backdrop (Design › Table styles): Base, which stays under an open layer,
+   * dims by the style's `backdrop` while one is open, so what is open stands out.
+   */
+  private backdrop(id: string): number {
+    if (!this.atRest(id) || this.store.state.layers[id]?.rest !== 'base') return 1;
+    const dim = resolvePalette(this.store.state.site.palette).style.backdrop;
+    if (dim <= 0) return 1;
+    return this.store.state.scene.some((other) => other !== id && this.opensOver(other)) ? 1 - dim : 1;
   }
 
   /** The transition into the slide slideshow `id` shows now (or the default, once it closed). */

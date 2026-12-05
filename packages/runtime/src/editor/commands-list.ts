@@ -67,7 +67,7 @@ export const COMMANDS = {
   'buttons.icons': { label: 'Icons', icon: 'grid', tip: 'Each button is its icon; the name shows when it is pressed', group: 'Design', also: 'button style' },
   'buttons.labelled': { label: 'Icons and names', icon: 'bars', tip: 'Each button shows its icon and its name', group: 'Design', also: 'button style labels' },
   'map.basemap': { label: 'Base map', icon: 'map', tip: 'Select the base map under At rest, to choose its style in the settings on the right', group: 'Design', also: 'style streets satellite' },
-  'map.palette': { label: 'Palette', icon: 'palette', tip: 'The colours every layer drawn from data uses. Change one and the whole table follows.', group: 'Design', also: 'colours colors' },
+  'map.palette': { label: 'Colours', icon: 'palette', tip: 'The table style’s colours one by one: change the accent or a category colour and every look that uses it follows', group: 'Design', also: 'palette colours colors slots accent table style theme' },
   // The table's own settings are its row's tabs in the Format pane: these only pick it there.
   'table.place': { label: 'Place', icon: 'route', tip: 'Pick the table and open its Place tab: its name, where it is, how much ground it covers, its size and time zone', group: 'Design', also: 'name move resize scale tile time zone location where map ground table settings size' },
   'table.room': { label: 'Room', icon: 'ribbon', tip: 'Pick the table and open its Room tab: the side visitors stand at, the ribbons beside the model and the glow around it', group: 'Design', also: 'front visitors side ribbons glow ambient margin blank space table settings' },

@@ -6,8 +6,9 @@
 2. MR Studio shows where each lies against the table and works out what it is from its name. A CSV without positions is kept as a table, for place motions. The data goes into the library; nothing is drawn yet.
 3. To make it a layer, open **Insert › New layer** and pick the dataset under **Show your data**. It starts with a look that fits it, and its settings on the right have four parts: **Data**, **Look** (points, lines, zones, colours by a column), **Motion** (glow, pulses, particles, flows along streets) and **Interaction**.
 4. No data yet? In **New layer**, under **For visitors**, choose the **Test data** **Random points**, **Random places**, **Random lines** or **Random areas**. They are made up on the spot inside the table, with columns to colour and size by, and become datasets of the table (`test-points` and so on) that you can remove later. **Random places** come with a day of activity, flows and links, and start with a place motion, so you can switch through every place motion, cultural gravity included, straight away.
-5. Colours come from the table's **Palette**, so a layer keeps matching the rest. Change the palette and every layer drawn from data follows.
-6. It is saved with the table as you go. A layer placed nowhere stays in the **Library** tab, to be put back on the table.
+5. **Look** opens with the **Look gallery**: looks written for what your data is (streets, buildings, water, signal strength, antennas, soil depth, geology units, faults, wells, groundwater…), worked out from its name and columns, and **More looks** after them. Hover a look to see it on the map at once; nothing changes until you click it.
+6. Every look follows the **table style** (**Design › Table styles**: Night, Ember, Harbour, Quiet or Bold, with **Lines**, **Glow**, **Backdrop**, **Pace** and **Colours** beside it), so the whole table changes together. Change a look's colour, width or glow by hand and it is drawn exactly as you set it; **Follow the table style again** under the gallery brings it back. Colours that mean something, such as energy classes A to G, signal strength or soil depth, keep their own scale whatever the style.
+7. It is saved with the table as you go. A layer placed nowhere stays in the **Library** tab, to be put back on the table.
 
 ![The layer builder](docs/screenshots/161-builder.png)
 

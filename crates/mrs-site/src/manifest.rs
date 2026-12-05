@@ -709,9 +709,11 @@ pub struct RecipeBlock {
     pub props: Map<String, Value>,
 }
 
-/// The table's palette: one of the built-in sets the SDK knows (`night` when missing) and
-/// the slots this table overrides, by slot name, as `#rrggbb`. Layers
-/// refer to slots (`@accent`, `@cat3`), so changing the palette recolours them all.
+/// The table style (Design › Table styles): one of the built-in sets the SDK knows (`night`
+/// when missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's
+/// variants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so
+/// changing the palette recolours them all; every look that follows the style takes the
+/// variants (`packages/sdk/src/table-style.ts`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Palette {
@@ -721,12 +723,42 @@ pub struct Palette {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(extend("propertyNames" = { "pattern": "^[a-z0-9-]{1,40}$" }, "additionalProperties" = { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }))]
     pub slots: BTreeMap<String, String>,
+    /// Line widths, point sizes and outlines, a factor from 0.5 to 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.5, max = 2.0))]
+    pub lines: Option<f64>,
+    /// Glows, a factor from 0 (none) to 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 2.0))]
+    pub glow: Option<f64>,
+    /// How far Base dims while a layer is open, 0 (not at all) to 0.8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 0.8))]
+    pub backdrop: Option<f64>,
+    /// How fast things move, a factor from 0.5 to 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.5, max = 2.0))]
+    pub pace: Option<f64>,
 }
 
 impl Palette {
     /// Whether a value is a colour a slot can hold: `#rrggbb`.
     pub fn is_colour(value: &str) -> bool {
         value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit())
+    }
+
+    /// The variants that lie outside their limits, as `(name, low, high)`.
+    pub fn variant_problems(&self) -> Vec<(&'static str, f64, f64)> {
+        [
+            ("lines", self.lines, 0.5, 2.0),
+            ("glow", self.glow, 0.0, 2.0),
+            ("backdrop", self.backdrop, 0.0, 0.8),
+            ("pace", self.pace, 0.5, 2.0),
+        ]
+        .into_iter()
+        .filter(|(_, value, lo, hi)| value.is_some_and(|v| !(v.is_finite() && v >= *lo && v <= *hi)))
+        .map(|(name, _, lo, hi)| (name, lo, hi))
+        .collect()
     }
 }
 
