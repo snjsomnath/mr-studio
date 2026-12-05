@@ -1,0 +1,686 @@
+//! Editing the things of a table (docs/authoring-model.md, "The verbs"): each function is one
+//! command of the editor and the MCP, one undo, applied to `site.json` format 4 as data. The host
+//! checks the result with the rest of the site and saves it; nothing here touches a file.
+//!
+//! A place is named by `At`: the controller's list (`top`), Base, At rest or a group, and the
+//! position in it. Everything is referenced by id, so moving an item moves its id, reusing it
+//! puts its id in a second place, and making it separate copies it under a new id.
+
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use super::{Card, Group, GroupKind, Layer, Member, Place, TopItem};
+use crate::{is_instance_id, ButtonSide, SiteManifest};
+
+/// The list a place is in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Slot {
+    Top,
+    Base,
+    AtRest,
+    Group(String),
+}
+
+/// A place: a list and the position in it. Without `index`, the end of the list (for adding),
+/// or the first place that holds the item (for naming one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct At {
+    pub slot: Slot,
+    pub index: Option<usize>,
+}
+
+impl<'de> Deserialize<'de> for At {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Raw {
+            r#in: String,
+            #[serde(default)]
+            index: Option<usize>,
+        }
+        let raw = Raw::deserialize(d)?;
+        let slot = match raw.r#in.as_str() {
+            "top" => Slot::Top,
+            "base" => Slot::Base,
+            "at_rest" => Slot::AtRest,
+            group => Slot::Group(group.to_string()),
+        };
+        Ok(At { slot, index: raw.index })
+    }
+}
+
+impl At {
+    pub fn new(slot: Slot) -> Self {
+        Self { slot, index: None }
+    }
+
+    fn name(&self) -> String {
+        match &self.slot {
+            Slot::Top => "the controller's list".into(),
+            Slot::Base => "Base".into(),
+            Slot::AtRest => "At rest".into(),
+            Slot::Group(id) => format!("'{id}'"),
+        }
+    }
+}
+
+type Done = Result<String, String>;
+
+/// The refs of a list, in order.
+fn refs(m: &SiteManifest, slot: &Slot) -> Result<Vec<String>, String> {
+    Ok(match slot {
+        Slot::Top => m.top.iter().map(|t| t.r#ref.clone()).collect(),
+        Slot::Base => m.base.iter().map(|t| t.r#ref.clone()).collect(),
+        Slot::AtRest => m.at_rest.iter().map(|t| t.r#ref.clone()).collect(),
+        Slot::Group(id) => {
+            m.groups.get(id).ok_or_else(|| format!("there is no group '{id}'"))?.members.iter().map(|t| t.r#ref.clone()).collect()
+        }
+    })
+}
+
+/// Where `r` sits in `at`'s list: `at.index` if it names `r`, else the first place holding it.
+fn find(m: &SiteManifest, at: &At, r: &str) -> Result<usize, String> {
+    let list = refs(m, &at.slot)?;
+    match at.index {
+        Some(i) if list.get(i).is_some_and(|x| x == r) => Ok(i),
+        Some(i) => Err(format!("place {i} of {} does not hold '{r}'", at.name())),
+        None => list.iter().position(|x| x == r).ok_or_else(|| format!("{} does not hold '{r}'", at.name())),
+    }
+}
+
+/// Takes the entry at `index` out of a list, with its place.
+fn take(m: &mut SiteManifest, slot: &Slot, index: usize) -> Result<Entry, String> {
+    let gone = || format!("place {index} is empty");
+    Ok(match slot {
+        Slot::Top => (index < m.top.len()).then(|| Entry::Top(m.top.remove(index))).ok_or_else(gone)?,
+        Slot::Base => (index < m.base.len()).then(|| Entry::Member(m.base.remove(index))).ok_or_else(gone)?,
+        Slot::AtRest => (index < m.at_rest.len()).then(|| Entry::Member(m.at_rest.remove(index))).ok_or_else(gone)?,
+        Slot::Group(id) => {
+            let members = &mut m.groups.get_mut(id).ok_or_else(|| format!("there is no group '{id}'"))?.members;
+            (index < members.len()).then(|| Entry::Member(members.remove(index))).ok_or_else(gone)?
+        }
+    })
+}
+
+/// Puts an entry into a list at `index` (the end without one). A top entry keeps its labels
+/// only when it goes back to the top; a member keeps its place only inside groups and lists.
+fn put(m: &mut SiteManifest, slot: &Slot, index: Option<usize>, entry: Entry) -> Result<(), String> {
+    match slot {
+        Slot::Top => {
+            let item = match entry {
+                Entry::Top(item) => item,
+                Entry::Member(member) => TopItem::new(member.r#ref),
+            };
+            let at = index.unwrap_or(m.top.len()).min(m.top.len());
+            m.top.insert(at, item);
+        }
+        Slot::Base | Slot::AtRest | Slot::Group(_) => {
+            let member = match entry {
+                Entry::Member(member) => member,
+                Entry::Top(item) => Member::new(item.r#ref),
+            };
+            let list = match slot {
+                Slot::Base => &mut m.base,
+                Slot::AtRest => &mut m.at_rest,
+                Slot::Group(id) => &mut m.groups.get_mut(id).ok_or_else(|| format!("there is no group '{id}'"))?.members,
+                Slot::Top => unreachable!(),
+            };
+            let at = index.unwrap_or(list.len()).min(list.len());
+            list.insert(at, member);
+        }
+    }
+    Ok(())
+}
+
+enum Entry {
+    Top(TopItem),
+    Member(Member),
+}
+
+/// Every place an item sits, as `At` with an index.
+pub fn places(m: &SiteManifest, r: &str) -> Vec<At> {
+    let mut out = Vec::new();
+    let mut slots = vec![Slot::Top, Slot::Base, Slot::AtRest];
+    slots.extend(m.groups.keys().map(|id| Slot::Group(id.clone())));
+    for slot in slots {
+        for (i, x) in refs(m, &slot).unwrap_or_default().iter().enumerate() {
+            if x == r {
+                out.push(At { slot: slot.clone(), index: Some(i) });
+            }
+        }
+    }
+    out
+}
+
+/// A free id from `wanted`: itself, else `wanted-2`, `-3`…
+pub fn free_id(m: &SiteManifest, wanted: &str) -> String {
+    let base: String = wanted.chars().take(36).collect();
+    let taken = |id: &str| m.layers.contains_key(id) || m.groups.contains_key(id);
+    if !taken(wanted) {
+        return wanted.to_string();
+    }
+    (2..).map(|n| format!("{base}-{n}")).find(|id| !taken(id)).expect("ids run out never")
+}
+
+fn name_of(m: &SiteManifest, r: &str) -> String {
+    let card = m.layers.get(r).map(|l| &l.card).or_else(|| m.groups.get(r).map(|g| &g.card));
+    card.and_then(|c| c.name.clone()).unwrap_or_else(|| r.to_string())
+}
+
+/// Merges a JSON patch into `value`: objects merge key by key, `null` removes a key, anything else replaces.
+fn merge(value: &mut Value, patch: &Value) {
+    match (value, patch) {
+        (Value::Object(into), Value::Object(from)) => {
+            for (k, v) in from {
+                if v.is_null() {
+                    into.remove(k);
+                } else {
+                    merge(into.entry(k.clone()).or_insert(Value::Null), v);
+                }
+            }
+        }
+        (slot, v) => *slot = v.clone(),
+    }
+}
+
+fn patched<T: serde::Serialize + serde::de::DeserializeOwned>(value: &T, patch: &Value, what: &str) -> Result<T, String> {
+    let mut json = serde_json::to_value(value).map_err(|e| e.to_string())?;
+    merge(&mut json, patch);
+    serde_json::from_value(json).map_err(|e| format!("{what}: {e}"))
+}
+
+/// `layer.create`: adds a layer to the library and, with `at`, places it there.
+pub fn layer_create(
+    m: &mut SiteManifest,
+    id: Option<&str>,
+    layer: Layer,
+    at: Option<At>,
+    place: Place,
+) -> Result<(String, String), String> {
+    let wanted = id
+        .map(str::to_string)
+        .or_else(|| layer.package.clone().map(|p| p.trim_start_matches("./layers/").to_string()))
+        .unwrap_or_else(|| "layer".into());
+    if id.is_some() && (m.layers.contains_key(&wanted) || m.groups.contains_key(&wanted)) {
+        return Err(format!("'{wanted}' is taken"));
+    }
+    if !is_instance_id(&wanted) && id.is_some() {
+        return Err("an id is lowercase letters, digits and dashes, up to 40".into());
+    }
+    let id = free_id(m, &wanted.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-').collect::<String>());
+    let name = layer.card.name.clone().unwrap_or_else(|| id.clone());
+    m.layers.insert(id.clone(), layer);
+    if let Some(at) = at {
+        put(m, &at.slot, at.index, Entry::Member(Member { r#ref: id.clone(), place }))?;
+    }
+    Ok((id, format!("Added {name}")))
+}
+
+/// `layer.update`: merges a partial layer into it.
+pub fn layer_update(m: &mut SiteManifest, id: &str, patch: &Value) -> Done {
+    let layer = m.layers.get(id).ok_or_else(|| format!("there is no layer '{id}'"))?;
+    if !patch.is_object() {
+        return Err("patch is part of a layer, such as { \"settings\": { \"hour\": 9 } }".into());
+    }
+    let next: Layer = patched(layer, patch, &format!("layer '{id}'"))?;
+    let keys: Vec<&str> = patch.as_object().map(|o| o.keys().map(String::as_str).collect()).unwrap_or_default();
+    m.layers.insert(id.to_string(), next);
+    Ok(format!("Changed {} of {}", keys.join(", "), name_of(m, id)))
+}
+
+/// `layer.remove`: takes it out of the library and every place. Refused while it is used in
+/// more than one place, unless `everywhere`.
+pub fn layer_remove(m: &mut SiteManifest, id: &str, everywhere: bool) -> Done {
+    if !m.layers.contains_key(id) {
+        return Err(format!("there is no layer '{id}'"));
+    }
+    let name = name_of(m, id);
+    let at = places(m, id);
+    if at.len() > 1 && !everywhere {
+        let list: Vec<String> = at.iter().map(At::name).collect();
+        return Err(format!(
+            "{name} is used in {} places ({}); remove it everywhere, or take it out of one place",
+            at.len(),
+            list.join(", ")
+        ));
+    }
+    remove_ref(m, id);
+    m.layers.remove(id);
+    Ok(format!("Removed {name}"))
+}
+
+fn remove_ref(m: &mut SiteManifest, r: &str) {
+    m.top.retain(|t| t.r#ref != r);
+    m.base.retain(|t| t.r#ref != r);
+    m.at_rest.retain(|t| t.r#ref != r);
+    for group in m.groups.values_mut() {
+        group.members.retain(|t| t.r#ref != r);
+    }
+}
+
+/// `group.make`: a group of `members`. They leave their places (their first place in `at`'s
+/// list, or anywhere outside groups when `at` is absent), and the group takes the first one's place.
+pub fn group_make(
+    m: &mut SiteManifest,
+    kind: GroupKind,
+    members: &[String],
+    id: Option<&str>,
+    at: Option<At>,
+    card: Card,
+    settings: Map<String, Value>,
+) -> Result<(String, String), String> {
+    if members.is_empty() {
+        return Err("a group needs members".into());
+    }
+    for r in members {
+        if !m.layers.contains_key(r) && !m.groups.contains_key(r) {
+            return Err(format!("'{r}' is neither a layer nor a group"));
+        }
+    }
+    let (fewest, most) = kind.members();
+    if members.len() < fewest.max(1) || members.len() > most {
+        return Err(match kind {
+            GroupKind::Reveal => "a reveal holds one or two members".into(),
+            GroupKind::Slideshow => "a slideshow holds two or more members".into(),
+            GroupKind::Set => "a set needs a main layer".into(),
+        });
+    }
+    let wanted = id.map(str::to_string).unwrap_or_else(|| match kind {
+        GroupKind::Set => format!("{}-set", members[0]),
+        GroupKind::Reveal => format!("{}-reveal", members[0]),
+        GroupKind::Slideshow => "slideshow".into(),
+    });
+    if id.is_some() && (m.layers.contains_key(&wanted) || m.groups.contains_key(&wanted)) {
+        return Err(format!("'{wanted}' is taken"));
+    }
+    let gid = free_id(m, &wanted);
+    // Where the group goes: the first member's place in the list named, else its first place outside groups.
+    let slot = at.as_ref().map(|a| a.slot.clone());
+    let mut taken_places: Vec<Member> = Vec::new();
+    let mut first: Option<(Slot, usize, Option<TopItem>)> = None;
+    for r in members {
+        let found = places(m, r).into_iter().find(|p| match &slot {
+            Some(s) => &p.slot == s,
+            None => !matches!(p.slot, Slot::Group(_)),
+        });
+        let mut place = Place::default();
+        if let Some(p) = found {
+            let index = p.index.expect("places have indices");
+            let entry = take(m, &p.slot, index)?;
+            if let Entry::Member(member) = &entry {
+                place = member.place.clone();
+            }
+            if first.is_none() {
+                let top = match entry {
+                    Entry::Top(item) => Some(item),
+                    Entry::Member(_) => None,
+                };
+                first = Some((p.slot.clone(), index, top));
+            } else if let Some((s, i, _)) = &mut first {
+                // A member taken before the first one's place moves it up.
+                if *s == p.slot && index < *i {
+                    *i -= 1;
+                }
+            }
+        }
+        taken_places.push(Member { r#ref: r.clone(), place });
+    }
+    let name = card.name.clone().unwrap_or_else(|| name_of(m, &members[0]));
+    m.groups.insert(gid.clone(), Group { kind, members: taken_places, settings, card });
+    match (at, first) {
+        (Some(at), _) if at.index.is_some() => put(m, &at.slot, at.index, Entry::Member(Member::new(gid.clone())))?,
+        (_, Some((slot, index, top))) => {
+            let entry = match top {
+                Some(item) => Entry::Top(TopItem { r#ref: gid.clone(), ..item }),
+                None => Entry::Member(Member::new(gid.clone())),
+            };
+            put(m, &slot, Some(index), entry)?;
+        }
+        (Some(at), None) => put(m, &at.slot, None, Entry::Member(Member::new(gid.clone())))?,
+        (None, None) => put(m, &Slot::Top, None, Entry::Member(Member::new(gid.clone())))?,
+    }
+    let what = match kind {
+        GroupKind::Set => "a layer set",
+        GroupKind::Reveal => "a reveal",
+        GroupKind::Slideshow => "a slideshow",
+    };
+    Ok((gid, format!("Made {what} of {name}")))
+}
+
+/// `group.update`: the group's own settings and card, merged.
+pub fn group_update(m: &mut SiteManifest, id: &str, settings: Option<&Value>, card: Option<&Value>) -> Done {
+    let group = m.groups.get(id).ok_or_else(|| format!("there is no group '{id}'"))?;
+    let mut next = group.clone();
+    if let Some(patch) = settings {
+        let mut value = Value::Object(next.settings);
+        merge(&mut value, patch);
+        let Value::Object(map) = value else { return Err("settings is an object".into()) };
+        next.settings = map;
+    }
+    if let Some(patch) = card {
+        next.card = patched(&next.card, patch, &format!("group '{id}', card"))?;
+    }
+    m.groups.insert(id.to_string(), next);
+    Ok(format!("Changed {}", name_of(m, id)))
+}
+
+/// `group.convert`: Change to…, keeping the members. A set keeps layers only; settings of the old
+/// kind go.
+pub fn group_convert(m: &mut SiteManifest, id: &str, kind: GroupKind) -> Done {
+    let group = m.groups.get(id).ok_or_else(|| format!("there is no group '{id}'"))?;
+    let (fewest, most) = kind.members();
+    let n = group.members.len();
+    if n < fewest || n > most {
+        return Err(format!(
+            "{} has {n} members; {}",
+            name_of(m, id),
+            match kind {
+                GroupKind::Reveal => "a reveal holds one or two",
+                GroupKind::Slideshow => "a slideshow holds two or more",
+                GroupKind::Set => "a set needs at least one",
+            }
+        ));
+    }
+    if kind == GroupKind::Set && group.members.iter().any(|x| m.groups.contains_key(&x.r#ref)) {
+        return Err("a set holds layers only; ungroup the groups inside it first".into());
+    }
+    let group = m.groups.get_mut(id).expect("checked");
+    if group.kind != kind {
+        group.kind = kind;
+        group.settings.clear();
+    }
+    Ok(format!(
+        "Changed {} to a {}",
+        name_of(m, id),
+        match kind {
+            GroupKind::Set => "layer set",
+            GroupKind::Reveal => "reveal",
+            GroupKind::Slideshow => "slideshow",
+        }
+    ))
+}
+
+/// `group.ungroup`: the members take the group's places, in order, and the group goes.
+pub fn group_ungroup(m: &mut SiteManifest, id: &str) -> Done {
+    let group = m.groups.get(id).cloned().ok_or_else(|| format!("there is no group '{id}'"))?;
+    let name = name_of(m, id);
+    for at in places(m, id).into_iter().rev() {
+        let index = at.index.expect("places have indices");
+        let entry = take(m, &at.slot, index)?;
+        for (n, member) in group.members.iter().enumerate() {
+            let entry = match (&entry, &at.slot) {
+                (Entry::Top(item), Slot::Top) => Entry::Top(TopItem { r#ref: member.r#ref.clone(), ..item.clone() }),
+                _ => Entry::Member(Member::new(member.r#ref.clone())),
+            };
+            // Top lists an item once: one already there stays where it is.
+            if at.slot == Slot::Top && m.top.iter().any(|t| t.r#ref == member.r#ref) {
+                continue;
+            }
+            put(m, &at.slot, Some(index + n), entry)?;
+        }
+    }
+    m.groups.remove(id);
+    Ok(format!("Ungrouped {name}"))
+}
+
+/// `group.move`: moves an item from one place to another (a drag), or with `reuse` places it in
+/// `to` as well (an Alt-drag). Inside the same list it reorders.
+pub fn group_move(m: &mut SiteManifest, r: &str, from: Option<&At>, to: &At, reuse: bool) -> Done {
+    if !m.layers.contains_key(r) && !m.groups.contains_key(r) {
+        return Err(format!("'{r}' is neither a layer nor a group"));
+    }
+    let name = name_of(m, r);
+    if let Slot::Group(g) = &to.slot {
+        if g == r || contains(m, r, g) {
+            return Err(format!("{name} cannot go inside itself"));
+        }
+    }
+    if to.slot == Slot::Top && !matches!(from.map(|f| &f.slot), Some(Slot::Top)) && m.top.iter().any(|t| t.r#ref == r) {
+        return Err(format!("{name} is already in the controller's list"));
+    }
+    let entry = match (from, reuse) {
+        (Some(from), false) => {
+            let index = find(m, from, r)?;
+            let entry = take(m, &from.slot, index)?;
+            // Moving down the same list: the gap left closes before the place it goes.
+            let index_to = match to.index {
+                Some(t) if from.slot == to.slot && t > index => Some(t - 1),
+                other => other,
+            };
+            put(m, &to.slot, index_to, entry)?;
+            return Ok(format!("Moved {name} to {}", to.name()));
+        }
+        (Some(from), true) => {
+            find(m, from, r)?;
+            Entry::Member(Member::new(r))
+        }
+        (None, _) => Entry::Member(Member::new(r)),
+    };
+    put(m, &to.slot, to.index, entry)?;
+    Ok(if reuse { format!("Used {name} in {} too", to.name()) } else { format!("Placed {name} in {}", to.name()) })
+}
+
+/// Whether group `outer`'s members include `wanted`, directly or deeper.
+fn contains(m: &SiteManifest, outer: &str, wanted: &str) -> bool {
+    let mut stack = vec![outer.to_string()];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        if let Some(g) = m.groups.get(&id) {
+            for member in &g.members {
+                if member.r#ref == wanted {
+                    return true;
+                }
+                stack.push(member.r#ref.clone());
+            }
+        }
+    }
+    false
+}
+
+/// `group.separate`: Make separate. The item at `at` becomes a copy of its own under a new id;
+/// its other places keep the original. A group's copy shares its members.
+pub fn group_separate(m: &mut SiteManifest, r: &str, at: &At) -> Result<(String, String), String> {
+    let index = find(m, at, r)?;
+    let name = name_of(m, r);
+    let copy = free_id(m, r);
+    if let Some(layer) = m.layers.get(r).cloned() {
+        m.layers.insert(copy.clone(), layer);
+    } else if let Some(group) = m.groups.get(r).cloned() {
+        m.groups.insert(copy.clone(), group);
+    } else {
+        return Err(format!("'{r}' is neither a layer nor a group"));
+    }
+    match &at.slot {
+        Slot::Top => m.top[index].r#ref = copy.clone(),
+        Slot::Base => m.base[index].r#ref = copy.clone(),
+        Slot::AtRest => m.at_rest[index].r#ref = copy.clone(),
+        Slot::Group(g) => m.groups.get_mut(g).expect("found above").members[index].r#ref = copy.clone(),
+    }
+    Ok((copy, format!("Made {name} in {} separate", at.name())))
+}
+
+/// `place.set`: the settings of one place. A member's place is `on`, `opacity`, `volume`,
+/// `seconds`, `transition`, `transition_s`, `then`, `time` and `switchable`; a `top` entry's is
+/// `labels`, `side` and `hidden`.
+pub fn place_set(m: &mut SiteManifest, at: &At, patch: &Value) -> Done {
+    let index = at.index.ok_or("name the place by its index")?;
+    if !patch.is_object() {
+        return Err("patch is an object of the place's settings".into());
+    }
+    match &at.slot {
+        Slot::Top => {
+            let item = m.top.get(index).cloned().ok_or_else(|| format!("place {index} of the controller's list is empty"))?;
+            let next: TopItem = patched(&item, patch, "the controller's list")?;
+            if next.r#ref != item.r#ref {
+                return Err("a place's settings never change what it shows".into());
+            }
+            for label in &next.labels {
+                if !m.labels.iter().any(|l| &l.name == label) {
+                    m.labels.push(super::Label { name: label.clone(), side: None });
+                }
+            }
+            let name = name_of(m, &item.r#ref);
+            m.top[index] = next;
+            Ok(format!("Changed where {name} sits on the controller"))
+        }
+        slot => {
+            let list = match slot {
+                Slot::Base => &mut m.base,
+                Slot::AtRest => &mut m.at_rest,
+                Slot::Group(g) => &mut m.groups.get_mut(g).ok_or_else(|| format!("there is no group '{g}'"))?.members,
+                Slot::Top => unreachable!(),
+            };
+            let member = list.get(index).cloned().ok_or_else(|| format!("place {index} of {} is empty", at.name()))?;
+            let place: Place = patched(&member.place, patch, "place")?;
+            list[index].place = place;
+            let name = name_of(m, &member.r#ref);
+            Ok(format!("Changed {name} in {}", at.name()))
+        }
+    }
+}
+
+/// `label.update`: a label's rail, and with `rename` its name on every item that carries it.
+pub fn label_update(m: &mut SiteManifest, name: &str, side: Option<Option<ButtonSide>>, rename: Option<&str>) -> Done {
+    let at = m.labels.iter().position(|l| l.name == name).ok_or_else(|| format!("there is no label '{name}'"))?;
+    if let Some(side) = side {
+        m.labels[at].side = side;
+    }
+    if let Some(new) = rename {
+        let new = new.trim();
+        if new.is_empty() {
+            return Err("a label needs a name".into());
+        }
+        if new != name && m.labels.iter().any(|l| l.name == new) {
+            return Err(format!("there is a label '{new}' already"));
+        }
+        m.labels[at].name = new.to_string();
+        for item in &mut m.top {
+            for label in &mut item.labels {
+                if label == name {
+                    *label = new.to_string();
+                }
+            }
+        }
+    }
+    Ok(format!("Changed the label {}", rename.unwrap_or(name)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn table() -> SiteManifest {
+        let mut m: SiteManifest = serde_json::from_value(json!({
+            "format": 4, "id": "t", "name": "t", "origin": { "lon": 11.97, "lat": 57.69 }, "extent": { "width_m": 100, "height_m": 60 }, "scene": { "cell_m": 1 },
+            "layers": { "sun": { "package": "sunlight" }, "wind": { "package": "wind" }, "trees": { "package": "trees" }, "map": { "package": "basemap" } },
+            "base": [{ "ref": "map" }],
+            "top": [{ "ref": "sun" }, { "ref": "wind", "labels": ["Simulations"] }, { "ref": "trees" }],
+            "labels": [{ "name": "Simulations", "side": "left" }]
+        }))
+        .unwrap();
+        m.groups.clear();
+        m
+    }
+
+    fn at(slot: &str, index: Option<usize>) -> At {
+        serde_json::from_value(json!({ "in": slot, "index": index })).unwrap()
+    }
+
+    fn top(m: &SiteManifest) -> Vec<&str> {
+        m.top.iter().map(|t| t.r#ref.as_str()).collect()
+    }
+
+    #[test]
+    fn making_a_group_puts_it_where_the_first_member_was() {
+        let mut m = table();
+        let (id, said) =
+            group_make(&mut m, GroupKind::Set, &["wind".into(), "trees".into()], None, None, Card::default(), Map::new()).unwrap();
+        assert_eq!(id, "wind-set");
+        assert_eq!(top(&m), ["sun", "wind-set"]);
+        assert_eq!(m.top[1].labels, ["Simulations"], "the first member's label goes with the place");
+        assert!(said.starts_with("Made a layer set"));
+        // Change to a reveal, then ungroup: back where they were.
+        group_convert(&mut m, &id, GroupKind::Reveal).unwrap();
+        assert_eq!(m.groups[&id].kind, GroupKind::Reveal);
+        group_ungroup(&mut m, &id).unwrap();
+        assert_eq!(top(&m), ["sun", "wind", "trees"]);
+        assert!(m.groups.is_empty());
+    }
+
+    #[test]
+    fn a_group_refuses_counts_its_kind_cannot_hold() {
+        let mut m = table();
+        let three: Vec<String> = ["sun", "wind", "trees"].map(String::from).to_vec();
+        assert!(group_make(&mut m, GroupKind::Reveal, &three, None, None, Card::default(), Map::new()).is_err());
+        assert!(group_make(&mut m, GroupKind::Slideshow, &three[..1], None, None, Card::default(), Map::new()).is_err());
+        let (id, _) = group_make(&mut m, GroupKind::Slideshow, &three, None, None, Card::default(), Map::new()).unwrap();
+        assert!(group_convert(&mut m, &id, GroupKind::Reveal).is_err());
+    }
+
+    #[test]
+    fn moving_reuses_and_never_nests_a_group_in_itself() {
+        let mut m = table();
+        let (show, _) =
+            group_make(&mut m, GroupKind::Slideshow, &["sun".into(), "wind".into()], None, None, Card::default(), Map::new()).unwrap();
+        // Alt-drag trees into the slideshow: it stays on the controller too.
+        group_move(&mut m, "trees", Some(&at("top", None)), &at(&show, Some(0)), true).unwrap();
+        assert_eq!(m.groups[&show].members.iter().map(|x| x.r#ref.as_str()).collect::<Vec<_>>(), ["trees", "sun", "wind"]);
+        assert_eq!(places(&m, "trees").len(), 2);
+        // Removing a reused layer asks first.
+        assert!(layer_remove(&mut m, "trees", false).unwrap_err().contains("2 places"));
+        // Make separate: the slideshow's trees become their own layer.
+        let (copy, _) = group_separate(&mut m, "trees", &at(&show, None)).unwrap();
+        assert_eq!(copy, "trees-2");
+        assert_eq!(places(&m, "trees").len(), 1);
+        // A group cannot go inside itself.
+        assert!(group_move(&mut m, &show, Some(&at("top", None)), &at(&show, None), false).is_err());
+        // Reorder inside a list.
+        group_move(&mut m, "sun", Some(&at(&show, None)), &at(&show, Some(3)), false).unwrap();
+        assert_eq!(m.groups[&show].members.last().unwrap().r#ref, "sun");
+    }
+
+    #[test]
+    fn a_place_holds_only_the_settings_of_the_place() {
+        let mut m = table();
+        let (show, _) =
+            group_make(&mut m, GroupKind::Slideshow, &["sun".into(), "wind".into()], None, None, Card::default(), Map::new()).unwrap();
+        place_set(&mut m, &at(&show, Some(0)), &json!({ "seconds": 12, "time": { "hour": 9 }, "volume": 0.5 })).unwrap();
+        let place = &m.groups[&show].members[0].place;
+        assert_eq!((place.seconds, place.volume, place.time.as_ref().unwrap().hour), (Some(12.0), Some(0.5), Some(9.0)));
+        assert!(place_set(&mut m, &at(&show, Some(0)), &json!({ "hour": 9 })).is_err(), "a layer's settings are not the place's");
+        place_set(&mut m, &at("top", Some(0)), &json!({ "labels": ["Stories"], "hidden": true })).unwrap();
+        assert!(m.labels.iter().any(|l| l.name == "Stories"), "a new label is added to the list");
+        label_update(&mut m, "Stories", Some(Some(ButtonSide::Right)), Some("Tours")).unwrap();
+        assert_eq!(m.top[0].labels, ["Tours"]);
+    }
+
+    #[test]
+    fn layers_are_created_updated_and_removed() {
+        let mut m = table();
+        let (id, _) = layer_create(
+            &mut m,
+            None,
+            Layer { package: Some("stormwater".into()), ..Layer::default() },
+            Some(at("top", Some(0))),
+            Place::default(),
+        )
+        .unwrap();
+        assert_eq!((id.as_str(), m.top[0].r#ref.as_str()), ("stormwater", "stormwater"));
+        layer_update(
+            &mut m,
+            &id,
+            &json!({ "settings": { "rain": 40 }, "sound": { "play": { "file": "data/sounds/rain.mp3" }, "when": "value" } }),
+        )
+        .unwrap();
+        assert_eq!(m.layers[&id].settings["rain"], 40);
+        assert!(m.layers[&id].sound.is_some());
+        layer_update(&mut m, &id, &json!({ "sound": null })).unwrap();
+        assert!(m.layers[&id].sound.is_none(), "null takes it away");
+        layer_remove(&mut m, &id, false).unwrap();
+        assert!(!m.layers.contains_key(&id) && !top(&m).contains(&"stormwater"));
+    }
+}

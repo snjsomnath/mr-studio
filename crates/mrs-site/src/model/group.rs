@@ -66,6 +66,29 @@ pub struct Place {
     /// In a slideshow: what Next does after its own steps, unless the slideshow says otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then: Option<Reveal>,
+    /// How loud its sound plays here, 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
+    /// In a slideshow: the table time it sets as it comes in (a slide at nine in the morning).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<TableTime>,
+    /// In a set: visitors may switch it on and off from their phones.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub switchable: bool,
+}
+
+/// The table's time: its date and hour, which layers with a date or hour clock follow.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TableTime {
+    /// `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}$"))]
+    pub date: Option<String>,
+    /// Hours from midnight in the table's time zone, 0 to 24.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 24.0))]
+    pub hour: Option<f64>,
 }
 
 impl Place {

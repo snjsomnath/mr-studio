@@ -43,10 +43,10 @@ pub struct Table {
     /// in one after another, or the zoom in from the city around it (#446).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intro: Option<Intro>,
-    /// The music the opening plays on the table's speakers (#784): the grand reveal (the default),
-    /// a startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub intro_sound: Option<IntroSound>,
+    /// The table's mix (docs/authoring-model.md, Sound): master volume, the opening's music,
+    /// quiet when idle, and how far At rest sounds duck while something is open.
+    #[serde(default, skip_serializing_if = "TableSound::is_empty")]
+    pub sound: TableSound,
     /// How long the opening lasts (#775): short, normal (the default) or long. The music keeps
     /// time with it, so its big moment still lands as the dark lifts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -64,6 +64,43 @@ pub enum IntroLength {
     Normal,
     /// An 8 s build: for a grand start in front of an audience.
     Long,
+}
+
+/// The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TableSound {
+    /// Master volume of every layer's sound, 0 to 1. Default 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub volume: Option<f64>,
+    /// The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,
+    /// or a sunrise of two chords. Its volume is `display.sounds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro: Option<IntroSound>,
+    /// At rest sounds go silent while the table is idle: since it went home, nobody has opened anything.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet_when_idle: bool,
+    /// How loud At rest sounds stay while something is open, 0 to 1. Default 0.25.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub duck: Option<f64>,
+}
+
+impl TableSound {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// What is wrong with it, in the author's terms.
+    pub fn problem(&self) -> Option<String> {
+        for (name, value) in [("volume", self.volume), ("duck", self.duck)] {
+            if value.is_some_and(|v| !(0.0..=1.0).contains(&v)) {
+                return Some(format!("table.sound.{name} is between 0 and 1"));
+            }
+        }
+        None
+    }
 }
 
 /// The opening's music (present.md, Opening), made live on the table, timed to the build.

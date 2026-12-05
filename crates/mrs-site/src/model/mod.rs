@@ -6,13 +6,14 @@
 
 mod check;
 pub mod data;
+pub mod edit;
 pub mod group;
 pub mod label;
 pub mod layer;
 mod placement;
 
 pub use data::{Data, DataSource, KnownKind};
-pub use group::{Group, GroupKind, Member, Place};
+pub use group::{Group, GroupKind, Member, Place, TableTime};
 pub use label::{Label, TopItem};
-pub use layer::{Card, Layer};
+pub use layer::{Card, Layer, Sound, SoundPlay, SoundWhen};
 pub use placement::*;
