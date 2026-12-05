@@ -28,9 +28,33 @@ impl Hub {
                 if old.package.is_some() {
                     return Err(format!("'{id}' is a layer drawn by its package; give the new layer another id"));
                 }
-                model.layers.insert(id.clone(), mrs_site::model::Layer { settings: old.settings, hide_controls: old.hide_controls, sound: old.sound, covers_map: old.covers_map, ..made });
+                model.layers.insert(
+                    id.clone(),
+                    mrs_site::model::Layer {
+                        settings: old.settings,
+                        hide_controls: old.hide_controls,
+                        sound: old.sound,
+                        covers_map: old.covers_map,
+                        ..made
+                    },
+                );
                 self.saving_later(who, format!("Saved the layer {name}"), Site::changed_keys(&inner.model, &model)?)?;
+                // A file the recipe brought in is a dataset of the table now: surfaces read it by its id.
+                let added: Vec<(String, String)> = model
+                    .data
+                    .iter()
+                    .filter(|(id, d)| d.source == mrs_site::model::DataSource::File && !inner.model.data.contains_key(*id))
+                    .filter_map(|(id, d)| d.path.clone().map(|p| (id.clone(), p)))
+                    .collect();
                 inner.model = model;
+                if !added.is_empty() {
+                    let info = {
+                        let mut info = self.info.write();
+                        info.data.extend(added);
+                        info.clone()
+                    };
+                    self.emit("site.changed", json!({ "site": info }));
+                }
                 let manifest = def.manifest.clone();
                 let mut next = (*catalog).clone();
                 let at = match next.iter().position(|d| d.source == source) {

@@ -365,7 +365,8 @@ impl Hub {
     fn plan_group(&self, inner: &mut Inner, g: usize, now: Instant) {
         let run = &inner.groups[g];
         let Some(step) = run.state.step.as_ref() else { return };
-        let seconds = run.state.places.get(step.index).and_then(|p| p.seconds).filter(|s| s.is_finite() && *s > 0.0).unwrap_or(SLIDE_SECONDS);
+        let seconds =
+            run.state.places.get(step.index).and_then(|p| p.seconds).filter(|s| s.is_finite() && *s > 0.0).unwrap_or(SLIDE_SECONDS);
         let left = step.own.is_some_and(|own| own.index < own.count);
         let wait = if left { OWN_STEP_SECONDS } else { seconds };
         let playing = step.playing;
@@ -415,7 +416,11 @@ impl Hub {
             let mut params = catalog[instance.def].defaults();
             params.extend(catalog[instance.def].validate(&instance.saved.params, false).unwrap_or_default());
             let on = instance.state.rest.is_some() && instance.saved.on;
-            if instance.state.params != params || instance.state.selection.is_some() || instance.state.active != on || instance.state.by.is_some() {
+            if instance.state.params != params
+                || instance.state.selection.is_some()
+                || instance.state.active != on
+                || instance.state.by.is_some()
+            {
                 instance.state.params = params;
                 instance.state.selection = None;
                 instance.state.by = None;

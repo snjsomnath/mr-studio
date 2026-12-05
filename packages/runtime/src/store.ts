@@ -73,7 +73,7 @@ export class Store {
     this.surface = welcome.surface;
     this.watching = welcome.watching === true;
     connection.on('state.layer', (p: { layer: string; state: LayerState }) => this.setLayer(p.layer, p.state));
-    connection.on('state.group', (p: { id: string; state: GroupState }) => this.setGroup(p.id, p.state));
+    connection.on('state.group', (p: { group: string; state: GroupState }) => this.setGroup(p.group, p.state));
     connection.on('state.scene', (p: Played) => this.setScene(p));
     connection.on('state.participants', (p: { participants: Participant[] }) => {
       this.state.participants = p.participants;

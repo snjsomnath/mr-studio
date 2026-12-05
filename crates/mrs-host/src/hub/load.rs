@@ -290,9 +290,12 @@ impl Builder<'_> {
             // The reveal's line or lens, drawn over its members, by the group's id.
             let package = mrs_site::model::group::reveal_package(group);
             let def = self.def(package, id)?;
-            let saved = Saved { params: group.shape_settings(), hide: Vec::new(), button: LayerButton::default(), on: false };
+            // It is the reveal's button on the controller, so it carries the group's card.
+            let (button, top) = top_button(self.model, id, &group.card);
+            let saved = Saved { params: group.shape_settings(), hide: Vec::new(), button, on: false };
             let mut instance = Hub::instance(self.catalog, def, id, saved);
             instance.state.shape_of = Some(id.to_string());
+            instance.state.top = top;
             self.scene.push(instance);
         }
         Ok(())

@@ -36,9 +36,9 @@ On the controller screen a layer of category `analysis` or `media` is a button, 
 `sub_steps: "drawing"` says the layer's sub-steps are the phase groups of its drawing (the `dataset` param, else the table's first SVG): the host counts them as the layer turns on, plus one when `finale` is on, unless `reveal` is off. Next, phones and the MCP can then step the layer before any table window has called `ctx.steps.define`; the table's later report with the same count only adds the names (#421). Used by the Masterplan.
 
 `alongside: true` keeps the layer open when another layer's button is pressed, and lets it open without closing the others. Use it for a tool people keep while they look at something else, such as the sketch layer. Default false.
-Any open button layer pauses the map at rest's life on the table, keeping only the base map (#303). `hidesAtRest: true` turns the whole map at rest off while the layer is open, the base map included: every top-level `base` and `ambient` layer stops, and starts again when the layer closes. The host's state does not change, so the controller and editor still show them as on. The slideshow does this, so slides are seen on their own (#205). Default false.
+Any open button layer pauses the map at rest's life on the table, keeping only the base map (#303). `hidesAtRest: true` turns the whole map at rest off while the layer is open, the base map included: every top-level `base` and `ambient` layer stops, and starts again when the layer closes. The host's state does not change, so the controller and editor still show them as on. Picture or video does this, so a picture fills the table on its own (#205). Default false.
 
-`sequence: true` makes the layer a sequence: an instance of it may have `steps.sequence`, steps that show other layers one after another (see site.md). The slideshow is one.
+A slideshow is not a layer: it is a group in site.json (site.md, Groups), and any layer can be one of its slides. A layer with steps of its own declares them with `ctx.steps.define` (or `sub_steps: "drawing"`); a slideshow plays them before its Next moves on.
 `legend` and `attract` are proposed in [present.md](present.md); site format 3 already carries them for custom layers.
 `about` says what the layer is *for*, for people and LLMs designing an experience rather than picking a layer by name (#326): `purpose` (one sentence: what it helps a group see or do), `questions` (the questions it helps a group answer at the table), `pairs_with` (layer ids it works well with) and `limits` (what it cannot do, or what it needs). The MCP server's capability catalogue reads it (`find_capabilities`), and `scripts/check-docs.mjs` fails when a core layer has none. Three more keys are for visitors (#1021), shown under **How this works** on the controller (a button beside Close on the open layer) and on a phone's layer page: `seeing` (what the colours, lines and moving things on the table mean), `method` (how it is worked out, in a sentence or two, including what not to read into it) and `references` (the work it is built on: `{ authors, year, title, venue, doi, url, note }`, cited with a doi.org link). Their words go in `locales/sv.json` like the rest. `limits` stay for authors. Example: `"about": { "purpose": "Shows shadows at any moment…", "questions": ["How does a proposal change sun and shade on squares?"], "pairs_with": ["plan", "swipe"], "limits": ["Shadows fall on the ground; sun on facades is planned"] }`.
 `requires.data` lists the site datasets the layer reads, by name (see `data` in site.md). A layer must still start when one is missing.
@@ -46,10 +46,10 @@ Any open button layer pauses the map at rest's life on the table, keeping only t
 Control types: `range`, `select`, `toggle`, `date`, `period`, `color`, `text`, `action` (a button, no stored value). A `period` (#678) is a year, month, day or hour a visitor steps through with ‹ and ›: `{ "id": "month", "type": "period", "unit": "month", "label": "Month", "default": "2024-03", "min": "2023-01", "max": "2024-12" }`. Its value is short ISO text that sorts as it reads (`2024`, `2024-03`, `2024-03-15`, `2024-03-15T14`); the host keeps it a real period of its unit and between `min` and `max`. A panel or a data query reads it like any param: `"where": ["in", ["bind", "params.month"], ["get", "date"]]` keeps the rows of that month. A `control` panel shows it too. An action with `words: { prompt?, max? }` (#462) is pressed with a few words typed first (default at most 120 characters); the layer's `action(action, by, words)` gets them. The sketch's "Add to my last mark" is one.
 Every control has `id`, `type`, `label` and `default`. `phone: true` lets phone participants change it; a `primary` control is on phones unless it says `phone: false` (#335).
 
-`"phone_switch": false` at the top of layer.json keeps phones from turning the layer on or off, for a layer only the controller should open (the slideshow). Default true.
+`"phone_switch": false` at the top of layer.json keeps phones from turning the layer on or off, for a layer only the controller should open. Default true.
 
 `"combine": false` keeps the layer from sharing the table with a second open layer (#473): it
-always opens alone, and nothing joins it. The slideshow, Picture or video and the video walk say
+always opens alone, and nothing joins it. Picture or video and the video walk say
 so, since each fills the table. Default true: hold a layer's button (or Shift-click it) to add it
 to the open one, such as Wind over Sunlight. At most two are open; a third replaces the older,
 and the controller shows the newest one's controls with a chip to swap to the other.
@@ -195,8 +195,8 @@ panels whose `entities` is that set: a value per building read at a glance, with
 
 ### ECOM-style pieces that were already there (#678)
 
-- **A staged introduction**: give the layer `steps` with sub-steps (present.md, Steps), or put the
-  layers in a slideshow; controller pages can follow each step (dashboard.md, Pages that follow
+- **A staged introduction**: give the layer steps of its own (`ctx.steps.define`, present.md, Steps), or put the
+  layers in a slideshow group; controller pages can follow each step (dashboard.md, Pages that follow
   the table).
 - **An optimiser with a progress bar**: run it as a service job (#278, `ctx.service(id).job`, as `samples/service-example` does); the layer
   publishes the job's progress as a shared value, and a `gauge` or `stat` panel bound to it shows
@@ -362,7 +362,9 @@ that throws breaks only its own panel. The model-runs sample (`samples/service-e
 The module is loaded on every surface. `table` runs only on the table surface and `panel` only on the TV, once for each `custom` panel in the manifest. Phones need no code.
 State lives in the closure, so a layer has no module-level variables and no explicit teardown:
 overlays and streams opened through `ctx` are released when the layer is turned off.
-`prefetch(site, params)` runs on the table when a sequence (the slideshow) that shows the layer opens, once per step, with the params that step will use. A layer that loads something slow, such as a map picture from a service, fetches it there, so stepping to it does not wait. What the host fetches it also keeps, for venues without a connection. Errors are ignored. The Web map layer (`packages/layers/wms`) is the example.
+`prefetch(site, params)` runs on the table when a slideshow that shows the layer opens, with the layer's settings. A layer that loads something slow, such as a map picture from a service, fetches it there, so stepping to it does not wait. What the host fetches it also keeps, for venues without a connection. Errors are ignored. The Web map layer (`packages/layers/wms`) is the example.
+`loudness(params)` says how loud the layer's sound is now, 0 to 1, for a layer whose site.json `sound` has `when: "value"` (site.md, Layers): the wind's speed, the rain. The table plays the sound file itself, at that loudness times the layer's and its place's volume; the layer has no audio code. Wind and Stormwater use it.
+
 `packages/layers/sunlight` is the reference to copy. `coolpaths` shows a layer that combines a kernel with site data, `mobility` one that only plays site data, and `packages/layers/wind` a running simulation with a flow overlay.
 
 ## Context
@@ -382,7 +384,7 @@ interface TableContext<P> {
   cue(at: ToolGeometry, options?: { colour?: string }): void;     // play the attention cue at a change (#105); tool inputs from other surfaces get one automatically
   readonly steps: LayerSteps;           // sub-steps that the controller's Next reveals one at a time
   readonly reveal: LayerReveal;         // where the layers inside this one show, for a layer with "reveals": true (see Reveals)
-  readonly items: readonly LayerItem[]; // the layers inside this one now, { id, use, active }, live (#623)
+  readonly items: readonly LayerItem[]; // a set's main layer: the layers under it; a reveal's drawing: its members. { id, use, active }, live (#623)
   readonly view: LayerView;             // a picture for this layer's own controller: send(canvas) here, watch(cb) in its hero (#351)
   readonly clock: TablePlayHead;        // the shared play head (#373): set(value, rate) here, now() on every view (see Play head)
   random(): number;                     // 0 to 1, like Math.random, but the same series in every view and in a recording's playback (#523)
@@ -637,8 +639,8 @@ slow, continuous voices whose level and colour follow what the layer publishes o
 
 ## Reveals: X-rays, magnifiers and reveal lines
 
-A layer with `"reveals": true` in layer.json shows the layers placed inside it (its items in
-`site.json`, added in the editor) only where it says, with `ctx.reveal.set(shape)` (#287, #288):
+A layer with `"reveals": true` in layer.json is the drawing of a reveal group (site.md, Groups): it shows the
+reveal's members only where it says, with `ctx.reveal.set(shape)` (#287, #288):
 
 ```ts
 type RevealShape =
@@ -649,10 +651,10 @@ ctx.reveal.set(shape | null);   // null: everywhere, as without a revealer
 ctx.reveal.item(index, shape | null | undefined);  // one item (0 is the first) gets a shape of its own; undefined hands it back
 ```
 
-Items have two stacks (#606): an item with `stack: 1` in site.json is the surface and shows
-everywhere the shape is not (`revealComplement(shape)`: around a glass, `{ kind: 'circle', ...,
-outside: true }`, or the far side of a line); the others show through the shape. A layer needs no
-code for this.
+A reveal group (site.md, Groups) has a member on top: `settings.top` names the member shown
+through the shape, and the other shows everywhere the shape is not (`revealComplement(shape)`:
+around a glass, `{ kind: 'circle', ..., outside: true }`, or the far side of a line). A layer needs
+no code for this.
 
 `otherSide(shape)` turns a side round, for a Reveal line with `split` on: its first item shows on one
 side and its second on the other, then and now (#349).
@@ -723,7 +725,7 @@ repository), and change only there. The editor and the host never write to `laye
 | The package: `layer.json` (controls, entities, panels, stage, sound, requires), `src/`, `dist/` | `layers/<id>/` | Its developers, in code (or the MCP's developer tools `create_layer`, `build_layer`). Never the editor |
 | A service's code and data | `services/<id>/` | Its developers, in code. Never the editor |
 | A service entry (`run`, `url`, `secrets`…) | `services` in site.json | Its developers (by hand, or the MCP's `add_service`). The editor has no place for it |
-| The layer on this table: its button (name, side, group, order), `active`, `params` (values of the package's own controls), `hide`, `items`, `steps` | `layers` in site.json | The editor and `edit_layer`, as for any layer: this is the table's arrangement, not the layer's code |
+| The layer on this table: its `settings` (values of the package's own controls), `card`, `hide_controls`, `sound`, and where it is placed (`top`, groups, `base`, `at_rest`) | `layers` and the places in site.json | The editor and `edit_layer`, as for any layer: this is the table's arrangement, not the layer's code |
 | TV pages that show its panels | `tv.pages` in site.json | The editor's Pages, as for any layer. A page names a panel; the panel itself stays in `layer.json` |
 
 `design_look` makes recipes (`custom:<id>`) and never touches a site layer.

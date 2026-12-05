@@ -164,19 +164,7 @@ async fn welcome_carries_site_state_and_manifests() {
     let scene: Vec<&str> = state["scene"].as_array().unwrap().iter().map(|id| id.as_str().unwrap()).collect();
     assert_eq!(
         scene,
-        [
-            "basemap",
-            "building-lights",
-            "cars",
-            "transit",
-            "trees",
-            "sketch",
-            "wind",
-            "mobility",
-            "isovist",
-            "coolpaths",
-            "sunlight"
-        ]
+        ["basemap", "building-lights", "cars", "transit", "trees", "sketch", "wind", "mobility", "isovist", "coolpaths", "sunlight"]
     );
     assert_eq!(state["groups"]["slideshow"]["kind"], "slideshow", "a slideshow is a group, not a layer it draws");
     assert_eq!(state["layers"]["basemap"]["active"], true);
@@ -701,7 +689,10 @@ async fn groups_show_their_members_and_a_layer_is_one_layer_wherever_it_is_used(
     editor.request("group.activate", json!({ "group": "sunlight-set", "active": true })).await.unwrap();
     let s = state();
     assert_eq!(s["groups"]["sunlight-set"]["active"], true);
-    assert_eq!((s["layers"]["sunlight"]["by"].as_str(), s["layers"]["transit"]["by"].as_str()), (Some("sunlight-set"), Some("sunlight-set")));
+    assert_eq!(
+        (s["layers"]["sunlight"]["by"].as_str(), s["layers"]["transit"]["by"].as_str()),
+        (Some("sunlight-set"), Some("sunlight-set"))
+    );
     editor.request("group.activate", json!({ "group": "sunlight-set", "active": false })).await.unwrap();
     assert_eq!(state()["layers"]["transit"]["active"], false);
 
@@ -720,7 +711,11 @@ async fn groups_show_their_members_and_a_layer_is_one_layer_wherever_it_is_used(
 
     // Change to a slideshow: the same members are its slides; Next walks them.
     editor.request("group.convert", json!({ "group": "sunlight-set", "kind": "slideshow" })).await.unwrap();
-    editor.request("place.set", json!({ "at": { "in": "sunlight-set", "index": 0 }, "patch": { "time": { "hour": 9 }, "transition": "fade" } }))
+    editor
+        .request(
+            "place.set",
+            json!({ "at": { "in": "sunlight-set", "index": 0 }, "patch": { "time": { "hour": 9 }, "transition": "fade" } }),
+        )
         .await
         .unwrap();
     editor.request("group.activate", json!({ "group": "sunlight-set", "active": true })).await.unwrap();
@@ -903,7 +898,8 @@ async fn a_new_table_takes_its_buildings_without_a_restart() {
     let mut dev = Surface::join(&host, "dev", None).await.unwrap();
     let mut table = Surface::join(&host, "table", None).await.unwrap();
     let twin_before = http_get(&host, "/api/model").await.len();
-    let refused = dev.request("layer.create", json!({ "layer": { "package": "building-lights" }, "at": { "in": "top" } })).await.unwrap_err();
+    let refused =
+        dev.request("layer.create", json!({ "layer": { "package": "building-lights" }, "at": { "in": "top" } })).await.unwrap_err();
     assert!(refused.contains("no 'buildings' dataset"), "{refused}");
 
     // Two footprints in SWEREF99 TM, as a municipal export would have them, one with storeys only.

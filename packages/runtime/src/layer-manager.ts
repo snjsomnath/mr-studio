@@ -702,7 +702,10 @@ export class LayerManager {
         },
       },
       get items() {
-        return itemsOf(id).map((item) => {
+        // A reveal's drawing has its members; a set's main layer has the layers shown under it.
+        const set = store.group(store.state.layers[id]?.by ?? '');
+        const under = set?.kind === 'set' && set.members[0] === id ? set.members.slice(1).filter((m) => m in store.state.layers) : [];
+        return [...itemsOf(id), ...under].map((item) => {
           const state = store.state.layers[item];
           return { id: item, use: state?.layer ?? '', active: Boolean(state?.active) };
         });

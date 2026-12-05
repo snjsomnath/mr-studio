@@ -427,6 +427,9 @@ describe('server over stdio', () => {
     assert.deepEqual(site.top.map((t: any) => t.ref), ['wind', 'sunlight']);
     assert.deepEqual(site.top[0].labels, ['Climate'], 'a move within the list keeps its labels');
     assert.equal(site.layers.sunlight.settings.hour, 9);
+    // A layer's sound is one Sound, the same for every layer (#1028).
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'wind', sound: { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 } }); assert.equal(r.isError, false, r.text); }
+    assert.deepEqual(JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8')).layers.wind.sound, { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 });
     const bad = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlight', settings: { nope: 1 } });
     assert.equal(bad.isError, true);
     // A slideshow of two layers, then the same layer reused in a second place.

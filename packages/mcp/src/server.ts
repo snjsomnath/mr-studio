@@ -830,7 +830,15 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   }
 
   /** Card fields, merged: null removes one. A string says what is wrong. */
-  const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', 'legend', 'info'];
+  const SOUND = z
+  .object({
+    play: z.union([z.object({ file: z.string() }), z.object({ column: z.string() }), z.object({ builtin: z.string() })]),
+    when: z.enum(['showing', 'value', 'motion', 'tap']).optional(),
+    volume: z.number().min(0).max(1).optional(),
+    reach_m: z.number().positive().optional(),
+  })
+  .describe("A layer's sound: play { file: 'data/sounds/wind.mp3' } | { column } | { builtin }, when showing (loops while it shows) | value (as loud as its values say) | motion | tap, volume 0 to 1 (default 0.6). null removes it");
+const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', 'legend', 'info'];
   function mergeCard(old: Card | undefined, change: Record<string, unknown>): Card | string {
     const next: Record<string, unknown> = { ...(old ?? {}) };
     for (const [k, v] of Object.entries(change)) {
@@ -904,9 +912,10 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         hidden: z.boolean().optional(),
         on: z.boolean().optional(),
         opacity: z.number().min(0).max(1).nullable().optional(),
+        sound: SOUND.nullable().optional(),
       },
     },
-    async ({ site, id, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity }) =>
+    async ({ site, id, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }) =>
       editScene(site, (m) => {
         const layer = layersOf(m)[id];
         const group = groupsOf(m)[id];
@@ -937,6 +946,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
           if (!layer) return 'Only a layer has controls to hide.';
           if (hide_controls.length) layer.hide_controls = [...new Set(hide_controls)];
           else delete layer.hide_controls;
+        }
+        if (sound !== undefined) {
+          if (!layer) return 'Only a layer has a sound; a group plays its members\' sounds.';
+          if (sound === null) delete layer.sound;
+          else layer.sound = sound as Layer['sound'];
         }
         const top = (m.top ?? []).find((t) => t.ref === id);
         if (labels !== undefined || side !== undefined || hidden !== undefined) {
@@ -1875,7 +1889,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Add, change, place or remove a layer or group',
       description:
-        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. describe: a layer's controls, ranges, options and defaults; read it before setting settings.",
+        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, settings (checked against its controls), card, labels, on. set: layer is an id; settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. describe: a layer's controls, ranges, options and defaults; read it before setting settings.",
       inputSchema: {
         site: z.string().optional().describe('Table folder; needed for every action but describe'),
         action: z.enum(['add', 'set', 'move', 'remove', 'group', 'describe']),
@@ -1897,13 +1911,14 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         on: z.boolean().optional(),
         opacity: z.number().min(0).max(1).nullable().optional(),
         group: z.record(z.string(), z.unknown()).nullable().optional(),
+        sound: SOUND.nullable().optional(),
       },
     },
-    async ({ site, action, layer, id, settings, replace_settings, card, hide_controls, where, parent, to, from, position, also, labels, side, hidden, on, opacity, group }, extra) => {
+    async ({ site, action, layer, id, settings, replace_settings, card, hide_controls, where, parent, to, from, position, also, labels, side, hidden, on, opacity, group, sound }, extra) => {
       if (action === 'describe') return inner('describe_layer', { layer, site }, extra);
       if (!site) return fail('Give site: the table folder.', undefined, { code: 'invalid_params', next: [] });
       if (action === 'add') return inner('add_layer', { site, use: layer, id, where, parent, position, settings, card, labels: labels ?? undefined, on }, extra);
-      if (action === 'set') return inner('set_layer', { site, id: layer, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity }, extra);
+      if (action === 'set') return inner('set_layer', { site, id: layer, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }, extra);
       if (action === 'move') return to === undefined ? fail('Give to: top, at_rest, base or a group id.', undefined, { code: 'invalid_params', next: [] }) : inner('move_layer', { site, id: layer, to, from, position, also }, extra);
       if (action === 'group') return group === undefined ? fail('Give group: { kind, members, settings, card }, or null to remove it.', undefined, { code: 'invalid_params', next: [] }) : inner('set_group', { site, id: layer, group, where }, extra);
       return inner('remove_layer', { site, id: layer, from }, extra);

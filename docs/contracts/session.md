@@ -444,7 +444,7 @@ Events:
 | Event | Payload |
 | --- | --- |
 | `state.layer` | `{ layer, state: LayerState }` after any change to a layer |
-| `state.group` | `{ id, state: GroupState }` after any change to a group (opened, stepped, a member switched) |
+| `state.group` | `{ group, state: GroupState }` after any change to a group (opened, stepped, a member switched) |
 | `state.scene` | `{ scene, layers, groups, top, base, at_rest, labels, library }` after an edit: the new arrangement and every layer's and group's state |
 | `state.participants` | `{ participants }` |
 | `layer.action` | `{ layer, action, from, participant?, words? }` |

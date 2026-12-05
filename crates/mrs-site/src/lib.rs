@@ -484,10 +484,7 @@ impl Site {
 
     /// The keys of `model_keys` whose value differs between `before` and `after`: what an edit
     /// changed, so a save never writes back a key it did not touch.
-    pub fn changed_keys(
-        before: &SiteManifest,
-        after: &SiteManifest,
-    ) -> Result<Vec<(&'static str, Option<serde_json::Value>)>, String> {
+    pub fn changed_keys(before: &SiteManifest, after: &SiteManifest) -> Result<Vec<(&'static str, Option<serde_json::Value>)>, String> {
         let old = Self::model_keys(before)?;
         Ok(Self::model_keys(after)?.into_iter().zip(old).filter(|(new, old)| new.1 != old.1).map(|(new, _)| new).collect())
     }

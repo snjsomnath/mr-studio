@@ -277,11 +277,12 @@ Status on main at 0.86.0. Each line is a gap to close.
 | Eight ways to start a layer (New layer, Custom layer, Bring in a file, Data file, Map data, Add inside, Add a slide, a picker's Add media…) | Add data, New layer, and the right-click verbs |
 | Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data |
 | Importing data creates a layer | Importing fills the library |
-| Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal |
+| Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal. Closed by #1028: one group player; the slideshow package is gone, lens and swipe are a reveal's drawing |
 | The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |
-| Slide title, description and source in `steps.sequence` | The member's card |
+| Slide title, description and source in `steps.sequence` | The member's card. Closed by #1028 |
 | `requires.kernels` names the engine only | Analyses declare the known data they need |
 | Rail `side`, `group` and `order` on each button | Labels |
+| Five sound forms (per-layer `sound` and `soundVolume` settings, the isovist's soundscape, `table.intro_sound`) | One Sound per layer and the table's mix. Closed by #1028 except the isovist's soundscape, which stays a built-in sound |
 
 ## How to check a change
 
