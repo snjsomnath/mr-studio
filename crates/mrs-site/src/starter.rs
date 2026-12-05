@@ -295,7 +295,7 @@ pub fn sheet(site: &Site, options: &Options) -> Sheet {
     if wants(Feature::Buildings) {
         match site.known_path(crate::model::KnownKind::Buildings).and_then(|p| read_geojson(site, p)) {
             Some(fc) => groups.push(from_geojson(Feature::Buildings, &fc, &frame, width_cm / m.extent.width_m)),
-            None => notes.push("The table has no building footprints yet (Insert, Data file or Open data).".into()),
+            None => notes.push("The table has no building footprints yet (Data, Add data or Open data).".into()),
         }
     }
     if wants(Feature::Streets) {
@@ -1141,9 +1141,9 @@ const BACK_HOW: &str = "## Bringing it back into MR Studio
 
 Open the table in MR Studio's editor.
 
-- **A picture** (PNG or JPEG from Photoshop, PowerPoint or a QGIS print layout): Insert, Picture, then show it with the Picture or video layer or as a slideshow step. With Fit set to Stretch it covers the table exactly.
-- **A drawing** (SVG from Illustrator or Inkscape): Insert, Data file, or View, Media library, Add media, then Show on the table: it becomes a Masterplan, and each group of Your drawing is a step.
-- **GIS data** (GeoJSON, CSV, Shapefile from QGIS): Insert, Data file. MR Studio shows where it lies against the table before it comes in, then style it as a Map data or custom layer.
+- **A picture** (PNG or JPEG from Photoshop, PowerPoint or a QGIS print layout): Data, Add data, then Insert, New layer: pick it under Show your data, as a layer of its own or a slide of a slideshow. With Fit set to Stretch it covers the table exactly.
+- **A drawing** (SVG from Illustrator or Inkscape): Data, Add data, then Insert, New layer, Show your data: it becomes a Masterplan, and each group of Your drawing is a step.
+- **GIS data** (GeoJSON, CSV, Shapefile from QGIS): Data, Add data. MR Studio shows where it lies against the table before it comes in; then Insert, New layer, Show your data makes a layer of it to style.
 - Art made on the projection canvas is for the margins and the at-a-glance boxes; ask for it in the project's issues if you need it shown there.
 ";
 

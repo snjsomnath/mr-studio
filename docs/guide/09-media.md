@@ -1,19 +1,17 @@
-# Find and add media
+# The library: bring data in and keep it up to date
 
-*Every file and online source of the table in one place, and lists to pick from instead of names to type. New files come in from the **Insert** tab: Data file, Open data, Picture, Video, Sound and 3D model.*
+*Everything the table is made of is in its library: known data (buildings, ground, trees, streets, walking paths), other datasets, drawings, pictures, video, sounds and data feeds. The **Data** tab brings it in; **New layer** on the **Insert** tab shows it.*
 
-1. Open **View, Media library…**. It shows everything the table has: map data, drawings, pictures, video, sounds, the 3D model and the online sources set up on this computer. Each card shows what is inside, and **In use** when a layer uses it.
-2. Narrow the list with **Show** (Map data, Drawings, Pictures, Video, Sounds, 3D model, Online), or type part of a name in **Find**.
-3. Pick a card to see it on the right: a preview, its file and size, and the layers that use it. Choose a layer there to open it. **Show on the table** adds the layer that shows it: Map data for GIS data, Masterplan for a drawing, Picture or video for a picture or video, and Web map for a WMS or ArcGIS source.
-4. **Add media** brings in any file. GeoJSON, CSV, GeoTIFF, zipped shapefiles, GeoPackages and SVG go through the same check as Add data; for a zip or a GeoPackage you choose which of its layers comes in, so you see where the data lies against the table before it comes in. Pictures, video and sounds are kept as they are.
-5. The files a table is made from (buildings, ground, trees, streets, walking paths, trips and the 3D model) are the same rows as the new-table guide's **Your place**. One that the table does not have yet waits at the top with a dashed outline; pick it to bring it in or fetch it from OpenStreetMap. Pick one the table has to replace it.
-6. The map tiles, map pictures and service answers the table keeps for offline use stay within a limit (500 MB of maps, 200 MB and 2000 answers per service); the oldest are removed first. The library says how much is kept, and **Clear** empties it. Your own files are never touched.
-7. **Set up sources** opens Sources, where WMS and ArcGIS services, map tiles, data feeds (an events list, a calendar), Mapbox, CARTO, Lantmäteriet and Västtrafik are added with their keys. Keys stay on this computer.
-
-![The media library](docs/screenshots/382-media-library.png)
+1. On the **Data** tab, choose **Add data**. Choose or drop as many files as you like: GeoJSON, CSV, GeoTIFF, zipped shapefiles, GeoPackages, SVG plans, pictures, video and sounds. MR Studio works out what each file holds from its name (**buildings.geojson** is Buildings, anything else a dataset named after the file), and you can pick another kind in **The file holds** before it comes in. Map data goes through the check that shows where it lies against the table; for a zip or a GeoPackage you choose which of its layers comes in. Pictures, video and sounds are kept as they are.
+2. Bringing data in never makes a layer. To show something, open **Insert › New layer**: everything the library can show is under **Show your data**.
+3. **Known data** on the Data tab has a button for each kind the table knows the meaning of: **Buildings**, **Ground**, **Trees**, **Streets** and **Walking paths**. A pressed button means the table has it; its tooltip names the file. Press one to bring that kind in, fetch it from OpenStreetMap or free elevation data, replace it, or add another version (Buildings 2035). **Open data** fetches them all for this place in one go, and **3D model…** sets a model on the ground.
+4. **From a web address** adds a data feed (an events list, a calendar), fetched again on a timer. **Refresh feeds** fetches every feed again now.
+5. **Kept for offline…** says how much the table keeps so it runs without the internet: map tiles, map pictures, service answers and feeds, within a limit (500 MB of maps, 200 MB and 2000 answers per service), the oldest removed first. **Clear** empties it; your own files are never touched.
+6. **Sources and keys…** opens Sources, where WMS and ArcGIS services, map tiles, data feeds, Mapbox, CARTO, Lantmäteriet and Västtrafik are added with their keys. Keys stay on this computer. A WMS or ArcGIS source then shows under **New layer › Show your data**.
+7. The **Library** tab on the left lists it all, known data first, with how many layers use each. Right-click a dataset to show it on the table, replace it or take it out.
 
 ## Pick, don't type
 
-Every setting that names a dataset, a file, a column or a WMS layer is a list. Click it, or start typing and the list narrows to what matches. A name that is not in the table is refused and the setting keeps what it had, so a typo never leaves a layer empty. A setting whose file has gone missing says so in orange. **Add media…** at the foot of the list adds a file and picks it.
+Every setting that names a dataset, a file, a column or a WMS layer is a list. Click it, or start typing and the list narrows to what matches. A name that is not in the table is refused and the setting keeps what it had, so a typo never leaves a layer empty. A setting whose file has gone missing says so in orange. **Add to the library…** at the foot of the list brings files in; with one file, it is picked.
 
 ![A dataset list, narrowed by typing](docs/screenshots/306-picker-typing.png)

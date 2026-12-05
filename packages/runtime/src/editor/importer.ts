@@ -8,6 +8,7 @@ import { icon } from './icons.ts';
 import { dataFormat } from '../data-formats.ts';
 import { duration, fetchOsm } from './osm-fetch.ts';
 import { Picker, type Choice } from '../picker.ts';
+import { ACCEPT, routeOf } from '../media.ts';
 
 /** What a check can offer to change about the file, and the words on its button. */
 type ImportFix = 'crop' | 'swap' | 'flatten';
@@ -203,6 +204,8 @@ export interface ImporterHost {
    * in never makes a layer: New layer does, from the library.
    */
   added?(names: string[]): void;
+  /** Pictures, video and sounds chosen with the data (Add data takes every kind of file, #1031). */
+  media?(files: File[]): void;
 }
 
 type Source = { kind: 'file'; file: File } | { kind: 'osm' } | { kind: 'elevation' };
@@ -387,22 +390,26 @@ export class Importer {
   /** For known data the table has already: bring it in as another version, by this name (`2035`). */
   private variant: string | null = null;
   private readonly fixed: boolean;
+  /** Add data works each file's kind out from its name until the author picks one. */
+  private guess = true;
   private readonly host: ImporterHost;
 
   constructor(host: ImporterHost, target?: string) {
     this.host = host;
     this.fixed = target !== undefined;
-    this.chosen = target ?? 'buildings';
+    // Add data works out what each file holds from its name (P8 of the 2026-12-04 journey: a
+    // default of Buildings replaced the footprints by mistake).
+    this.chosen = target ?? 'auto';
     this.render();
   }
 
   /**
-   * Starts with a file already chosen (Add media, #306). What it holds is guessed from its name,
+   * Starts with a file already chosen (a drop or a picker, #306). What it holds is guessed from its name,
    * buildings.geojson as Buildings and anything else as a dataset named after the file, and the
    * author can still change it before it is brought in.
    */
   takeFile(file: File): void {
-    if (!this.fixed) {
+    if (!this.fixed && this.guess) {
       const stem = file.name.replace(/\.[^.]+$/, '').toLowerCase();
       const known = TARGETS.find((t) => t.dataset === stem || t.name.toLowerCase() === stem);
       const accepts = known?.accept.split(',').some((a) => file.name.toLowerCase().endsWith(a));
@@ -420,6 +427,11 @@ export class Importer {
    * once, after the last.
    */
   takeFiles(files: File[]): void {
+    const media = files.filter((f) => /^(media|sound)$/.test(routeOf(f.name) ?? ''));
+    if (media.length && this.host.media) {
+      this.host.media(media);
+      files = files.filter((f) => !media.includes(f));
+    }
     const [first, ...rest] = files;
     if (!first) return;
     this.queue = rest;
@@ -431,6 +443,7 @@ export class Importer {
   /** Replaces a dataset the table has (#52): the same name, a new file. */
   replacing(name: string): void {
     if (this.fixed) return;
+    this.guess = false;
     const known = TARGETS.find((t) => t.dataset === name);
     if (known) this.chosen = known.target;
     else {
@@ -451,6 +464,7 @@ export class Importer {
 
   /** The target sent to the host: a fixed kind, or `data:<name>` for the author's own. */
   private target(): string | null {
+    if (this.chosen === 'auto') return null;
     if (this.chosen !== 'own') return this.chosen;
     const name = this.ownName.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
     return name ? `data:${name}` : null;
@@ -508,11 +522,12 @@ export class Importer {
       const kind = el('div', 'im-kind');
       const select = choose(
         'What the file holds',
-        [...TARGETS.map((t) => ({ value: t.target, label: t.name })), { value: 'own', label: 'Something else, by a name of its own' }],
+        [{ value: 'auto', label: 'Work it out from each file’s name' }, ...TARGETS.map((t) => ({ value: t.target, label: t.name })), { value: 'own', label: 'Something else, by a name of its own' }],
         this.chosen,
         (value) => {
           if (value === this.chosen) return;
           this.chosen = value;
+          this.guess = value === 'auto';
           this.reset();
         },
       );
@@ -547,10 +562,12 @@ export class Importer {
   private sourceButtons(item: ImportTarget | undefined, has: boolean): HTMLElement[] {
     const input = el('input');
     // Add data takes several files at once (#1027); a row of Your place takes its one file.
-    Object.assign(input, { type: 'file', accept: item?.accept ?? `.geojson,.json,.csv,${GIS},.tif,.tiff,.svg,.mp4,.mov,.webm`, hidden: true, multiple: !this.fixed, ariaLabel: `File for ${item?.name ?? 'the dataset'}` });
+    // Add data takes every kind of file; pictures, video and sounds go to the host as they are.
+    const every = [...ACCEPT.dataset, ...(this.host.media ? [...ACCEPT.media, ...ACCEPT.sound] : [])].join(',');
+    Object.assign(input, { type: 'file', accept: item?.accept ?? every, hidden: true, multiple: !this.fixed, ariaLabel: `File for ${item?.name ?? 'the dataset'}` });
     input.addEventListener('change', () => {
       const files = [...(input.files ?? [])];
-      if (files.length > 1) this.takeFiles(files);
+      if (files.length > 1 || (!this.fixed && files.length)) this.takeFiles(files);
       else if (files[0]) this.start({ kind: 'file', file: files[0] });
     });
     const choose = el('button', 'ed-button', has ? 'Replace' : this.fixed ? 'Choose a file' : 'Choose files');

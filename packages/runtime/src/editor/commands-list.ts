@@ -24,7 +24,7 @@ export interface CommandInfo {
 
 export const COMMANDS = {
   // ---- The selection (Home) ----
-  'layer.new': { label: 'New layer', icon: 'plus', tip: 'Choose a layer from the gallery: from your data, analysis, story, your own, or map life', group: 'Add', also: 'add gallery' },
+  'layer.new': { label: 'New layer', icon: 'plus', tip: 'Make a layer: show data from the library, or ask a question such as where the sun falls. Map life and tools for visitors are here too.', group: 'Add', also: 'add gallery show question analysis sunlight wind map life custom builder picture video drawing plan slide' },
   'layer.duplicate': { label: 'Duplicate', icon: 'layers', tip: 'A copy of what is picked, of its own, just after it', group: 'Selection', also: 'copy' },
   'layer.remove': { label: 'Delete', icon: 'trash', tip: 'Take what is picked out of the table. Something used in several places asks whether only here or everywhere. Undo puts it back.', group: 'Selection', also: 'delete remove' },
   'layer.rename': { label: 'Rename', icon: 'pencil', tip: 'Rename what is picked: its button, its slide’s title or its switch', group: 'Selection', also: 'name button card' },
@@ -44,22 +44,28 @@ export const COMMANDS = {
   'place.toggle': { label: 'Turn off', icon: 'eye-off', tip: 'Turn what is picked off where it sits: it does not play, and that is saved. Alt-click an eye to see one thing alone.', group: 'Organise', also: 'hide show on off eye' },
   'commands.search': { label: 'Search commands', icon: 'search', tip: 'Find any command, layer or setting by a few words', group: 'Help', also: 'find' },
 
-  // ---- Adding things (Insert) ----
-  'layer.custom': { label: 'Custom layer', icon: 'brush', tip: 'Make a layer from your own data: choose the data, then style it, move it and save it as a button', group: 'Add', also: 'new build style own' },
-  'data.file': { label: 'Data file', icon: 'map', tip: 'Bring in a file (GeoJSON, CSV, GeoTIFF, a zipped shapefile, a GeoPackage or a plan drawing), or data from a web address that changes, such as an events list. MR Studio works out what it is.', group: 'Add', also: 'import add data geojson csv tif shapefile shp zip geopackage gpkg buildings ground trees streets feed web address url' },
-  'data.feed': { label: 'Data feed', icon: 'globe', tip: 'Add data, From a web address: data that changes, such as an events list or a calendar. Pick its source, fetch a sample and match its fields. MR Studio fetches it again on a timer.', group: 'Add', also: 'feed api events calendar ical ics json live web address url goteborg' },
-  'data.open': { label: 'Open data', icon: 'globe', tip: 'Fetch buildings, ground, trees and streets for this place from OpenStreetMap and open elevation data', group: 'Add', also: 'openstreetmap osm fetch download' },
-  'media.picture': { label: 'Picture', icon: 'images', tip: 'Add a picture to the table’s media, for slides and the controller', group: 'Add', also: 'image photo png jpg' },
-  'media.video': { label: 'Video', icon: 'play', tip: 'Add a video to the table’s media, for slides and video walks', group: 'Add', also: 'film mp4' },
-  'media.sound': { label: 'Sound', icon: 'sound', tip: 'Add a sound to the table’s media', group: 'Add', also: 'audio mp3' },
+  // ---- Making layers (Insert) ----
   'dialog.starter': { label: 'Starter pack…', icon: 'pencil', tip: 'The table’s outline, tiles, buildings and streets to draw on in QGIS, Illustrator, Photoshop or PowerPoint, with how to bring the result back', group: 'Add', also: 'export template guides svg png geojson pptx qgis illustrator photoshop powerpoint draw outside assets' },
-  'media.model': { label: '3D model', icon: 'cube', tip: 'Set a 3D model on the ground, fitted to the buildings', group: 'Add', also: 'mesh obj stl glb' },
+
+  // ---- The library (Data) ----
+  'data.add': { label: 'Add data', icon: 'plus', tip: 'Bring files into the library, many at once: GeoJSON, CSV, GeoTIFF, a zipped shapefile, a GeoPackage, a plan drawing, pictures, video or sounds. MR Studio works out what each is. Make layers from them with New layer.', group: 'Data', also: 'import add file media picture image photo video film sound audio mp3 png jpg geojson csv tif shapefile shp zip geopackage gpkg svg drawing library' },
+  'data.feed': { label: 'From a web address', icon: 'globe', tip: 'Data that changes, such as an events list or a calendar: pick its source, fetch a sample and match its fields. MR Studio fetches it again on a timer.', group: 'Data', also: 'feed api events calendar ical ics json live web address url goteborg' },
+  'data.open': { label: 'Open data', icon: 'globe', tip: 'Fetch buildings, ground, trees and streets for this place from OpenStreetMap and open elevation data', group: 'Data', also: 'openstreetmap osm fetch download' },
+  'dialog.model': { label: '3D model…', icon: 'cube', tip: 'Set a 3D model on the ground, fitted to the buildings', group: 'Data', also: 'mesh obj stl glb' },
+  'known.buildings': { label: 'Buildings', icon: 'blocks', tip: 'Building footprints with heights: they cast the shadows and shape the wind', group: 'Known data', also: 'footprints heights known data' },
+  'known.terrain': { label: 'Ground', icon: 'map', tip: 'The height of the land, a GeoTIFF: hills shade and shelter, and rain runs downhill', group: 'Known data', also: 'terrain elevation dem height known data' },
+  'known.trees': { label: 'Trees', icon: 'tree', tip: 'Where the trees stand: they shade, slow the wind and stand on the map at rest', group: 'Known data', also: 'known data' },
+  'known.streets': { label: 'Streets', icon: 'car', tip: 'The street network: traffic, street glow and street life follow it', group: 'Known data', also: 'roads known data' },
+  'known.walkways': { label: 'Walking paths', icon: 'footprints', tip: 'Lines people can walk along: cool paths needs them', group: 'Known data', also: 'walkways paths known data' },
+  'data.refresh': { label: 'Refresh feeds', icon: 'reset', tip: 'Fetch every data feed of this table again now, not waiting for its timer', group: 'Data', also: 'update reload feeds web address events live' },
+  'dialog.kept': { label: 'Kept for offline…', icon: 'save', tip: 'How much this table keeps so it runs without the internet (map tiles, map pictures, service answers, feeds), and Clear', group: 'Data', also: 'cache offline clear storage tiles' },
+  'dialog.sources': { label: 'Sources and keys…', icon: 'globe', tip: 'Web maps (WMS, ArcGIS, tiles), Mapbox, CARTO, Lantmäteriet and Västtrafik, with their keys or logins. Keys stay on this computer.', group: 'Data', also: 'keys api key login wms arcgis tiles mapbox carto lantmateriet vasttrafik settings source web map' },
 
   // ---- How it looks (Design) ----
   'buttons.icons': { label: 'Icons', icon: 'grid', tip: 'Each button is its icon; the name shows when it is pressed', group: 'Design', also: 'button style' },
   'buttons.labelled': { label: 'Icons and names', icon: 'bars', tip: 'Each button shows its icon and its name', group: 'Design', also: 'button style labels' },
   'map.basemap': { label: 'Base map', icon: 'map', tip: 'Select the base map under At rest, to choose its style in the settings on the right', group: 'Design', also: 'style streets satellite' },
-  'map.palette': { label: 'Palette', icon: 'palette', tip: 'The colours every custom layer uses. Change one and the whole table follows.', group: 'Design', also: 'colours colors' },
+  'map.palette': { label: 'Palette', icon: 'palette', tip: 'The colours every layer drawn from data uses. Change one and the whole table follows.', group: 'Design', also: 'colours colors' },
   'dialog.place': { label: 'Table size and place…', icon: 'route', tip: 'The table’s name, where it is, how much ground it covers, its time zone and where visitors stand', group: 'Design', also: 'name move resize time zone front ribbons glow ambient opening intro fade zoom location where table settings' },
   'dialog.welcome': { label: 'Welcome and languages…', icon: 'tv', tip: 'What the controller says when nobody is using the table, its logo, and the languages visitors read', group: 'Design', also: 'title logo idle loop swedish english phones table settings' },
   'dialog.pages': { label: 'Controller pages…', icon: 'grid', tip: 'Pages of panels on the controller made by hand: numbers, charts, keys and maps from what layers publish, on the dashboard grid', group: 'Design', also: 'dashboard widgets panels tv screen page rotation budget' },
@@ -90,7 +96,6 @@ export const COMMANDS = {
   'zoom.fit': { label: 'Fit', icon: 'search', tip: 'Fit the map in the window', group: 'View', also: 'zoom' },
   'zoom.100': { label: '100 %', icon: 'search', tip: 'One pixel here for one on the projector', group: 'View', also: 'zoom actual size' },
   'view.outline': { label: 'Table outline', icon: 'grid', tip: 'Show the table’s edge and its tiles over the map', group: 'View', also: 'tiles seams edge' },
-  'dialog.media': { label: 'Media library…', icon: 'images', tip: 'Every file and online source of this table, in one place', group: 'View', also: 'files sources media' },
   'window.table': { label: 'Map window', icon: 'table', tip: 'Open the map projected on the table in a window of its own', group: 'View', also: 'open preview' },
   'window.tv': { label: 'Controller window', icon: 'tv', tip: 'Open the screen beside the table in a window of its own', group: 'View', also: 'open' },
   'window.dev': { label: 'Developer', icon: 'code', tip: 'The workbench: map, controls, widget gallery, live values, action log and problems', group: 'View', also: 'open workbench' },
