@@ -109,7 +109,7 @@ test.describe('setup guide', () => {
     const guide = await guidePage(studio);
     await guide.getByRole('button', { name: 'Next' }).click();
     await guide.getByRole('button', { name: 'Open the editor' }).click();
-    await guide.locator('.ed-tree .ed-row[data-context="home"]').waitFor();
+    await guide.locator('.ed-left-panel .tt').waitFor();
     assert.equal(await guide.locator('.wz').count(), 0);
     // A reload stays in the editor.
     assert.equal(await guide.evaluate(() => location.search.includes('welcome')), false);

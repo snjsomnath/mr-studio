@@ -47,6 +47,8 @@ export class TableTree {
   private readonly filterButton = el('button', 'ed-icon-button tt-filter-button');
   private readonly crumb = el('div', 'tt-crumb');
   private readonly list = el('div', 'tt-list');
+  /** An item just made, to pick once it shows. */
+  private pending: string | null = null;
   private sections: Section[] = [];
   /** Picked rows' keys, in the order they were picked: a set's main layer is the first. */
   private pickedKeys: string[] = [];
@@ -70,7 +72,7 @@ export class TableTree {
     this.element.setAttribute('role', 'tabpanel');
     this.search.type = 'search';
     this.search.placeholder = 'Filter';
-    this.search.ariaLabel = 'Filter the table by name';
+    this.search.ariaLabel = 'Filter the table';
     this.search.addEventListener('input', () => {
       this.filter = { ...this.filter, text: this.search.value };
       this.draw();
@@ -135,9 +137,16 @@ export class TableTree {
     }
     this.waiting = false;
     const model = this.host.model();
+    const before = this.picked.map((r) => ({ key: r.key, ref: r.ref, in: r.at.in }));
     this.sections = tableTree(model, this.host.facts);
-    // Keys follow places: a pick whose row went (it moved, or was deleted) drops out.
-    this.pickedKeys = this.pickedKeys.filter((k) => findRow(this.sections, k));
+    // A pick follows its item: moved, it is picked in its new place; gone, it drops out.
+    const rows = flatRows(this.sections);
+    this.pickedKeys = before
+      .map((was) => {
+        if (findRow(this.sections, was.key)?.ref === was.ref) return was.key;
+        return (rows.find((r) => r.ref === was.ref && r.at.in === was.in) ?? rows.find((r) => r.ref === was.ref))?.key;
+      })
+      .filter((k): k is string => Boolean(k));
     if (this.insideKey && !findRow(this.sections, this.insideKey)) this.insideKey = null;
     this.filterButton.classList.toggle('is-on', Boolean(this.filter.kind || this.filter.label || this.filter.sound || this.filter.problems));
     const shown = filterTree(this.sections, this.filter);
@@ -163,9 +172,22 @@ export class TableTree {
         nodes.push(head);
         const group = setting('place.order', 'list:move', el('div', 'tt-group'));
         group.setAttribute('role', 'group');
+        group.dataset.section = section.id;
         group.ariaLabel = section.title;
         const at: HTMLElement[] = [];
-        for (const row of section.rows) this.rows(row, at);
+        // On a rail, a label heads the buttons under it, as the controller shows them.
+        let heading: string | undefined;
+        for (const row of section.rows) {
+          const label = row.labels[0];
+          if (label && label !== heading) {
+            const name = el('div', 'tt-label', label);
+            name.dataset.label = label;
+            name.title = `Buttons under the label ${label}. Home › Label changes it.`;
+            at.push(name);
+          }
+          heading = label;
+          this.rows(row, at);
+        }
         if (!section.rows.length) {
           const empty = el('p', 'tt-empty', filterOn(this.filter) ? 'Nothing here matches.' : emptyWords(section.id));
           // An empty section still takes a drop, so a layer can be moved into it.
@@ -197,6 +219,11 @@ export class TableTree {
       }
     }
     this.list.replaceChildren(...nodes);
+    const pending = this.pending;
+    if (pending && flatRows(this.sections).some((r) => r.ref === pending)) {
+      this.pending = null;
+      this.pick(pending);
+    }
   }
 
   // ---- Rows -------------------------------------------------------------------
@@ -213,6 +240,7 @@ export class TableTree {
     node.dataset.key = row.key;
     node.dataset.ref = row.ref;
     node.dataset.kind = row.kind;
+    node.dataset.in = row.at.in;
     node.style.setProperty('--depth', String(this.insideKey ? row.depth - 1 - (findRow(this.sections, this.insideKey)?.depth ?? 0) : row.depth));
     const picked = this.pickedKeys.indexOf(row.key);
     node.setAttribute('aria-selected', String(picked >= 0));
@@ -449,7 +477,13 @@ export class TableTree {
     const first = this.picked[0];
     const done = await this.run(verb.request, first ? this.parentOf(first) : null);
     const id = typeof done?.id === 'string' ? done.id : null;
-    if (id) this.host.picked([]), queueMicrotask(() => this.pick(id));
+    if (id) this.pickSoon(id);
+  }
+
+  /** Picks `ref` now if the tree shows it, else as soon as the table's state brings it. */
+  private pickSoon(ref: string): void {
+    this.pending = ref;
+    this.draw();
   }
 
   async deletePicked(): Promise<void> {
@@ -468,7 +502,12 @@ export class TableTree {
   }
 
   async duplicatePicked(): Promise<void> {
-    for (const row of this.picked) await this.run(duplicate(row), this.parentOf(row));
+    let copy: string | null = null;
+    for (const row of this.picked) {
+      const done = await this.run(duplicate(row), this.parentOf(row));
+      if (typeof done?.id === 'string') copy = done.id;
+    }
+    if (copy) this.pickSoon(copy);
   }
 
   private menu(at: { x: number; y: number }): void {

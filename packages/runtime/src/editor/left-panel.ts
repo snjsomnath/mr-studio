@@ -37,6 +37,9 @@ export class LeftPanel {
 
   constructor(ed: Editor) {
     const fallback = (ref: string): { name: string; icon?: string } => {
+      // A group's button, as the controller shows it.
+      const group = ed.store.state.groups[ref];
+      if (group) return { name: group.button?.name || ref };
       const state = ed.store.state.layers[ref];
       const manifest = state && ed.store.manifest(state.layer);
       if (state && manifest) {

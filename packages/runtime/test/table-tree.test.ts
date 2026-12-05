@@ -66,7 +66,8 @@ test('rows show kind, reuse, sound, problems and off', () => {
   assert.equal(rowOf(m, 'tour').kind, 'slideshow');
   assert.equal(rowOf(m, 'tour').name, 'Campus tour');
   assert.equal(rowOf(m, 'tour').sound, true, 'a group sounds when a member does');
-  assert.equal(rowOf(m, 'peel').name, 'Reveal peel');
+  // A group with no name of its own goes by its button, as the controller shows it.
+  assert.equal(rowOf(m, 'peel').name, 'Peel');
   assert.equal(rowOf(m, 'peel').off, true, 'hidden from the controller');
   assert.equal(rowOf(m, 'traffic').off, true, 'place turned off');
   assert.equal(rowOf(m, 'aerial').problem, 'The picture is missing');

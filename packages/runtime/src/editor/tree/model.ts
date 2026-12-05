@@ -125,8 +125,11 @@ export function holds(model: TableModel, outer: string, ref: string, seen = new 
 export function nameOf(model: TableModel, facts: Pick<RowFacts, 'fallback'>, ref: string): string {
   const card = model.layers[ref]?.card ?? model.groups[ref]?.card;
   if (card?.name) return card.name;
-  if (model.groups[ref]) return `${KIND_WORD[model.groups[ref].kind]} ${ref}`;
-  return facts.fallback(ref).name;
+  const named = facts.fallback(ref).name;
+  const group = model.groups[ref];
+  // A group with no name of its own: its id, as words, else its kind.
+  if (group && (!named || named === ref)) return ref === group.kind ? KIND_WORD[group.kind] : `${KIND_WORD[group.kind]} ${ref.replace(/-/g, ' ')}`;
+  return named;
 }
 
 function iconOf(model: TableModel, facts: RowFacts, ref: string): string | undefined {

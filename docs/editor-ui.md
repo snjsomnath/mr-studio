@@ -86,7 +86,7 @@ In no tab: button names and words (Format pane of the button's layer), button si
 | Try it as a visitor | Present › Rehearse (on the canvas) | 3 windows |
 | Record a session | Present › Record; who is responsible in File › Settings › This computer › Recording (#839) | 1 (the Developer window) |
 | Look after the phones in a session | Present › Phones…, Pause phones (#847) | 1 (the Developer window) |
-| The guide's phone code | Present › Guide's phone… (#847); a slideshow links there | 1 (under a slideshow) |
+| The guide's phone code | Present › Guide's phone… (#847) | 1 (under a slideshow) |
 | Calibrate the projector | Present › Calibrate, one click: presents first if needed (#935); also Settings › This computer, and the controller's Calibrate | 1 |
 | Screens, colour | File › Settings › This computer (#393); Present › Screens and colour… opens it directly (#935). In a browser, Present › Screens and calibration… holds calibration itself | 2 |
 | Drawing quality, table sounds | Present › Quality and sounds… (Screens and calibration… in a browser) | 2 |
