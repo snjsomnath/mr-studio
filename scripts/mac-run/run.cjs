@@ -8,7 +8,8 @@
 //
 // A checkout is a built clone of mr-studio (pnpm build and cargo build -p mrs-cli, --release
 // or not). Options:
-//   --scenes compare,epc,flows   which scenes (default all)
+//   --scenes compare,epc,flows   which scenes (default all; tutorial needs --data)
+//   --data <folder>              the Chalmers table's data/ folder, for the tutorial scene
 //   --browser webkit|chromium    webkit is what the Mac app draws with (default webkit on a Mac)
 //   --no-video                   no recording
 //   --scale 1|2                  screenshot scale; 2 gives full-size frames (default 2)
@@ -23,6 +24,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { compareSide, epcCard, flows } = require('./scenes.cjs');
+const { chalmersTutorial } = require('./tutorial.cjs');
 const { writeReport } = require('./report.cjs');
 
 function args(argv) {
@@ -91,6 +93,7 @@ function build(root) {
     privateButtons: o.privateButton,
     backend: o.backend,
     place: o.place ?? '57.6896, 11.9784',
+    data: o.data,
   };
   const started = Date.now();
   const report = { started: new Date().toISOString(), engine, builds: { main: main?.commit, port: port.commit }, sites: { main: o.mainSite, port: o.portSite }, compare: [], node: process.version, platform: `${process.platform} ${process.arch}` };
@@ -121,6 +124,7 @@ function build(root) {
     }
   }
   if (scenes.has('epc') && o.portSite) report.epc = await step('EPC card', () => epcCard(browser, opts, { label: 'port', build: port, site: path.resolve(o.portSite) }));
+  if (scenes.has('tutorial') && o.data) report.tutorial = await step('Chalmers tutorial', () => chalmersTutorial(browser, opts, { label: 'port', build: port }, port.root));
   if (scenes.has('flows')) report.flows = await step('redesign flows', () => flows(browser, opts, { label: 'port', build: port }, port.root));
   report.minutes = Math.round((Date.now() - started) / 6000) / 10;
   save();

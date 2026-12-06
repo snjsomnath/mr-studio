@@ -141,9 +141,18 @@ function stageHtml(layout) {
   #title-card{position:fixed;inset:0;background:#fbfaf7;display:none;flex-direction:column;justify-content:center;padding:0 160px;z-index:20}
   #title-card h1{font-size:64px;margin:0 0 18px;color:#1d1f23}
   #title-card p{font-size:28px;color:#5d5750;margin:0}
+  #before{position:fixed;inset:0 0 ${BAR_H}px 0;background:#fbfaf7;display:none;z-index:19;padding:48px 64px;box-sizing:border-box;gap:48px}
+  #before .pic{flex:0 0 900px;height:100%;background:#0e1624;border-radius:10px;display:flex;justify-content:center;overflow:hidden;position:relative}
+  #before .pic canvas,#before .pic img,#before .pic video{max-width:100%;max-height:100%;object-fit:contain;margin:auto}
+  #before .facts{flex:1;min-width:0;color:#1d1f23}
+  #before h2{font-size:40px;margin:0 0 6px} #before .kind{font-size:22px;color:#e07a2f;margin:0 0 22px;text-transform:uppercase;letter-spacing:.05em}
+  #before p{font-size:22px;color:#4d4842;margin:0 0 14px}
+  #before table{border-collapse:collapse;font-size:16px;margin-top:18px;table-layout:fixed;width:100%}
+  #before td,#before th{border:1px solid #ddd6cc;padding:6px 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+  #before th{background:#efe9e0}
   </style></head><body>${frames}
   <div id="bar"><div id="step"><b id="scene"></b><span id="count"></span></div><div id="words"><div id="title"></div><div id="sub"></div></div><div id="clicks"><b id="n">0</b>clicks</div></div>
-  <div id="pointer"></div><div id="title-card"><h1></h1><p></p></div>
+  <div id="pointer"></div><div id="title-card"><h1></h1><p></p></div><div id="before"><div class="pic"></div><div class="facts"></div></div>
   <script>
   window.__stage = {
     caption(scene, title, sub, count) {
@@ -156,6 +165,48 @@ function stageHtml(layout) {
     point(x, y) { document.getElementById('pointer').style.transform = 'translate(' + x + 'px,' + y + 'px)'; },
     ring(x, y) { const r = document.createElement('div'); r.className = 'ring'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.append(r); setTimeout(() => r.remove(), 800); },
     keys(text, x, y) { const k = document.createElement('div'); k.className = 'keys'; k.textContent = text; k.style.left = (x ?? ${STAGE_W / 2 - 40}) + 'px'; k.style.top = (y ?? ${STAGE_H - BAR_H - 70}) + 'px'; document.body.append(k); setTimeout(() => k.remove(), 1500); },
+    // A file as it is before it comes in: a plain drawing of it, what it holds and its first rows.
+    before(spec) {
+      const box = document.getElementById('before');
+      if (!spec) { box.style.display = 'none'; box.querySelector('.pic').replaceChildren(); return; }
+      box.style.display = 'flex';
+      const pic = box.querySelector('.pic');
+      const facts = box.querySelector('.facts');
+      pic.replaceChildren();
+      if (spec.features) {
+        const c = document.createElement('canvas'); c.width = 900; c.height = 860; pic.append(c);
+        const g = c.getContext('2d');
+        let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+        const walk = (co, f) => (typeof co[0] === 'number' ? f(co) : co.forEach((k) => walk(k, f)));
+        for (const ft of spec.features) walk(ft.geometry.coordinates, ([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+        const k = Math.cos(((y0 + y1) / 2) * Math.PI / 180);
+        const s = Math.min(860 / ((x1 - x0) * k || 1), 820 / ((y1 - y0) || 1));
+        const P = ([x, y]) => [20 + (x - x0) * k * s, 840 - (y - y0) * s];
+        g.lineWidth = 1; g.strokeStyle = '#7fb3ff'; g.fillStyle = 'rgba(127,179,255,.35)';
+        for (const ft of spec.features) {
+          const t = ft.geometry.type, co = ft.geometry.coordinates;
+          const ring = (r) => { g.beginPath(); r.forEach((q, i) => { const [a, b] = P(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); };
+          if (t === 'Point') { const [a, b] = P(co); g.fillStyle = '#7ee08a'; g.fillRect(a - 1, b - 1, 2.4, 2.4); }
+          else if (t === 'LineString') { ring(co); g.stroke(); }
+          else if (t === 'MultiLineString') co.forEach((l) => { ring(l); g.stroke(); });
+          else if (t === 'Polygon') { ring(co[0]); g.fill(); g.stroke(); }
+          else if (t === 'MultiPolygon') co.forEach((pl) => { ring(pl[0]); g.fill(); g.stroke(); });
+        }
+      } else if (spec.image) { const i = document.createElement('img'); i.src = spec.image; pic.append(i); }
+      else if (spec.video) { const v = document.createElement('video'); v.src = spec.video; v.muted = true; v.autoplay = true; v.loop = true; pic.append(v); }
+      facts.innerHTML = '';
+      const add = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; facts.append(e); return e; };
+      add('div', spec.kind || 'Before it comes in', 'kind'); add('h2', spec.name);
+      for (const line of spec.lines || []) add('p', line);
+      if (spec.rows?.length) {
+        const cols = Object.keys(spec.rows[0]).slice(0, 6);
+        const t = document.createElement('table');
+        t.innerHTML = '<tr>' + cols.map((c) => '<th></th>').join('') + '</tr>' + spec.rows.map(() => '<tr>' + cols.map(() => '<td></td>').join('') + '</tr>').join('');
+        cols.forEach((c, i) => (t.rows[0].cells[i].textContent = c));
+        spec.rows.forEach((r, j) => cols.forEach((c, i) => (t.rows[j + 1].cells[i].textContent = r[c] == null ? '' : String(r[c]))));
+        facts.append(t);
+      }
+    },
     card(title, sub) { const c = document.getElementById('title-card'); c.style.display = title ? 'flex' : 'none'; c.querySelector('h1').textContent = title || ''; c.querySelector('p').textContent = sub || ''; },
   };
   </script></body></html>`;
@@ -223,6 +274,12 @@ class Stage {
     await sleep(ms);
     await this.page.evaluate(() => window.__stage.card(''));
   }
+  /** Shows a file as it is before it comes in (see the page's before()), for `ms`. */
+  async before(spec, ms = 5000) {
+    await this.page.evaluate((s) => window.__stage.before(s), spec);
+    await sleep(ms);
+    await this.page.evaluate(() => window.__stage.before(null));
+  }
   async pointAt(locator) {
     await locator.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {});
     const box = await locator.boundingBox({ timeout: 10_000 });
@@ -230,6 +287,8 @@ class Stage {
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     await this.page.evaluate(([px, py]) => window.__stage.point(px, py), [x, y]);
+    // The real pointer glides there too, so what reacts to hover does, as under a hand.
+    if (this.glide) await this.page.mouse.move(x, y, { steps: 12 }).catch(() => {});
     await sleep(500);
     return { x, y };
   }
@@ -256,6 +315,12 @@ class Stage {
         // which never holds still long enough for a checked click.
         if (!at) throw new Error('not on screen');
         await this.page.mouse.click(at.x, at.y);
+        break;
+      case 'type':
+        // Typed key by key, as a person would, so a recording shows the words arrive.
+        await locator.fill('', { timeout: 15_000 });
+        await locator.pressSequentially(String(value), { delay: 45 });
+        await locator.blur().catch(() => {});
         break;
       case 'fill':
         await locator.fill(String(value), { timeout: 15_000 });

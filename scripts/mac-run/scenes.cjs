@@ -581,4 +581,4 @@ async function flows(browser, opts, side, repoRoot) {
   return result;
 }
 
-module.exports = { compareSide, epcCard, flows, privateNames, slug };
+module.exports = { compareSide, epcCard, flows, privateNames, slug, tauriShim, SHIM, attempt };
