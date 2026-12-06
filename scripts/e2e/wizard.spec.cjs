@@ -132,6 +132,21 @@ test.describe('setup guide', () => {
     assert.deepEqual(savedTv(), { attract_s: 2, idle_reset_s: 0 }, 'the default look leaves no tv settings behind');
   });
 
+  test('a closed guide stops listening: an edit keeps the open layer (#1066)', async ({ studio }) => {
+    const guide = await guidePage(studio);
+    await guide.getByRole('button', { name: 'Close guide' }).click();
+    await guide.locator('.ed-left-panel .tt').waitFor();
+    const wind = guide.locator('.tt-row[data-ref="wind"]').first();
+    await wind.click();
+    await wind.and(guide.locator('[aria-current="true"]')).waitFor();
+    // Any change to the arrangement redrew the closed guide, whose Data step cleared the open layer.
+    await guide.locator('.ed-tab[data-tab="home"]').click();
+    await guide.locator('.ed-ribbon').getByText('Move down').click();
+    await until(() => studio.saved().top.findIndex((t) => t.ref === 'wind') > 0, 'wind moved down');
+    await guide.waitForTimeout(1500);
+    assert.equal(await wind.getAttribute('aria-current'), 'true', 'the open layer stays open');
+  });
+
   test('the last step hands over to the editor, which does not offer the guide again (#382)', async ({ studio }) => {
     const guide = await guidePage(studio);
     await guide.getByRole('button', { name: 'Next' }).click();

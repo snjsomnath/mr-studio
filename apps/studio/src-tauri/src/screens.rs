@@ -390,6 +390,10 @@ pub(crate) fn open_editor(app: &AppHandle, page: &str) -> anyhow::Result<()> {
                 .min_inner_size(960.0, 600.0)
                 .center()
                 .initialization_script(EDITOR_BAR)
+                // The editor handles its own drops (rows in the Table tree, files on the Data
+                // step). Tauri's file-drop handler would swallow every drag on macOS and Windows
+                // before the page sees it (#1067).
+                .disable_drag_drop_handler()
                 // Licence reminders (#729): only when licensing is shown and there is one.
                 .initialization_script(format!(
                     "window.__MRS_LICENCE_REMINDER__ = {};\n{LICENCE_BANNER}",

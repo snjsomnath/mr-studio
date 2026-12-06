@@ -152,6 +152,7 @@ export class Wizard {
   private readonly panel: boolean;
   /** A panel only draws while its tab is open, so a closed one never moves the map. */
   private shown = true;
+  private readonly stops: (() => void)[] = [];
 
   constructor(host: WizardHost, options: { created?: boolean; step?: number; panel?: boolean } = {}) {
     this.host = host;
@@ -163,9 +164,20 @@ export class Wizard {
       this.element.classList.toggle('is-place', this.step === WHERE);
       this.shown = false;
     }
-    host.store.onScene(() => this.render());
-    host.store.onTv(() => this.shown && this.step === START && this.render());
+    this.stops.push(
+      host.store.onScene(() => this.render()),
+      host.store.onTv(() => this.shown && this.step === START && this.render()),
+    );
     this.render();
+  }
+
+  /**
+   * Stops listening. A closed guide that still redrew on each scene change sent the editor back
+   * to At rest (its Data and Name steps clear the open layer), right after Pulse or any edit (#1066).
+   */
+  dispose(): void {
+    for (const stop of this.stops.splice(0)) stop();
+    this.shown = false;
   }
 
   /** Opens or closes a panel. Opening shows the map the way its step does. */
