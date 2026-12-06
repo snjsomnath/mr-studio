@@ -75,7 +75,7 @@ export const COMMANDS = {
   'table.sound': { label: 'Table sound', icon: 'sound', tip: 'Pick the table and open its Sound tab: how loud every layer plays, and At rest’s sounds while a layer is open or nobody is there', group: 'Design', also: 'volume mix master loud quiet idle duck at rest sounds table settings' },
   'dialog.welcome': { label: 'Welcome and languages…', icon: 'tv', tip: 'What the controller says when nobody is using the table, its logo, and the languages visitors read', group: 'Design', also: 'title logo idle loop swedish english phones table settings' },
   'dialog.pages': { label: 'Controller pages…', icon: 'grid', tip: 'Pages of panels on the controller made by hand: numbers, charts, keys and maps from what layers publish, on the dashboard grid', group: 'Design', also: 'dashboard widgets panels tv screen page rotation budget' },
-  'dialog.starters': { label: 'Starter tables…', icon: 'layers', tip: 'Climate, Movement, Story or Blank: adds a starter table’s layers, map life and controller theme', group: 'Design', also: 'starter template wizard guide setup climate movement story blank theme' },
+  'dialog.starters': { label: 'Starter tables…', icon: 'layers', tip: 'Climate, Story or Blank: adds a starter table’s layers, map life and controller theme', group: 'Design', also: 'starter template wizard guide setup climate story blank theme' },
 
   // ---- Showing it (Present) ----
   'present.check': { label: 'Ready to present?', icon: 'check', tip: 'What to check before presenting, and the way to fix each', group: 'Present', also: 'checks problems missing' },

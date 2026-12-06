@@ -222,10 +222,13 @@ export class Controller {
       const groups = Object.values(store.state.groups ?? {});
       const inside = new Set(groups.filter((g) => g.kind !== 'slideshow').flatMap((g) => g.members));
       const slides = new Set(groups.filter((g) => g.kind === 'slideshow').flatMap((g) => g.members).filter((m) => !inside.has(m)));
+      // A set is one card, as its main layer was on its own (#1058): the layers under it (the trees
+      // under the wind) have no card of their own.
+      const under = new Set(groups.filter((g) => g.kind === 'set').flatMap((g) => g.members.slice(1)));
       for (const id of store.state.scene) {
         const state = store.state.layers[id];
         const manifest = state && store.manifest(state.layer);
-        if (!state || !manifest || placed.has(id) || slides.has(id) || this.cards.has(id) || isAtRest(manifest, state)) continue;
+        if (!state || !manifest || placed.has(id) || slides.has(id) || under.has(id) || this.cards.has(id) || isAtRest(manifest, state)) continue;
         make(id, manifest, state);
       }
     }
@@ -237,7 +240,17 @@ export class Controller {
       // Sets and slideshows are not in the scene: their cards come first, as the groups open over it.
       const ids = [...Object.keys(store.state.groups ?? {}).filter((id) => !store.state.layers[id]), ...[...store.state.scene].reverse()];
       const kept = (id: string) => Boolean(store.manifest(store.state.layers[id]?.layer ?? '')?.alongside);
-      const bodies = [...ids.filter((id) => !kept(id)), ...ids.filter(kept)].flatMap((id) => this.cards.get(id)?.body ?? []);
+      // A set's main layer sits inside the set's card, not after it (#1058).
+      const nested = new Set<string>();
+      for (const [gid, group] of Object.entries(store.state.groups ?? {})) {
+        const main = group.kind === 'set' ? group.members[0] : undefined;
+        const slot = main ? this.cards.get(gid)?.body?.querySelector(':scope > .set-main') : null;
+        const inner = main ? this.cards.get(main)?.body : undefined;
+        if (!slot || !inner || nested.has(main!)) continue;
+        slot.replaceChildren(inner);
+        nested.add(main!);
+      }
+      const bodies = [...ids.filter((id) => !kept(id)), ...ids.filter(kept)].filter((id) => !nested.has(id)).flatMap((id) => this.cards.get(id)?.body ?? []);
       this.centre.replaceChildren(
         ...(this.cue ? [this.cue] : []),
         ...(this.calibration ? [this.calibration.element] : []),
@@ -352,14 +365,16 @@ export class Controller {
     how.hidden = true;
     how.addEventListener('click', () => {
       const now = store.manifest(manifest.id) ?? manifest;
-      document.body.append(howSheet(heading.textContent ?? now.name, now, credit.textContent || undefined, store.state.layers[id]?.button));
+      document.body.append(howSheet(heading.textContent ?? now.name, now, credit.textContent || undefined, store.item(id)?.button));
     });
     // With the table's "Show how it works" (#1023, on unless switched off) it sits under the
     // controls as soon as the layer opens, and the button steps aside.
     const inlineHow = howZone(store, id, manifest, 'section', false);
     const syncHow = () => {
-      const state = store.state.layers[id];
-      const can = hasHow(store.manifest(manifest.id) ?? manifest, state?.button);
+      const state = store.item(id);
+      // A set's main layer shows inside the set's card, under the set's own "How this works" (#1058).
+      const set = setOf(store, id);
+      const can = hasHow(store.manifest(manifest.id) ?? manifest, state?.button) && !(set && hasHow(store.manifest(store.item(set)!.layer)!, store.item(set)?.button));
       const inline = can && store.state.site.tv?.show_how !== false;
       how.hidden = !can || inline;
       inlineHow.sync(inline);
@@ -467,7 +482,9 @@ export class Controller {
     // A slideshow step's own layer: its hero and controls, as from its own button (#552).
     // What's on at the play head (#832): for the guide, every event the table shows, coincident ones too.
     const whatsOn = whatsOnSection();
-    body.append(guest.element, legend.element, sounds.element, whatsOn.element, inlineHow.element);
+    // A set's card holds its main layer's hero and controls here, above the set's words (#1058).
+    const setMain = el('div', 'set-main');
+    body.append(setMain, guest.element, legend.element, sounds.element, whatsOn.element, inlineHow.element);
     // "More settings" closes the primary row when there is one, so it costs no height of its own.
     if (generated && moreRows.childElementCount > 0) (primary.childElementCount > 0 ? primary : body).append(more);
 
@@ -483,7 +500,7 @@ export class Controller {
       }
     });
 
-    let shown: string | undefined;
+    let shown: string | undefined | null = null;
     return {
       element: card,
       body,
@@ -524,6 +541,7 @@ export class Controller {
         troubleLine.hidden = !state.health;
         press.title = state.health ? t('Not available right now') : '';
         body.hidden = !open;
+        body.classList.toggle('is-in-set', Boolean(setOf(store, id)));
         strip.sync(state);
         strip.element.classList.toggle('legend-follows', legend.sync(state));
         sounds.sync(state);
@@ -1083,6 +1101,13 @@ function state0Credit(store: Store, id: string): string | undefined {
  * section to open. Drawn again only when its words change: the table's boxes, the layer's own,
  * the credit or the visitors' language.
  */
+/** The set `id` is the main layer of, while the set shows it (#1058): its card sits inside the set's. */
+function setOf(store: Store, id: string): string | undefined {
+  const by = store.state.layers[id]?.by;
+  const group = by && by !== id ? store.group(by) : undefined;
+  return group?.kind === 'set' && group.members[0] === id ? by : undefined;
+}
+
 function howZone(store: Store, id: string, manifest: LayerManifest, kind: 'section' | 'details', withCredit: boolean) {
   const element = el(kind, kind === 'details' ? 'phone-how' : 'layer-how-inline');
   element.hidden = true;
@@ -1094,7 +1119,7 @@ function howZone(store: Store, id: string, manifest: LayerManifest, kind: 'secti
       element.hidden = !show;
       if (!show) return;
       const now = store.manifest(manifest.id) ?? manifest;
-      const button = store.state.layers[id]?.button;
+      const button = store.item(id)?.button;
       const credit = withCredit ? state0Credit(store, id) : undefined;
       const key = JSON.stringify([button?.info ?? null, now.about ?? null, credit ?? '', language()]);
       if (key !== drawn) {

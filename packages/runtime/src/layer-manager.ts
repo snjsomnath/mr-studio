@@ -369,14 +369,18 @@ export class LayerManager {
 
   /**
    * Whether the open layer `id` turns Base off: it covers the map (its own flag), or it is a
-   * picture, a video or a web map (`media`), which shows on its own (#551).
+   * picture, a video or a web map with something in it, which shows on its own (#551, #1061).
    */
   private hidesMap(id: string): boolean {
     const state = this.store.state.layers[id];
     if (!state) return false;
     if (state.covers_map) return true;
     const manifest = this.store.manifest(state.layer);
-    return manifest?.category === 'media' || Boolean(manifest?.hidesAtRest);
+    // Only a picture, a video or a web map that shows something covers the table (#1061): the
+    // field walk's dots and a drawing laid on the map keep it, and an empty picture never blacks it out.
+    if (state.layer === 'media') return Boolean(state.params?.file);
+    if (state.layer === 'wms') return Boolean(state.params?.map);
+    return Boolean(manifest?.hidesAtRest);
   }
 
   private applyIntensity(id: string): void {

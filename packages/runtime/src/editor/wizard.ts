@@ -23,8 +23,8 @@ export interface WizardHost {
   store: Store;
   /** A request to the host; resolves to null when it is refused. */
   send(method: string, params: object): Promise<any>;
-  /** Adds a layer to the scene, in the place its kind belongs. */
-  add(manifest: LayerManifest): Promise<string | null>;
+  /** Adds a layer to the scene, in the place its kind belongs; `quiet` leaves it closed and unpicked. */
+  add(manifest: LayerManifest, quiet?: boolean): Promise<string | null>;
   /** Shows one layer on the map and closes the others; null shows the map at rest. */
   show(id: string | null): void;
   /** Puts the live controller in the middle of the window instead of the map. */
@@ -676,7 +676,8 @@ export class Wizard {
       const slides: string[] = [];
       for (const pkg of starter.slideshow ?? []) {
         const manifest = host.store.manifest(pkg);
-        const id = manifest ? await host.add(manifest) : null;
+        // Added closed (#1065): a slide shows through its slideshow, never on its own.
+        const id = manifest ? await host.add(manifest, true) : null;
         if (id) slides.push(id);
       }
       if (slides.length) {

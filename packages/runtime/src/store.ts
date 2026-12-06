@@ -17,8 +17,8 @@ export const groupPackage = (kind: GroupState['kind']): string => `group:${kind}
 /** What a group is called and shows as on a rail when its card names nothing. */
 const GROUP_MANIFESTS: Record<GroupState['kind'], LayerManifest> = {
   set: { api: 1, id: groupPackage('set'), name: 'Layer set', icon: 'layers', category: 'analysis', controls: [] },
-  reveal: { api: 1, id: groupPackage('reveal'), name: 'Reveal', icon: 'reveal', category: 'analysis', controls: [] },
-  slideshow: { api: 1, id: groupPackage('slideshow'), name: 'Slideshow', icon: 'slides', category: 'analysis', controls: [] },
+  reveal: { api: 1, id: groupPackage('reveal'), name: 'Reveal', icon: 'swipe', category: 'analysis', controls: [] },
+  slideshow: { api: 1, id: groupPackage('slideshow'), name: 'Slideshow', icon: 'images', category: 'analysis', controls: [] },
 };
 
 /**
@@ -219,7 +219,15 @@ export class Store {
     const layer = this.state.layers[id];
     if (layer) return layer;
     const group = this.state.groups?.[id];
-    return group ? groupItem(group) : undefined;
+    return group ? this.withIcon(groupItem(group), group) : undefined;
+  }
+
+  /** A set without an icon of its own wears its main layer's, as that layer did on its own (#1060). */
+  private withIcon(item: LayerState, group: GroupState): LayerState {
+    if (group.kind !== 'set' || item.button?.icon) return item;
+    const main = this.state.layers[group.members[0] ?? ''];
+    const icon = main?.button?.icon ?? (main ? this.manifest(main.layer)?.icon : undefined);
+    return icon ? { ...item, button: { ...item.button, icon } as LayerState['button'] } : item;
   }
 
   /** Every layer and group by id, groups as buttons; a slideshow always says how many slides it has. */
@@ -227,7 +235,7 @@ export class Store {
     const out: Record<string, LayerState> = { ...this.state.layers };
     for (const [id, group] of Object.entries(this.state.groups ?? {})) {
       if (id in out) continue;
-      const item = groupItem(group);
+      const item = this.withIcon(groupItem(group), group);
       if (group.kind === 'slideshow' && !item.step) item.step = { index: 0, count: group.members.length, playing: false };
       out[id] = item;
     }

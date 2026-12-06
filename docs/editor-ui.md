@@ -141,7 +141,7 @@ PowerPoint's new-presentation screen: three steps to a working table, then the e
 
 1. **Name and place**: the same component as the table's Place tab
 2. **Data**: fetch open data in one go, or bring in files (the Data › Add data component).
-3. **Start from…** a starter table: Climate (sunlight, wind, cool paths), Movement (traffic, mobility, transit), Story (slideshow), or Blank. Each sets the layers, the map life and a controller theme.
+3. **Start from…** a starter table: Climate (sunlight, wind, cool paths), Story (slideshow), or Blank. Each sets the layers, the map life and a controller theme.
 
 After that, **Present › Ready to present?** (#63) is the guide: each missing item links to its one home. There is no Setup guide button; New table on Home starts the wizard.
 

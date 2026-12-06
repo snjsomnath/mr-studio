@@ -17,7 +17,7 @@ export function openWizard(ed: Editor, created = false, step?: number): void {
     {
       store: ed.store,
       send: (method, params) => ed.send(method, params),
-      add: (manifest) => add(ed, manifest),
+      add: (manifest, quiet) => add(ed, manifest, undefined, undefined, undefined, quiet),
       show: (id) => show(ed, id),
       controller: (shown) => showController(ed, shown),
       present: () => ed.presentButton.click(),
