@@ -53,6 +53,7 @@ export function closeWizard(ed: Editor): void {
     url.searchParams.delete('setup');
     history.replaceState(history.state, '', url);
   }
+  ed.wizard?.dispose();
   ed.wizard?.element.remove();
   ed.wizard = null;
   ed.shell.classList.remove('is-setup');
