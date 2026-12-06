@@ -110,7 +110,7 @@ A few settings belong to where an item sits, not to the item: how long a slide s
 | Selection | Right-click offers |
 | --- | --- |
 | Data | Show on the table (one layer each), Show together (one set) |
-| One layer | Add a layer under it (makes a set), Use in…, Duplicate, Label… |
+| One layer | Add a layer under it (makes a set), Use in…, Move to At rest / Base / the controller, Duplicate, Label… |
 | Two items | Make a reveal, Make a layer set (first picked is main), Make a slideshow |
 | Three or more | Make a slideshow, Make a layer set |
 | A group | Change to… (where the member count fits), Ungroup, Label… |

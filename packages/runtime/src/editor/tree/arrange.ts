@@ -99,6 +99,27 @@ export function useIn(model: TableModel, picked: readonly Row[]): Verb[] {
     });
 }
 
+/**
+ * Move to…: the other top lists an item can go to, without a drag (#1067). A layer goes to At rest,
+ * Base or the controller; a group only to the controller. It lands at the end of that list.
+ */
+export function moveTo(model: TableModel, picked: readonly Row[]): Verb[] {
+  const one = picked.length === 1 ? picked[0]! : null;
+  if (!one || (one.at.in !== 'top' && one.at.in !== 'base' && one.at.in !== 'at_rest')) return [];
+  const places: { slot: Slot; label: string; size: number }[] = [
+    { slot: 'at_rest', label: 'At rest', size: model.at_rest.length },
+    { slot: 'base', label: 'Base', size: model.base.length },
+    { slot: 'top', label: 'the controller', size: model.top.length },
+  ];
+  return places
+    .filter((p) => p.slot !== one.at.in)
+    .map(({ slot, label, size }) => {
+      const why = one.kind === 'layer' ? '' : groupFitsAt(slot);
+      const to: At = { in: slot, index: size };
+      return { id: `group.moveto.${slot}`, label: `Move to ${label}`, why, ...(why ? {} : { request: { method: 'group.move', params: { ref: one.ref, from: one.at, to } } }) };
+    });
+}
+
 /** What Move up and Move down mean in each list. */
 export function orderWords(slot: Slot, model: TableModel): { up: string; down: string } {
   if (slot === 'top') return { up: 'Move up: higher on the controller', down: 'Move down: lower on the controller' };

@@ -9,7 +9,7 @@ import type { MenuItem } from '../tree-tools.ts';
 import { setting } from '../settings-list.ts';
 import { contextMenu, renameInline, typing } from '../tree-tools.ts';
 import type { Request, Verb } from './arrange.ts';
-import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, remove, separate, ungroup, useIn } from './arrange.ts';
+import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, moveTo, remove, separate, ungroup, useIn } from './arrange.ts';
 import type { Dragged } from './drag.ts';
 import { dropAt, dropRequest } from './drag.ts';
 import type { GroupKind, Kind, Row, RowFacts, Section, TableModel, TreeFilter } from './model.ts';
@@ -644,6 +644,7 @@ export class TableTree {
       out.push({ label: 'Rename', icon: 'pencil', keys: 'F2', run: () => this.rename(one) });
       out.push(item(verbs.up!, 'up', () => void this.run(verbs.up!.request, parent)));
       out.push(item(verbs.down!, 'down', () => void this.run(verbs.down!.request, parent)));
+      for (const v of moveTo(this.host.model(), picked)) if (!v.why) out.push({ label: v.label, icon: v.id.endsWith('at_rest') ? 'moon' : v.id.endsWith('base') ? 'map' : 'previous', run: () => void this.run(v.request) });
       const usable = use.filter((v) => !v.why);
       for (const v of usable) out.push({ label: `Use in ${v.label}`, icon: 'plus', run: () => void this.run(v.request) });
       if (one.uses > 1) out.push(item(verbs.separate!, 'layers'));

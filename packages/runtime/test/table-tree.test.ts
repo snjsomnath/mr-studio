@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Row, TableModel } from '../src/editor/tree/model.ts';
 import { filterTree, flatRows, labelNames, placesOf, tableTree } from '../src/editor/tree/model.ts';
-import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, remove, separate, ungroup, useIn } from '../src/editor/tree/arrange.ts';
+import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, moveTo, remove, separate, ungroup, useIn } from '../src/editor/tree/arrange.ts';
 import { dropAt, dropPlace, dropRequest } from '../src/editor/tree/drag.ts';
 
 // Chalmers in miniature: a base map, two pieces of map life, and the controller's list with a
@@ -131,6 +131,17 @@ test('Use in… reuses an item where it fits', () => {
   assert.match(verbs.find((v) => v.id === 'group.use.peel')!.why, /one or two/);
   const self = useIn(m, [rowOf(m, 'tour')]);
   assert.match(self.find((v) => v.id === 'group.use.wind-set')!.why, /layers only/);
+});
+
+test('Move to… takes a layer to At rest without a drag; groups only to the controller', () => {
+  const m = model();
+  const sun = moveTo(m, [rowOf(m, 'sun')]);
+  assert.deepEqual(sun.map((v) => v.label), ['Move to At rest', 'Move to Base']);
+  assert.deepEqual(sun[0]!.request, { method: 'group.move', params: { ref: 'sun', from: { in: 'top', index: 1 }, to: { in: 'at_rest', index: 2 } } });
+  const trees = moveTo(m, [rowOf(m, 'trees')]);
+  assert.deepEqual(trees.map((v) => v.id), ['group.moveto.base', 'group.moveto.top']);
+  assert.match(moveTo(m, [rowOf(m, 'tour')]).find((v) => v.id === 'group.moveto.at_rest')!.why, /layers only/);
+  assert.deepEqual(moveTo(m, [rowOf(m, 'wind', 'wind-set')]), []);
 });
 
 test('Move up and down follow what the tree shows', () => {
