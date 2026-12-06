@@ -38,8 +38,8 @@ function privateNames(json, pattern) {
     }
   }
   const names = new Set();
-  for (const [id, v] of entries) if (hidden.has(id)) for (const n of [v?.card?.name, v?.name, v?.title, id]) if (typeof n === 'string') names.add(n.trim());
-  return names;
+  for (const [id, v] of entries) if (hidden.has(id)) for (const n of [v?.card?.name, v?.button?.name, v?.name, v?.title, v?.label, id]) if (typeof n === 'string') names.add(n.trim());
+  return { names, ids: hidden };
 }
 
 /** Runs `fn` as one step of a scene; a failure is kept with a screenshot and the scene goes on. */
@@ -68,9 +68,58 @@ async function performance(host) {
 
 async function buttonNames(tv) {
   await tv.locator('.layer-button').first().waitFor({ timeout: 60_000 });
+  // A button hidden on purpose (Ribbon, until two layers with ribbons are open) is not one to press.
   return tv.locator('.layer-button').evaluateAll((all) =>
-    all.map((b) => (b.querySelector('.layer-button-name')?.textContent ?? b.textContent ?? '').trim()).filter(Boolean),
+    all
+      .filter((b) => b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden')
+      .map((b) => (b.querySelector('.layer-button-name')?.textContent ?? b.textContent ?? '').trim())
+      .filter(Boolean),
   );
+}
+
+/**
+ * Which buttons show licensed data, found by pressing each (unrecorded) and asking the host
+ * which layers and groups are then on, at every step. Button names and ids differ between site
+ * formats, so names alone are not enough (on main the ids never matched the names).
+ */
+async function classify(browser, host, ids, opts) {
+  const found = new Set();
+  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  try {
+    const tv = await context.newPage();
+    await tv.goto(`${host.base}/tv`);
+    const onNow = async () => {
+      const j = await host.join('dev');
+      const on = Object.entries(j.state.layers ?? {})
+        .filter(([, l]) => l.active && !l.rest)
+        .flatMap(([id, l]) => [id, l.by, l.layer, ...(Array.isArray(l.draws) ? l.draws : [])]);
+      j.close();
+      return on.filter(Boolean);
+    };
+    for (const name of await buttonNames(tv)) {
+      if (opts.skip.test(name)) continue;
+      const b = tv.locator('.layer-button', { hasText: name }).first();
+      if (await b.evaluate((e) => e.classList.contains('action-button')).catch(() => true)) continue;
+      await b.click({ force: true }).catch(() => {});
+      await sleep(2000);
+      const next = tv.locator('.step-button[aria-label="Next step"], .step-button[aria-label="Nästa steg"]').filter({ visible: true }).first();
+      for (let i = 0; i < opts.maxSteps; i++) {
+        if ((await onNow()).some((id) => ids.has(id))) {
+          found.add(name);
+          break;
+        }
+        if (!(await next.isVisible().catch(() => false))) break;
+        await next.click({ force: true }).catch(() => {});
+        await sleep(900);
+      }
+      const open = tv.locator('.layer-button[aria-pressed="true"]', { hasText: name }).first();
+      if (await open.isVisible().catch(() => false)) await open.click({ force: true }).catch(() => {});
+      await sleep(800);
+    }
+  } finally {
+    await context.close();
+  }
+  return found;
 }
 
 /** The open layer's card on the controller. */
@@ -80,10 +129,15 @@ const openCard = (tv) => tv.locator('.layer-card.layer-open').filter({ visible: 
 async function tryControls(stage, tv, name, dir, record, max) {
   const card = openCard(tv);
   if (!(await card.isVisible().catch(() => false))) return;
-  const more = card.locator('details.controls-more:not([open]) > summary');
-  if (await more.isVisible().catch(() => false)) await stage.act(more, `${name}: More settings`, { how: 'tap', count: false });
+  // Every closed "More settings" in the card (a set has one per member), opened first.
+  const more = card.locator('details:not([open]) > summary').filter({ visible: true });
+  for (let i = 0, n = await more.count(); i < n && i < 4; i++) {
+    const m = card.locator('details:not([open]) > summary').filter({ visible: true }).first();
+    if (!(await m.isVisible().catch(() => false))) break;
+    await stage.act(m, `${name}: ${((await m.textContent()) ?? 'More settings').trim().slice(0, 40)}`, { how: 'tap' });
+  }
   const controls = card
-    .locator(':is([role="radio"],[role="switch"],[role="checkbox"],input[type="range"],select,button):not(.step-button):not(.layer-close):not([disabled])')
+    .locator(':is([role="radio"],[role="switch"],[role="checkbox"],[role="slider"],input[type="range"],select,button):not(.step-button):not(.layer-close):not([disabled])')
     .filter({ visible: true });
   const n = Math.min(await controls.count(), max);
   for (let i = 0; i < n; i++) {
@@ -100,18 +154,18 @@ async function tryControls(stage, tv, name, dir, record, max) {
     const label = info.label || `${info.tag} ${i + 1}`;
     const t0 = Date.now();
     try {
-      if (info.type === 'range') {
-        await stage.act(c, `${name}: ${label} to one end and back`, { how: 'tap', count: false });
+      if (info.type === 'range' || info.role === 'slider') {
+        await stage.act(c, `${name}: ${label} to one end and back`, { how: 'tap' });
         await c.press('End');
         await sleep(900);
         await c.press('Home');
       } else if (info.tag === 'select') {
         const values = await c.locator('option').evaluateAll((o) => o.map((x) => x.value));
-        if (values.length > 1) await stage.act(c, `${name}: ${label}`, { how: 'select', value: values[1], count: false });
+        if (values.length > 1) await stage.act(c, `${name}: ${label}`, { how: 'select', value: values[1] });
       } else if (info.role === 'radio' && info.checked === 'true') {
         continue;
       } else {
-        await stage.act(c, `${name}: ${label}`, { how: 'tap', count: false, wait: 1200 });
+        await stage.act(c, `${name}: ${label}`, { how: 'tap', wait: 1200 });
       }
       record.controls.push({ label, ok: true, errors: stage.errorsSince(t0) });
     } catch (error) {
@@ -129,11 +183,13 @@ async function pressAt(stage, locator, title) {
   if (!at) throw new Error(`${title}: not on screen`);
   await stage.page.evaluate(([x, y]) => window.__stage.ring(x, y), [at.x, at.y]);
   await stage.page.mouse.click(at.x, at.y);
+  await stage.count();
   await sleep(1200);
   return async (again) => {
     await stage.say(again);
     await stage.page.evaluate(([x, y]) => (window.__stage.point(x, y), window.__stage.ring(x, y)), [at.x, at.y]);
     await stage.page.mouse.click(at.x, at.y);
+    await stage.count();
     await sleep(1000);
   };
 }
@@ -143,9 +199,13 @@ async function compareSide(browser, opts, side) {
   const { out, video, scale, settle, maxSteps, maxControls } = opts;
   const site = side.site;
   const json = readJson(path.join(site, 'site.json'));
-  const hidden = new Set([...privateNames(json, opts.privatePattern), ...opts.privateButtons]);
+  const declared = privateNames(json, opts.privatePattern);
   const host = new Host(side.build, { out, label: side.label, backend: opts.backend });
   await host.start(site);
+  // Licensed data stays apart: by name, and by what each button turns on when pressed. If that
+  // check fails, the run stops rather than record licensed data unmarked.
+  const pressed = declared.ids.size ? await classify(browser, host, declared.ids, opts) : new Set();
+  const hidden = new Set([...declared.names, ...pressed, ...opts.privateButtons]);
   const result = { side: side.label, site, buttons: [], chrome: [], failures: [], atRest: {}, perf: {}, private: [...hidden] };
   const shots = (name, isPrivate) => path.join(out, 'shots', side.label, `${isPrivate ? 'PRIVATE-' : ''}${slug(name)}`);
 
@@ -201,7 +261,7 @@ async function compareSide(browser, opts, side) {
         continue;
       }
       await attempt(stage, result, `open ${name}`, async () => {
-        await stage.act(button, `Open ${name}`, { how: 'tap', sub: `On ${side.title}`, count: false });
+        await stage.act(button, `Open ${name}`, { how: 'tap', sub: `On ${side.title}` });
         await tvFrame().locator('.layer-button[aria-pressed="true"]', { hasText: name }).first().waitFor({ timeout: 10_000 }).catch(() => {});
         await sleep(settle);
         record.shots.push({ step: 1, table: await stage.shot(path.join(dir, '01-table.png'), 'table'), tv: await stage.shot(path.join(dir, '01-tv.png'), 'tv') });
@@ -211,7 +271,7 @@ async function compareSide(browser, opts, side) {
           const total = Number(/(\d+)\D+(\d+)/.exec(await strip.textContent())?.[2] ?? 1);
           record.steps = total;
           for (let i = 2; i <= Math.min(total, maxSteps); i++) {
-            await stage.act(tvFrame().locator('.step-button[aria-label="Next step"], .step-button[aria-label="Nästa steg"]').filter({ visible: true }).first(), `${name}: step ${i} of ${total}`, { count: false });
+            await stage.act(tvFrame().locator('.step-button[aria-label="Next step"], .step-button[aria-label="Nästa steg"]').filter({ visible: true }).first(), `${name}: step ${i} of ${total}`, {});
             await sleep(settle);
             const n = String(i).padStart(2, '0');
             record.shots.push({ step: i, table: await stage.shot(path.join(dir, `${n}-table.png`), 'table'), tv: await stage.shot(path.join(dir, `${n}-tv.png`), 'tv') });
@@ -223,8 +283,8 @@ async function compareSide(browser, opts, side) {
         const open = tvFrame().locator('.layer-button[aria-pressed="true"]', { hasText: name }).first();
         const close = openCard(tvFrame()).locator('.layer-close:not(.layer-how-button)').first();
         try {
-          if (await close.isVisible().catch(() => false)) await stage.act(close, `Close ${name}`, { how: 'tap', count: false });
-          else if (await open.isVisible().catch(() => false)) await stage.act(open, `Close ${name}`, { how: 'tap', count: false });
+          if (await close.isVisible().catch(() => false)) await stage.act(close, `Close ${name}`, { how: 'tap' });
+          else if (await open.isVisible().catch(() => false)) await stage.act(open, `Close ${name}`, { how: 'tap' });
         } catch (error) {
           // Already closing (a control may close it): only a layer still open is a failure.
           await sleep(1500);

@@ -11,6 +11,7 @@
 //   --scenes compare,epc,flows   which scenes (default all)
 //   --browser webkit|chromium    webkit is what the Mac app draws with (default webkit on a Mac)
 //   --no-video                   no recording
+//   --mp4 off                    no MP4 copies of the videos (made when ffmpeg is installed)
 //   --scale 1|2                  screenshot scale; 2 gives full-size frames (default 2)
 //   --settle <ms>                wait after each press before the screenshot (default 3000)
 //   --opening <s>                how long the opening plays (default 12)
@@ -124,8 +125,27 @@ function build(root) {
   if (scenes.has('flows')) report.flows = await step('redesign flows', () => flows(browser, opts, { label: 'port', build: port }, port.root));
   report.minutes = Math.round((Date.now() - started) / 6000) / 10;
   save();
-  await step('report', () => writeReport(browser, report, out));
   await browser.close();
+  // MP4 copies beside the WebM ones, for QuickTime and slides, when ffmpeg is on this computer.
+  if (o.mp4 !== 'off') {
+    await step('MP4 copies', async () => {
+      const { execFileSync } = require('node:child_process');
+      try {
+        execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+      } catch {
+        console.log('  no ffmpeg on this computer: WebM only (brew install ffmpeg for MP4 copies)');
+        return;
+      }
+      const dir = path.join(out, 'videos');
+      for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith('.webm')) : []) {
+        const webm = path.join(dir, f);
+        execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', webm, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23', '-preset', 'veryfast', '-movflags', '+faststart', webm.replace(/\.webm$/, '.mp4')]);
+      }
+    });
+  }
+  const reportBrowser = await pw[engine].launch(launch);
+  await step('report', () => writeReport(reportBrowser, report, out));
+  await reportBrowser.close();
   fs.rmSync(path.join(out, 'tmp'), { recursive: true, force: true });
   console.log(`\nReport: ${path.join(out, 'report.html')}`);
   process.exit(report.fatal?.length ? 1 : 0);

@@ -109,7 +109,8 @@ async function writeReport(browser, report, out) {
   const failures = [...report.compare.flatMap((c) => c.failures.map((x) => ({ ...x, scene: `compare ${c.side}` }))), ...(report.epc?.failures ?? []).map((x) => ({ ...x, scene: 'EPC' })), ...(report.flows?.failures ?? []).map((x) => ({ ...x, scene: 'flows' }))];
   if (failures.length) parts.push(`<h2 class="bad">Steps that failed (${failures.length})</h2><table class="grid">${failures.map((x) => `<tr><th>${esc(x.scene)}</th><td>${esc(x.what)}</td><td><small>${esc(x.error)}</small></td><td>${img(x.shot, 240)}</td></tr>`).join('')}</table>`);
   const videos = [...report.compare.flatMap((c) => c.video ?? []), report.epc?.video, report.flows?.video].filter((v) => v && fs.existsSync(v));
-  if (videos.length) parts.push(`<h2>Videos</h2>${videos.map((v) => `<figure><video src="${esc(rel(v))}" controls preload="metadata" width="960"></video><figcaption>${esc(path.basename(v))}</figcaption></figure>`).join('')}`);
+  const mp4 = (v) => (fs.existsSync(v.replace(/\.webm$/, '.mp4')) ? ` · <a href="${esc(rel(v.replace(/\.webm$/, '.mp4')))}">MP4</a>` : '');
+  if (videos.length) parts.push(`<h2>Videos</h2>${videos.map((v) => `<figure><video src="${esc(rel(v))}" controls preload="metadata" width="960"></video><figcaption>${esc(path.basename(v))}${/PRIVATE/.test(v) ? ' <span class="private">PRIVATE</span>' : ''}${mp4(v)}</figcaption></figure>`).join('')}`);
   const errorsAll = [...(report.epc?.errors ?? []), ...(report.flows?.errors ?? [])];
   if (errorsAll.length) parts.push(`<h2>Page errors in EPC and flows</h2><pre>${esc([...new Set(errorsAll)].slice(0, 80).join('\n'))}</pre>`);
 
