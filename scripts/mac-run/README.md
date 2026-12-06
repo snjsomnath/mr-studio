@@ -55,6 +55,15 @@ A step that fails is written down with a screenshot and the run goes on.
 Useful options: `--scenes epc,flows` (some scenes only), `--only "wind|sun"` (some buttons),
 `--settle 5000` (longer wait before each picture), `--no-video`, `--browser chromium`.
 
+### The Chalmers tutorial
+
+`--scenes tutorial --data <folder of the table's data>` records a how-to: it shows each data file
+as it is on disk (a drawing, its size and first rows; `preview.py` draws the model and the ground
+heights when Python has numpy and Pillow), then builds the Chalmers campus table from a blank New
+table in the port's editor: one drop of six files, the 3D model snapped, Climate, the turn, energy
+classes with a tap card, pictures and sounds, a slideshow, Wind and Isovist sounds, and a try-out.
+It reads only the files it names and never touches ug-* data. Add `--place "57.688384, 11.977771"`.
+
 ## Licensed data stays on the Mac
 
 Pictures and videos of buttons that show ug-* data are named **PRIVATE** (`compare-port-PRIVATE.webm`,

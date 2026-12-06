@@ -480,6 +480,15 @@ body[data-role='tv'] .controller .join-address .join-code {
   display: none;
 }
 
+/* A set is one card (#1058): its main layer's hero and controls sit inside, under the set's name. */
+.set-main:empty {
+  display: none;
+}
+
+.layer-open.is-in-set > .layer-open-head {
+  display: none;
+}
+
 .layer-open-head {
   display: flex;
   align-items: center;

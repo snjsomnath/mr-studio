@@ -113,16 +113,16 @@ test.describe('setup guide', () => {
     const guide = await guidePage(studio);
     await guide.getByRole('button', { name: 'Next' }).click();
     await guide.locator('.wz h2', { hasText: 'Start from…' }).waitFor();
-    assert.deepEqual(await guide.locator('.wz-starter').evaluateAll((cards) => cards.map((c) => c.dataset.starter)), ['climate', 'movement', 'story', 'blank']);
+    assert.deepEqual(await guide.locator('.wz-starter').evaluateAll((cards) => cards.map((c) => c.dataset.starter)), ['climate', 'story', 'blank']);
     const savedTv = () => studio.saved().tv;
-    // The sample has most layers already; Movement adds the one it lacks, Street life, at rest.
-    await guide.locator('.wz-starter[data-starter="movement"]').click();
-    await guide.locator('.wz-starter[data-starter="movement"][aria-checked="true"]').waitFor();
-    await until(() => studio.savedLayers().some((l) => l.package === 'street-life'), 'Movement adding Street life');
-    // Another pick takes back what the first added, and keeps the table's own layers.
+    // The sample has most layers already; Story adds its slides, in one slideshow.
     await guide.locator('.wz-starter[data-starter="story"]').click();
     await guide.locator('.wz-starter[data-starter="story"][aria-checked="true"]').waitFor();
-    await until(() => !studio.savedLayers().some((l) => l.package === 'street-life') && savedTv().theme_name === 'paper', 'Story taking Street life back and setting its theme');
+    await until(() => studio.savedLayers().some((l) => l.package === 'media') && savedTv().theme_name === 'paper', 'Story adding its slides and setting its theme');
+    // Another pick takes back what the first added, and keeps the table's own layers.
+    await guide.locator('.wz-starter[data-starter="climate"]').click();
+    await guide.locator('.wz-starter[data-starter="climate"][aria-checked="true"]').waitFor();
+    await until(() => !studio.savedLayers().some((l) => l.package === 'media') && savedTv().theme_name === 'forest', 'Climate taking the slides back and setting its theme');
     assert.ok(studio.savedLayers().some((l) => l.package === 'wind'), 'the table keeps its own layers');
     await studio.shot(guide, 'wizard');
     await guide.locator('.wz-starter[data-starter="blank"]').click();

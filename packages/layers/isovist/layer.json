@@ -15,6 +15,8 @@
         { "value": "360", "label": "All round" }
       ]
     },
+    { "id": "sound", "tab": "sound", "type": "toggle", "label": "Soundscape", "default": true, "help": "Visitors turn the soundscape on or off. It plays when the Sound tab picks its own built-in sound." },
+    { "id": "volume", "tab": "sound", "type": "range", "label": "Soundscape volume", "min": 0, "max": 1, "step": 0.05, "default": 1, "visibleWhen": { "sound": true }, "tier": "more", "help": "A visitor's volume, on top of the Sound tab's." },
     { "id": "radius", "tab": "data", "type": "range", "label": "How far the eye reaches", "min": 50, "max": 400, "step": 10, "unit": "m", "default": 200, "phone": true, "tier": "more" },
     { "id": "trees", "tab": "data", "type": "toggle", "label": "Trees block the view", "default": true, "tier": "more" },
     { "id": "follow", "tab": "interaction", "type": "toggle", "label": "The viewer walks after the pointer", "default": true, "tier": "more" },

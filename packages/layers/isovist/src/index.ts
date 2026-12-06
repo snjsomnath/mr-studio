@@ -31,6 +31,8 @@ export interface Params {
   source: string;
   nature: string;
   city: string;
+  sound: boolean;
+  volume: number;
 }
 
 type LonLat = [number, number];
@@ -446,8 +448,9 @@ export default defineLayer<Params>({
       if (dirty) recompute();
       void askCamera();
       soundscape.audible = hearsSound();
-      const sound = ctx.sound && 'builtin' in ctx.sound.play ? ctx.sound : null;
-      soundscape.update(sound && view ? view.stats.gvf : null, { nature: bed(ctx.params.nature), city: bed(ctx.params.city) }, sound?.volume ?? SOUND_VOLUME, dt);
+      // The visitor's Soundscape switch and volume (#1062) sit on top of the Sound tab's.
+      const sound = ctx.sound && 'builtin' in ctx.sound.play && ctx.params.sound !== false ? ctx.sound : null;
+      soundscape.update(sound && view ? view.stats.gvf : null, { nature: bed(ctx.params.nature), city: bed(ctx.params.city) }, (sound?.volume ?? SOUND_VOLUME) * (ctx.params.volume ?? 1), dt);
       const v = soundscape.volumes;
       const mix = sound ? `${v.nature.toFixed(2)},${v.city.toFixed(2)}` : 'off';
       if (mix !== mixSent) {

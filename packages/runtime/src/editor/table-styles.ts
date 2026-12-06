@@ -65,13 +65,21 @@ export function styleGallery(ed: Editor): HTMLElement {
     node.addEventListener('focus', show);
     node.addEventListener('blur', hide);
     // A style is its colours and its variants together, as a theme in PowerPoint: picking one starts from it.
+    // It is saved before the preview ends: ending it redraws the ribbon under the pointer (#1063).
     node.addEventListener('click', () => {
+      const saving = saveStyle(ed, set.id === PALETTE_SETS[0]!.id ? null : { set: set.id });
       ed.store.previewPalette(undefined);
-      void saveStyle(ed, set.id === PALETTE_SETS[0]!.id ? null : { set: set.id });
+      markStyle(set.id);
+      void saving.then(() => markStyle(set.id));
     });
     gallery.append(node);
   }
   return gallery;
+}
+
+/** Marks the picked style on whichever gallery is on screen now (the ribbon may have been redrawn). */
+function markStyle(id: string): void {
+  for (const node of document.querySelectorAll<HTMLElement>('.ed-style[data-style]')) node.setAttribute('aria-checked', String(node.dataset.style === id));
 }
 
 const VARIANT_LABEL: Record<keyof StyleVariants, string> = { lines: 'Lines', glow: 'Glow', backdrop: 'Backdrop', pace: 'Pace' };

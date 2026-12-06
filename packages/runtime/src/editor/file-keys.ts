@@ -406,14 +406,15 @@ export async function reportProblem(ed: Editor): Promise<void> {
  * Adds a layer to the library, named when a name is given, and places it: a base map in Base, map life in At rest, any other
  * layer at the end of the controller's list, or, while working inside a group, into that group.
  */
-export async function add(ed: Editor, manifest: LayerManifest, into?: string, settings?: Record<string, unknown>, name?: string): Promise<string | null> {
+/** `quiet`: added without being picked, so it does not open on the map (a starter's slides, #1065). */
+export async function add(ed: Editor, manifest: LayerManifest, into?: string, settings?: Record<string, unknown>, name?: string, quiet = false): Promise<string | null> {
   const place = placeFor(ed, manifest, into);
   // A name from what it shows (a file, a built-in map) saves renaming every new layer by hand.
   const layer = { package: manifest.id, ...(settings ? { settings } : {}), ...(name ? { card: { name } } : {}), ...(await startingSound(manifest)) };
   const result = await ed.send('layer.create', { layer, ...createAt(place) });
   // The reply can arrive before the scene event that brings the new layer; it is picked when it does.
   if (result?.id) {
-    ed.added = result.id;
+    if (!quiet) ed.added = result.id;
     placed(place);
   }
   ed.render();

@@ -30,15 +30,6 @@ export const STARTERS: Starter[] = [
     theme: 'forest',
   },
   {
-    id: 'movement',
-    name: 'Movement',
-    about: 'How people and vehicles move: traffic and public transport at rest, and a mobility layer.',
-    icon: 'car',
-    layers: ['mobility'],
-    rest: ['cars', 'transit', 'street-life'],
-    theme: 'midnight',
-  },
-  {
     id: 'story',
     name: 'Story',
     about: 'A slideshow of pictures, plans and maps for a guide to tell the place’s story.',
