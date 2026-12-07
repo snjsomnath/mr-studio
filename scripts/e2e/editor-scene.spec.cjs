@@ -93,7 +93,8 @@ test.describe('editor scene', () => {
     });
     await dialog.dispatchEvent('dragover', { dataTransfer: drop });
     await dialog.dispatchEvent('drop', { dataTransfer: drop });
-    await dialog.getByText('dropped-spots.geojson').first().waitFor();
+    // The file's name becomes the dataset's name. ("Reading dropped-spots.geojson…" is too brief to wait for.)
+    await editor.waitForFunction(() => [...document.querySelectorAll('dialog.is-add-data input')].some((i) => i.value === 'dropped-spots'));
   });
 
   test('opening a tab changes the ribbon only, not the selection (#385)', async ({ studio }) => {
