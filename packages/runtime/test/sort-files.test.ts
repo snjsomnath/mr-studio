@@ -57,6 +57,26 @@ test('a second file for the same slot is kept by its own name instead of replaci
   assert.equal(datasetName('Höjd.tif'), 'hojd');
 });
 
+test('the plainly named file takes the slot, whatever order the files were dropped in (#1074)', () => {
+  const footprints = look({ areas: 788, columns: { objektidentitet: ['a'], andamal1: ['Bostad'] } });
+  const certificates = look({ areas: 788, columns: { objektidentitet: ['a'], energy_class: ['C'] } });
+  for (const order of [0, 1]) {
+    const files = [
+      { name: 'building-footprints-epc.geojson', look: certificates },
+      { name: 'buildings.geojson', look: footprints },
+    ];
+    if (order) files.reverse();
+    const kinds = Object.fromEntries(sortFiles(files).map((g, i) => [files[i]!.name, g.kind]));
+    assert.deepEqual(kinds, { 'buildings.geojson': 'buildings', 'building-footprints-epc.geojson': 'own' });
+  }
+  // Heights still win over a plain name.
+  const tall = sortFiles([
+    { name: 'buildings.geojson', look: footprints },
+    { name: 'byggnader-lm.gpkg', look: look({ areas: 9, columns: { hojd: [12] } }) },
+  ]);
+  assert.deepEqual(tall.map((g) => g.kind), ['own', 'buildings']);
+});
+
 test('the host’s first read gives the shapes and columns', () => {
   const read = lookOf(
     {

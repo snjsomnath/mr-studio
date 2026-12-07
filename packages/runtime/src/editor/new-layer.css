@@ -394,3 +394,9 @@
   color: var(--ed-muted, #667085);
   align-self: center;
 }
+
+/* Search hides cards and sections: their own display must not keep them in view (#1074). */
+.lg-card[hidden],
+.lg-section[hidden] {
+  display: none;
+}

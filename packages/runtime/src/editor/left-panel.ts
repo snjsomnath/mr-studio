@@ -3,7 +3,7 @@
 // session's places and library, what each layer package is called, and what a pick opens.
 
 import { el, layerButton } from '../controls.ts';
-import { addData, bringIn } from './adding.ts';
+import { addData, bringIn, takeMedia, takesDrops } from './adding.ts';
 import { layerFromDataset, vectorDatasets } from './builder.ts';
 import { ask } from './dialogs.ts';
 import type { Editor } from './editor.ts';
@@ -123,6 +123,8 @@ export class LeftPanel {
     this.tabs.setAttribute('role', 'tablist');
     this.tabs.ariaLabel = 'Left panel';
     this.element.append(this.tabs, this.tree.element, this.library.element);
+    // Files dropped on the Library come into it: map data through Add data, pictures and sounds as they are (#1074).
+    takesDrops(this.library.element, (files) => void takeMedia(ed, files).catch((error: Error) => ed.setSaved(error.message)));
     this.drawTabs();
   }
 

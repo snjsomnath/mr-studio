@@ -44,6 +44,19 @@ test.describe('setup guide', () => {
     await tv.waitForFunction(() => document.title.endsWith('· Sample square'));
   });
 
+  test('a scale typed digit by digit keeps the table its size (#1071)', async ({ studio }) => {
+    const guide = await guidePage(studio);
+    await guide.locator('.wz-step button', { hasText: 'Name and place' }).click();
+    await guide.getByRole('radio', { name: '100 × 60 cm' }).click();
+    const scale = guide.getByRole('spinbutton', { name: 'Scale 1 :' });
+    await scale.fill('');
+    // 1 : 1, 1 : 12 and 1 : 125 pass on the way; 1 : 12 used to round the table to 100 × 58.4 cm.
+    await scale.pressSequentially('1250', { delay: 60 });
+    await guide.locator('.wz-scale-words', { hasText: 'Shows 1 250 × 750 m' }).waitFor();
+    assert.equal(await guide.getByRole('radio', { name: '100 × 60 cm' }).getAttribute('aria-checked'), 'true');
+    assert.equal(await guide.getByRole('radio', { name: 'Other size…' }).getAttribute('aria-checked'), 'false');
+  });
+
   test('Data takes every file in one drop and sorts each by what it holds (redesign change 1)', async ({ studio }) => {
     const guide = await guidePage(studio);
     const kit = path.join(root, 'samples', 'kit');

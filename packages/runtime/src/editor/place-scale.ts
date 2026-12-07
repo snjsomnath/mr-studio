@@ -174,6 +174,12 @@ export class ScaleFields {
   /** Which choice is open: a size of the list, a size of its own, or no table yet. */
   private mode: 'size' | 'other' | 'none' = 'size';
   private lastTile = 20;
+  /**
+   * The physical table as last picked or typed. The ground is kept in whole metres, so working
+   * the table back out of it drifts (a scale typed digit by digit passed 1 : 12, a 12 × 7 m
+   * ground, and the table became 100 × 58.4 cm; #1071). The table is a fact: remember it.
+   */
+  private physical: TableSize | null = null;
 
   /**
    * `tiles` hears the tile grid's step in metres of ground, for the map to draw; null for none.
@@ -256,6 +262,7 @@ export class ScaleFields {
       const height_m = Number(this.groundH.value);
       if (!(width_m >= 100 && height_m >= 100)) return;
       const table = suggestTable(width_m, height_m, this.sizes);
+      this.physical = null;
       this.set({ ...this.get(), width_m, height_m, table_cm: table.width_cm });
       this.refresh();
     };
@@ -300,6 +307,9 @@ export class ScaleFields {
   private current(): TableSize | null {
     const ground = this.get();
     if (!(ground.table_cm > 0 && ground.width_m > 0 && ground.height_m > 0)) return null;
+    const known = this.physical;
+    // The table remembered, while the ground still has its shape (within a whole metre of rounding).
+    if (known && Math.abs(known.width_cm - ground.table_cm) < 0.01 && Math.abs((ground.width_m * known.height_cm) / known.width_cm - ground.height_m) <= 1) return known;
     return { width_cm: ground.table_cm, height_cm: tableHeight(ground) };
   }
 
@@ -397,7 +407,10 @@ export class ScaleFields {
     const keep = this.mode === 'none';
     if (keep) this.mode = 'size';
     const size = keep ? { width_m: ground.width_m, height_m: Math.round((ground.width_m * table.height_cm) / table.width_cm) } : groundFor(table, n);
-    if (size.width_m >= 100 && size.height_m >= 100) this.set({ ...ground, ...size, table_cm: table.width_cm });
+    if (size.width_m >= 100 && size.height_m >= 100) {
+      this.physical = { ...table };
+      this.set({ ...ground, ...size, table_cm: table.width_cm });
+    }
     this.refresh();
   }
 
@@ -406,7 +419,11 @@ export class ScaleFields {
     const now = this.current();
     if (!now) return;
     const size = groundFor(now, n);
-    if (size.width_m >= 1 && size.height_m >= 1) this.set({ ...this.get(), ...size });
+    // A scale part typed (1 : 12 on the way to 1 : 1250) is not a ground to show yet.
+    if (size.width_m >= 100 && size.height_m >= 100) {
+      this.physical = now;
+      this.set({ ...this.get(), ...size });
+    }
     if (show) this.scale.value = String(n);
     this.refresh();
   }

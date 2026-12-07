@@ -191,7 +191,11 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
         tap = undefined;
         if (on) {
           const name = columns.find((c) => /^(name|namn|title|label)$/i.test(c.name))?.name;
-          tap = { id: tapId, block: 'tap-info', data: block.data, on: block.id, props: { ...(name ? { label: name } : {}), facts: columns.filter((c) => c.name !== name).slice(0, 4).map((c) => c.name) } };
+          // What the table colours it by reads big; the facts skip ids and bookkeeping (#1074:
+          // the certificates file showed fid, objektidentitet… instead of its energy class).
+          const coloured = colouredBy(block, columns);
+          const facts = [...(coloured ? [coloured] : []), ...columns.map((c) => c.name).filter((c) => c !== name && c !== coloured && !BOOKKEEPING.test(c))].slice(0, 4);
+          tap = { id: tapId, block: 'tap-info', data: block.data, on: block.id, props: { ...(name ? { label: name } : {}), ...(coloured ? { headline: { column: coloured } } : {}), facts } };
           recipe.interaction!.push(tap);
         }
         if (recipe.interaction!.length === 0) delete recipe.interaction;
@@ -430,4 +434,16 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
   };
 
   return interactionTab();
+}
+
+/** Columns that only keep the data's books: ids, versions, dates of record, survey quality. */
+const BOOKKEEPING = /(^|[_\s-])(f?id|gid|uuid|guid|key|ref|nr|no|objectid)($|[_\s-])|identitet|version|giltig|sakerhet|säkerhet|insamling|formular|^objekttyp(nr)?$|^ursprunglig/i;
+
+/** The column a look colours its features by ("By data"), if it is one of these. */
+function colouredBy(block: RecipeBlock, columns: { name: string }[]): string | undefined {
+  for (const value of Object.values(block.props ?? {})) {
+    const by = value && typeof value === 'object' && 'by' in value ? (value as { by?: unknown }).by : undefined;
+    if (typeof by === 'string' && columns.some((c) => c.name === by)) return by;
+  }
+  return undefined;
 }
