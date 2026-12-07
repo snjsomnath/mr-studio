@@ -137,20 +137,42 @@ export function guessKind(name: string, look: Look | null): Guess {
 }
 
 /**
- * The guesses for files dropped together. Each slot of known data takes one file: a second file
- * guessed as buildings goes in as data of its own rather than replacing the first.
+ * The guesses for files dropped together. Each slot of known data takes one file, whatever order
+ * the files came in: the one that says the most for it (heights for buildings), then the one
+ * named plainly for it ("buildings.geojson" over "building-footprints-epc.geojson"), then the
+ * shorter name. Another file guessed for a taken slot goes in as data of its own (#1074).
  */
 export function sortFiles(files: { name: string; look: Look | null }[]): Guess[] {
-  const taken = new Set<SlotKind>();
-  return files.map(({ name, look }) => {
-    const guess = guessKind(name, look);
-    const slots: SlotKind[] = guess.kind === 'streets+walkways' ? ['streets', 'walkways'] : [guess.kind];
-    const known = slots.every((s) => KNOWN.has(s));
-    if (known && slots.some((s) => taken.has(s))) return { kind: 'own', why: `another ${SLOT_WORDS[guess.kind].toLowerCase()} file, kept by its own name` };
-    if (known) for (const s of slots) taken.add(s);
-    return guess;
+  const guesses = files.map(({ name, look }) => guessKind(name, look));
+  const slotsOf = (g: Guess): SlotKind[] => (g.kind === 'streets+walkways' ? ['streets', 'walkways'] : [g.kind]);
+  const rank = (i: number): number[] => {
+    const g = guesses[i]!;
+    const stem = datasetName(files[i]!.name);
+    const plain = PLAIN.test(stem) ? 1 : 0;
+    return [/^(heights|points with|lines, by their road)/.test(g.why) ? 1 : 0, plain, -stem.length, -i];
+  };
+  const better = (a: number[], b: number[]) => {
+    for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k]! > b[k]!;
+    return false;
+  };
+  const winner = new Map<SlotKind, number>();
+  guesses.forEach((g, i) => {
+    const slots = slotsOf(g);
+    if (!slots.every((s) => KNOWN.has(s))) return;
+    for (const s of slots) {
+      const held = winner.get(s);
+      if (held === undefined || better(rank(i), rank(held))) winner.set(s, i);
+    }
+  });
+  return guesses.map((g, i) => {
+    const slots = slotsOf(g);
+    if (!slots.every((s) => KNOWN.has(s)) || slots.every((s) => winner.get(s) === i)) return g;
+    return { kind: 'own', why: `another ${SLOT_WORDS[g.kind].toLowerCase()} file, kept by its own name` };
   });
 }
+
+/** A file named for nothing but its kind: "buildings", "byggnader", "trees", "terrain"… */
+const PLAIN = /^(buildings?|byggnader|hus|footprints?|trees?|trad|traden|terrain|dem|ground|mark|water|vatten|streets?|roads?|gator|vagar|walkways?|paths?|gangvagar|trips)$/;
 
 /** The kinds that fill a slot of known data. */
 export const KNOWN = new Set<SlotKind>(['buildings', 'terrain', 'trees', 'water', 'context', 'streets', 'walkways', 'trips']);

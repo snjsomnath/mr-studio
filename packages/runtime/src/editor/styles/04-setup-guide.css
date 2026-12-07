@@ -242,6 +242,12 @@
   display: none;
 }
 
+/* A long problem never squeezes the buttons beside it ("Create the table" cut to "the", #1074). */
+.wz-foot > .ed-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .wz-field input[aria-invalid] {
   border-color: #c4321f;
   box-shadow: 0 0 0 3px rgba(196, 50, 31, 0.15);
@@ -860,4 +866,11 @@ body[data-role='edit'] .ed-surface .table-frame {
 .wz-ground[hidden],
 .wz-scale-row[hidden] {
   display: none;
+}
+
+/* Files from the desktop over Add data or the Library (#1074). */
+.im-dialog.is-add-data.is-over,
+.lib.is-over {
+  outline: 2px dashed var(--ed-accent, #2f6fed);
+  outline-offset: -4px;
 }

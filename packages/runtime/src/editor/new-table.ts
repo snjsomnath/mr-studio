@@ -167,7 +167,10 @@ export function newTable(root: HTMLElement): void {
       const path = await invoke!('create_site', { site: { name: title, lat: at.lat, lon: at.lon, width_m, height_m, rotation_deg: rotation(), table_width_cm: tableCm, tile_cm: tileCm ?? 0, detail } });
       await invoke!('open_site', { path, welcome: true });
     } catch (error) {
-      say(String(error));
+      const words = String(error).replace(/^(Error:\s*)?(site is not valid:\s*)?/i, '');
+      // A folder of that name is already a table (#1074): say so in words, at the name.
+      if (/already exists/i.test(words)) say(`A table called “${title}” already exists. Give this one another name, or open that one from Home.`, name);
+      else say(words);
       create.disabled = false;
       create.textContent = 'Create the table';
       document.body.style.cursor = '';

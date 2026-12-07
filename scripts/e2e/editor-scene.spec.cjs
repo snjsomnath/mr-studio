@@ -71,6 +71,32 @@ test.describe('editor scene', () => {
     assert.equal(await editor.locator('.ed-ribbon [data-command="layer.remove"]').isDisabled(), true);
   });
 
+  test('New layer search hides what does not match; Add data takes files dropped on it (#1074)', async ({ studio }) => {
+    const { editor, closeNewLayer } = await editorPage(studio);
+    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    const trees = editor.locator('.lg-gallery .lg-card[data-layer="trees"]');
+    await trees.waitFor();
+    await editor.locator('.lg-gallery .lg-search').fill('isovist');
+    await trees.waitFor({ state: 'hidden' });
+    await editor.locator('.lg-gallery .lg-card[data-layer="isovist"]').waitFor({ state: 'visible' });
+    await closeNewLayer();
+    // A file from the desktop dropped on Add data comes in as if chosen.
+    await editor.locator('.ed-tab[data-tab="data"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
+    const dialog = editor.locator('dialog.is-add-data');
+    await dialog.waitFor();
+    const drop = await editor.evaluateHandle(() => {
+      const data = new DataTransfer();
+      data.items.add(new File([JSON.stringify({ type: 'FeatureCollection', features: [] })], 'dropped-spots.geojson', { type: 'application/geo+json' }));
+      return data;
+    });
+    await dialog.dispatchEvent('dragover', { dataTransfer: drop });
+    await dialog.dispatchEvent('drop', { dataTransfer: drop });
+    // The file's name becomes the dataset's name. ("Reading dropped-spots.geojson…" is too brief to wait for.)
+    await editor.waitForFunction(() => [...document.querySelectorAll('dialog.is-add-data input')].some((i) => i.value === 'dropped-spots'));
+  });
+
   test('opening a tab changes the ribbon only, not the selection (#385)', async ({ studio }) => {
     const { editor } = await editorPage(studio);
     await rowOf(editor, 'mobility').click();

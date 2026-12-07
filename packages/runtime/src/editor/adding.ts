@@ -85,6 +85,30 @@ export interface AddDataOptions {
 }
 
 /**
+ * Lets an element take files dropped from the desktop (Finder, Explorer): it lights up while they
+ * are over it, and hands them on as they come. Drags inside the editor (tree rows) pass by.
+ */
+export function takesDrops(target: HTMLElement, take: (files: File[]) => void): void {
+  const files = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes('Files'));
+  target.addEventListener('dragover', (event) => {
+    if (!files(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    target.classList.add('is-over');
+  });
+  target.addEventListener('dragleave', (event) => {
+    if (!target.contains(event.relatedTarget as Node | null)) target.classList.remove('is-over');
+  });
+  target.addEventListener('drop', (event) => {
+    if (!files(event)) return;
+    event.preventDefault();
+    target.classList.remove('is-over');
+    const dropped = [...(event.dataTransfer?.files ?? [])];
+    if (dropped.length) take(dropped);
+  });
+}
+
+/**
  * Add data (Data tab, #1027, #1031): files into the library, many at once, or data from a web
  * address. Bringing data in never makes a layer: New layer does, from the library.
  */
@@ -154,6 +178,11 @@ export function addData(ed: Editor, options: AddDataOptions = {}): void {
   if (files.length) importer.takeFiles(files);
   // From the Data list (#52): a new file under the same name.
   if (replace) importer.replacing(replace);
+  // Files dropped anywhere on the dialog come in as if chosen (#1074).
+  takesDrops(dialog, (dropped) => {
+    show('file');
+    importer.takeFiles(dropped);
+  });
   dialog.addEventListener('close', () => dialog.remove());
   ed.shell.append(dialog);
   dialog.showModal();

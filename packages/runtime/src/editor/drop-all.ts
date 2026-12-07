@@ -121,8 +121,11 @@ export class DropAll {
   }
 
   /** Reads every file once and sorts it. A model alone goes straight to the 3D model row. */
-  async take(files: File[]): Promise<void> {
+  async take(dropped: File[]): Promise<void> {
     if (this.busy) return;
+    // A file from a drop can stop being readable once the drop is over (WebKit: "The object can not
+    // be found here", seen after changing kinds before Bring in, #1074). Keep its bytes now.
+    const files = await Promise.all(dropped.map((file) => held(file)));
     if (files.length === 1 && ACCEPT.model.some((e) => files[0]!.name.toLowerCase().endsWith(e))) {
       this.host.model(files[0]!);
       return;
@@ -332,4 +335,14 @@ export class DropAll {
   }
 
   private saved: { done: { file: string; kind: SlotKind; ok: boolean; words: string }[]; model: string | null } | null = null;
+}
+
+/** The file's bytes in memory, so it stays readable after the drop; a very large file stays as it is. */
+async function held(file: File): Promise<File> {
+  if (file.size > 512 * 1024 * 1024) return file;
+  try {
+    return new File([await file.arrayBuffer()], file.name, { type: file.type, lastModified: file.lastModified });
+  } catch {
+    return file;
+  }
 }

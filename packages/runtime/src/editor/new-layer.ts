@@ -7,7 +7,7 @@ import { FEED_PRESETS, TEST_DATA, knownNeeds } from '@mrstudio/sdk';
 import type { AnalysisReadiness, KnownKind, LayerManifest, Shapes, SiteFeed, TestDataDef } from '@mrstudio/sdk';
 
 import { el, isAmbient } from '../controls.ts';
-import { MEDIA_KINDS, SOURCE_KINDS, fileTitle, mediaItems, onlineSources, titleOf, valueOf } from '../media.ts';
+import { MEDIA_KINDS, SOURCE_KINDS, fileTitle, mediaItems, onMediaChanged, onlineSources, titleOf, valueOf } from '../media.ts';
 import type { MediaItem, SourceItem } from '../media.ts';
 import type { Store } from '../store.ts';
 import { icon } from './icons.ts';
@@ -387,7 +387,22 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
   // Drawings, pictures, video and the web maps of Sources come from the host's list of the library.
   const later = el('div', 'lg-cards is-small');
   data.after(later);
-  void Promise.all([mediaItems().catch(() => [] as MediaItem[]), onlineSources().catch(() => [] as SourceItem[])]).then(([items, sources]) => {
+  // Filled again when the library changes while the dialog is open (#1074: a picture added
+  // showed only after closing and opening New layer). Only a real change redraws, so ticks stay.
+  let shownKey = '';
+  const fillLater = () =>
+    void Promise.all([mediaItems().catch(() => [] as MediaItem[]), onlineSources().catch(() => [] as SourceItem[])]).then(([items, sources]) => {
+    const key = JSON.stringify([items.map((i) => i.path), sources.map((x) => x.id)]);
+    if (key === shownKey) return;
+    shownKey = key;
+    for (const node of [...later.children]) {
+      const at = cards.findIndex((c) => c.element === node);
+      if (at >= 0) cards.splice(at, 1);
+      const tick = ticked.findIndex((t) => t.node === node);
+      if (tick >= 0) ticked.splice(tick, 1);
+    }
+    later.replaceChildren();
+    showTicked();
     const manifest = (id: string) => store.manifests.find((m) => m.id === id);
     const add = (id: string, settings: Record<string, unknown>, name?: string) => {
       const m = manifest(id);
@@ -454,6 +469,9 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
     }
     filter();
   });
+  fillLater();
+  const stopMedia = onMediaChanged(fillLater);
+  dialog.addEventListener('close', stopMedia);
 
   // ---- Core layers, each in its section.
   const offered = [...store.manifests].filter((m) => sectionOf(m) !== null).sort((a, b) => a.name.localeCompare(b.name));
