@@ -85,7 +85,9 @@ export class Controller {
       this.idleReset();
       this.phoneCue(centre);
     }
-    const changed = (id: string, state: LayerState) => {
+    const changed = (id: string, raw: LayerState) => {
+      // A reveal's drawing speaks as the reveal's button (Store.item).
+      const state = store.item(id) ?? raw;
       // Opening a layer or a group closes the About page.
       const manifest = store.manifest(state.layer);
       if (state.active && !state.by && this.aboutOpen && manifest && !isAtRest(manifest, state)) this.showAbout(false);
@@ -293,7 +295,7 @@ export class Controller {
     const mine = store.manifest(store.state.layers[id]?.layer ?? '');
     // A layer a slideshow shows leaves the slideshow when it is opened, so it is opened first:
     // closing the slideshow after that no longer takes it off.
-    const fromShow = Boolean(store.state.layers[id]?.by);
+    const fromShow = Boolean(store.item(id)?.by);
     const activate = store.activate(connection, id, true).catch(() => {});
     if (fromShow) await activate;
     if (!mine?.alongside) closeOthers(store, connection, id);

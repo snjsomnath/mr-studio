@@ -172,7 +172,7 @@ export class Ribbons {
       if (inputs.length) return { kind: 'layer', instance: id, inputs };
     }
     const opened = open.some((id) => {
-      const state = store.state.layers[id]!;
+      const state = store.item(id)!;
       return !state.by && !store.manifest(state.layer)?.alongside;
     });
     if (opened) return null;

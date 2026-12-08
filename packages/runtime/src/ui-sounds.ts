@@ -78,8 +78,9 @@ export function playOpening(kind: OpeningSound, volume: number, buildMs = DEFAUL
 export function tableSounds(store: Store): { opened(buildMs?: number): void } {
   let quietUntil = performance.now() + QUIET_AFTER_OPENING_MS;
   const volume = () => (hearsSound() ? uiVolume(store.state.site.display as { sounds?: number } | null) : 0);
-  store.onLayer((_id, state, previous) => {
-    if (performance.now() < quietUntil || !isPress(state, previous)) return;
+  store.onLayer((id, state, previous) => {
+    // A reveal's drawing is pressed as the reveal (Store.item).
+    if (performance.now() < quietUntil || !isPress(store.item(id) ?? state, previous)) return;
     playTap(volume());
   });
   return {

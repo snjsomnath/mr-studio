@@ -217,8 +217,14 @@ export class Store {
   /** What plays as `id` on a rail or a phone: the layer, or the group as a button (see `groupItem`). */
   item(id: string): LayerState | undefined {
     const layer = this.state.layers[id];
-    if (layer) return layer;
     const group = this.state.groups?.[id];
+    if (layer) {
+      // A reveal's own drawing has the reveal's id and says the reveal shows it: as a button it is
+      // the reveal, shown only by what shows the reveal (a slideshow), so pressing it again closes it.
+      if (layer.by !== id || !group) return layer;
+      const { by: _self, ...own } = layer;
+      return group.by ? { ...own, by: group.by } : own;
+    }
     return group ? this.withIcon(groupItem(group), group) : undefined;
   }
 
