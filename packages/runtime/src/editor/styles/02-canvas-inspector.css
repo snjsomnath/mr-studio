@@ -443,6 +443,14 @@ body[data-role='edit'] .table-surface {
   min-width: 0;
 }
 
+/* The slider is not a number field: without the field's padding and border its thumb reaches the end at 100 %. */
+.ed .ed-number.fp-percent input[type='range'] {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 /* The same room for 5 % and 100 %, so the slider keeps its length at every value. */
 .fp-percent > span {
   flex: none;

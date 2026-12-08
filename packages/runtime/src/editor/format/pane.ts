@@ -81,7 +81,8 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
   // slider shows its own value as it moves; the pane is redrawn once it is let go.
   const held = ed.inspector.querySelector<HTMLInputElement>('input[type=range]:active');
   if (held) {
-    const later = () => renderInspector(ed, ed.instances());
+    // The whole pane again, as any change draws it, so the controls get their values back.
+    const later = () => ed.renderPane();
     if (!waiting) {
       const done = () => {
         window.removeEventListener('pointerup', done, true);

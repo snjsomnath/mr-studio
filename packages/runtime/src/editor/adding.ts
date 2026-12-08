@@ -6,6 +6,7 @@ import type { MediaKind, TestDataDef } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { addTestData, layerFromDataset, layerFromFeed, layerFromPreset, datasetShapes, describeShapes, rasterDatasets, vectorDatasets } from './builder.ts';
 import { missingData, openNewLayer, sectionOf } from './new-layer.ts';
+import { dataName } from './format/data.ts';
 import type { MenuItem } from './tree-tools.ts';
 import { oneTrip, placeWords } from './placing.ts';
 import type { NewLayerSection } from './new-layer.ts';
@@ -297,8 +298,10 @@ export function quickAdd(ed: Editor, section: NewLayerSection): MenuItem[] {
     const host = ed.builderHost();
     const vector = vectorDatasets(ed.store).slice(0, 12);
     const raster = rasterDatasets(ed.store).slice(0, 6);
-    for (const { name } of vector) items.push({ label: name, icon: 'layers', run: () => void layerFromDataset(host, name) });
-    for (const { name } of raster) items.push({ label: name, icon: 'grid', run: () => void layerFromDataset(host, name, 'raster') });
+    // Each by the name the Library shows it under, not its id.
+    const named = (id: string) => dataName(ed, id, ed.store.state.library?.data?.[id]);
+    for (const { name } of vector) items.push({ label: named(name), icon: 'layers', run: () => void layerFromDataset(host, name) });
+    for (const { name } of raster) items.push({ label: named(name), icon: 'grid', run: () => void layerFromDataset(host, name, 'raster') });
     if (!items.length) items.push({ label: 'The library is empty: Add data first', icon: 'plus', run: () => void addData(ed) });
     items.push('line', { label: 'Picture, video or plan drawing…', icon: 'images', run: () => newLayer(ed, 'data') }, more);
     return items;

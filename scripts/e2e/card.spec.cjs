@@ -81,7 +81,6 @@ test('a reveal is one card on the controller, its layers short rows inside it (#
 
 test('Sunlight fits the controller without a scroll (#1089)', async ({ studio }) => {
   const dev = await studio.join('dev');
-  await dev.request('layer.activate', { layer: 'sketch', active: false });
   await dev.request('layer.activate', { layer: 'sunlight', active: true });
   const tv = await studio.open('/tv', { width: 1920, height: 1080 });
   await tv.locator('.sun-hero').waitFor();

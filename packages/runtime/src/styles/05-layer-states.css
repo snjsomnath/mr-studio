@@ -469,3 +469,8 @@ body[data-role='tv'][data-density='minimal'] .layer-welcome.attract {
 .layer-card.in-reveal .layer-open-name {
   font-size: 1.125rem;
 }
+
+/* A tool kept alongside (the phones' sketch) is one line under the open layer: its How this works waits behind its button. */
+.layer-open.is-alongside:not(.is-lead) .layer-how-inline {
+  display: none;
+}

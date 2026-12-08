@@ -18,6 +18,6 @@
 
 ![Swedish on a visitor's phone](docs/screenshots/80-phone-sv.png)
 
-**A card that fits.** The controller never scrolls by default: when an open layer's card is taller than the screen, its picture at the top (Sunlight's sky, Wind's compass) is drawn smaller, down to 70 %, before anything scrolls (#1089).
+**A card that fits.** The controller never scrolls by default: when an open layer's card is taller than the screen, its picture at the top (Sunlight's sky, Wind's compass) is drawn smaller, down to 60 %, before anything scrolls (#1089).
 
 **A reveal on the controller** is one card (#1088): the glass or line, its controls, and the layers it shows as short rows with their own controls. Their Close buttons, pictures and maps stay away, and one legend speaks for them all. Each layer's **Look › Legend on the controller** still counts there: **No legend** leaves that layer out of it.
