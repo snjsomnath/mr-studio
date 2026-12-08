@@ -16,6 +16,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which checks this pull request needs, from the files it changes (scripts/ci-scope.mjs): a docs
+  # or release-note change skips Rust, the browsers and the installers. Everything else runs all.
+  scope:
+    name: What this change needs
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.scope.outputs.rust }}
+      web: ${{ steps.scope.outputs.web }}
+      mcp: ${{ steps.scope.outputs.mcp }}
+      browser: ${{ steps.scope.outputs.browser }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: scope
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            node scripts/ci-scope.mjs "origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
+          else
+            printf 'rust=true\nweb=true\nmcp=true\nbrowser=true\napp=true\n' >> "$GITHUB_OUTPUT"
+          fi
+
   notes:
     name: Release note and docs
     runs-on: ubuntu-latest
@@ -55,9 +77,13 @@ jobs:
         run: node scripts/size-guard.mjs --report
       - name: The size guard does what it says
         run: node --test scripts/size-guard.test.mjs
+      - name: The check picker does what it says
+        run: node --test scripts/ci-scope.test.mjs
 
   rust:
     name: Engine, site, host and CLI
+    needs: scope
+    if: needs.scope.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -73,6 +99,8 @@ jobs:
   # The engine's kernels are the same code everywhere and are tested above, with a graphics driver.
   rust-os:
     name: Site, host and CLI (${{ matrix.os }})
+    needs: scope
+    if: needs.scope.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -86,6 +114,8 @@ jobs:
 
   rust-lint:
     name: Rust format and lint
+    needs: scope
+    if: needs.scope.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -101,6 +131,8 @@ jobs:
 
   web:
     name: SDK, runtime and layers
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -129,6 +161,8 @@ jobs:
 
   mcp:
     name: MCP server (${{ matrix.os }})
+    needs: scope
+    if: needs.scope.outputs.mcp == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -149,6 +183,8 @@ jobs:
 
   e2e:
     name: End-to-end (Chromium)
+    needs: scope
+    if: needs.scope.outputs.browser == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -190,6 +226,8 @@ jobs:
 
   smoke:
     name: Engine smoke (${{ matrix.engine }} on ${{ matrix.os }})
+    needs: scope
+    if: needs.scope.outputs.browser == 'true'
     # The Mac app draws with WebKit and the Windows app with WebView2 (Edge): bugs that only one
     # engine has (PR 220: SVG filters froze WebKit) go red here instead of on a site's computer.
     strategy:

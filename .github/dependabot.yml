@@ -1,12 +1,13 @@
-# Dependency updates (#264): weekly and grouped, so they arrive as a few PRs, not dozens.
-# The big moving parts (wgpu, Tauri, MapLibre, three.js) come on their own when a major
-# version lands, so each can be tried on the Mac before it merges.
+# Dependency updates (#264): once a month, and grouped, so they arrive as at most two PRs per
+# kind (one with the minor and patch updates, one with the major ones), not one per package.
+# Every merge to main is a release, so Claude folds them into one PR with a release note
+# (changes/dependency-updates-<date>.md) and closes the originals.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       actions:
         patterns: ['*']
@@ -18,34 +19,32 @@ updates:
   - package-ecosystem: cargo
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
     groups:
       cargo:
         patterns: ['*']
-        exclude-patterns: ['wgpu*', 'naga*', 'tauri*']
         update-types: [minor, patch]
-      wgpu:
-        patterns: ['wgpu*', 'naga*']
-      tauri:
-        patterns: ['tauri*']
+      cargo-major:
+        patterns: ['*']
+        update-types: [major]
+    ignore:
+      # Tauri, wry, webview2-com and wgpu are built on windows 0.62 / windows-sys 0.61. A newer
+      # version for our own calls (jump list, displays, job objects) only adds a second copy of
+      # these large crates to the Windows build (PRs 1101 and 1103). Move them when Tauri does.
+      - dependency-name: windows
+      - dependency-name: windows-sys
 
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
     groups:
       npm:
         patterns: ['*']
-        exclude-patterns: ['maplibre-gl', 'three', '@types/three', '@tauri-apps/*']
         update-types: [minor, patch]
-      maplibre:
-        patterns: ['maplibre-gl']
-      three:
-        patterns: ['three', '@types/three']
-      tauri-js:
-        patterns: ['@tauri-apps/*']
+      npm-major:
+        patterns: ['*']
+        update-types: [major]
     ignore:
       # typescript-eslint needs TypeScript below 6.1 for its type-aware rules (PR 686).
       # Move to a new major version by hand once typescript-eslint supports it.
