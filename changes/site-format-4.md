@@ -1,6 +1,7 @@
 ---
 bump: none
 issues: 1026
+breaking: Tables are now site format 4. An older table won't open until you convert it once with `mrstudio convert <table folder>`, which keeps the original, and a table saved by this version won't open in older versions. Update MR Studio on every computer that runs your tables.
 ---
 ### Tables are site format 4: a library of data and layers, groups, and places
 
