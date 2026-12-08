@@ -118,6 +118,8 @@ pub fn app_menu(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
         .maximize()
         .separator()
         .item(&PredefinedMenuItem::close_window(app, Some("Close window"))?)
+        .separator()
+        .item(&PredefinedMenuItem::bring_all_to_front(app, None)?)
         .build()?;
     MenuBuilder::new(app).items(&[&app_menu, &file_submenu(app)?, &edit, &view, &window, &help_submenu(app)?]).build()
 }
