@@ -511,7 +511,7 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
         if (!drawsNothing(event.target as HTMLImageElement)) return;
         // A map with nothing at this table (a nature reserve far off): said so, and listed last.
         node.classList.add('is-empty-map');
-        node.querySelector('.lg-about')?.append(el('span', 'lg-empty', ' Nothing of it lies on this table.'));
+        node.querySelector('.lg-picture')?.append(el('span', 'lg-empty', 'Nothing here on this table'));
         mapsList.append(node);
       });
     }
