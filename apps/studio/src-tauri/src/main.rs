@@ -382,6 +382,8 @@ fn main() -> anyhow::Result<()> {
             // macOS has one menu bar for the app. Elsewhere the File menu sits on the editor window only.
             if cfg!(target_os = "macos") {
                 app.set_menu(file_menu::app_menu(app.handle())?)?;
+                #[cfg(target_os = "macos")]
+                file_menu::name_windows_menu(app.handle());
             }
             // The recent tables in the Dock menu and the jump list (#701).
             recent_menu::refresh(app.handle());

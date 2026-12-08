@@ -784,8 +784,9 @@ export class Editor {
     const c = this.context;
     if ((c.kind === 'layer' && !library?.layers?.[c.id]) || (c.kind === 'group' && !library?.groups?.[c.id]) || (c.kind === 'data' && !library?.data?.[c.id])) this.context = { kind: 'home' };
     this.sync.clear();
-    renderRibbon(this, instances);
+    // The list first: the ribbon's words (Turn on or Turn off) read its rows (#1094).
     this.panel.draw();
+    renderRibbon(this, instances);
     // A layer or group just added is picked, and opens on the map as if its button had been pressed.
     if (this.added && (library?.layers?.[this.added] || library?.groups?.[this.added])) {
       const added = this.added;

@@ -317,4 +317,14 @@ test.describe('editor scene', () => {
     await until(async () => Number(await row.locator('input[type=range]').inputValue()) < 0.7, 'the slider stays where it was let go');
     assert.match(await row.locator('.control-value').innerText(), /\d/);
   });
+
+  test('Turn off says Turn on once the layer is off, and back after Undo (#1094)', async ({ studio }) => {
+    const { editor } = await editorPage(studio);
+    await rowOf(editor, 'sunlight', 'top').click();
+    const toggle = editor.locator('.ed-ribbon [data-command="place.toggle"]');
+    await toggle.filter({ hasText: 'Turn off' }).click();
+    await toggle.filter({ hasText: 'Turn on' }).waitFor();
+    await editor.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+    await toggle.filter({ hasText: 'Turn off' }).waitFor();
+  });
 });

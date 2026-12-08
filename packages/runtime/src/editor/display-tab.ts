@@ -360,6 +360,8 @@ export class DisplayTab {
       this.say(text(error));
       return false;
     }
+    // The title bar's Present button says Stop presenting now, not at the next focus.
+    window.dispatchEvent(new Event('mrs-presenting'));
     // checkTable changes tableShown, which TypeScript cannot see from here.
     const shown = (): boolean => (this.tableShown as boolean | null) === true;
     for (let i = 0; i < 30 && !shown(); i++) {

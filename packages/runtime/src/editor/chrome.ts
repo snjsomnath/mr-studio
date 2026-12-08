@@ -104,6 +104,8 @@ export function titleBar(ed: Editor): HTMLElement {
   draw();
   if (invoke) {
     window.addEventListener('focus', () => void refresh());
+    // Presented from elsewhere in the editor (Calibrate presents first): the button follows (#1082).
+    window.addEventListener('mrs-presenting', () => void refresh());
     void refresh();
   }
   if (invoke) {

@@ -27,3 +27,15 @@ test('the places the Help pages show: New layer, and a layer of your data in the
   await editor.waitForTimeout(500);
   await studio.shot(editor, 'docs/tap-to-read');
 });
+
+test('Help draws a guide’s tables as tables and lists the work a layer is built on', async ({ studio }) => {
+  const help = await studio.open('/help#starter-packs', { width: 1280, height: 900 });
+  const table = help.locator('.hp-table table');
+  await table.waitFor();
+  assert.ok((await table.locator('th').count()) >= 3, 'the table has its head');
+  assert.equal(await help.locator('.hp-body p', { hasText: '| --- |' }).count(), 0, 'no raw Markdown pipes');
+  await help.evaluate(() => (location.hash = '#layer-coolpaths'));
+  await help.locator('h1', { hasText: 'Cool paths' }).waitFor();
+  await help.locator('.hp-body h2, .hp-body h3', { hasText: 'Built on' }).first().waitFor();
+  await help.locator('.hp-body a[href="https://doi.org/10.1016/j.cacint.2026.100349"]').waitFor();
+});

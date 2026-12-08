@@ -70,6 +70,19 @@ fn file_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
 
 /// The whole menu bar for macOS: the app menu, File, Edit (without it copy and paste do not
 /// work in a webview there), View and Window.
+/// The Window menu's id, so it can be named the app's Windows menu once it is in the menu bar.
+pub const WINDOW_MENU: &str = "window-menu";
+
+/// macOS lists the app's open windows in the Window menu (the table, the controller, Settings,
+/// Help…) and adds Bring All to Front, so a window on the other screen is one click away (#1082).
+/// AppKit only takes the menu once the menu bar holds it: call after `set_menu`.
+#[cfg(target_os = "macos")]
+pub fn name_windows_menu<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(tauri::menu::MenuItemKind::Submenu(window)) = app.menu().and_then(|menu| menu.get(WINDOW_MENU)) {
+        let _ = window.set_as_windows_menu_for_nsapp();
+    }
+}
+
 pub fn app_menu(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
     let name = app.package_info().name.clone();
     // App settings (this computer, every table, #73) are File › Settings… only (#593), so the
@@ -100,16 +113,12 @@ pub fn app_menu(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
     let view = view_submenu(app)?;
     view.append(&PredefinedMenuItem::separator(app)?)?;
     view.append(&PredefinedMenuItem::fullscreen(app, None)?)?;
-    let window = SubmenuBuilder::new(app, "Window")
+    let window = SubmenuBuilder::with_id(app, WINDOW_MENU, "Window")
         .minimize()
         .maximize()
         .separator()
         .item(&PredefinedMenuItem::close_window(app, Some("Close window"))?)
         .build()?;
-    // macOS lists the app's open windows here (the table, the controller, Settings, Help…) and
-    // adds Bring All to Front: a window that opened on the other screen is one click away (#1082).
-    #[cfg(target_os = "macos")]
-    window.set_as_windows_menu_for_nsapp()?;
     MenuBuilder::new(app).items(&[&app_menu, &file_submenu(app)?, &edit, &view, &window, &help_submenu(app)?]).build()
 }
 
