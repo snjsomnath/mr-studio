@@ -8,6 +8,7 @@ import { checkParams, type Issue, type SiteManifest } from './site.ts';
 import type { LayerEntry } from './core.ts';
 import type { Card, Layer } from './site-types.ts';
 import { freeId, groupsOf, place } from './model.ts';
+import { settingsToData, type Analysis } from './analyses.ts';
 
 export interface PlanStep {
   title: string;
@@ -312,7 +313,7 @@ export interface BuildResult {
  * library already has with the same package and settings is reused. Steps that need
  * development are skipped.
  */
-export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessment: Assessment, layers: LayerEntry[]): BuildResult {
+export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessment: Assessment, layers: LayerEntry[], analyses: Analysis[] = []): BuildResult {
   const built: string[] = [];
   const skipped: { step: string; why: string }[] = [];
   const issues: Issue[] = [];
@@ -323,12 +324,24 @@ export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessmen
   const layerFor = (use: string, settings: Record<string, unknown> = {}, card?: Card): string => {
     const own = library[use] && !library[use]!.package ? use : undefined;
     if (own) return own;
-    const hit = Object.entries(library).find(([, l]) => l.package === use && same(l.settings, settings) && (!card || same(l.card, card)));
+    // The analysis's own settings live on the data the layer draws (#1118), so a layer matches when
+    // its remaining settings match and, for those, the data it draws holds the same values.
+    const keys = analyses.find((a) => a.kind === use)?.settings ?? [];
+    const pick = (inData: boolean) => Object.fromEntries(Object.entries(settings).filter(([k]) => keys.includes(k) === inData));
+    const onData = pick(true);
+    const drawsSame = (l: Layer) =>
+      !Object.keys(onData).length ||
+      (l.draws ?? []).some((d) => Object.entries(onData).every(([k, v]) => same(m.data?.[d]?.analysis?.settings?.[k], v)));
+    const hit = Object.entries(library).find(([, l]) => l.package === use && same(l.settings, pick(false)) && drawsSame(l) && (!card || same(l.card, card)));
     if (hit) return hit[0];
     const id = freeId(m, use);
     const layer: Layer = { package: use };
-    if (Object.keys(settings).length) layer.settings = settings;
+    if (Object.keys(settings).length) layer.settings = { ...settings };
     if (card) layer.card = card;
+    // Settings of the analysis it draws (Sunlight's date and hour) belong to that data, never to
+    // the layer: the app refuses a layer that holds them (#1118). A step whose values differ from
+    // the table's own gets data of its own, so the table's sun study keeps its time.
+    settingsToData((m.data ??= {}) as Parameters<typeof settingsToData>[0], layer, analyses);
     library[id] = layer;
     built.push(`${id} (${use})`);
     return id;

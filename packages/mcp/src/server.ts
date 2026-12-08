@@ -23,6 +23,7 @@ import {
   availableLayers,
   checkParams,
   createSite,
+  appRefusal,
   findCli,
   installedAppVersion,
   olderThan,
@@ -611,7 +612,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const a = assessFor(plan as ExperiencePlan, site);
       let result: BuildResult | undefined;
       const out = editScene(site, (m) => {
-        result = buildExperience(m, plan as ExperiencePlan, a, availableLayers(catalog, at(site)));
+        result = buildExperience(m, plan as ExperiencePlan, a, availableLayers(catalog, at(site)), catalog.analyses);
         if (!result.built.length && !m.layers?.length) return 'Nothing in this plan can be built yet; see plan_experience for the gaps.';
         return { message: result.message, issues: result.issues };
       });
@@ -737,8 +738,10 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const before = new Set(validateManifest(manifest, dir, catalog).filter((i) => i.level === 'error').map((i) => `${i.path}|${i.message}`));
       const added = issues.filter((i) => i.level === 'error' && !before.has(`${i.path}|${i.message}`));
       if (added.length) return fail('Not saved: the change would make the site invalid.', { issues: added }, { code: 'would_invalidate', next: ['Fix the values listed and call table_settings again; nothing was written.'] });
+      const app = appRefusal(dir, next, catalog);
+      if (app.errors.length) return fail(`Not saved, nothing was written: MR Studio would refuse this table. ${app.errors.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ')}.`, { saved: false, issues: app.errors }, { code: 'app_would_refuse', next: ['Fix what the app names and call table_settings again; nothing was written.'] });
       writeSite(dir, next, `Changed ${Object.keys(set).join(', ')}`);
-      return reply(`Saved (${counts(issues)}).${autosaveNote(dir)}`, { issues, changed: Object.keys(set) });
+      return reply(`Saved (${counts(issues)}).${autosaveNote(dir)}`, { issues: [...issues, ...app.notes], changed: Object.keys(set) });
     },
   );
 
@@ -818,8 +821,12 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     const issues = validateManifest(manifest, dir, catalog);
     const errors = issues.filter((i) => i.level === 'error' && /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path));
     if (errors.length) return fail(`Not saved, nothing was written: the change would leave the table invalid. ${why(errors)}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next });
+    // The app's own rules have the last word: its check is the one that opens the table (#1118).
+    const app = appRefusal(dir, manifest, catalog);
+    if (app.errors.length) return fail(`Not saved, nothing was written: MR Studio would refuse this table. ${why(app.errors)}.`, { saved: false, issues: app.errors }, { code: 'app_would_refuse', next });
     writeSite(dir, manifest, result.message.replace(/\.$/, ''));
-    return reply(`${result.message} Site is ${counts(issues)}.${autosaveNote(dir)}`, { scene: sceneLines(manifest), issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note')] });
+    const checked = app.notes.length ? '' : ' MR Studio would open it.';
+    return reply(`${result.message} Site is ${counts(issues)}.${checked}${autosaveNote(dir)}`, { scene: sceneLines(manifest), issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note'), ...app.notes] });
   }
 
   /** Card fields, merged: null removes one. A string says what is wrong. */

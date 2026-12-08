@@ -1258,3 +1258,70 @@ test('a web map setting takes a built-in map id, or your own service, and names 
   assert.match(wrong.message ?? '', /sgu-soil/);
   assert.doesNotMatch(wrong.message ?? '', /data$/, 'WFS entries are not offered for a WMS map');
 });
+
+// The MCP asks the app's own rules (`mrstudio check`) before it writes, so what it saves is what the app opens (#1118).
+describe("the app's own rules decide (#1118)", () => {
+  const appCli = resolve(pkg, '..', '..', 'target', 'debug', process.platform === 'win32' ? 'mrstudio.exe' : 'mrstudio');
+  let work: string;
+  before(() => {
+    assert.ok(existsSync(bundle), 'run the build first');
+    work = mkdtempSync(join(tmpdir(), 'mrstudio-rules-'));
+  });
+  after(() => rmSync(work, { recursive: true, force: true }));
+
+  test('a sunlight step with a time writes that time on the data, and building twice adds nothing', async () => {
+    // The real app's rules when it is built here (cargo build -p mrs-cli); otherwise this server's own.
+    const client = await connect(bundle, work, ['--project', work], existsSync(appCli) ? { MRSTUDIO_CLI: appCli } : {});
+    try {
+      const made = await call(client, 'start_table', { dir: 'sun-1118', name: 'Sun', lat: 57.49, lon: 12.07, width_m: 600, height_m: 400, timezone: 'Europe/Stockholm' });
+      assert.equal(made.isError, false, made.text);
+      const plan = { title: 'Sun', goal: 'Shadows in winter', steps: [{ title: 'Winter noon', use: 'sunlight', params: { date: '2026-12-21', hour: 12 } }, { title: 'Ideas', use: 'sketch' }] };
+      const b = await call(client, 'plan_experience', { site: 'sun-1118', build: true, ...plan });
+      assert.equal(b.isError, false, b.text);
+      const site = JSON.parse(readFileSync(join(work, 'sun-1118', 'site.json'), 'utf8'));
+      // The table's own sun study keeps its time; the step's layer draws data of its own.
+      const sun = Object.values(site.layers).filter((l: any) => l.package === 'sunlight') as any[];
+      for (const l of sun) assert.ok(l.settings?.date === undefined && l.settings?.hour === undefined, 'the date and hour belong to the data');
+      const step = sun.filter((l) => (l.draws ?? []).some((d: string) => site.data[d]?.analysis?.settings?.date === '2026-12-21'));
+      assert.equal(step.length, 1, JSON.stringify(site.layers));
+      assert.deepEqual(site.data[step[0].draws.at(-1)].analysis.settings, { date: '2026-12-21', hour: 12 });
+      const again = await call(client, 'plan_experience', { site: 'sun-1118', build: true, ...plan });
+      assert.deepEqual(again.structured.built, []);
+      const check = await call(client, 'check_table', { site: 'sun-1118' });
+      assert.equal(check.isError, false, check.text);
+    } finally {
+      await client.close();
+    }
+  });
+
+  test('when the app would refuse a change, nothing is written', { skip: process.platform === 'win32' }, async () => {
+    const plain = await connect(bundle, work, ['--project', work]);
+    try {
+      assert.equal((await call(plain, 'start_table', { dir: 'refused', name: 'Refused', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' })).isError, false);
+    } finally {
+      await plain.close();
+    }
+    // A stand-in app that refuses any table named "Nope", the way the real one answers.
+    const fake = join(work, 'fake-mrstudio');
+    writeFileSync(
+      fake,
+      `#!/bin/sh\ninput=$(/bin/cat)\ncase "$input" in\n  *Nope*) echo '{"ok":false,"problems":["layer x: is a setting of the data it draws"],"version":"9.9.9"}'; exit 1;;\nesac\necho '{"ok":true,"problems":[],"version":"9.9.9"}'\n`,
+      { mode: 0o755 },
+    );
+    const client = await connect(bundle, work, ['--project', work], { MRSTUDIO_CLI: fake });
+    try {
+      const path = join(work, 'refused', 'site.json');
+      const before = readFileSync(path, 'utf8');
+      const no = await call(client, 'table_settings', { site: 'refused', set: { name: 'Nope' } });
+      assert.equal(no.isError, true, no.text);
+      assert.match(no.text, /MR Studio would refuse/);
+      assert.match(JSON.stringify(no.structured ?? no.data), /is a setting of the data it draws/);
+      assert.equal(readFileSync(path, 'utf8'), before, 'nothing written');
+      const yes = await call(client, 'table_settings', { site: 'refused', set: { name: 'Fine' } });
+      assert.equal(yes.isError, false, yes.text);
+      assert.match(readFileSync(path, 'utf8'), /"Fine"/);
+    } finally {
+      await client.close();
+    }
+  });
+});
