@@ -20,9 +20,3 @@ jobs:
         with:
           node-version: 22
       - run: node --experimental-strip-types scripts/web-maps/check.mjs
-      # TEMPORARY (#1097): list every layer of the candidate services; removed once the catalogue is picked.
-      - run: node scripts/web-maps/discover.mjs web-maps-discovery.json
-      - uses: actions/upload-artifact@v7
-        with:
-          name: web-maps-discovery
-          path: web-maps-discovery.json

@@ -7,7 +7,9 @@ import { WEB_MAPS } from '../../packages/sdk/src/web-maps.ts';
 import { testBox, testWms, testWfs, pool } from './ows.mjs';
 
 const box = testBox(null);
-const results = await pool(WEB_MAPS, 6, async (m) => {
+// SLU's copy of Lantmäteriet refuses cloud servers (403 to GitHub's runners): checked from the app.
+const asked = WEB_MAPS.filter((m) => !m.appOnly);
+const results = await pool(asked, 6, async (m) => {
   try {
     return { m, ...(m.kind === 'wms' ? await testWms(m.url, m.layers, box) : await testWfs(m.url, m.layers, box)) };
   } catch (e) {
@@ -16,7 +18,7 @@ const results = await pool(WEB_MAPS, 6, async (m) => {
 });
 const dead = results.filter((r) => !r.ok);
 const lines = results.map((r) => `| ${r.ok ? '✅' : '❌'} | ${r.m.id} | ${r.m.kind} | ${r.m.provider} | ${r.ok ? (r.m.kind === 'wms' ? `${r.bytes} bytes` : `${r.features} features`) : (r.error || `HTTP ${r.status}`).slice(0, 120)} |`);
-const summary = [`## Web maps: ${results.length - dead.length} of ${results.length} answer`, '', '| | Map | Kind | Provider | Answer |', '|---|---|---|---|---|', ...lines, ''].join('\n');
+const summary = [`## Web maps: ${results.length - dead.length} of ${results.length} answer`, '', `${WEB_MAPS.length - asked.length} more refuse cloud servers and are checked from the app.`, '', '| | Map | Kind | Provider | Answer |', '|---|---|---|---|---|', ...lines, ''].join('\n');
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 for (const r of dead) console.log(`::warning::Web map ${r.m.id} (${r.m.provider}) did not answer: ${(r.error || `HTTP ${r.status}`).slice(0, 200)}`);
