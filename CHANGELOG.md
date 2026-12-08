@@ -4,6 +4,179 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.88.0 (2026-12-08)
+
+### New
+
+#### Analyses say what known data they need (#1027)
+
+Sunlight, Wind, Stormwater, Cool paths and Isovist now say which known data about the place they need before they can run: building footprints with heights, terrain, trees, streets, walkways or water. New layer greys an analysis out until the table has what it needs, and says what is missing ("Needs building heights", "Needs terrain"). A 3D model of the site counts as building heights. Bringing in known data re-runs the analyses that read it, and the import's report names them. Streets are now one kind of known data called `streets`: tables, layers and the OpenStreetMap fetch no longer call them `roads`, and `mrstudio convert` renames a table's `roads` to `streets`.
+
+For layer authors: `layer.json` names known data in `needs` (`{ "streets": [] }`) and the analysis it draws in `analysis`; `requires.data` and `requires.kernels` are gone. The analyses and their needs are one list, `crates/mrs-site/analyses.json`, which the app, `GET /api/analyses` and the MCP server's layer list read.
+
+![New layer with Sunlight, Cool paths and Stormwater greyed out, each saying what the table lacks](docs/screenshots/1027-analysis-needs.jpg)
+
+#### Buildings: today and Buildings: 2035, and Add data fills the library (#1027)
+
+Buildings, terrain, trees and water now live in the table's library as known data, like streets and walkways. Each kind can have more than one version, such as Buildings today and Buildings 2035, and the table uses one of them at a time. Add data offers to keep what the table has and add the new file as another version. Building and tree heights can come from a column, from storeys (3 m each), or from one height for all.
+
+Add data now only fills the library. It never makes a layer, and New layer makes one from what is there. You can choose several files at once, and each one is checked and added in turn.
+
+Data can be marked to stay on this computer. It is then left out of an exported or shared table, a recording's export and a publish to git. Visitor data, such as the field walk's spots, can be kept for one visit only, and it clears when the table goes back to rest.
+
+For tables and layer authors: `scene.buildings`, `scene.terrain`, `scene.trees` and `scene.water` no longer hold files. They are `data` entries with `known`, plus `height`, `crs` and `cells`. A top-level `known` picks the version in use. `scene` keeps only how they are baked (`extrude`, `crown_radius_m`, `flatten_buildings`). `mrstudio convert` moves them. Data entries also gain `variant`, `local` and `keep`. `POST /api/data/import` takes `variant`, and `GET /api/media` marks known data, its versions and local data.
+
+Removes: the colouring step of Add data, and with it "Add and show on the table" for plan drawings, videos and rasters. Use New layer instead.
+
+![Add data with two files: the table has buildings already, and this file is kept as another version called 2035](docs/screenshots/1027-known-versions.jpg)
+
+#### One Format pane for every layer (#1030)
+
+Every layer now has the same six tabs on the right: Data, Look, Motion, Sound, Interaction and Card. The tab you pick stays picked as you go from layer to layer. The builder's own tab bar and its Button tab are gone: a layer drawn by blocks shows its data, look and motion in those same tabs, and every button's name, words, icon, credit and guide's notes are on the Card tab. Groups have Settings, Members and Card. A dataset has Source, Columns, Credit and Used by. A label (pick it in the Table tab) has Name, Side and Order. An item inside a group shows its "In this reveal" or "In this slideshow" strip on top, and a button with no label shows its side in an "On the controller" strip. More settings folds are gone.
+
+Sunlight, Wind, Stormwater, Cool paths and Isovist are no longer special panels. What they work out is data in the Library, under **Worked out by the table**, with its own settings (the date and hour, the wind speed, the rain), what it needs, and the layers that draw it. Two layers drawing the same sunlight share its date. Analyses the table cannot work out yet are greyed in the Library, with what they need. Undoing a change to that data no longer reloads the editor.
+
+For tables and tools: an analysis's settings live in `data.<id>.analysis.settings` and are refused on a layer; `layer.create` and `layer.update` move them there. The host has a new `data.update` request, `label.update` takes `order`, and `library.data` is in the session state. `layer.json` controls say their tab with `tab`. The MCP server's `edit_layer` gains action `data`.
+
+![The Sunlight analysis's settings in the Format pane, with the Library's Worked out by the table section](docs/screenshots/1030-format-pane.jpg)
+
+#### Everything on the projector goes through the calibration (#1042)
+
+The projected table now has one output stage, so nothing reaches the projector without the calibrated warp. Before, each drawing decided for itself: the strips in the margins, the "Reconnecting…" notice and Present's closing curtain were never warped, the sun's path only followed the ground, and the calibrated opening zoom scaled the picture after the warp, so it slid off the model. Through a calibration only three things show. What layers draw is draped on the model through the projector. The margins (ribbons, glow, the opening's border light, notices) are carried onto the table top as one sheet, so a ribbon lands square and at its size however the projector is placed. The calibration tool's cross stays in projector pixels, because it is what measures the warp. The opening zoom now happens inside the picture, before the warp. A calibrated table whose model view cannot start stays dark rather than project the flat map. A new test renders the table through a deliberately extreme warp and fails if any drawing skips it.
+
+For layer authors: `ctx.map.addElement` and the SDK's `canvasSurface` are gone. Draw with `addDrawing`, `addSprites`, `addStrokes`, `addCanvas` (or `mapSurface` on it) or `ctx.model`. Anything a layer appends to the page itself never shows on the projected table. The rules are in docs/contracts/output.md.
+
+![A test table through a steep, turned projector: each coloured marker, drawn a different way, lands on the model where the calibration puts it, and the join strip in the margin is keystoned to sit square on the table](docs/screenshots/1042-output-stage.jpg)
+
+#### A short card for the feature a visitor taps (#1045)
+
+Tapping a building (or any feature of a layer with Tap to read) now opens a short card on the controller instead of a list of values. In the layer's **Interaction** tab, **Read big, in its colour** puts one column in a badge beside the name, in the colour the feature has on the table, such as an energy class as a big **E** in its class colour. **Compare** beside a number draws a strip from the lowest to the highest on the table, with the middle marked, and says "Higher than 72 % of the 289 others on the table". Several yes/no columns can read as one fact, such as the kinds of ventilation a building has ("FTX + Exhaust"). The card is picked on the table alone, with no list beside it. It slides in on each new pick, and years read as years (1997, not 1,997). The table itself stays free of words. Nothing in this is about energy: any dataset layer can have a card.
+
+For layer authors: an entity set has `headline` (`{ column, label?, unit?, colour? }`), and a fact may have `compare: true` or `flags` (docs/contracts/layer.md). In a layer drawn by blocks, `tap-info` takes `headline`, and the host colours it with the look it is tapped `on`.
+
+![The EPC card on the controller: a big E in its colour, kWh per m² on a strip, year built and heated area](docs/screenshots/1045-epc-card.jpg)
+
+#### New tables start at 1 : 1 250, and files can be dropped anywhere (#1079, #1080)
+
+New table offers 1 : 1 250 beside 1 : 500, 1 : 1 000, 1 : 2 000 and 1 : 5 000, and starts there: a 100 × 60 cm table shows 1 250 × 750 m. The MCP server's `create_site` uses the same scale when none is given.
+
+Files dragged from Finder or Explorer now come in wherever they land. A file dropped after the others joins the Data step's list, so a 3D model added late is kept. Files dropped on a row such as Buildings or 3D model go into that row. Files dropped anywhere else in the editor go to the library. Text boxes no longer autocorrect, so "epc" stays "epc". The controller and the table take the first click even when their window is not in front. Isovist no longer shows visitors setup notes about Street View keys or sources (the controller in the editor still shows them), and it says "1 building". The legend note reads "Energy classes: the legend does not fit on the controller", and no longer shows for a few pixels of overflow.
+
+![New table starting at 1 : 1 250, the scale picked among the others](docs/screenshots/1080-scale-1250.jpg)
+
+#### A tidier ribbon, map life that follows the style, and calmer controller cards (#1082, #1084, #1085, #1086, #1087, #1088, #1089, #1090, #1091, #1092)
+
+The ribbon tabs now run Home, Data, Insert, Design, Present, View, Help. Insert has a **Quick add** group: one click for your data, a question the table works out, map life, or something for visitors. Help is in three groups: Learn, With Claude and Get help. View has the phone, the windows and the frame meter. The Mac's View, Window and Help menus list the same things, and there is a Settings gear in the title bar. **New table › Cancel** takes you back to where you came from. Calibrating asks you to present first.
+
+Sliders in the Format pane follow your drag smoothly again. Street glow, Building lights and Street life now take the table style's colours, and its Lines, Glow and Pace. Controller pages have **Layer buttons**, which open and close layers on the table from the controller, and the Controller pages guide now goes step by step with pictures.
+
+On the controller, a reveal is one card. Its layers sit inside it as short rows, and one legend follows each layer's own legend setting. A click on the map in the editor pins the reveal's glass instead of leaving the reveal. Sunlight's card fits the screen without scrolling: a card's picture shrinks before anything scrolls. A Field walk sound is recorded smaller and keeps sending through a slow connection or a table reset. Small fixes: Table › Sound's sliders line up at 100 %, and the Card tab is greyed out for layers in At rest and Base.
+
+![The Help tab in three groups, and Sunlight's controller card fitting the screen](docs/screenshots/1084-ribbon-review.jpg)
+
+#### New layers go where you are, arrive finished, and several layers change at once (#1033)
+
+Building a table takes far fewer actions. A new layer goes right after the row picked in the Table tree, under the same label and on the same rail, as a new slide goes after the one picked in PowerPoint; New layer's foot says where. Tick several cards in New layer and *Add N layers* makes them all, in the order ticked. New layers arrive finished: named as the library names their data, a new set named after its main layer, the Isovist playing its own sounds, and Wind and Stormwater playing the table's wind or rain sound when it has one. By data starts on the column that tells the most (energy classes before an id), judged by the values, so it works for column names in any language. Pictures fill the table and turn to match it by default.
+
+Pick several layers and the Format pane shows the settings they share and their credit, source and description: a field whose values differ says *Mixed*, and a change sets all of them in one undo. **Copy look** and **Paste look** (Home › Clipboard, Ctrl+Shift+C / V) carry one layer's look onto others, the parts that apply.
+
+For the MCP server: `edit_layer` adds `after` (an item to follow, taking its labels) and, for `set`, `layers` (more ids changed the same way in one call). The host's `layer.create` takes `like`, and `layer.update` takes `layers`.
+
+![New layer with two questions ticked, Add 2 layers, and its foot saying the layers go after Wind, under Simulations](docs/screenshots/journey-insert-where-you-are.jpg)
+
+#### New layers land where you meant, and a dropped 3D model opens by itself (#1033)
+
+Four rough edges from the Chalmers re-walk on the redesigned editor:
+
+- A 3D model dropped with the other files in the guide's Data step opens in its 3D model row once they are in, instead of asking for the same file again.
+- Click a rail's heading in the Table tree (Left, Right, or an empty rail) to put the next new layer at its end, or a label to put it under that label. A layer picked inside a set now puts the new one after the set, not into it.
+- Several layers made in one trip take their neighbour's rail but not its label, so a slideshow made from them starts without a stranger's label.
+- Sound › Plays › A sound file starts on the file named for the layer (wind.mp3 for Wind, rain.mp3 for Stormwater, following their values), or one sharing a word with its name.
+
+`layer.create` takes `side` and `like_labels`; the MCP's `after` on a set's member means after the set.
+
+#### SGU soil, soil depth, groundwater and wells as built-in maps (#1095)
+
+The Web map layer offers four maps from the Geological Survey of Sweden, next to the Lantmäteriet ones: **Soil types**, **Soil depth**, **Groundwater aquifers** and **Wells**. SGU's data is open, so they need no key or login, and "© SGU" is shown with them.
+
+![SGU soil types, soil depth, groundwater aquifers and wells around Chalmers](docs/screenshots/1095-sgu-maps.png)
+
+#### New table starts from your physical table, and the guide's Data step takes every file in one drop
+
+**New table** now asks for the physical table first: the sizes of your own tables come first, then 100 × 60 cm and other usual sizes, **Other size…**, or **No table yet**. The table is a fact, so nothing else on the page changes it. Find the place by an address or a place name (or paste coordinates or a map link, as before); the place found names the table until you type a name. Then pick a scale, or drag the frame's corner on the map: the ground follows and is shown in words ("Shows 1 000 × 600 m of ground at 1 : 1 000"), and the table stays as it is. Turn, 3D-printing tiles and the analysis detail are folded away. Name and place in the guide works the same way.
+
+In the guide's **Data** step, **Bring all your files at once** takes every file together and sorts each by what it holds: areas with heights are buildings, lines with a road type are streets, walking paths or both, points with a species column are trees, a GeoTIFF named for heights is the ground, pictures and sounds go to the library, and anything unsure is data of its own, never known data by default. Each row has a menu to change the guess or leave the file out, then one **Bring in** takes them all and says what came in; a refused file says why. File names are read in English, Swedish, Norwegian, Danish, German, Dutch and French.
+
+The MCP server's `start_table` takes the physical table and a `scale`, and `add_files` takes many `files` at once and sorts them the same way.
+
+![New table: your table first, then the place and the scale](https://raw.githubusercontent.com/snjsomnath/mr-studio/d05ecb7f72c58f618a66cc8e7af986e19f59e1a2/redesign1-new-table.jpg)
+
+#### The table is the top row of the Table list
+
+The table itself is now the first row of the Table list. Select it and its settings show in the Format pane, as a layer's do, in four tabs: **Place** (name, where it is, size, scale and time zone), **Room** (the side visitors stand at, the ribbons and the ambient glow), **Opening** (how it comes in, its music and length) and **Sound** (the table's mix). The Table size and place… dialog is gone. Design › Table has Place, Room, Opening and Table sound, which select the row at that tab, and so do the table's name above the list, File › Table settings and the readiness checks. Search finds them by "glow", "ribbon" or "opening".
+
+The Sound tab gives the table's mix a home for the first time: how loud every layer plays, how loud At rest stays under an open layer, and whether At rest goes quiet while nobody uses the table. **No music** for the opening now saves; before, the table refused it.
+
+![The table selected at the top of the Table list, its Room tab in the Format pane](docs/screenshots/table-row.jpg)
+
+#### Table styles and a gallery of looks for each kind of data
+
+Design › Table styles sets the look of the whole table in one click: Night, Ember, Harbour, Quiet or Bold, each a set of colours with its own line weight, glow, backdrop and pace. Variants beside the styles change one of those for the table (Lines Fine/Regular/Bold, Glow, Backdrop, Pace), and hovering a style shows it on the map before you pick it. Every layer's look follows the table style until you change a line width, glow or speed by hand; the Look tab then says "Changed by hand" and offers "Follow the table style again". Colours that carry a meaning, such as signal strength in dBm or energy classes A–G, stay as they are.
+
+The Look tab now opens with a gallery of looks chosen for the kind of data, guessed from its name, units and columns: signal strength, coverage, coverage change, antennas, rays, soil depth, geology units, faults, wells and groundwater, as well as city data (streets, trees, water, footprints, flows) and plain numbers or categories. Hovering a look shows it on the map; a click keeps it. A new layer starts from the first look that fits its data. The looks live in the SDK (`LOOK_PRESETS`, `looksFor`, `guessDataKind`), and the MCP server's `save_blocks_layer` takes the same names (`"look": "signal"`, or `"auto"`).
+
+For table authors: `site.json` `palette` takes `lines`, `glow`, `backdrop` and `pace` beside `set`; a look records the look it came from in `preset` and turns the table style off with `own_style: true`.
+
+![Design › Table styles with Quiet picked and the Variants beside it; the Look tab shows the looks for antennas](docs/screenshots/table-styles.jpg)
+
+#### A catalogue of 55 open web maps, built in (#1097)
+
+**Insert › New layer** has a new **Web maps** section: 44 open maps from Lantmäteriet (via SLU), SGU, Naturvårdsverket, Skogsstyrelsen, Riksantikvarieämbetet, SCB, Havs- och vattenmyndigheten, Göteborgs Stad and Stockholms stad, grouped by theme (aerial photos, maps, terrain, water, soil and geology, nature, forest, heritage, population, streets). Each card says what the map tells you about a place and who made it, and shows a small picture of the map over your table. City maps show only for a table in that city, and a map with nothing at your table says so and goes to the end of the list. One pick adds a Web map layer named for the map, with its credit shown on the table. The Web map layer's **Map** picker lists the same maps by theme.
+
+**Add data** offers the 11 feature services among them (population grid, statistical areas, traffic counts, cycle routes, street lights, EV charging, e-scooter parking and more): pick one and its features around the table come in as data, ready for any layer.
+
+Every map was tested with a real request and kept only if it is worth having on a table and reads well from above: about 1,500 layers from 15 services were tried. A weekly check tells us when one stops answering.
+
+![The Web maps section of New layer](docs/screenshots/1097-web-maps.png)
+
+### Fixes
+
+#### The controller shows a layer set as one card again, and other fixes from the port test (#1058, #1059, #1060, #1061, #1062, #1063, #1064, #1065, #1068)
+
+A layer set (such as CFD Wind with the trees under it) is one card on the controller again: the main layer's hero and controls sit under the set's name, and the layers under it no longer get cards of their own with their own Close. Sets, slideshows and reveals keep their "How this works", and a set without an icon of its own wears its main layer's (slideshows show pictures, reveals the swipe). A layer drawn by blocks with no icon no longer shows a blank button.
+
+Field Walk and an empty picture no longer turn the whole table black: only a picture, video or web map that shows something covers the map. Isovist has its Soundscape switch and volume on the controller again, on top of the Sound tab. Design › Table styles marks the style just picked, and saves it before the hover preview ends. The new-table guide no longer offers Movement (Mobility needs trip data no new table has), and Story adds its slides closed, inside the slideshow. The Mac test run gained a recorded Chalmers campus tutorial that shows each data file before it goes in, and its pointer now glides.
+
+![The controller with CFD Wind Simulation open: one card, the wind dial and its controls, and the set's own How this works](docs/screenshots/1058-set-one-card.jpg)
+
+#### Layers move into At rest in the Mac app, and without a drag too (#1066, #1067)
+
+In the desktop app, dragging a row in the Table tree did nothing: the app's own file-drop handler took every drag before the editor saw it, so a layer could not be dragged into At rest (and on the Mac, files could not be dropped on the editor). The editor window now leaves drops to the page. The right-click menu also has Move to At rest, Move to Base and Move to the controller, so no drag is needed.
+
+A layer no longer closes a second after an edit such as Motion › Pulse. The setup guide, once closed, kept redrawing on every change, and its Data step cleared the open layer, which sent the editor back to At rest. It now stops listening when it closes.
+
+![Right-click on Isovist: Move to At rest and Move to Base under Move up and Move down](docs/screenshots/1067-move-to-at-rest.jpg)
+
+#### Snap to buildings finds a 3D model that starts a quarter turn out (#1072)
+
+Snap to buildings only tried small turns around the model's first guess, so a model that came in a quarter turn out (a printed model whose long side runs across the table, or a table turned after the model was placed) stayed 90° off at a low match. It now tries each quarter turn as well, and the Chalmers model snaps into place before the table is turned (51 % from 29 %, turned −93°). The footprints are filled without a canvas, so the fit is tested on its own.
+
+![The 3D model step after Snap to buildings: the model turned −93° onto the footprints](docs/screenshots/1072-snap-quarter-turn.jpg)
+
+#### Steadier first steps: scale, dropped files and New layer search (#1071, #1074)
+
+Typing a scale digit by digit in New table no longer shrinks the table: 1:1250 typed into a 100 × 60 cm table keeps it 100 × 60 cm. Files dragged from Finder or Explorer onto Add data or the Library now come in as if chosen, and a dropped file no longer fails with "The object can not be found here" in the Mac app. When two dropped files could both be buildings, the plain one (buildings.geojson) or the one with heights wins whatever order they arrive in. A table name already in use says so and puts you back in the name box. New layer redraws when the library changes, and its search hides cards that do not match. Tap to read starts with the column the layer is coloured by and leaves out bookkeeping columns such as ids and versions. The wizard's footer buttons no longer cut their words.
+
+![New layer filtered to the one card that matches "isovist"](docs/screenshots/1074-new-layer-search.jpg)
+
+#### Every ribbon button checked; Help pages and their pictures brought up to date (#1082)
+
+Every ribbon button was pressed, in a browser and in the Mac app. While presenting, the ribbon's **Present** button reads **Stop presenting**, as the title bar's does. **Pause phones** reads **Phones paused** while they are paused, and a pressed button now has an outline as well as a tint. **Operator mode** asks before it takes the editor away. When you leave operator mode, it only says the table stays on the screens if one is being presented. Settings, Home and the operator window open on the screen the editor is on. The editor opens again where you left it, at the same size. The rehearsal summary counts sets, reveals and slideshows. The "legend does not fit" note only shows when the legend is what makes the controller scroll.
+
+The Help pages describe the editor as it is now: New table at 1 : 1 250, files dropped late joining the list, New layer's search, Tap to read's defaults, **File, Version history…**. Their pictures are retaken from the editor, with four new ones (New table, the one drop, New layer, Tap to read). `node scripts/docs-pictures.mjs <folder>` copies them in again from an e2e run with `E2E_SHOTS`.
+
+![The Present tab with Show how it works pressed, and Quality and sounds open](docs/screenshots/382-screens-and-calibration.png)
+
 ## 0.87.0 (2026-12-05)
 
 ### New
