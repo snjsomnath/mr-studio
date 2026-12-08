@@ -1,5 +1,7 @@
+---
 bump: minor
 issues: 1095
+---
 
 ### SGU soil, soil depth, groundwater and wells as built-in maps
 
