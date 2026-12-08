@@ -426,3 +426,64 @@ body[data-role='tv'][data-density='minimal'] .layer-welcome.attract {
 .layer-how-inline .how-part li {
   font-size: 0.95rem;
 }
+
+/* The rest of How this works opens in the sheet. */
+.layer-how-more {
+  margin-top: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.95rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The layers a reveal shows, inside the reveal's card (#1088): a name and its controls, nothing twice. */
+.reveal-members:empty {
+  display: none;
+}
+
+.reveal-members {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+}
+
+.layer-card.in-reveal {
+  margin: 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.layer-card.in-reveal .layer-close,
+.layer-card.in-reveal .layer-hero,
+.layer-card.in-reveal .stage-legend,
+.layer-card.in-reveal .layer-how-inline,
+.layer-card.in-reveal .layer-open-head p,
+.layer-card.in-reveal .layer-open-head .layer-button-icon {
+  display: none;
+}
+
+.layer-card.in-reveal .layer-open-name {
+  font-size: 1.125rem;
+}
+
+/* A tool kept alongside (the phones' sketch) is one line under the open layer: its How this works waits behind its button. */
+.layer-open.is-alongside:not(.is-lead) .layer-how-inline {
+  display: none;
+}
+
+/* A card that still does not fit with its picture at its smallest: How this works waits behind its button (#1089). */
+.open-layers.is-tight .layer-how-inline {
+  display: none;
+}
+
+.open-layers.is-tight .layer-open:not(.is-alongside, .in-reveal):has(> .layer-how-inline:not([hidden])) > .layer-open-head > .layer-how-button[hidden] {
+  display: inline-flex;
+}
+
+.open-layers.is-tight .layer-open:has(> .layer-how-inline:not([hidden])) > .layer-open-head > .layer-how-button[hidden] + .layer-close {
+  margin-left: 0;
+}

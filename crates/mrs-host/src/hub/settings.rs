@@ -155,7 +155,14 @@ impl Hub {
             }
         }
         let tv = if tv.is_empty() { Value::Null } else { Value::Object(tv) };
-        let what = patch.keys().map(|k| tv_words(k)).collect::<Vec<_>>().join(", ");
+        // A theme is sent with its name: History said "theme, theme" (#1082).
+        let mut what: Vec<&str> = Vec::new();
+        for words in patch.keys().map(|k| tv_words(k)) {
+            if !what.contains(&words) {
+                what.push(words);
+            }
+        }
+        let what = what.join(", ");
         self.saving_later(who, format!("Changed the controller's {what}"), vec![("tv", (!tv.is_null()).then(|| tv.clone()))])?;
         self.info.write().tv = if tv.is_null() { None } else { Some(tv.clone()) };
         self.emit("site.tv", json!({ "tv": tv }));
@@ -477,6 +484,15 @@ impl Hub {
 mod tests {
     use super::*;
     use crate::hub::test_support::*;
+
+    #[test]
+    fn a_theme_is_named_once_in_the_history() {
+        // A theme comes with its name; History read "theme, theme" (#1082).
+        let hub = scratch_hub("theme-words");
+        hub.request(Role::Dev, 0, "site.tv", &json!({ "tv": { "theme": { "accent": "#ff0000" }, "theme_name": "Red" } })).unwrap();
+        let history = hub.history_list().to_string();
+        assert!(history.contains("Changed the controller's theme\""), "one theme: {history}");
+    }
 
     #[test]
     fn the_home_screen_timings_are_table_settings() {

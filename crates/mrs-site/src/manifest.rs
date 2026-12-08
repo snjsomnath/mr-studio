@@ -66,7 +66,7 @@ pub enum IntroLength {
     Long,
 }
 
-/// The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent.
+/// The table's mix (Design › Table sound). Sound plays from the table's speakers; phones stay silent.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TableSound {

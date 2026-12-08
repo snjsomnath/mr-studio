@@ -11,6 +11,8 @@ pub(crate) fn open_home_window(app: &AppHandle) -> anyhow::Result<()> {
         Some(window) => window,
         None => WebviewWindowBuilder::new(app, HOME, WebviewUrl::App("home.html".into()))
             .title("MR Studio")
+            // A click on a window behind counts, not only brings it forward (#1082).
+            .accept_first_mouse(true)
             .inner_size(1040.0, 720.0)
             .min_inner_size(760.0, 560.0)
             .center()
@@ -48,6 +50,7 @@ pub(crate) fn open_launcher_at(app: &AppHandle, page: Option<&str>) -> anyhow::R
             WebviewUrl::App(page.map_or_else(|| String::from("index.html"), |p| format!("index.html#{p}")).into()),
         )
         .title("MR Studio · Settings")
+        .accept_first_mouse(true)
         .inner_size(launcher_size(app).0, launcher_size(app).1)
         .min_inner_size(820.0, 560.0)
         .center()
@@ -389,6 +392,9 @@ pub(crate) fn open_editor(app: &AppHandle, page: &str) -> anyhow::Result<()> {
             let builder = builder.menu(file_menu::editor_menu(app)?);
             let window = builder
                 .title(title)
+                // The first click after a dialog, another window or another app was only taken
+                // as bringing the editor forward on macOS (#1082): it counts now.
+                .accept_first_mouse(true)
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(960.0, 600.0)
                 .center()

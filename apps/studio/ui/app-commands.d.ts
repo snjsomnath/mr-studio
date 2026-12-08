@@ -26,6 +26,7 @@ type AppCommand =
   | 'open_settings'
   | 'open_view'
   | 'new_table'
+  | 'cancel_new_table'
   | 'quit'
   | 'colour_state'
   | 'set_colour'

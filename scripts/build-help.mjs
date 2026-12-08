@@ -112,6 +112,16 @@ for (const dir of readdirSync(join(root, 'packages', 'layers')).sort((a, b) => o
   if (layer.tools?.length) {
     parts.push(`## On the table and phones\n\nPoint at the table with the mouse, or use these on a phone:\n\n${layer.tools.map((t) => `- **${t.label ?? t.id}**`).join('\n')}`);
   }
+  // The work it is built on (Sanjay 2026-12-08: the Cool paths page named no paper): the layer's own references.
+  const refs = layer.about?.references ?? [];
+  if (refs.length) {
+    const cite = (r) => {
+      const link = r.doi ? `https://doi.org/${r.doi}` : r.url;
+      const title = link ? `[${r.title}](${link})` : r.title;
+      return `- ${[r.authors, r.year && `(${r.year})`].filter(Boolean).join(' ')}. ${title}${r.venue ? `. *${r.venue}*` : ''}.${r.note ? ` ${r.note}` : ''}`;
+    };
+    parts.push(`## Built on\n\n${refs.map(cite).join('\n')}`);
+  }
   pages.push({ id: written.id, kind: 'layer', title: layer.name ?? layer.id, summary: layer.description ?? '', body: parts.join('\n\n') });
 }
 

@@ -310,7 +310,11 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
       // A reveal's drawing with no legend of its own (an X-ray glass, a Reveal line, #637) shows its
       // items' legends, each under the item's name when more than one has rows.
       const items = own.length > 0 || !source ? [] : store.state.scene.filter((other) => other !== source && store.state.layers[other]?.by === source);
-      const parts = items.map((item) => ({ name: itemName(store, item), rows: legendRows(store, item) })).filter((part) => part.rows.length > 0);
+      // Each item's own "Legend on the controller" counts here too: No legend leaves its rows out.
+      const parts = items
+        .filter((item) => store.state.layers[item]?.button?.legend !== 'off')
+        .map((item) => ({ name: itemName(store, item), rows: legendRows(store, item), mode: store.state.layers[item]?.button?.legend }))
+        .filter((part) => part.rows.length > 0);
       const rows =
         own.length > 0 || parts.length === 0
           ? own
@@ -328,7 +332,9 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
         return { row, waiting, current: current !== undefined && (key(row) === current || row.label === current) };
       });
       // The table's choice for this layer (#660): the shown layer's own, else the open one's.
-      const mode = from?.button?.legend ?? state.button?.legend ?? 'auto';
+      // A reveal's legend made of its items' takes their size when they agree on one.
+      const theirs = own.length === 0 && parts.length > 0 && parts.every((part) => part.mode && part.mode === parts[0]!.mode) ? parts[0]!.mode : undefined;
+      const mode = from?.button?.legend ?? theirs ?? state.button?.legend ?? 'auto';
       zone.hidden = rows.length === 0 || mode === 'off';
       zone.dataset.mode = mode;
       // When the rows name the sub-steps, the legend shows the reveal and the strip's row of names steps aside.

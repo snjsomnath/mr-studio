@@ -55,7 +55,7 @@ export function styleGallery(ed: Editor): HTMLElement {
     node.dataset.style = set.id;
     node.setAttribute('role', 'radio');
     node.setAttribute('aria-checked', String(current === set.id));
-    node.title = `${set.name}: ${set.description} Every look that follows the table style changes with it; colours that carry meaning stay.`;
+    node.title = `${set.name}: ${set.description} Looks made from your data and map life (Street glow, Street life, Building lights) follow it; colours that carry meaning, and analyses such as Sunlight and Wind, stay.`;
     node.append(styleSwatch(set), el('span', undefined, set.name));
     // The map shows the style while the pointer (or the keyboard) is on it; nothing is saved.
     const show = () => ed.store.previewPalette({ set: set.id });

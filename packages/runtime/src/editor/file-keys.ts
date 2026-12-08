@@ -45,7 +45,7 @@ export async function fileAction(ed: Editor, action: FileAction): Promise<void> 
   const invoke = shell();
   await ed.settled();
   if (action === 'starter') {
-    openStarterPack(invoke, ed.store.state.site.name);
+    openStarterPack(invoke, ed.store.state.site.name, Boolean(ed.store.state.site.table?.tile_cm));
     return;
   }
   if (action === 'history') {
@@ -54,6 +54,11 @@ export async function fileAction(ed: Editor, action: FileAction): Promise<void> 
   }
   if (action === 'discard') {
     // File › Discard unsaved changes (#931): back to the saved version, after asking.
+    // Nothing unsaved: say so rather than do nothing (#1082).
+    if (!ed.autosave.unsaved) {
+      ed.history.notify('Nothing to discard', 'Every change is saved. Discard unsaved changes is for when AutoSave is off.');
+      return;
+    }
     try {
       const done = await ed.autosave.discard();
       const moved = done?.discarded?.moved ?? [];
@@ -269,6 +274,25 @@ export function menuAction(ed: Editor, action: string, from: 'menu' | 'key' | 'p
     case 'outline':
       ed.canvasTools.setOutline(!ed.canvasTools.outlined);
       break;
+    // The View menu has what the ribbon's View tab has (#1082): the same commands, run the same way.
+    case 'view-phone':
+      void ed.handlers['view.phone'].run();
+      break;
+    case 'window-table':
+      void ed.handlers['window.table'].run();
+      break;
+    case 'window-tv':
+      void ed.handlers['window.tv'].run();
+      break;
+    case 'window-dev':
+      void ed.handlers['window.dev'].run();
+      break;
+    case 'frame-meter':
+      void ed.handlers['view.meter'].run();
+      break;
+    case 'help-claude':
+      void ed.handlers['help.claude'].run();
+      break;
   }
 }
 
@@ -400,6 +424,8 @@ export async function reportProblem(ed: Editor): Promise<void> {
   const url = `https://github.com/snjsomnath/mr-studio/issues/new?labels=bug&body=${encodeURIComponent(body)}`;
   if (invoke) await invoke('open_link', { url }).catch(() => window.open(url, '_blank', 'noopener'));
   else window.open(url, '_blank', 'noopener');
+  // The form opens in the browser, out of sight of the editor: say so (#1082).
+  ed.history.notify('Report a problem opened in your browser', 'A new GitHub issue with this computer and table filled in. Describe what happened there and submit it.');
 }
 
 /**

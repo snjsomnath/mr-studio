@@ -794,7 +794,7 @@
           "maximum": 1.0
         }
       },
-      "description": "The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent."
+      "description": "The table's mix (Design › Table sound). Sound plays from the table's speakers; phones stay silent."
     },
     "IntroSound": {
       "oneOf": [

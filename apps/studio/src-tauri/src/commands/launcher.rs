@@ -414,6 +414,23 @@ pub(crate) async fn new_table(app: AppHandle, shell: State<'_, Shell>) -> Result
     Ok(true)
 }
 
+/// Cancel on the New table page (#1082): back to the table that was open, in its editor, as
+/// Cancel does anywhere. When New table started from nothing (the sample was only its
+/// backdrop) the editor window closes and Home shows the list of tables.
+#[tauri::command]
+pub(crate) async fn cancel_new_table(app: AppHandle, shell: State<'_, Shell>) -> Result<(), String> {
+    let sample = shell.resources.join("sites").join("sample");
+    let backdrop = shell.running.lock().as_ref().is_none_or(|r| r.site == sample);
+    if backdrop {
+        open_home_window(&app).map_err(text)?;
+        if let Some(editor) = app.get_webview_window(EDITOR) {
+            editor.close().map_err(text)?;
+        }
+        return Ok(());
+    }
+    open_editor(&app, "edit").map_err(text)
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct NewSite {
     name: String,

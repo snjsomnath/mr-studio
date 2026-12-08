@@ -41,8 +41,10 @@ export function drawPhone(ed: Editor): void {
   screen.append(frame);
   // A phone is laid out for its own width; it is scaled down to fit its column, as in Rehearse.
   new ResizeObserver(() => {
-    const scale = Math.min(screen.clientWidth / 406, screen.clientHeight / 816);
-    frame.style.transform = `translateX(-50%) scale(${Math.max(0.1, scale)})`;
+    const scale = Math.max(0.1, Math.min(screen.clientWidth / 406, screen.clientHeight / 816));
+    frame.style.transform = `translateX(-50%) scale(${scale})`;
+    // Centred in its column, as the map and the controller are in theirs.
+    frame.style.top = `${Math.max(0, (screen.clientHeight - 816 * scale) / 2)}px`;
   }).observe(screen);
   box.append(caption, screen);
 }
@@ -195,6 +197,10 @@ export function clickToSelect(ed: Editor): void {
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4 || event.timeStamp - start.time > 600) return;
     const open = ed.context.kind === 'layer' ? ed.context.id : null;
     if (open && ed.picker.listens(open)) return;
+    // The same inside an open group: a reveal's glass is pinned by a click, which picked the layer
+    // under it and left the reveal (#1088). A member or the drawing of what is open keeps its clicks.
+    const group = ed.context.kind === 'group' ? ed.context.id : open ? (ed.store.state.layers[open]?.by ?? null) : null;
+    if (group && Object.entries(ed.store.state.layers).some(([id, s]) => s.active && (s.by === group || s.shape_of === group) && ed.picker!.listens(id))) return;
     // A locked layer lets the click through to what is under it.
     const hit = ed.picker.hits(event.clientX, event.clientY).find((id) => ed.store.state.layers[id] && !ed.locked.has(id));
     if (!hit) return;

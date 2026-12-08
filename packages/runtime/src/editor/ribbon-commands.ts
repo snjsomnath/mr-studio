@@ -26,7 +26,7 @@ import { shell, desktop, openView, openHelp, button } from './editor.ts';
 import { ask, askText, openDialog, setPhone } from './dialogs.ts';
 import { fileAction, menuAction } from './file-keys.ts';
 import { showChecks } from './ready-checks.ts';
-import { addData, bringIn, keptDialog, newLayer, refreshFeeds } from './adding.ts';
+import { addData, bringIn, keptDialog, newLayer, quickAdd, refreshFeeds } from './adding.ts';
 import { targetFor } from './importer.ts';
 import { openWizard, closeWizard } from './setup-guide.ts';
 
@@ -55,7 +55,7 @@ export function commandHandlers(ed: Editor): CommandHandlers {
   const one = () => (tree().picked.length === 1 ? tree().picked[0]! : null);
   const picking = () => (tree().picked.length ? undefined : none);
   const basemap = (): string | undefined => ed.instances().find((i) => i.manifest.id === 'basemap')?.id;
-  const view = (v: 'map' | 'controller' | 'both') => ({ pressed: () => ed.canvasTools.view === v, run: () => menuAction(ed, `view-${v}`) });
+  const view = (v: 'map' | 'controller' | 'both') => ({ pressed: () => ed.canvasTools.shown === v, run: () => menuAction(ed, `view-${v}`) });
   const style = (value: 'icons' | 'labelled') => ({
     pressed: () => (ed.store.state.site.tv?.rail_style ?? 'icons') === value,
     run: () => void ed.send('site.tv', { tv: { rail_style: value === 'icons' ? null : value } }),
@@ -77,6 +77,10 @@ export function commandHandlers(ed: Editor): CommandHandlers {
   });
   return {
     'layer.new': { run: () => newLayer(ed) },
+    'quick.data': { run: () => menuAt('quick.data', quickAdd(ed, 'data'), 'Your data') },
+    'quick.question': { run: () => menuAt('quick.question', quickAdd(ed, 'question'), 'Question') },
+    'quick.life': { run: () => menuAt('quick.life', quickAdd(ed, 'life'), 'Map life') },
+    'quick.visitors': { run: () => menuAt('quick.visitors', quickAdd(ed, 'visitors'), 'For visitors') },
     'look.copy': {
       keys: k('C', true),
       disabled: () => (one()?.kind === 'layer' ? undefined : 'Pick one layer'),
@@ -114,7 +118,13 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       disabled: () => {
         const id = ed.target();
         const manifest = id ? ed.store.manifest(ed.store.state.layers[id]?.layer ?? '') : undefined;
-        return !manifest ? 'Pick a layer first' : visibleControls(manifest.controls).some((c) => 'default' in c) ? undefined : 'This has no settings to reset';
+        if (!manifest) return 'Pick a layer first';
+        const settable = visibleControls(manifest.controls).filter((c) => 'default' in c);
+        if (!settable.length) return 'This has no settings to reset';
+        // Greyed while every setting already has its own value (#1082: it was always on).
+        const params = ed.store.state.layers[id!]?.params ?? {};
+        const same = (c: (typeof settable)[number]) => !(c.id in params) || JSON.stringify(params[c.id]) === JSON.stringify((c as { default?: unknown }).default);
+        return settable.every(same) ? 'Every setting already has its own value' : undefined;
       },
       run: () => withSelected(ed, undefined, (id) => resetLayer(ed, id)),
     },
@@ -264,13 +274,26 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     // This computer's screens and colour have one home, the app's Settings window (#393): straight there, no dialog between (#935).
     'dialog.computer': { disabled: () => (shell() ? undefined : app), run: () => void desktop()?.('open_settings', { page: 'setup' }).catch(() => {}) },
     // In the app the dialog keeps what belongs to the table here: its quality and its sounds.
-    'dialog.screens': { label: () => (desktop() ? 'Quality and sounds…' : 'Screens and calibration…'), run: () => openDialog(ed, 'screens') },
+    'dialog.screens': {
+      label: () => (desktop() ? 'Quality and sounds…' : 'Screens and calibration…'),
+      // In the app the screens and calibration are elsewhere: the tooltip said they were here (#1082).
+      tip: () => (desktop() ? 'How finely this table is drawn, and its sounds. Screens and calibration are in Screens and colour… and Calibrate.' : undefined),
+      run: () => openDialog(ed, 'screens'),
+    },
     // Operator mode (#394): the app's own window takes over from this editor until the PIN is given.
     // It takes the editor away until the PIN is given, so it asks first (#1082).
     'present.operator': {
       disabled: () => (shell() ? undefined : app),
       run: async () => {
-        const go = await ask(ed, 'Operator mode', 'The editor closes and the operator window takes over: it starts and stops the show, and only the PIN brings the editor back. Start operator mode?', [
+        // What brings the editor back depends on whether a PIN is set (#1082: it named a PIN there was not).
+        const pin = await shell()?.('operator_state')
+          .then((s) => (s as { pin_set?: boolean }).pin_set)
+          .catch(() => undefined);
+        const back =
+          pin === false
+            ? 'No operator PIN is set yet, so anyone can leave it from the operator window. Set a PIN there to lock it.'
+            : 'Only the operator PIN brings the editor back.';
+        const go = await ask(ed, 'Operator mode', `The editor closes and the operator window takes over: it starts and stops the show. ${back} Start operator mode?`, [
           { id: 'go', label: 'Start operator mode', primary: true },
           { id: 'cancel', label: 'Cancel' },
         ]);
@@ -290,8 +313,21 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     'window.table': { run: () => openView('table') },
     'window.tv': { run: () => openView('tv') },
     'window.dev': { run: () => openView('dev') },
+    // The frame meter on the table and controller for this session (#262). It draws there, not
+    // in the editor, so turning it on says where to look (#1082).
+    'view.meter': {
+      pressed: () => ed.store.state.session.performance === true,
+      run: () => {
+        const on = ed.store.state.session.performance !== true;
+        void ed.connection.request('session.performance', { on }).catch(() => {});
+        if (on) ed.history.notify('Frame meter on', 'It shows in a corner of the table and the controller while they are open (View › Map window, or Present).');
+      },
+    },
     'help.tour': { run: () => void runTour(ed.shell) },
     'help.features': { run: () => openHelp('features') },
+    'help.claude': { run: () => openHelp('build-with-claude') },
+    // The tool Claude and terminals use, which was only in the Mac app menu (#1084).
+    'dialog.cli': { disabled: () => (shell() ? undefined : app), run: () => void desktop()?.('open_settings', { page: 'cli' }).catch(() => {}) },
     'help.troubleshooting': { run: () => openHelp('troubleshooting') },
     'help.shortcuts': { keys: k('/'), run: () => menuAction(ed, 'shortcuts') },
     'help.report': { run: () => menuAction(ed, 'report') },
@@ -324,9 +360,23 @@ export function widgets(ed: Editor): Record<WidgetId, () => HTMLElement[]> {
       return [grid];
     },
     'help.guides': () => {
-      const guides = help(ed).filter((p) => p.kind === 'guide');
+      // Build with Claude has its own button (Help › Claude).
+      const guides = help(ed).filter((p) => p.kind === 'guide' && p.id !== 'build-with-claude');
       const open = helpTool(ed, 'Open the guide', 'info', guides[0]?.id ?? '', 'Every feature and step-by-step guides, in a window of their own', true);
-      return [open, ...columns(guides.map((g) => helpTool(ed, g.title, 'route', g.id, g.summary)))];
+      // The pages as one menu, not five columns of small buttons that tipped the tab over (#1084).
+      const pages = button('ed-tool', 'Guide pages', 'route', 16);
+      pages.dataset.command = 'help.pages';
+      pages.title = 'Every page of the guide, step by step';
+      pages.addEventListener('click', () => {
+        const box = pages.getBoundingClientRect();
+        contextMenu(
+          guides.map((g) => ({ label: g.title, icon: 'route', run: () => openHelp(g.id) })),
+          { x: box.left, y: box.bottom + 2 },
+          ed.shell,
+          'Guide pages',
+        );
+      });
+      return [open, pages];
     },
     'help.diagnostics': () => columns(diagnosticsTools(ed)),
     'help.news': () => {
@@ -408,22 +458,11 @@ export function diagnosticsTools(ed: Editor): HTMLElement[] {
   const copy = button('ed-tool', 'Copy diagnostics', 'file');
   copy.title = 'Copy a report of how the table and this computer are doing, to paste into an issue. Keys are never in it.';
   copy.addEventListener('click', () => void copyDiagnostics(ed));
-  // The frame meter on the table and controller for this session (#262).
-  const meterOn = () => ed.store.state.session.performance === true;
-  const frames = button('ed-tool', meterOn() ? 'Hide frame meter' : 'Show frame meter', 'eye');
-  frames.title = 'Show frames per second and what each layer costs in a corner of the table and controller. Ctrl+Shift+P shows it on one window.';
-  frames.setAttribute('aria-pressed', String(meterOn()));
-  frames.addEventListener('click', () => void ed.connection.request('session.performance', { on: !meterOn() }).catch(() => {}));
-  ed.connection.on('session.changed', () => {
-    frames.setAttribute('aria-pressed', String(meterOn()));
-    const label = frames.querySelector('span');
-    if (label) label.textContent = meterOn() ? 'Hide frame meter' : 'Show frame meter';
-  });
-  if (!invoke) return [copy, frames];
+  if (!invoke) return [copy];
   const logs = button('ed-tool', 'Open log folder', 'folder');
   logs.title = "The app's log and the operator log, one file per day";
   logs.addEventListener('click', () => void invoke('open_operator_log').catch(() => {}));
-  return [copy, frames, logs];
+  return [copy, logs];
 }
 
 /**

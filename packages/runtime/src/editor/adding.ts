@@ -5,7 +5,9 @@ export { takesDrops };
 import type { MediaKind, TestDataDef } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { addTestData, layerFromDataset, layerFromFeed, layerFromPreset, datasetShapes, describeShapes, rasterDatasets, vectorDatasets } from './builder.ts';
-import { openNewLayer } from './new-layer.ts';
+import { missingData, openNewLayer, sectionOf } from './new-layer.ts';
+import { dataName } from './format/data.ts';
+import type { MenuItem } from './tree-tools.ts';
 import { oneTrip, placeWords } from './placing.ts';
 import type { NewLayerSection } from './new-layer.ts';
 import { ACCEPT, kindOf, mediaChanged, mediaItems, routeOf } from '../media.ts';
@@ -209,8 +211,9 @@ export async function keptDialog(ed: Editor): Promise<void> {
     return;
   }
   const choice = await ask(ed, `Kept for offline use: ${kept.words}`, `${about} Clearing frees the space; the table fetches them again when it next shows them, so it needs the internet then.`, [
-    { id: 'keep', label: 'Keep' },
-    { id: 'clear', label: `Clear ${kept.words}`, primary: true },
+    // Opening it is mostly to look: keeping is the default, Clear is the choice made on purpose (#1082).
+    { id: 'clear', label: `Clear ${kept.words}` },
+    { id: 'keep', label: 'Keep', primary: true },
   ]);
   if (choice !== 'clear') return;
   const cleared = await fetch('/api/kept/clear', { method: 'POST' })
@@ -280,4 +283,43 @@ export function newLayer(ed: Editor, start?: NewLayerSection): void {
     },
     start,
   );
+}
+
+/**
+ * Insert's quick adds (#1084): one New layer section as a menu under its ribbon button, so a
+ * common layer is one click away. Each item is the same as its card in New layer: a layer that
+ * needs data the table lacks is greyed with what it needs, and the last item opens New layer at
+ * that section for the rest.
+ */
+export function quickAdd(ed: Editor, section: NewLayerSection): MenuItem[] {
+  const items: MenuItem[] = [];
+  const more = { label: 'More in New layer…', icon: 'plus', run: () => newLayer(ed, section) };
+  if (section === 'data') {
+    const host = ed.builderHost();
+    const vector = vectorDatasets(ed.store).slice(0, 12);
+    const raster = rasterDatasets(ed.store).slice(0, 6);
+    // Each by the name the Library shows it under, not its id.
+    const named = (id: string) => dataName(ed, id, ed.store.state.library?.data?.[id]);
+    for (const { name } of vector) items.push({ label: named(name), icon: 'layers', run: () => void layerFromDataset(host, name) });
+    for (const { name } of raster) items.push({ label: named(name), icon: 'grid', run: () => void layerFromDataset(host, name, 'raster') });
+    if (!items.length) items.push({ label: 'The library is empty: Add data first', icon: 'plus', run: () => void addData(ed) });
+    items.push('line', { label: 'Picture, video or plan drawing…', icon: 'images', run: () => newLayer(ed, 'data') }, more);
+    return items;
+  }
+  const inside = ed.panel.tree.insideGroup;
+  const into = section === 'life' ? (inside ?? undefined) : undefined;
+  const placed = new Set(Object.values(ed.store.state.library?.layers ?? {}).map((l) => l.package));
+  const offered = [...ed.store.manifests].filter((m) => sectionOf(m) === section).sort((a, b) => a.name.localeCompare(b.name));
+  for (const manifest of offered) {
+    if (manifest.category === 'base' && placed.has(manifest.id)) continue;
+    const missing = missingData(ed.store, manifest);
+    items.push({
+      label: missing.length ? `${manifest.name} (needs ${missing.join(', ')})` : manifest.name,
+      icon: manifest.icon ?? 'layers',
+      disabled: missing.length > 0,
+      run: () => void addChecked(ed, manifest, into),
+    });
+  }
+  items.push('line', more);
+  return items;
 }

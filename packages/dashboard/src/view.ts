@@ -1,7 +1,7 @@
 // The dashboard canvas: mounts panels on the grid, keeps them in step with the
 // state, and turns pages. Nothing here knows about a particular layer or site.
 
-import type { PanelControls, PanelLayer, PanelLink, PanelSpec } from '@mrstudio/sdk';
+import type { PanelControls, PanelLayer, PanelLink, PanelTable, PanelSpec } from '@mrstudio/sdk';
 
 import { applyArtwork } from './artwork.ts';
 import type { PageArtwork } from './artwork.ts';
@@ -49,6 +49,8 @@ export interface PanelInput {
   controls?: PanelControls;
   /** For widgets that work with the site and the table (#355): the panel's layer. */
   layer?: PanelLayer;
+  /** For buttons that open a layer or group (#1087): the table's layers and groups. */
+  table?: PanelTable;
   /** A widget's own words in the visitors' language (#373). */
   say?: (text: string, vars?: Record<string, string | number>) => string;
   /** Called when the panel leaves the canvas. */
@@ -373,7 +375,7 @@ export class DashboardView {
     const body = h('div', 'mrs-panel-body');
     el.append(title, body);
     try {
-      const handle = widget.mount(body, { size: input.spec.size, drawPanel: input.drawPanel, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer), say: input.say });
+      const handle = widget.mount(body, { size: input.spec.size, drawPanel: input.drawPanel, controls: input.controls, layer: input.layer, table: input.table, source: () => input.source(), link: panelLink(input.spec, input.layer), say: input.say });
       const mounted = { input, widget, el, title, handle };
       this.mounted.set(input.key, mounted);
       return mounted;

@@ -197,6 +197,18 @@ declare module "@mrstudio/sdk/palette" {
     export function tablePalette(site: {
         palette?: SitePalette | null;
     }): ResolvedPalette;
+    /**
+     * The style a built-in layer's own colours follow (#1086: Street glow and the rest of map life kept
+     * their colours whatever the table style). Null while the table keeps the default style as it
+     * comes, so a table that never chose one keeps each layer's classic colours; once a style is
+     * chosen, or a colour of it changed, map life wears it. Variants (lines, glow, pace) are factors
+     * of 1 by default, so a layer can always multiply by `tablePalette(site).style`.
+     */
+    export function styleColours(site: {
+        palette?: SitePalette | null;
+    }): ResolvedPalette | null;
+    /** `#rrggbb` as the `r g b` a canvas's `rgb()` takes. */
+    export function rgbWords(hex: string): string;
     /** The categorical slots, in order. */
     export function categorySlots(palette: ResolvedPalette): string[];
     /** A colour as written in a recipe: `@slot` from the palette, or `#rrggbb`. Unknown slots fall back to neutral. */
@@ -589,7 +601,7 @@ declare module "@mrstudio/sdk/site-types" {
     export type GlowColours = 'edges' | 'one';
     /** The projected table's opening (present.md, Opening). */
     export type Intro = 'build' | 'fade' | 'zoom';
-    /** The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent. */
+    /** The table's mix (Design › Table sound). Sound plays from the table's speakers; phones stay silent. */
     export interface TableSound {
         /** Master volume of every layer's sound, 0 to 1. Default 1. */
         volume?: number | null;
@@ -1255,7 +1267,7 @@ declare module "@mrstudio/sdk/sound" {
         /** For point sounds: how far from a point it is heard, in metres. */
         reach_m?: number;
     }
-    /** The table's mix (`table.sound`): Present › Sound and quality. */
+    /** The table's mix (`table.sound`): Design › Table sound. */
     export interface TableSound {
         /** Master volume of the table's speakers, 0 to 1. Default 1. */
         volume?: number;
@@ -2464,7 +2476,7 @@ declare module "@mrstudio/sdk/types" {
             };
             /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
             intro?: 'build' | 'fade' | 'zoom';
-            /** The table's mix (Present › Sound and quality): master volume, the opening's music (#784), At rest ducking. */
+            /** The table's mix (Design › Table sound): master volume, the opening's music (#784), At rest ducking. */
             sound?: import("@mrstudio/sdk/sound").TableSound;
             /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
             intro_length?: 'short' | 'normal' | 'long';
@@ -3731,6 +3743,12 @@ declare module "@mrstudio/sdk/widgets" {
          * picked now, and a way to pick one (null: none). Absent when the panel has no link.
          */
         link?: PanelLink;
+        /**
+         * The table's layers and groups (#1087), for buttons that open one: a scenario picture, a slideshow.
+         * Every panel has it in the runtime, with or without a layer; `touch` is false where the panel
+         * can't be touched.
+         */
+        table?: PanelTable;
         /** For `custom` only: hands the element to the layer's `panel` function. */
         drawPanel?: (el: HTMLElement) => {
             update?(): void;
@@ -3768,6 +3786,16 @@ declare module "@mrstudio/sdk/widgets" {
         set(id: string, value: unknown): void;
         /** Presses an action control or a named action. */
         press(id: string): void;
+    }
+    /** The table's layers and groups as a widget reaches them (#1087). */
+    export interface PanelTable {
+        readonly touch: boolean;
+        /** Whether a layer or group is open on the table now. */
+        isOpen(id: string): boolean;
+        /** Its name on the controller, if the table has it. */
+        name(id: string): string | undefined;
+        /** Opens or closes it, as its controller button does. */
+        open(id: string, active: boolean): void;
     }
     /** A panel's layer as a widget reaches it: the site, what is picked, and the ways to the table. */
     export interface PanelLayer extends Pick<import("@mrstudio/sdk/layer").PanelContext, 'site' | 'selection' | 'select' | 'sendTool' | 'action'> {

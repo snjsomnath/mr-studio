@@ -591,7 +591,7 @@ frames, with the worst of the last 10 s). The map library's drawing belongs to n
 shows in the frame time only.
 
 - **On screen.** Ctrl+Shift+P shows or hides the frame meter in the top right of one table or
-  controller window. Help › Show frame meter in the editor shows it on all of them for the
+  controller window. View › Frame meter in the editor (and the View menu) shows it on all of them for the
   session (`session.performance { on }`, from the editor or the controller; off when a session
   starts; `session.changed` carries it).
 - **In the editor.** `GET /api/performance` lists the windows' last beats with their budgets.

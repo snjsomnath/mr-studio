@@ -1161,3 +1161,28 @@
   height: 30px;
   border-radius: 6px;
 }
+
+/* A choice the table cannot have, such as the tile grid of a table without tiles (#1082). */
+.ed-starter-check.is-off {
+  opacity: 0.5;
+}
+
+/* Layer buttons' rows (#1087): the layer, the words on the button and remove, on one line. */
+.pe-buttons {
+  display: grid;
+  gap: 6px;
+}
+.pe-buttons-head {
+  font-weight: 600;
+}
+.pe-button-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+.pe-button-row select,
+.pe-button-row input {
+  min-width: 0;
+  width: 100%;
+}

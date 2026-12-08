@@ -313,7 +313,6 @@ export function layerPane(ed: Editor, id: string, manifest: LayerManifest): HTML
   const def: LayerDef = ed.store.state.library?.layers?.[id] ?? {};
   const body = el('div', 'fp-body');
   body.setAttribute('role', 'tabpanel');
-  body.dataset.tab = open;
   const send = settingsSender(ed, id);
   const controls = visibleControls(manifest.controls).filter((c) => !onData(manifest, c));
   const of = (tab: LayerTab) => controls.filter((c) => tabOf(c) === tab);
@@ -321,7 +320,10 @@ export function layerPane(ed: Editor, id: string, manifest: LayerManifest): HTML
   const counts: Partial<Record<LayerTab, number>> = {};
   for (const c of controls) counts[tabOf(c)] = (counts[tabOf(c)] ?? 0) + 1;
   const nodes: (HTMLElement | null)[] = [];
-  const tab = open;
+  // In Base or At rest a layer has no button, so no card: its name is the tree's.
+  const noCard = cardUse(ed, ed.context.kind === 'layer' ? ed.context.at : undefined) === 'map';
+  const tab = noCard && open === 'card' ? 'look' : open;
+  body.dataset.tab = tab;
   if (tab === 'card') {
     const fallback = layerButton(id, manifest, undefined);
     nodes.push(...cardTab(ed, { kind: 'layer', id, card: def.card ?? {}, fallback, use: cardUse(ed, ed.context.kind === 'layer' ? ed.context.at : undefined), manifest }));
@@ -342,10 +344,11 @@ export function layerPane(ed: Editor, id: string, manifest: LayerManifest): HTML
     if (!nodes.some(Boolean)) nodes.push(el('p', 'ed-empty', emptyWords(tab, manifest)));
   }
   body.replaceChildren(...nodes.filter((n): n is HTMLElement => Boolean(n)));
-  const bar = tabBar(LAYER_TABS, open, (next) => {
+  const bar = tabBar(LAYER_TABS, tab, (next) => {
     open = next;
     ed.renderPane();
-  }, (t) => (manifest.recipe || t === 'card' || t === 'sound' ? undefined : counts[t]));
+  }, (t) => (manifest.recipe || t === 'card' || t === 'sound' ? undefined : counts[t]), (t) =>
+    t === 'card' && noCard ? 'In Base or At rest a layer has no button, so it has no card. Rename it in the list.' : undefined);
   bar.dataset.for = 'layer';
   return [bar, body];
 }

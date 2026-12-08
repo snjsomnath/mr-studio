@@ -276,4 +276,55 @@ test.describe('editor scene', () => {
     await compose.waitForURL(/\/edit/);
     await compose.locator('.ed-ribbon').waitFor();
   });
+
+  test('a click on the map pins a reveal’s glass and stays in the reveal (#1088)', async ({ studio }) => {
+    const { editor } = await editorPage(studio);
+    const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await rowOf(editor, 'sunlight', 'top').click();
+    await rowOf(editor, 'uses', 'top').click({ modifiers: [mod] });
+    await editor.locator('.ed-ribbon [data-command="group.reveal"]').click();
+    const row = editor.locator('.tt-row[data-kind="reveal"][aria-current="true"]');
+    await row.waitFor();
+    const id = await row.getAttribute('data-ref');
+    await editor.waitForTimeout(1500);
+    const map = await editor.locator('.ed-canvas .table-surface').first().boundingBox();
+    await editor.mouse.click(map.x + map.width * 0.45, map.y + map.height * 0.5);
+    await editor.waitForTimeout(1200);
+    assert.equal(await editor.locator(`.tt-row[data-ref="${id}"][aria-current="true"]`).count(), 1, 'the reveal is still picked');
+    const glass = Object.entries((await studio.join('dev')).state.layers ?? {}).find(([, s]) => s.shape_of === id);
+    assert.ok(glass, 'the reveal has its glass');
+    assert.equal(glass[1].params?.pinned, true, 'the click pinned the glass');
+  });
+
+  test('a dragged slider follows the pointer and keeps its value once let go (#1085)', async ({ studio }) => {
+    const { editor } = await editorPage(studio);
+    await rowOf(editor, 'sunlight', 'top').click();
+    await editor.locator('.fp-tab[data-tab="look"]').click();
+    const row = editor.locator('.ed-inspector [data-control="opacity"]');
+    const range = row.locator('input[type=range]');
+    const box = await range.boundingBox();
+    await editor.mouse.move(box.x + box.width - 4, box.y + box.height / 2);
+    await editor.mouse.down();
+    for (let i = 1; i <= 8; i++) await editor.mouse.move(box.x + box.width * (1 - i * 0.06), box.y + box.height / 2, { steps: 2 });
+    await editor.mouse.up();
+    const dev = await studio.join('dev');
+    await until(async () => {
+      const kept = (await studio.join('dev')).state.layers.sunlight?.params?.opacity;
+      return typeof kept === 'number' && kept < 0.7;
+    }, 'the drag reached the table');
+    dev.close();
+    // The redrawn pane shows the value it saved, beside the slider.
+    await until(async () => Number(await row.locator('input[type=range]').inputValue()) < 0.7, 'the slider stays where it was let go');
+    assert.match(await row.locator('.control-value').innerText(), /\d/);
+  });
+
+  test('Turn off says Turn on once the layer is off, and back after Undo (#1094)', async ({ studio }) => {
+    const { editor } = await editorPage(studio);
+    await rowOf(editor, 'sunlight', 'top').click();
+    const toggle = editor.locator('.ed-ribbon [data-command="place.toggle"]');
+    await toggle.filter({ hasText: 'Turn off' }).click();
+    await toggle.filter({ hasText: 'Turn on' }).waitFor();
+    await editor.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+    await toggle.filter({ hasText: 'Turn off' }).waitFor();
+  });
 });

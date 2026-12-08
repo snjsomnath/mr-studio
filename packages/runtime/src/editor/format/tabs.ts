@@ -4,7 +4,7 @@
 import { el } from '../../controls.ts';
 import { icon } from '../icons.ts';
 
-export function tabBar<T extends string>(tabs: readonly (readonly [T, string, string])[], open: T, pick: (tab: T) => void, count?: (tab: T) => number | undefined): HTMLElement {
+export function tabBar<T extends string>(tabs: readonly (readonly [T, string, string])[], open: T, pick: (tab: T) => void, count?: (tab: T) => number | undefined, off?: (tab: T) => string | undefined): HTMLElement {
   const bar = el('div', 'fp-tabs');
   bar.setAttribute('role', 'tablist');
   const buttons = tabs.map(([tab, label, iconName]) => {
@@ -18,6 +18,12 @@ export function tabBar<T extends string>(tabs: readonly (readonly [T, string, st
     const n = count?.(tab);
     if (n) b.append(el('span', 'fp-tab-count', String(n)));
     b.title = n ? `${label}: ${n} setting${n === 1 ? '' : 's'}` : label;
+    // A tab with nothing to do for this item is greyed, with the reason as its tooltip.
+    const why = off?.(tab);
+    if (why) {
+      b.disabled = true;
+      b.title = why;
+    }
     b.addEventListener('click', () => tab !== open && pick(tab));
     return b;
   });

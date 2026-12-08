@@ -655,7 +655,7 @@ export interface SiteInfo {
     glow?: { on?: boolean; strength?: number; colours?: 'edges' | 'one' };
     /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
     intro?: 'build' | 'fade' | 'zoom';
-    /** The table's mix (Present › Sound and quality): master volume, the opening's music (#784), At rest ducking. */
+    /** The table's mix (Design › Table sound): master volume, the opening's music (#784), At rest ducking. */
     sound?: import('./sound.ts').TableSound;
     /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
     intro_length?: 'short' | 'normal' | 'long';

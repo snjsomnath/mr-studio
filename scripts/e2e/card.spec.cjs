@@ -62,3 +62,29 @@ test('a mouse click on the projected table picks the building under it (#1079)',
   assert.ok(hit, 'a click on the table should pick a building');
   await card.locator('.entity-name').waitFor();
 });
+
+test('a reveal is one card on the controller, its layers short rows inside it (#1088)', async ({ studio }) => {
+  const dev = await studio.join('dev');
+  const { id } = await dev.request('group.make', { kind: 'reveal', members: ['epc', 'wind'] });
+  await dev.request('group.activate', { group: id, active: true });
+  const tv = await studio.open('/tv', { width: 1920, height: 1080 });
+  const rows = tv.locator('.layer-card.in-reveal');
+  await until(async () => (await rows.count()) === 2, 'the reveal holds its two layers');
+  // One card on its own: the reveal's. The welcome steps aside, as for any open layer.
+  const cards = tv.locator('.open-layers > .layer-card:not([hidden]):not(.is-alongside)');
+  assert.equal(await cards.count(), 1);
+  assert.equal(await tv.locator('.layer-welcome').isVisible(), false, 'the welcome is hidden while the reveal is open');
+  // The layers inside have no Close, picture or legend of their own.
+  for (const part of ['.layer-close', '.layer-hero', '.stage-legend']) assert.equal(await rows.locator(part).filter({ visible: true }).count(), 0, `${part} stays away inside the reveal`);
+  await studio.shot(tv, 'controller/1088-reveal-card');
+});
+
+test('Sunlight fits the controller without a scroll (#1089)', async ({ studio }) => {
+  const dev = await studio.join('dev');
+  await dev.request('layer.activate', { layer: 'sunlight', active: true });
+  const tv = await studio.open('/tv', { width: 1920, height: 1080 });
+  await tv.locator('.sun-hero').waitFor();
+  const box = tv.locator('.open-layers');
+  await until(async () => box.evaluate((b) => b.scrollHeight <= b.clientHeight + 1), 'Sunlight’s card fits');
+  await studio.shot(tv, 'controller/1089-sunlight-fits');
+});

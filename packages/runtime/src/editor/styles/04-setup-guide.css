@@ -548,6 +548,27 @@
   font-weight: 600;
 }
 
+/* Every caption is one line of the same height, so the map, the controller and the phone sit
+   level beside each other: a caption that wrapped pushed its picture down. */
+.ed-surface-caption {
+  min-height: 34px;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.ed-surface-caption > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-surface-caption > strong,
+.ed-surface-shrink {
+  flex: none;
+  white-space: nowrap;
+}
+
 .ed-surface .ed-canvas,
 .ed-surface .ed-preview {
   background: none;
