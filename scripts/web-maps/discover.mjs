@@ -37,7 +37,7 @@ const CANDIDATES = [
     .map((n) => ({ provider: 'Skogsstyrelsen', kind: 'wms', url: `${SKS2}/${n}/ImageServer/WMSServer` })),
 ];
 
-const MAX_LAYERS = 400;
+const MAX_LAYERS = 1000;
 
 async function discover(c) {
   const started = Date.now();
@@ -70,4 +70,12 @@ for (const r of results) {
   const good = r.layers?.filter((l) => l.test?.ok).length ?? 0;
   const drawn = r.layers?.filter((l) => l.test?.drawn || l.test?.features > 0).length ?? 0;
   console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.kind} ${r.provider} ${r.url} ${r.ok ? `${r.count} layers, ${good} answer, ${drawn} drawn` : r.error}`);
+}
+
+// Every layer as one line, for reading the run's log (the artifact is not always reachable).
+for (const r of results) {
+  for (const l of r.layers ?? []) {
+    const t = l.test ?? {};
+    console.log(['LAYER', r.kind, r.provider, r.url, l.name, l.title, (l.groups ?? []).join(' > '), t.ok ? 'ok' : 'no', t.drawn ? 'drawn' : t.features ? `${t.features}f` : '-', t.bytes ?? '', (l.abstract ?? '').slice(0, 120).replace(/\s+/g, ' ')].join('\t'));
+  }
 }
