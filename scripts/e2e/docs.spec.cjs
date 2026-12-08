@@ -28,6 +28,23 @@ test('the places the Help pages show: New layer, and a layer of your data in the
   await studio.shot(editor, 'docs/tap-to-read');
 });
 
+test('New layer lists the built-in web maps that cover the table, and a pick adds one (#1097)', async ({ studio }) => {
+  const editor = await studio.open('/edit', { width: 1440, height: 900 });
+  await editor.locator('.tt-row').first().waitFor();
+  await editor.locator('.ed-tab[data-tab="insert"]').click();
+  await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+  const maps = editor.locator('.lg-section[data-section="maps"]');
+  await maps.locator('.lg-card').first().waitFor();
+  assert.ok((await maps.locator('.lg-card').count()) >= 30, 'the catalogue is listed');
+  assert.equal(await maps.locator('[data-data="map:sgu-soil"]').count(), 1, 'SGU soil types is there');
+  assert.equal(await maps.locator('[data-data="map:sthlm-cloudburst-100"]').count(), 0, 'Stockholm city maps stay off a table elsewhere');
+  await editor.locator('.lg-nav-item', { hasText: 'Web maps' }).click();
+  await editor.waitForTimeout(800);
+  await studio.shot(editor, 'docs/web-maps');
+  await maps.locator('[data-data="map:sgu-soil"]').click();
+  await editor.locator('.tt-row', { hasText: 'Soil types' }).first().waitFor();
+});
+
 test('Help draws a guide’s tables as tables and lists the work a layer is built on', async ({ studio }) => {
   const help = await studio.open('/help#starter-packs', { width: 1280, height: 900 });
   const table = help.locator('.hp-table table');

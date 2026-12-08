@@ -1,0 +1,22 @@
+name: Web maps
+
+# Every built-in web map (#1097) asked once for a real picture or features. Someone else's
+# servers: a dead one is a warning in the run's summary, never a failed build.
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['packages/sdk/src/web-maps.ts', 'scripts/web-maps/**', '.github/workflows/web-maps.yml']
+
+jobs:
+  check:
+    name: Built-in web maps answer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --experimental-strip-types scripts/web-maps/check.mjs

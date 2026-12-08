@@ -406,6 +406,12 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function placeItems',
   },
   {
+    id: 'web-maps', group: 'data', name: 'Web maps catalogue',
+    description: "Open map services built in (#1097): each entry is a WMS picture (Web map layer, params.map = its id) or WFS features (brought in as data around the table: POST /api/data/import?target=data:<name>&source=wfs&url=<url>&feature=<layers>). Every entry needs no key and was tested with a real request; grouped by theme (aerial, maps, terrain, property, water, geology, nature, forest, heritage, population, streets), with provider, credit, licence and area.",
+    usage: "WEB_MAPS (id, kind wms|wfs, title, sv, theme, provider, url, layers, credit, licence, area); WEB_MAP_THEMES; webMap(id)",
+    detect: 'export const WEB_MAPS',
+  },
+  {
     id: 'feed-groups', group: 'data', name: 'Category map',
     description: "Folds a feed's own categories into a few groups the table shows (#826), set in site.json data.<name>.feed.groups: tried in order, each with a colour (palette slot or hex) and an optional season (MM-DD/MM-DD, wrapping the new year) outside which its items fall to the next group or the other group. Points carry group and group_colour; a category paint by group uses those colours, and effects and filters key on group.",
     usage: "groupOf(categories, groups, at, zone) → group | null; inSeason('11-15/01-06', ms); categoryCounts(items); itemsToGeojson(items, window, { groups, other_group, other_colour }); add_feed groups",

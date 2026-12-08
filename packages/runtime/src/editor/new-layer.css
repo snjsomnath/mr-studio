@@ -181,6 +181,29 @@
   color: #94dca6;
 }
 
+.lg-picture.is-maps {
+  /* Paper under a map picture, so a see-through map reads as it will over the base map. */
+  background: #eceee9;
+  color: #8a94a3;
+}
+
+.lg-card.is-empty-map .lg-picture img {
+  opacity: 0.55;
+}
+
+.lg-empty {
+  /* Said on the picture itself, so it is never cut off with the card's words. */
+  position: absolute;
+  inset: auto 8px 8px;
+  z-index: 1;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.9);
+  color: var(--ed-text-2, #565d6a);
+  font-size: 11px;
+  text-align: center;
+}
+
 .lg-picture img {
   position: absolute;
   inset: 0;

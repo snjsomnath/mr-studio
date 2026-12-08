@@ -71,3 +71,4 @@ export * from './glyphs.ts';
 export * from './spread.ts';
 export * from './event-time.ts';
 export * from './sound.ts';
+export * from './web-maps.ts';

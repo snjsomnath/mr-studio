@@ -116,6 +116,11 @@ export interface TextControl extends ControlBase {
    * controls name, by id: its address, its kind (`wms` or `arcgis`) and its sign-in (#306).
    */
   serviceLayers?: { url: string; service?: string; source?: string };
+  /**
+   * The value is the id of a built-in web map (#1097): a list of the catalogue's maps of these
+   * kinds, grouped by theme and searchable by name, provider or theme.
+   */
+  webMaps?: ('wms' | 'wfs')[];
   /** What an empty value means, shown as the first choice of a list (`media`, `columnsOf`), such as "Built-in birdsong". Default "None". */
   none?: string;
 }

@@ -3,7 +3,7 @@
 // fall?"), which makes the analysis and its layer together. Map life and the tools for visitors
 // are here too. Data comes in through the Data tab, never here: this dialog only reads the library.
 
-import { FEED_PRESETS, TEST_DATA, knownNeeds } from '@mrstudio/sdk';
+import { FEED_PRESETS, TEST_DATA, WEB_MAPS, type WebMap, WEB_MAP_THEMES, knownNeeds, webMapCovers } from '@mrstudio/sdk';
 import type { AnalysisReadiness, KnownKind, LayerManifest, Shapes, SiteFeed, TestDataDef } from '@mrstudio/sdk';
 
 import { el, isAmbient } from '../controls.ts';
@@ -13,10 +13,11 @@ import type { Store } from '../store.ts';
 import { icon } from './icons.ts';
 import { targetFor } from './importer.ts';
 
-export type NewLayerSection = 'data' | 'question' | 'life' | 'visitors';
+export type NewLayerSection = 'data' | 'maps' | 'question' | 'life' | 'visitors';
 
 export const SECTIONS: { id: NewLayerSection; title: string; about: string }[] = [
   { id: 'data', title: 'Show your data', about: 'A layer that draws something in the library: places and shapes, a raster, a drawing, a picture, a video, a data feed or a web map.' },
+  { id: 'maps', title: 'Web maps', about: 'Open maps that come with MR Studio, no key needed: picked for what they tell about a place and how they read on a table. Credited on the table.' },
   { id: 'question', title: 'Ask a question', about: 'The table works the answer out from its known data and shows it. Greyed out until the data it needs is in.' },
   { id: 'life', title: 'Map life', about: 'Always on, with no button: it goes onto the map at rest.' },
   { id: 'visitors', title: 'For visitors', about: 'Tools visitors use at the table and on their phones, and test data to try a look on.' },
@@ -144,6 +145,24 @@ export function shapesThumbnail(shapes: Shapes, extent: { width: number; height:
 }
 
 /** The picture on a card: a drawing of the data, a picture of the file, the layer's preview, or its icon on a soft tile. */
+/** True when a map picture is (almost) all see-through: the map has nothing at this place. */
+function drawsNothing(img: HTMLImageElement): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 48;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    if (!g) return false;
+    g.drawImage(img, 0, 0, 48, 48);
+    const { data } = g.getImageData(0, 0, 48, 48);
+    let drawn = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > 24) drawn++;
+    return drawn < 6;
+  } catch {
+    return false;
+  }
+}
+
 function picture(options: { preview?: string | null; image?: string; iconName?: string; tone: NewLayerSection; drawing?: Promise<SVGSVGElement | null> }): HTMLElement {
   const box = el('span', `lg-picture is-${options.tone}`);
   void options.drawing?.then((svg) => {
@@ -434,25 +453,6 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
         );
       }
     }
-    // The web maps that come with MR Studio (open, no key), each a layer in one pick, named for its map.
-    const wms = manifest('wms');
-    const map = wms?.controls?.find((c) => c.id === 'map');
-    const builtIn = map && 'options' in map ? map.options.filter((o) => o.value !== 'custom') : [];
-    for (const option of builtIn) {
-      later.append(
-        card({
-          section: 'data',
-          small: true,
-          data: `map:${option.value}`,
-          title: option.label,
-          about: 'A web map that comes with MR Studio: Lantmäteriet’s, through SLU, open with no key, credited on the table',
-          iconName: 'globe',
-          // Built in, not Ready-made: that tag marks a feed and its layer made together.
-          tag: 'Built in',
-          onPick: () => add('wms', { map: option.value }, option.label),
-        }),
-      );
-    }
     for (const source of sources.filter((s) => s.kind === 'wms' || s.kind === 'arcgis')) {
       if (!manifest('wms')) break;
       later.append(
@@ -469,6 +469,53 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
     }
     filter();
   });
+  // The web maps catalogue (#1097): one card per map that covers this table, by theme. City maps
+  // show only for a table in that city; a pick makes the Web map layer, named for its map.
+  const mapsList = lists.get('maps');
+  const site = store.state.site;
+  const origin = site.origin;
+  // A small picture of the map over this very table, through the host (which keeps it), so a card
+  // shows how the map reads here; loaded only as the card scrolls into view.
+  const thumbnail = (map: WebMap): string | undefined => {
+    if (!site.corners?.length) return undefined;
+    const lons = site.corners.map((c) => c[0]);
+    const lats = site.corners.map((c) => c[1]);
+    const [west, south, east, north] = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+    const bbox = [west, south, east, north];
+    const wide = (east - west) * Math.cos(((south + north) / 2) * (Math.PI / 180));
+    const tall = north - south;
+    const width = wide >= tall ? 400 : Math.max(1, Math.round((400 * wide) / tall));
+    const height = wide >= tall ? Math.max(1, Math.round((400 * tall) / wide)) : 400;
+    const query = new URLSearchParams({ url: map.url, layers: map.layers, styles: map.styles ?? '', bbox: bbox.join(','), width: String(width), height: String(height) });
+    if (map.format) query.set('format', map.format);
+    return `/api/wms?${query}`;
+  };
+  if (mapsList && store.manifests.some((m) => m.id === 'wms')) {
+    const wms = store.manifests.find((m) => m.id === 'wms')!;
+    const themes = Object.keys(WEB_MAP_THEMES);
+    const maps = WEB_MAPS.filter((m) => m.kind === 'wms' && (!origin || webMapCovers(m, origin.lon, origin.lat))).sort((a, b) => themes.indexOf(a.theme) - themes.indexOf(b.theme));
+    for (const map of maps) {
+      const node = card({
+          section: 'maps',
+          small: true,
+          data: `map:${map.id}`,
+          title: map.title,
+          about: `${map.why}. ${map.provider}.`,
+          iconName: 'globe',
+          image: thumbnail(map),
+          tag: WEB_MAP_THEMES[map.theme].title,
+          onPick: () => host.add(wms, undefined, { map: map.id }, map.title),
+        });
+      mapsList.append(node);
+      node.querySelector('.lg-picture img')?.addEventListener('load', (event) => {
+        if (!drawsNothing(event.target as HTMLImageElement)) return;
+        // A map with nothing at this table (a nature reserve far off): said so, and listed last.
+        node.classList.add('is-empty-map');
+        node.querySelector('.lg-picture')?.append(el('span', 'lg-empty', 'Nothing here on this table'));
+        mapsList.append(node);
+      });
+    }
+  }
   fillLater();
   const stopMedia = onMediaChanged(fillLater);
   dialog.addEventListener('close', stopMedia);

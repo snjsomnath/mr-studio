@@ -15,6 +15,7 @@ import type { Group, Layer, SiteJson } from './site-types.ts';
 import { asRecipe, checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
 import { contains, freeId, groupsOf, ID, layersOf, MEMBERS } from './model.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
+import { WEB_MAPS } from '../../sdk/src/web-maps.ts';
 import type { Control, Recipe as SdkRecipe, LayerCategory } from '../../sdk/src/types.ts';
 
 export const SITE_FORMAT = 4;
@@ -269,8 +270,15 @@ export function checkControlValue(control: Control, value: unknown): ValueCheck 
     }
     case 'color':
       return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? { ok: true, value } : { ok: false, message: 'must be a #rrggbb colour' };
-    case 'text':
+    case 'text': {
+      // A map from the built-in catalogue (#1097): its id, '' or 'custom' for your own service.
+      const kinds = (control as { webMaps?: string[] }).webMaps;
+      if (kinds && typeof value === 'string' && value && value !== 'custom' && !WEB_MAPS.some((m) => m.id === value && kinds.includes(m.kind))) {
+        const ids = WEB_MAPS.filter((m) => kinds.includes(m.kind)).map((m) => m.id);
+        return { ok: false, message: `is not a built-in map; use '' (your own service) or one of: ${ids.join(', ')}` };
+      }
       return typeof value === 'string' && [...value].length <= 500 ? { ok: true, value } : { ok: false, message: 'must be text of at most 500 characters' };
+    }
     case 'action':
       return { ok: false, message: 'is an action button, it has no value' };
     default:

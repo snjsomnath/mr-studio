@@ -1247,3 +1247,14 @@ test('a layer.json-only layer with a map stage passes check_layer, and the map s
   assert.match(bad, /must be chip or tile/);
   rmSync(work, { recursive: true, force: true });
 });
+
+test('a web map setting takes a built-in map id, or your own service, and names the ids otherwise (#1097)', () => {
+  const control = { id: 'map', type: 'text', webMaps: ['wms'] } as unknown as Parameters<typeof checkControlValue>[0];
+  assert.equal(checkControlValue(control, 'sgu-soil').ok, true);
+  assert.equal(checkControlValue(control, '').ok, true);
+  assert.equal(checkControlValue(control, 'custom').ok, true);
+  const wrong = checkControlValue(control, 'soil');
+  assert.equal(wrong.ok, false);
+  assert.match(wrong.message ?? '', /sgu-soil/);
+  assert.doesNotMatch(wrong.message ?? '', /data$/, 'WFS entries are not offered for a WMS map');
+});
