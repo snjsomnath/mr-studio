@@ -21,17 +21,54 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A merge of a pull request that was up to date with main releases exactly the files the pull
+  # request's checks passed on: the merge commit has the same tree as the pull request's head.
+  # Then the checks are not run a second time. Any doubt (not a merge, main had moved on, no
+  # green ci.yml run for that head) runs them as before.
+  tested:
+    name: Already checked on its pull request
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      skip: ${{ steps.same.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: same
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          head=$(git rev-parse --verify --quiet HEAD^2) || { echo "Not a merge commit: the checks run."; exit 0; }
+          if [ "$(git rev-parse HEAD^{tree})" != "$(git rev-parse "$head^{tree}")" ]; then
+            echo "The merge differs from the pull request's head $head: the checks run."
+            exit 0
+          fi
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success&per_page=1" --jq '.total_count' || echo 0)
+          if [ "${passed:-0}" -gt 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Same files as $head, whose checks passed on its pull request: not run again."
+          else
+            echo "No passed checks for $head: the checks run."
+          fi
+
   # The same checks a pull request gets, on the commit that would be released. Pull requests
   # run them through ci.yml itself.
   checks:
     name: Checks
-    if: github.event_name != 'pull_request'
+    needs: tested
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.tested.outputs.skip != 'true' }}
     uses: ./.github/workflows/ci.yml
 
   version:
     name: New version from the release notes
     needs: checks
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # After the checks pass, or when the pull request's own checks already passed on these files.
+    if: ${{ !cancelled() && needs.checks.result != 'failure' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -202,8 +239,8 @@ jobs:
 
   release:
     name: Publish the release
-    needs: [checks, version, build]
-    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.build.result == 'success' && (needs.version.outputs.tag != '' || startsWith(github.ref, 'refs/tags/v')) }}
+    needs: [tested, checks, version, build]
+    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.tested.outputs.skip == 'true') && needs.build.result == 'success' && (needs.version.outputs.tag != '' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
