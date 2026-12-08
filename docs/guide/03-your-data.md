@@ -2,15 +2,17 @@
 
 *Show your own maps, points and areas without writing code: bring the data into the library, then make a layer of it and style it.*
 
-1. On the **Data** tab, choose **Add data**. Drop files (GeoJSON, a zip of shapefiles, a GeoPackage, CSV with coordinates, GeoTIFF, a picture, an SVG plan); several at once is fine.
+1. On the **Data** tab, choose **Add data**. Drop files (GeoJSON, a zip of shapefiles, a GeoPackage, CSV with coordinates, GeoTIFF, a picture, an SVG plan); several at once is fine. Files dropped anywhere on the editor come in too: data opens Add data, pictures and sounds go straight to the library, and a 3D model opens **3D model…** with it.
 2. MR Studio shows where each lies against the table and works out what it is from its name. A CSV without positions is kept as a table, for place motions. The data goes into the library; nothing is drawn yet.
-3. To make it a layer, open **Insert › New layer** and pick the dataset under **Show your data**. It starts with a look that fits it, and its settings on the right have four parts: **Data**, **Look** (points, lines, zones, colours by a column), **Motion** (glow, pulses, particles, flows along streets) and **Interaction**.
+3. To make it a layer, open **Insert › New layer** and pick the dataset under **Show your data**. It starts with a look that fits it, and its settings on the right have four parts: **Data**, **Look** (points, lines, zones, colours by a column), **Motion** (glow, pulses, particles, flows along streets) and **Interaction**. **New layer**'s search box narrows the cards to what you type.
 4. No data yet? In **New layer**, under **For visitors**, choose the **Test data** **Random points**, **Random places**, **Random lines** or **Random areas**. They are made up on the spot inside the table, with columns to colour and size by, and become datasets of the table (`test-points` and so on) that you can remove later. **Random places** come with a day of activity, flows and links, and start with a place motion, so you can switch through every place motion, cultural gravity included, straight away.
 5. **Look** opens with the **Look gallery**: looks written for what your data is (streets, buildings, water, signal strength, antennas, soil depth, geology units, faults, wells, groundwater…), worked out from its name and columns, and **More looks** after them. Hover a look to see it on the map at once; nothing changes until you click it.
 6. Every look follows the **table style** (**Design › Table styles**: Night, Ember, Harbour, Quiet or Bold, with **Lines**, **Glow**, **Backdrop**, **Pace** and **Colours** beside it), so the whole table changes together. Change a look's colour, width or glow by hand and it is drawn exactly as you set it; **Follow the table style again** under the gallery brings it back. Colours that mean something, such as energy classes A to G, signal strength or soil depth, keep their own scale whatever the style.
 7. It is saved with the table as you go. A layer placed nowhere stays in the **Library** tab, to be put back on the table.
 
-![The layer builder](docs/screenshots/161-builder.png)
+![New layer: your data and the questions the table can answer](docs/screenshots/new-layer.jpg)
+
+![A layer's settings: Data, Look, Motion and Interaction](docs/screenshots/161-builder.png)
 
 ## Data that changes: a data feed
 
@@ -41,7 +43,7 @@ MR Studio never assumes a file comes in right. Everything is checked when it com
 
 ## What a good file looks like
 
-Every row of Your place and Add data has a **?**. It shows what the file should hold, with a short example, and **Download an example**: a small file of that kind around your own table, to open and look at, or bring straight back in to see it on the table. The same words are below, and the MCP server has them as `mrstudio://data-formats`.
+Every row of the guide's Data step and of Add data has a **?**. It shows what the file should hold, with a short example, and **Download an example**: a small file of that kind around your own table, to open and look at, or bring straight back in to see it on the table. The same words are below, and the MCP server has them as `mrstudio://data-formats`.
 
 ![The ? on Buildings, with Download an example](docs/screenshots/36-download-example.png)
 
@@ -135,12 +137,14 @@ Four options in the builder for things you cannot see: signals, noise, light and
 
 ### A card for the building a visitor taps
 
-Buildings with energy certificates, schools with pupil numbers, zones with a population: in the layer's **Interaction** tab, tick **A tap on one shows it on the controller**. Tapping one on the table then opens a short card on the controller, never on the map. Keep it short: a name, one value read big and two or three facts.
+Buildings with energy certificates, schools with pupil numbers, zones with a population: in the layer's **Interaction** tab, tick **A tap on one shows it on the controller**. Tapping one on the table then opens a short card on the controller, never on the map. Keep it short: a name, one value read big and two or three facts. Ticked, it starts with the column the layer is coloured by read big, and leaves out ids and bookkeeping columns. A mouse click on the table window picks too, for trying it without a touch table.
 
 - **Read big, in its colour** puts one column in a badge beside the name, in the colour the feature has on the table. For energy certificates that is the energy class: a big **E** in the class's own colour.
 - **Compare**, beside a number under **How each fact reads**, draws a strip from the lowest to the highest on the table, with the middle marked and the tapped one's place, and says "Higher than 72 % of the 289 others on the table".
 - The other ticked columns are listed under it as plain facts. Years read as years (1997, not 1,997).
 - The card is chosen on the table, so it has no list of its own.
+
+![Tap to read in a layer's Interaction tab: its name, what one is called, the value read big and the facts](docs/screenshots/tap-to-read.jpg)
 
 ![The EPC card on the controller: a big E in its colour, kWh per m² on a strip, year built and heated area](docs/screenshots/1045-epc-card.jpg)
 

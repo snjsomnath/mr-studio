@@ -271,6 +271,8 @@ export class Editor {
   /** The live controller, shown in the middle in place of the map. */
   readonly preview = el('div', 'ed-preview');
   presentButton!: HTMLButtonElement;
+  /** Whether the desktop app is presenting, as the title bar's Present button last heard. */
+  presenting = false;
   /** Share by email (#372), in the app only; off while the table is being packed. */
   shareButton?: HTMLButtonElement;
   guideButton!: HTMLButtonElement;
@@ -413,7 +415,8 @@ export class Editor {
       buttons: () =>
         // The controller's buttons in rail order: left, then right.
         this.panel.tree.railRefs().flatMap((id) => {
-          const state = store.state.layers[id];
+          // A set, reveal or slideshow is a button too (#1082: the summary left the slideshow out).
+          const state = store.item(id);
           const manifest = state && store.manifest(state.layer);
           return state && manifest ? [{ id, name: layerButton(id, manifest, state).name, manifest }] : [];
         }),
