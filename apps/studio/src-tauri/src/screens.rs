@@ -268,6 +268,7 @@ pub(crate) fn show_view(app: &AppHandle, role: &str) -> anyhow::Result<()> {
             WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
                 .title(title)
                 .inner_size(width, height)
+                .accept_first_mouse(true)
                 .initialization_script("window.__MRS_SHELL__ = true;")
                 .on_navigation(move |url| match url.path().strip_prefix("/__shell/") {
                     Some("fullscreen") => {
@@ -569,6 +570,8 @@ pub(crate) fn open_surfaces(app: &AppHandle, port: u16, displays: &Displays) -> 
         let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title(format!("MR Studio · {}", spec.role))
             .inner_size(1400.0, 840.0)
+            // A visitor's first touch on the controller is a press, not only a focus (#1079).
+            .accept_first_mouse(true)
             // Black before the page draws, so Present never flashes white on the projector (#775).
             .background_color(tauri::window::Color(0, 0, 0, 255))
             .visible(false);

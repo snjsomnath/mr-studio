@@ -377,7 +377,10 @@ export class ScaleFields {
     shown(this.groundW, String(ground.width_m));
     shown(this.groundH, String(ground.height_m));
     shown(this.scale, n ? String(n) : '');
-    for (const chip of this.chips) chip.classList.toggle('is-pressed', Number(chip.dataset.scale) === n);
+    for (const chip of this.chips) {
+      chip.classList.toggle('is-pressed', Number(chip.dataset.scale) === n);
+      chip.ariaPressed = String(Number(chip.dataset.scale) === n);
+    }
     this.words.textContent = none
       ? now
         ? `A table of ${sizeWords(now)} would show it at 1 : ${format(n ?? 0)}. Pick your table above once you have one; the ground stays.`

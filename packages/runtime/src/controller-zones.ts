@@ -262,7 +262,8 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
   const tell = () => {
     const box = zone.closest<HTMLElement>('.open-layers');
     if (!box || box.clientHeight === 0 || window.parent === window) return;
-    const report = { type: 'mrs-legend-fit', layer: id, scrolls: !zone.hidden && box.scrollHeight > box.clientHeight + 1, mode: zone.dataset.mode ?? 'auto' };
+    // A few pixels of padding or a rounding are not worth a warning (#1079: it showed while all fitted).
+    const report = { type: 'mrs-legend-fit', layer: id, scrolls: !zone.hidden && box.scrollHeight > box.clientHeight + 12, mode: zone.dataset.mode ?? 'auto' };
     const key = JSON.stringify(report);
     if (key === told) return;
     told = key;

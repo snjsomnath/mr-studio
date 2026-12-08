@@ -1,5 +1,7 @@
 // Bringing things into the table from the editor (#540, #1031): Add data fills the library, and
 // New layer is the one way to make a layer from it (docs/authoring-model.md, "The verbs").
+import { takesDrops } from './drops.ts';
+export { takesDrops };
 import type { MediaKind, TestDataDef } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { addTestData, layerFromDataset, layerFromFeed, layerFromPreset, datasetShapes, describeShapes, rasterDatasets, vectorDatasets } from './builder.ts';
@@ -53,10 +55,11 @@ export function addMedia(ed: Editor, kinds?: readonly MediaKind[]): Promise<Medi
 export async function takeMedia(ed: Editor, files: File[]): Promise<MediaItem[]> {
   const datasets = files.filter((f) => routeOf(f.name) === 'dataset');
   if (datasets.length) addData(ed, { files: datasets });
-  if (files.some((f) => routeOf(f.name) === 'model')) {
-    // A model is set on the ground and fitted to the buildings: Data › 3D model's dialog.
+  const model = files.find((f) => routeOf(f.name) === 'model');
+  if (model) {
+    // A model is set on the ground and fitted to the buildings: Data › 3D model's dialog, with it open.
     openDialog(ed, 'model');
-    ed.history.notify('Place the 3D model', 'Choose its file again here: it is set on the ground and fitted to the buildings.');
+    ed.modelImporter?.take(model);
   }
   const added: MediaItem[] = [];
   for (const file of files) {
@@ -84,29 +87,6 @@ export interface AddDataOptions {
   tab?: 'file' | 'web';
 }
 
-/**
- * Lets an element take files dropped from the desktop (Finder, Explorer): it lights up while they
- * are over it, and hands them on as they come. Drags inside the editor (tree rows) pass by.
- */
-export function takesDrops(target: HTMLElement, take: (files: File[]) => void): void {
-  const files = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes('Files'));
-  target.addEventListener('dragover', (event) => {
-    if (!files(event)) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-    target.classList.add('is-over');
-  });
-  target.addEventListener('dragleave', (event) => {
-    if (!target.contains(event.relatedTarget as Node | null)) target.classList.remove('is-over');
-  });
-  target.addEventListener('drop', (event) => {
-    if (!files(event)) return;
-    event.preventDefault();
-    target.classList.remove('is-over');
-    const dropped = [...(event.dataTransfer?.files ?? [])];
-    if (dropped.length) take(dropped);
-  });
-}
 
 /**
  * Add data (Data tab, #1027, #1031): files into the library, many at once, or data from a web

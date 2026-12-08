@@ -15,6 +15,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: st
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
+  // Names, searches and data words are not prose: macOS would "correct" epc to Etc (#1079).
+  if (node.tagName === 'INPUT') {
+    node.spellcheck = false;
+    node.setAttribute('autocorrect', 'off');
+    node.setAttribute('autocapitalize', 'off');
+  }
   return node;
 }
 

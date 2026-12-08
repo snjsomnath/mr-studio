@@ -1925,7 +1925,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       const table = { width: given.table_width_cm ?? 100, height: table_height_cm ?? 60 };
       const ground = given.width_m && given.height_m && !scale
         ? { width_m: given.width_m, height_m: given.height_m, table_width_cm: given.table_width_cm ?? 100 }
-        : { width_m: Math.round((table.width * (scale ?? 1000)) / 100), height_m: Math.round((table.height * (scale ?? 1000)) / 100), table_width_cm: table.width };
+        : { width_m: Math.round((table.width * (scale ?? 1250)) / 100), height_m: Math.round((table.height * (scale ?? 1250)) / 100), table_width_cm: table.width };
       const args = { ...given, ...ground };
       const made = await inner('create_site', args, extra);
       if (made.isError || !fetch?.length) return made;

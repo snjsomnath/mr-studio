@@ -50,7 +50,8 @@ export function newTable(root: HTMLElement): void {
   const turned = el('input');
   Object.assign(turned, { type: 'number', min: '-180', max: '360', step: '1', value: '0' });
   // The ground the table shows: the table times the scale. Only the scale and the map change it.
-  let ground = { width_m: 1000, height_m: 600 };
+  // 1 : 1 250 on a 100 cm table, the scale city models are often printed at (#1080).
+  let ground = { width_m: 1250, height_m: 750 };
   let tableCm = 100;
   let tileCm: number | null = null;
   let detail: Detail = 'normal';

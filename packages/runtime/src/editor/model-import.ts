@@ -2,6 +2,8 @@ import { okCancel } from './platform.ts';
 import type { SiteInfo, SiteMesh } from '@mrstudio/sdk';
 
 import { el } from '../controls.ts';
+import { ACCEPT } from '../media.ts';
+import { takesDrops } from './drops.ts';
 import { icon } from './icons.ts';
 import './model-import.css';
 import { BUILDING_M, fitToFootprints, normalise } from './model-fit.ts';
@@ -346,6 +348,15 @@ export class ModelImporter {
 
   constructor(host: ModelHost) {
     this.host = host;
+    // A model dropped straight on its row (#1079).
+    takesDrops(this.element, (files) => {
+      const model = files.find((f) => ACCEPT.model.some((e) => f.name.toLowerCase().endsWith(e)));
+      if (model) this.take(model);
+      else {
+        this.failed = 'That is not a 3D model. Drop an STL, OBJ or GLB file here.';
+        this.render();
+      }
+    });
     this.render();
   }
 

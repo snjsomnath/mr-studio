@@ -44,3 +44,21 @@ test('a tapped building opens a short card: its class big in its colour, its ene
   await studio.shot(card, '1045-epc-card');
   await studio.shot(tv, '1045-epc-controller');
 });
+
+test('a mouse click on the projected table picks the building under it (#1079)', async ({ studio }) => {
+  const { tv, press } = await controller(studio);
+  const table = await studio.open('/table?intro=0', { width: 1500, height: 800 });
+  await press('Energy classes', true);
+  const card = tv.locator('.entity-set[data-set="tap"]');
+  await card.locator('.entity-hint').waitFor();
+  // Somewhere on the table is a building with a certificate; a plain click finds one.
+  let hit = false;
+  for (let y = 150; y < 700 && !hit; y += 60) {
+    for (let x = 150; x < 1400 && !hit; x += 60) {
+      await table.mouse.click(x, y);
+      hit = await card.locator('.entity-badge').isVisible();
+    }
+  }
+  assert.ok(hit, 'a click on the table should pick a building');
+  await card.locator('.entity-name').waitFor();
+});

@@ -304,6 +304,11 @@
   border-color: var(--ed-accent, #3557d4);
 }
 
+/* A ring only for the keyboard: a clicked chip must not look picked once another scale is typed (#1079). */
+.wz-chip:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .wz-chip.is-pressed {
   border-color: var(--ed-accent, #3557d4);
   background: var(--ed-accent-soft, #e8edfc);
@@ -868,9 +873,11 @@ body[data-role='edit'] .ed-surface .table-frame {
   display: none;
 }
 
-/* Files from the desktop over Add data or the Library (#1074). */
+/* Files from the desktop over Add data, the Library, a setup row or the editor (#1074, #1079). */
 .im-dialog.is-add-data.is-over,
-.lib.is-over {
+.lib.is-over,
+.wz-place.is-over,
+.ed.is-over {
   outline: 2px dashed var(--ed-accent, #2f6fed);
   outline-offset: -4px;
 }
