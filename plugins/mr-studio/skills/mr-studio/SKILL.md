@@ -16,7 +16,7 @@ is a folder: `site.json`, `data/`, and `requests/` for things the core cannot do
 2. **The table is 2D, seen from above.** Nothing is extruded and there is no 3D camera. When
    someone asks for 3D, say so in one line and offer the 2D way: colour or shade buildings by
    height, show their shadows with the sun study, or label heights on the controller.
-3. **Configure before you code.** Core layers with params, custom layer recipes and guided tours
+3. **Configure before you code.** Core layers with settings, layers drawn by blocks and slideshows
    cover most ideas. A code layer is for a developer who asks for one.
 4. **Never invent.** Layer ids, controls, site.json keys and recipe blocks come from the tools or
    the docs (`edit_layer` with action `describe`, `read_doc "contracts/site"`). An unknown key is refused, and a
@@ -52,15 +52,22 @@ is a folder: `site.json`, `data/`, and `requests/` for things the core cannot do
    (lat/lon swapped) or missing heights, tell the person and don't write. Buildings, trees and
    paths can also come from OpenStreetMap. Pictures, videos and sounds go in with `add_files` too,
    with `kind` set to picture, video or sound.
-6. **Layers.**
-   - Use `edit_layer` with action `add`, `set`, `move` or `remove`. The scene runs bottom to top.
-     Name a layer by its id, by `#<index>`, or by its layer id when it appears once.
-   - A layer with no button that starts `active` plays at rest, when nobody is using the
-     controller. Cars, trees and street life work well at rest.
-   - Buttons have a `name`, `icon`, `side` and `group`.
-7. **Tour.** Use `set_steps` on a slideshow. Each step shows one layer by id, with its own
-   `params` for that step (another hour, another date), a `title` and `description` for the
-   controller, and `notes` for the guide's phone.
+6. **Layers.** A table has a library of layers and places where they sit: Base (always under,
+   such as the base map), At rest (the map's life when nobody uses the controller: cars, trees,
+   street life) and the controller's list (its buttons, in order).
+   - Use `edit_layer` with action `add`, `set`, `move`, `remove` or `group`, naming items by id.
+   - `add` puts a layer where its kind belongs; give `where` (top, at_rest, base) to choose.
+   - A layer's words on the controller are its `card`: `name`, `description`, `icon`, and
+     `notes` for the guide's phone. Labels (`table_settings` labels, then `labels` on the item)
+     sort the buttons into groups on a rail.
+   - Layers shown together are a set (`group` with kind `set`): the first is the main layer,
+     the others show under it, such as trees under the wind.
+   - One layer can sit in two places (`move` with `also: true`); an edit changes both. For
+     other settings in a second place, add a second layer.
+7. **Tour.** Make a slideshow with `edit_layer` action `group`, kind `slideshow`, its members in
+   order. Each slide's title, caption and notes are its layer's card. For another hour or date
+   on a slide, add a second layer with those settings. A swipe or lens comparison is a group of
+   kind `reveal` with one or two members and `settings.shape` line or lens.
 8. **Check.** Run `check_table`. With `preview: true` it also says how to see the table running.
 9. **Share.** In the app, use the Share button (top right) to send the table as one
    `.mrstable` file.
@@ -72,10 +79,11 @@ columns and their values. `get_table` with part `files` shows the files already 
 Use `explore` with action `suggest` to find things that fit an idea but that the person might not think to ask
 for. Mention each one in a sentence, and switch it on only after the person says yes.
 
-## Recipes for custom layers
+## Layers drawn by blocks
 
-A custom layer is data plus looks. `design_look` checks it, saves it and adds it to the scene as
-`custom:<id>`. Looks are `points`, `lines` and `fill`. Sizes are millimetres on the
+A layer drawn by blocks names the data it `draws` (ids from the table's data library) and its
+looks. `design_look` checks it, saves it in the library and puts it on the controller's list.
+Looks are `points`, `lines` and `fill`. Sizes are millimetres on the
 physical table.
 
 A colour can be:
@@ -89,41 +97,41 @@ A size can follow a column: `{ "by": "<column>", "range": [2, 8] }`.
 Fill polygons by a category column:
 
 ```json
-{ "name": "Building use",
-  "data": [{ "id": "b", "path": "data/buildings.geojson" }],
-  "look": [{ "id": "fill", "block": "fill", "data": "b", "props": { "color": { "by": "kind", "kind": "category" } } }] }
+{ "card": { "name": "Building use" },
+  "draws": ["buildings"],
+  "look": [{ "id": "fill", "block": "fill", "data": "buildings", "props": { "color": { "by": "kind", "kind": "category" } } }] }
 ```
 
 Fill zones by a number, from low to high:
 
 ```json
-{ "name": "Noise",
-  "data": [{ "id": "z", "path": "data/zones.geojson" }],
-  "look": [{ "id": "fill", "block": "fill", "data": "z",
+{ "card": { "name": "Noise" },
+  "draws": ["zones"],
+  "look": [{ "id": "fill", "block": "fill", "data": "zones",
              "props": { "color": { "by": "noise_db", "kind": "number", "classes": "quantile", "count": 5 }, "opacity": 0.7 } }] }
 ```
 
 Points coloured by category and sized by a number:
 
 ```json
-{ "name": "Places",
-  "data": [{ "id": "p", "path": "data/places.geojson" }],
-  "look": [{ "id": "dots", "block": "points", "data": "p",
+{ "card": { "name": "Places" },
+  "draws": ["places"],
+  "look": [{ "id": "dots", "block": "points", "data": "places",
              "props": { "color": { "by": "category", "kind": "category" }, "radius_mm": { "by": "weight", "range": [2, 8] } } }] }
 ```
 
 Lines coloured by a type:
 
 ```json
-{ "name": "Streets by type",
-  "data": [{ "id": "s", "dataset": "roads" }],
-  "look": [{ "id": "streets", "block": "lines", "data": "s", "props": { "color": { "by": "kind", "kind": "category" }, "width_mm": 1 } }] }
+{ "card": { "name": "Streets by type" },
+  "draws": ["streets"],
+  "look": [{ "id": "streets", "block": "lines", "data": "streets", "props": { "color": { "by": "kind", "kind": "category" }, "width_mm": 1 } }] }
 ```
 
-Bring the file in first with `add_files`, with a target of `data:<name>`. Then the recipe
-names it with `"dataset": "<name>"`, or with `"path"` set to the file it wrote. Take the column
+Bring the file in first with `add_files`, with a target of `data:<name>`. Then the layer
+names it in `draws` and in each look's `data`. Take the column
 names and values from `get_table` part `files`, never from a guess. Motions (a timeline, place motions, networks) and interactions are
-in `read_doc "contracts/site"`, under Custom layers.
+in `read_doc "contracts/site"`, under Layers drawn by blocks.
 
 ## Common asks, and the layer that answers them
 
@@ -132,11 +140,11 @@ in `read_doc "contracts/site"`, under Custom layers.
 | Sun and shadows at a time and day | `sunlight` with `date` and `hour`. Needs buildings. `whatIfHeight` tries a building taller or shorter |
 | Wind around buildings | `wind`. Needs buildings |
 | Rain, flooding | `stormwater`. Needs buildings and ground |
-| Compare two states with a line people drag | `swipe` with the two layers inside it as items, for example a `plan` of the masterplan |
-| A glass people move to see underneath | `lens` with what it shows inside it |
+| Compare two states with a line people drag | A group of kind `reveal`, `settings.shape` line, with the two layers as members, for example a `plan` of the masterplan |
+| A glass people move to see underneath | A group of kind `reveal`, `settings.shape` lens, with what it shows as its member |
 | A masterplan or a plan drawing (SVG) | `plan`, after `add_files` of the SVG as `data:<name>` |
 | Buses and trams | `transit`. Moving cars: `cars`. People: `street-life`. Trees: `trees` |
-| Pictures or a video | `media`. A sequence of slides: `slideshow` |
+| Pictures or a video | `media`. A sequence of slides: a group of kind `slideshow` |
 | Phones draw or place ideas | `sketch` |
 | Visitors' language | `branding.languages` (the first is where the table starts) and `branding.translations` for the table's own words, with `table_settings` |
 
@@ -167,5 +175,5 @@ mrstudio validate <site>                                 # always, before you fi
 mrstudio export <site>                                   # one .mrstable file to share
 ```
 
-`mrstudio validate` fails on a layer id that does not exist. It does not check custom recipes as
+`mrstudio validate` fails on a layer id that does not exist. It does not check layers drawn by blocks as
 closely as the MCP's `check_table` does, so prefer the MCP tools when both are available.

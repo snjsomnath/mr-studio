@@ -38,6 +38,11 @@ jobs:
       # Every layer, kernel and site setting is covered by the docs and the MCP server.
       - name: Docs and MCP server know what is built
         run: node scripts/check-docs.mjs
+      # The authoring model port: old words of format 3 may only go down (docs/authoring-model.md).
+      - name: Retired words only go down
+        run: node scripts/check-retired.mjs
+      - name: The retired-words check does what it says
+        run: node --test scripts/check-retired.test.mjs
       # No style sheet keeps rules for class names nothing uses (#546).
       - name: No unused CSS
         run: node scripts/unused-css.mjs

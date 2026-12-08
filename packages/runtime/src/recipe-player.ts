@@ -1,4 +1,4 @@
-// Draws a custom layer from its recipe (site.md, Custom layers). A custom layer has no
+// Draws a layer made of blocks from its recipe (site.md, Layers drawn by blocks). Such a layer has no
 // code of its own: its manifest carries the recipe under `custom`, and this player loads
 // each data entry, styles it with the SDK's look blocks (`compileLook`) and the table's
 // palette, and runs its motion. When the recipe is saved again (the layer builder saves as
@@ -16,6 +16,7 @@ import {
   boundFilters,
   boundOverrides,
   filterShapes,
+  revealLook,
   mapSurface,
   compileLook,
   ease,
@@ -36,6 +37,9 @@ import {
   lookLegend,
   readShapes,
   resolvePalette,
+  styleLook,
+  styleMotion,
+  followsStyle,
   tableFrame,
   OWN_PERIODS,
   needsObstacles,
@@ -43,7 +47,7 @@ import {
   AmbienceStage,
 } from '@mrstudio/sdk';
 import { setTableTime, tableTime } from './table-time.ts';
-import type { ViewScene, RasterPicture, CompiledLook, CustomLayer, FieldFrame, FieldOverlay, StrokeOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
+import type { ViewScene, RasterPicture, CompiledLook, Recipe, FieldFrame, FieldOverlay, StrokeOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
 
 const EMPTY: Shapes = { areas: [], paths: [], spots: [] };
 
@@ -168,7 +172,7 @@ export function forgetData(url?: string): void {
 }
 
 /**
- * The table side of a custom layer. `current` reads the layer's manifest as it is now;
+ * The table side of a layer drawn by blocks. `current` reads the layer's manifest as it is now;
  * `watch` calls back when it is saved again.
  */
 export function recipeModule(current: () => LayerManifest | undefined, watch: (callback: () => void) => () => void): LayerModule {
@@ -177,7 +181,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
     async table(ctx: TableContext) {
       const frame = tableFrame(ctx.site);
       const surface = mapSurface(ctx.map.addCanvas('drawing'), frame);
-      let recipe: CustomLayer = current()?.custom ?? { name: '' };
+      let recipe: Recipe = current()?.recipe ?? { name: '' };
       let shapes = new Map<string, Shapes>();
       /** Rasters of values on the table's grid (#601), by data entry id: every frame of a stack (#979), with their labels and one scale. */
       let fields = new Map<string, { frames: FieldFrame[]; labels: string[]; scale: ReturnType<typeof framesScale> | null }>();
@@ -213,7 +217,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             };
             rasters.set(block.id, overlay);
           }
-          const props = rasterProps(block.props, overrides[block.id]);
+          // The table style's glow reaches the cut too, unless the look was changed by hand.
+          const props = rasterProps(styleLook(block, resolvePalette(ctx.site.palette).style).props, overrides[block.id]);
           const key = JSON.stringify([props, stack.frames.map((f) => [f.revision, f.width, f.height]), ctx.site.palette]);
           if (key === overlay.key) continue;
           overlay.key = key;
@@ -336,7 +341,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         return { datasets: [...datasets], shapesOnly: [...shapesOnly], csvs: [...csvs] };
       };
       const isTable = (name: string) => /\.csv$/i.test(siteFile(name, ctx.site) ?? '');
-      const networks = () => [...new Set((recipe.motion ?? []).filter((m) => m.block === 'gravity').map((m) => String(m.props?.network ?? 'roads')))];
+      const networks = () => [...new Set((recipe.motion ?? []).filter((m) => m.block === 'gravity').map((m) => String(m.props?.network ?? 'streets')))];
       let looks: CompiledLook[] = [];
       // Sounds play on the table itself; the editor's preview shows the rings silently unless
       // the author asked to listen there (#150).
@@ -468,10 +473,16 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         // "Show only" on the controller (#38): the features each look keeps.
         const filters = boundFilters(recipe, ctx.params);
         const vars = { params: ctx.params as Record<string, unknown>, shared: ctx.shared as Record<string, unknown>, site: ctx.site as unknown as Record<string, unknown> };
+        // A category reveal (#1032): Next brings out the categories of one look one at a time.
+        const revealing = (recipe.motion ?? []).find((m) => m.block === 'reveal' && m.on);
+        let revealTitles: string[] = [];
         looks = (recipe.look ?? [])
           .map((block) => {
-            const motion = motionFor(recipe, block.id, overrides.motion);
-            if (motion.gravity) motion.gravity = { ...motion.gravity, streets: streets.get(String(motion.gravity.network ?? 'roads')) };
+            // The table style (Design › Table styles): its pace on the look's motion, its lines and glow on the look.
+            const follows = followsStyle(block);
+            const paced = follows ? { motion: (recipe.motion ?? []).map((m) => (m.on === block.id ? { ...m, props: styleMotion(m.block, m.props ?? {}, palette.style) } : m)) } : recipe;
+            const motion = motionFor(paced, block.id, overrides.motion);
+            if (motion.gravity) motion.gravity = { ...motion.gravity, streets: streets.get(String(motion.gravity.network ?? 'streets')) };
             if (motion.sound) motion.sound = { ...motion.sound, stage: sounds };
             if (motion.ambience) motion.ambience = { ...motion.ambience, stage: ambience, at: () => pointerAt, mix: sendMix };
             // Waves and rays meet the buildings (#980, #981); rays aim at targets or follow the pointer.
@@ -536,7 +547,13 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
             }
             // A look's own worked-out columns and "where" rule (#669), then the controller's "show only".
             const own = applyLookExpressions((block.data && shapes.get(block.data)) || EMPTY, block.props, vars);
-            return compileLook(block, filterShapes(own, filters[block.id]), palette, mm, { ...motion, table: { width: frame.width, height: frame.height, north } }, overrides.look[block.id]);
+            const shown = filterShapes(own, filters[block.id]);
+            let drawn = styleLook(block, palette.style);
+            if (revealing?.on === block.id) {
+              const rows = [...shown.areas, ...shown.paths, ...shown.spots].map((shape) => shape.properties ?? {});
+              ({ look: drawn, titles: revealTitles } = revealLook(drawn, rows, palette, placeStage.revealed));
+            }
+            return compileLook(drawn, shown, palette, mm, { ...motion, table: { width: frame.width, height: frame.height, north } }, overrides.look[block.id]);
           })
           .filter((look): look is CompiledLook => look !== null);
         drawRasters(overrides.look);
@@ -544,7 +561,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         if (!(recipe.motion ?? []).some((m) => m.block === 'sound')) sounds.stop();
         // A place motion that steps: Next shows the places, then starts the motion (#341).
         const stepping = (recipe.motion ?? []).find((m) => m.block === 'place' && { ...m.props, ...overrides.motion[m.id] }.reveal === true);
-        const titles = stepping ? placeStepTitles(String({ ...stepping.props, ...overrides.motion[stepping.id] }.motion ?? '')) : [];
+        const titles = stepping ? placeStepTitles(String({ ...stepping.props, ...overrides.motion[stepping.id] }.motion ?? '')) : revealTitles;
         if (JSON.stringify(titles) !== placeSteps) {
           placeSteps = JSON.stringify(titles);
           ctx.steps.define(titles.length, titles);
@@ -570,7 +587,7 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       };
 
       const stop = watch(() => {
-        recipe = current()?.custom ?? recipe;
+        recipe = current()?.recipe ?? recipe;
         refresh();
       });
       ctx.onCleanup(stop);
@@ -775,7 +792,13 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
       });
       return {
         step: (revealed) => {
-          if (revealed !== placeStage.revealed) Object.assign(placeStage, { revealed, since: time });
+          if (revealed === placeStage.revealed) return;
+          Object.assign(placeStage, { revealed, since: time });
+          // A category reveal draws again with the categories out so far.
+          if ((recipe.motion ?? []).some((m) => m.block === 'reveal')) {
+            styleKey = '';
+            refresh();
+          }
         },
         update: (changed) => {
           if (changed.includes('play')) wanted = String(ctx.params.play ?? '').trim();

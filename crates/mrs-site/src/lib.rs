@@ -3,6 +3,7 @@
 
 pub mod autosave;
 mod bake;
+pub mod convert;
 pub mod create;
 mod crs;
 mod data_licences;
@@ -18,7 +19,6 @@ pub mod library;
 mod manifest;
 pub mod media;
 mod mesh;
-pub mod migrate;
 pub mod model;
 pub mod osm;
 pub mod package;
@@ -42,12 +42,15 @@ use thiserror::Error;
 
 pub use bake::BakeStats;
 pub use crs::Crs;
-pub use data_licences::{attributions, data_sources, restricted, share_of, DataLicence, DataSource, Share};
+pub use data_licences::{attributions, data_sources, restricted, share_of, stays_here, DataLicence, DataSource, Share};
 pub use manifest::*;
 pub use projection::Projection;
 
 /// The site format this build reads.
-pub const FORMAT: u32 = 3;
+pub const FORMAT: u32 = 4;
+
+/// The keys of site.json that hold the things of the authoring model: what the session plays.
+pub const SCENE_KEYS: [&str; 7] = ["data", "layers", "groups", "base", "at_rest", "top", "labels"];
 
 #[derive(Debug, Error)]
 pub enum SiteError {
@@ -154,13 +157,10 @@ impl Site {
         let dir = dir.to_path_buf();
         let path = dir.join("site.json");
         let text = std::fs::read_to_string(&path).map_err(|source| SiteError::Io { path: path.clone(), source })?;
-        // A site written for an older format is upgraded as it is read; see `migrate`.
+        // Format 4 only: an older table is converted once with `mrstudio convert` (see `convert`).
         let parse = |message: String| SiteError::Parse { path: path.clone(), message };
-        let mut document: serde_json::Value = serde_json::from_str(&text).map_err(|e| parse(e.to_string()))?;
-        migrate::upgrade(&mut document).map_err(parse)?;
-        for line in migrate::leave_out_retired(&mut document) {
-            tracing::warn!("{}: {line}", path.display());
-        }
+        let document: serde_json::Value = serde_json::from_str(&text).map_err(|e| parse(e.to_string()))?;
+        convert::check_format(&document).map_err(parse)?;
         let manifest: SiteManifest = serde_json::from_value(document).map_err(|e| parse(e.to_string()))?;
         let path = dir.join("calibration.json");
         let calibration = match std::fs::read_to_string(&path) {
@@ -216,50 +216,11 @@ impl Site {
             Some(full) if !full.exists() => out.push(format!("{label}: '{path}' does not exist")),
             _ => {}
         };
-        if let Some(b) = &m.scene.buildings {
-            check(&mut out, "scene.buildings.path", &b.path);
-        }
-        if let Some(t) = &m.scene.trees {
-            check(&mut out, "scene.trees.path", &t.path);
-        }
-        if let Some(w) = &m.scene.water {
-            check(&mut out, "scene.water.path", &w.path);
-            if let Some(crs) = w.crs.as_deref().filter(|crs| Crs::parse(crs).is_none()) {
-                out.push(format!("scene.water.crs: '{crs}' is not supported; use one of {}", Crs::SUPPORTED));
-            }
-        }
         crate::surfaces::check(self, &mut out);
         if let Some(c) = &m.scene.context {
             check(&mut out, "scene.context.path", &c.path);
             if !(c.reach_m > 0.0 && c.reach_m <= manifest::CONTEXT_REACH_MAX_M) {
                 out.push(format!("scene.context.reach_m must be above 0 and at most {} m", manifest::CONTEXT_REACH_MAX_M));
-            }
-        }
-        if let Some(t) = &m.scene.terrain {
-            check(&mut out, "scene.terrain.path", &t.path);
-            if t.is_geotiff() {
-                if t.width.is_some() || t.height.is_some() {
-                    out.push("scene.terrain: width and height are for raw .f32 terrain; a GeoTIFF carries its own".into());
-                }
-                if let Some(crs) = t.crs.as_deref().filter(|crs| Crs::parse(crs).is_none()) {
-                    out.push(format!("scene.terrain.crs: '{crs}' is not supported; use one of {}", Crs::SUPPORTED));
-                }
-            } else {
-                match (t.width, t.height) {
-                    (Some(width), Some(height)) if width > 0 && height > 0 => {
-                        if let Some(full) = self.resolve(&t.path).filter(|p| p.exists()) {
-                            let expected = width as u64 * height as u64 * 4;
-                            let actual = std::fs::metadata(&full).map(|m| m.len()).unwrap_or(0);
-                            if actual != expected {
-                                out.push(format!("scene.terrain: {} is {actual} bytes, {width}x{height} f32 needs {expected}", t.path));
-                            }
-                        }
-                    }
-                    _ => out.push("scene.terrain: raw .f32 terrain needs a positive width and height".into()),
-                }
-                if t.crs.is_some() {
-                    out.push("scene.terrain.crs is for GeoTIFF terrain; raw .f32 terrain covers the extent".into());
-                }
             }
         }
         if let Some(mesh) = &m.scene.mesh {
@@ -288,12 +249,6 @@ impl Site {
                 out.push("calibration.json: needs a WGS84 center, a zoom from 0 to 24, a bearing and a positive window size".into());
             }
         }
-        for (name, path) in &m.data {
-            if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-') {
-                out.push(format!("data: name '{name}' must be lowercase letters, digits, dashes and underscores"));
-            }
-            check(&mut out, &format!("data.{name}"), path);
-        }
         out.extend(self.scene_problems());
         if let Some(table) = &m.table {
             if let Some(glow) = table.glow {
@@ -320,110 +275,12 @@ impl Site {
                     ));
                 }
             }
+            for (name, lo, hi) in palette.variant_problems() {
+                out.push(format!("palette.{name}: a number from {lo} to {hi}"));
+            }
         }
-        out.extend(self.custom_problems());
+        out.extend(self.model_problems());
         out.extend(self.service_problems());
-        out.extend(self.feed_problems());
-        out
-    }
-
-    /// The web feeds under `feeds` (#820).
-    fn feed_problems(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        for (id, feed) in &self.manifest.feeds {
-            let at = format!("feeds.{id}");
-            if !is_instance_id(id) {
-                out.push(format!("{at}: a name is lowercase letters, digits and dashes"));
-            }
-            if self.data().contains_key(id) {
-                out.push(format!("{at}: a dataset from a file has this name too"));
-            }
-            if !is_instance_id(&feed.source) {
-                out.push(format!("{at}.source: name a connection in Sources by its id"));
-            }
-            if feed.path.contains("://") && !(feed.path.starts_with("https://") || feed.path.starts_with("http://")) {
-                out.push(format!("{at}.path: an address starts with http:// or https://"));
-            }
-            if feed.every_min.is_some_and(|m| !m.is_finite() || m < Feed::MIN_EVERY_MIN) {
-                out.push(format!("{at}.every_min: at least {} minutes", Feed::MIN_EVERY_MIN));
-            }
-            if let Some(venues) = &feed.venues {
-                match self.resolve(venues) {
-                    None => out.push(format!("{at}.venues: '{venues}' leaves the site folder")),
-                    Some(path) if !path.is_file() => out.push(format!("{at}.venues: '{venues}' does not exist")),
-                    Some(_) if !venues.to_ascii_lowercase().ends_with(".csv") => {
-                        out.push(format!("{at}.venues: a venue list is a CSV file"))
-                    }
-                    Some(_) => {}
-                }
-            }
-            let colour_ok = |c: &str| {
-                c.strip_prefix('@').is_some_and(|slot| !slot.is_empty() && slot.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'))
-                    || (c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()))
-            };
-            let mut group_names = std::collections::BTreeSet::new();
-            for (i, group) in feed.groups.iter().enumerate() {
-                let g = format!("{at}.groups[{i}]");
-                if group.name.trim().is_empty() {
-                    out.push(format!("{g}.name: a group needs a name"));
-                } else if !group_names.insert(group.name.trim().to_lowercase()) {
-                    out.push(format!("{g}.name: '{}' is used twice", group.name));
-                }
-                if group.colour.as_deref().is_some_and(|c| !colour_ok(c)) {
-                    out.push(format!("{g}.colour: a palette slot such as @cat1, or #rrggbb"));
-                }
-                if let Some(season) = &group.season {
-                    if !season_ok(season) {
-                        out.push(format!("{g}.season: MM-DD/MM-DD, such as 11-15/01-06"));
-                    }
-                }
-            }
-            if feed.other_colour.as_deref().is_some_and(|c| !colour_ok(c)) {
-                out.push(format!("{at}.other_colour: a palette slot such as @neutral, or #rrggbb"));
-            }
-            if let Some(mapping) = &feed.mapping {
-                let picture = |f: &str| {
-                    f.to_ascii_lowercase().split(['.', '_']).any(|p| {
-                        matches!(
-                            p,
-                            "image"
-                                | "images"
-                                | "img"
-                                | "thumbnail"
-                                | "thumb"
-                                | "photo"
-                                | "photos"
-                                | "picture"
-                                | "pictures"
-                                | "bild"
-                                | "bilder"
-                        )
-                    })
-                };
-                if mapping.keep.iter().any(|f| picture(f)) {
-                    out.push(format!(
-                        "{at}.mapping.keep: pictures from a feed are not kept on the table (their rights are the photographer's)"
-                    ));
-                }
-                if mapping.dates.is_some() && mapping.start.is_some() {
-                    out.push(format!("{at}.mapping: give either dates (a list) or start, not both"));
-                }
-            }
-            if let Some(pages) = &feed.pages {
-                if feed.list.is_none() {
-                    out.push(format!("{at}.pages: say where the list is (list) so pages can be joined"));
-                }
-                if pages.by == FeedPaging::Next && pages.next.is_none() {
-                    out.push(format!("{at}.pages.next: say where the next page's address is"));
-                }
-                if pages.by != FeedPaging::Next && pages.param.is_none() {
-                    out.push(format!("{at}.pages.param: name the query parameter for the page"));
-                }
-                if pages.max.is_some_and(|m| m == 0 || m > Feed::MAX_PAGES) {
-                    out.push(format!("{at}.pages.max: 1 to {}", Feed::MAX_PAGES));
-                }
-            }
-        }
         out
     }
 
@@ -487,161 +344,14 @@ impl Site {
         out
     }
 
-    /// Every instance of the scene, top to bottom of the file: each layer, then its items.
-    /// Gives the instance's `use`, its id and the id of the layer that owns it.
-    pub fn instances(&self) -> Vec<(&str, &str, Option<&str>)> {
-        let mut out = Vec::new();
-        for layer in &self.manifest.layers {
-            out.push((layer.r#use.as_str(), layer.id.as_str(), None));
-            for item in &layer.items {
-                out.push((item.r#use.as_str(), item.id.as_str(), Some(layer.id.as_str())));
-            }
-        }
-        out
+    /// The code each layer and reveal runs, with its id (see `SiteManifest::uses`).
+    pub fn uses(&self) -> Vec<(String, String)> {
+        self.manifest.uses()
     }
 
-    /// Ids, uses, buttons, items and steps of the scene.
+    /// The scene's problems that are not the authoring model's: none left (see `model::check`).
     fn scene_problems(&self) -> Vec<String> {
-        let m = &self.manifest;
-        let mut out = Vec::new();
-        let mut seen = BTreeSet::new();
-        for (used, id, parent) in self.instances() {
-            let at = match parent {
-                Some(parent) => format!("layer '{parent}', item '{id}'"),
-                None => format!("layer '{id}'"),
-            };
-            if !is_instance_id(id) {
-                out.push(format!("{at}: an id is lowercase letters, digits and dashes, up to 40"));
-            }
-            if !seen.insert(id) {
-                out.push(format!("'{id}' names two entries of the scene; every layer and item needs its own id"));
-            }
-            if let Some(custom) = used.strip_prefix(CUSTOM_PREFIX) {
-                if !m.custom.contains_key(custom) {
-                    out.push(format!("{at}: uses the custom layer '{custom}', which is not under \"custom\""));
-                }
-            } else if used.starts_with('.') {
-                let label = format!("{at}: use");
-                match self.resolve(&format!("{used}/layer.json")) {
-                    None => out.push(format!("{label}: '{used}' must be a relative path inside the site folder")),
-                    Some(full) if !full.exists() => out.push(format!("{label}: '{used}' has no layer.json")),
-                    _ => {}
-                }
-            }
-        }
-        let top: BTreeSet<&str> = m.layers.iter().map(|l| l.id.as_str()).collect();
-        let sequences: BTreeSet<&str> =
-            m.layers.iter().filter(|l| l.steps.as_ref().is_some_and(|s| !s.sequence.is_empty())).map(|l| l.id.as_str()).collect();
-        for layer in &m.layers {
-            let id = &layer.id;
-            if let Some(problem) = layer.button.problem() {
-                out.push(format!("layer '{id}': {problem}"));
-            }
-            let Some(steps) = &layer.steps else { continue };
-            if steps.transition_s.is_some_and(|d| !(d.is_finite() && (0.0..=10.0).contains(&d))) {
-                out.push(format!("layer '{id}': steps.transition_s must be 0 to 10 seconds"));
-            }
-            for (n, step) in steps.sequence.iter().enumerate() {
-                let at = format!("layer '{id}', step {}", n + 1);
-                let own = layer.items.iter().any(|i| i.id == step.layer);
-                if step.layer == *id {
-                    out.push(format!("{at}: a sequence cannot show itself"));
-                } else if sequences.contains(step.layer.as_str()) {
-                    out.push(format!("{at}: '{}' is a sequence too; a step shows one layer, not another sequence", step.layer));
-                } else if !own && !top.contains(step.layer.as_str()) {
-                    out.push(format!("{at}: shows '{}', which is neither a layer of the scene nor an item of this one", step.layer));
-                }
-                if step.duration_s.is_some_and(|d| !(d.is_finite() && d > 0.0)) {
-                    out.push(format!("{at}: duration_s must be a positive number of seconds"));
-                }
-                if step.transition_s.is_some_and(|d| !(d.is_finite() && (0.0..=10.0).contains(&d))) {
-                    out.push(format!("{at}: transition_s must be 0 to 10 seconds"));
-                }
-                let long = |text: &Option<String>, most: usize| text.as_deref().is_some_and(|t| t.chars().count() > most);
-                if long(&step.title, 80) || long(&step.description, 300) || long(&step.source, 200) {
-                    out.push(format!("{at}: a step's title is at most 80 characters, its description 300 and its source 200"));
-                }
-            }
-        }
-        out
-    }
-
-    /// The recipes under `custom`.
-    fn custom_problems(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        let datasets = self.data();
-        for (id, recipe) in &self.manifest.custom {
-            let at = format!("custom layer '{id}'");
-            if !is_instance_id(id) {
-                out.push(format!("{at}: an id is lowercase letters, digits and dashes, up to 40"));
-            }
-            let name = recipe.name.trim().chars().count();
-            if name == 0 || name > LayerButton::MAX_NAME {
-                out.push(format!("{at}: a name is 1 to {} characters", LayerButton::MAX_NAME));
-            }
-            if recipe.category.as_deref().is_some_and(|c| !["base", "ambient", "analysis", "media"].contains(&c)) {
-                out.push(format!("{at}: category is base, ambient, analysis or media"));
-            }
-            if recipe.icon.as_deref().is_some_and(|icon| !is_instance_id(icon)) {
-                out.push(format!("{at}: an icon is a name in lowercase letters, digits and dashes"));
-            }
-            let mut sources = BTreeSet::new();
-            for data in &recipe.data {
-                let at = format!("{at}, data '{}'", data.id);
-                if !is_instance_id(&data.id) || !sources.insert(data.id.as_str()) {
-                    out.push(format!("{at}: each data entry needs its own id in lowercase letters, digits and dashes"));
-                }
-                if data.sources() != 1 {
-                    out.push(format!("{at}: give exactly one of dataset, path, wms and tiles"));
-                }
-                if let Some(name) =
-                    data.dataset.as_deref().filter(|name| !datasets.contains_key(*name) && !self.manifest.feeds.contains_key(*name))
-                {
-                    out.push(format!("{at}: the site has no dataset '{name}'"));
-                }
-                if let Some(path) = &data.path {
-                    match self.resolve(path) {
-                        None => out.push(format!("{at}: '{path}' must be a relative path inside the site folder")),
-                        Some(full) if !full.exists() => out.push(format!("{at}: '{path}' does not exist")),
-                        _ => {}
-                    }
-                }
-                let web = |url: &str| url.starts_with("https://") || url.starts_with("http://");
-                if data.wms.as_ref().is_some_and(|w| !web(&w.url) || w.layers.trim().is_empty()) {
-                    out.push(format!("{at}: a WMS needs an http(s) url and the names of its layers"));
-                }
-                if data.tiles.as_deref().is_some_and(|t| !web(t) || !["{z}", "{x}", "{y}"].iter().all(|p| t.contains(p))) {
-                    out.push(format!("{at}: tiles is an http(s) URL with {{z}}, {{x}} and {{y}}"));
-                }
-            }
-            let look: BTreeSet<&str> = recipe.look.iter().map(|b| b.id.as_str()).collect();
-            let mut blocks = BTreeSet::new();
-            for (stage, list) in [("look", &recipe.look), ("motion", &recipe.motion), ("interaction", &recipe.interaction)] {
-                for block in list {
-                    let at = format!("{at}, {stage} '{}'", block.id);
-                    if !is_instance_id(&block.id) || !blocks.insert(block.id.as_str()) {
-                        out.push(format!("{at}: each block needs its own id in lowercase letters, digits and dashes"));
-                    }
-                    if !is_instance_id(&block.block) {
-                        out.push(format!("{at}: block is a block name such as lines or glow"));
-                    }
-                    if let Some(data) = block.data.as_deref().filter(|d| !sources.contains(d)) {
-                        out.push(format!("{at}: reads data '{data}', which the layer does not have"));
-                    }
-                    if let Some(on) = block.on.as_deref().filter(|on| !look.contains(on)) {
-                        out.push(format!("{at}: acts on '{on}', which is not one of its look blocks"));
-                    }
-                }
-            }
-            if recipe.controls.iter().any(|c| !c["id"].is_string() || !c["type"].is_string()) {
-                out.push(format!("{at}: every control needs an id and a type, as in layer.json"));
-            }
-            let mut legend = BTreeSet::new();
-            if recipe.legend.iter().any(|item| !legend.insert(item.id.as_str()) || item.label.trim().is_empty()) {
-                out.push(format!("{at}: every legend row needs its own id and a label"));
-            }
-        }
-        out
+        Vec::new()
     }
 
     /// Resolves a site-relative path, refusing anything that leaves the site folder.
@@ -688,43 +398,64 @@ impl Site {
             branding: m.branding.clone(),
             calibration: self.calibration.and_then(|c| c.table),
             data: self.data(),
-            feeds: m.feeds.clone(),
+            feeds: m.data.iter().filter_map(|(id, d)| d.feed.clone().map(|f| (id.clone(), f))).collect(),
             tv: m.tv.clone(),
             display: m.display.clone(),
             palette: m.palette.clone(),
-            mesh: m.scene.mesh.clone().map(|mesh| MeshInfo { mesh, extrude: m.scene.buildings.as_ref().is_none_or(|b| b.extrude) }),
+            mesh: m.scene.mesh.clone().map(|mesh| MeshInfo { mesh, extrude: m.scene.buildings.extrude }),
             attributions: attributions(&data_sources(self)),
         }
     }
 
-    /// The datasets layers may read: the scene's vector sources plus the manifest's `data`.
+    /// The datasets layers may read: the library's files, the wind's context, and known data by its kind.
     pub fn data(&self) -> BTreeMap<String, String> {
         let m = &self.manifest;
         let mut data = BTreeMap::new();
-        if let Some(b) = &m.scene.buildings {
-            data.insert("buildings".to_string(), b.path.clone());
-        }
-        if let Some(t) = &m.scene.trees {
-            data.insert("trees".to_string(), t.path.clone());
-        }
-        if let Some(t) = &m.scene.terrain {
-            data.insert("terrain".to_string(), t.path.clone());
-        }
-        if let Some(w) = &m.scene.water {
-            data.insert("water".to_string(), w.path.clone());
-        }
         if let Some(c) = &m.scene.context {
             data.insert("context".to_string(), c.path.clone());
         }
-        data.extend(m.data.clone());
+        data.extend(
+            m.data
+                .iter()
+                .filter_map(|(id, d)| (d.source == model::DataSource::File).then(|| d.path.clone().map(|p| (id.clone(), p))).flatten()),
+        );
+        // Known data is also found by its kind, whatever its id: the version in use.
+        for kind in model::KnownKind::ALL {
+            if let Some(path) = self.known_path(kind) {
+                data.insert(kind.id().to_string(), path.to_string());
+            }
+        }
         data
     }
 
-    /// Rewrites the `layers` list of `site.json` and leaves every other key as it was written.
-    /// The file is replaced in one step, so a crash cannot leave half a manifest behind.
-    pub fn save_layers(&self, layers: &[LayerRef]) -> Result<(), SiteError> {
-        let layers = serde_json::to_value(layers).map_err(|e| self.parse_error(e))?;
-        self.save_key("layers", Some(layers))
+    /// The keys of site.json that hold the table's things (`SCENE_KEYS`), as `manifest` has them.
+    pub fn model_keys(manifest: &SiteManifest) -> Result<Vec<(&'static str, Option<serde_json::Value>)>, String> {
+        let value = serde_json::to_value(manifest).map_err(|e| e.to_string())?;
+        Ok(SCENE_KEYS
+            .iter()
+            .map(|key| {
+                let v = value.get(*key).cloned().filter(|v| !v.is_null() && v != &serde_json::json!({}) && v != &serde_json::json!([]));
+                (*key, v)
+            })
+            .collect())
+    }
+
+    /// The keys of `model_keys` whose value differs between `before` and `after`: what an edit
+    /// changed, so a save never writes back a key it did not touch.
+    pub fn changed_keys(before: &SiteManifest, after: &SiteManifest) -> Result<Vec<(&'static str, Option<serde_json::Value>)>, String> {
+        let old = Self::model_keys(before)?;
+        Ok(Self::model_keys(after)?.into_iter().zip(old).filter(|(new, old)| new.1 != old.1).map(|(new, _)| new).collect())
+    }
+
+    /// The library (`data`) as site.json has it now, with its web feeds replaced by `feeds` (#820).
+    pub fn data_with_feeds(&self, feeds: &BTreeMap<String, Feed>) -> Result<Option<serde_json::Value>, SiteError> {
+        let manifest: SiteManifest = serde_json::from_value(self.read_document()?).map_err(|e| self.parse_error(e))?;
+        let mut data = manifest.data;
+        data.retain(|_, d| d.source != model::DataSource::Feed);
+        for (name, feed) in feeds {
+            data.insert(name.clone(), model::Data { feed: Some(feed.clone()), ..model::Data::empty(model::DataSource::Feed) });
+        }
+        (!data.is_empty()).then(|| serde_json::to_value(&data)).transpose().map_err(|e| self.parse_error(e))
     }
 
     /// Rewrites the `tv` settings of `site.json` (theme, rail style, About page…) and leaves every
@@ -737,12 +468,6 @@ impl Site {
     /// `null` removes them.
     pub fn save_display(&self, display: serde_json::Value) -> Result<(), SiteError> {
         self.save_key("display", (!display.is_null()).then_some(display))
-    }
-
-    /// Saves the custom layers under `custom` (none removes the key), leaving everything else as written.
-    pub fn save_custom(&self, custom: &BTreeMap<String, CustomLayer>) -> Result<(), SiteError> {
-        let value = (!custom.is_empty()).then(|| serde_json::to_value(custom)).transpose().map_err(|e| self.parse_error(e))?;
-        self.save_key("custom", value)
     }
 
     /// Saves the table's palette (none removes it), leaving everything else as written.
@@ -778,12 +503,6 @@ impl Site {
         }
         self.save_key("data", (!data.is_empty()).then(|| serde_json::Value::Object(data)))?;
         Ok(true)
-    }
-
-    /// The custom layers as site.json now has them on disk.
-    pub fn saved_custom(&self) -> Result<BTreeMap<String, CustomLayer>, SiteError> {
-        let value = self.read_document()?;
-        serde_json::from_value(value.get("custom").cloned().unwrap_or_else(|| serde_json::json!({}))).map_err(|e| self.parse_error(e))
     }
 
     fn parse_error(&self, e: serde_json::Error) -> SiteError {
@@ -884,10 +603,7 @@ impl Site {
             m.scene.cell_m
         };
         let moved = moved || cell_m != m.scene.cell_m;
-        let raw_terrain = m.scene.terrain.as_ref().is_some_and(|t| {
-            let path = t.path.to_ascii_lowercase();
-            !(path.ends_with(".tif") || path.ends_with(".tiff"))
-        });
+        let raw_terrain = self.known_path(model::KnownKind::Terrain).is_some_and(|path| !is_geotiff(path));
         if moved && raw_terrain {
             return Err(invalid(
                 "the ground of this table is a height grid made for its current place and size, so the table cannot move; bring in the ground as a GeoTIFF first",
@@ -899,7 +615,7 @@ impl Site {
         let parse = |message: String| SiteError::Parse { path: path.clone(), message };
         let text = std::fs::read_to_string(&path).map_err(io)?;
         let mut value: serde_json::Value = serde_json::from_str(&text).map_err(|e| parse(e.to_string()))?;
-        migrate::upgrade(&mut value).map_err(parse)?;
+        convert::check_format(&value).map_err(parse)?;
         if let Some(name) = name {
             value["name"] = name.into();
         }
@@ -955,7 +671,7 @@ pub fn site_schema() -> serde_json::Value {
 }
 
 /// A season `MM-DD/MM-DD` with real months and days (#826).
-fn season_ok(season: &str) -> bool {
+pub(crate) fn season_ok(season: &str) -> bool {
     let day = |md: &str| -> bool {
         let Some((m, d)) = md.split_once('-') else { return false };
         let (Ok(m), Ok(d)) = (m.parse::<u32>(), d.parse::<u32>()) else { return false };
@@ -972,21 +688,8 @@ mod tests {
         Site::load(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sites/sample")).unwrap()
     }
 
-    fn layer(name: &str, id: &str) -> LayerRef {
-        LayerRef {
-            r#use: name.into(),
-            id: id.into(),
-            active: true,
-            params: Default::default(),
-            button: Default::default(),
-            hide: Vec::new(),
-            items: Vec::new(),
-            steps: None,
-        }
-    }
-
-    fn item(name: &str, id: &str) -> LayerItem {
-        LayerItem { r#use: name.into(), id: id.into(), active: true, params: Default::default(), hide: Vec::new(), stack: None }
+    fn package(name: &str) -> model::Layer {
+        model::Layer { package: Some(name.into()), ..Default::default() }
     }
 
     fn problems_with(site: &Site, needle: &str) -> bool {
@@ -1002,111 +705,97 @@ mod tests {
     }
 
     #[test]
-    fn every_layer_and_item_has_its_own_id() {
-        let mut site = sample();
-        site.manifest.layers = vec![layer("cars", "cars"), layer("cars", "cars")];
-        assert!(problems_with(&site, "names two entries"), "{:?}", site.problems());
-        site.manifest.layers = vec![layer("cars", "cars"), layer("cars", "rush-hour")];
-        assert!(site.problems().is_empty(), "{:?}", site.problems());
-        site.manifest.layers = vec![layer("cars", "Rush Hour")];
-        assert!(problems_with(&site, "lowercase"));
-        // An item shares the id space with the layers.
-        let mut sun = layer("sunlight", "sun");
-        sun.items = vec![item("transit", "cars")];
-        site.manifest.layers = vec![layer("cars", "cars"), sun];
-        assert!(problems_with(&site, "'cars' names two entries"), "{:?}", site.problems());
-        site.manifest.layers[1].items[0].id = "sun-transit".into();
-        assert!(site.problems().is_empty(), "{:?}", site.problems());
-        // The id a format 2 entry had without one.
-        assert_eq!(LayerRef::default_id("./layers/artwork"), "artwork");
-        assert_eq!(LayerRef::default_id("custom:heat-walk"), "heat-walk");
+    fn an_older_format_is_refused_and_names_the_converter() {
+        let dir = std::env::temp_dir().join(format!("mrs-site-format-3-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("site.json"), r#"{ "format": 3, "id": "t", "name": "T" }"#).unwrap();
+        let refused = Site::load(&dir).unwrap_err().to_string();
+        assert!(refused.contains("mrstudio convert"), "{refused}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn a_sequence_shows_layers_of_the_scene_or_its_own_items() {
+    fn layers_and_groups_have_ids_of_their_own_and_refer_to_what_exists() {
         let mut site = sample();
-        let step = |layer: &str| SequenceStep {
-            layer: layer.into(),
-            params: Default::default(),
-            duration_s: Some(8.0),
-            transition: Some(StepTransition::Fade),
-            transition_s: None,
-            next: None,
-            title: None,
-            description: None,
-            source: None,
-            notes: None,
+        let m = &mut site.manifest;
+        m.layers.insert("Rush Hour".into(), package("cars"));
+        assert!(problems_with(&site, "layer 'Rush Hour': an id is lowercase"), "{:?}", site.problems());
+        site.manifest.layers.remove("Rush Hour");
+        site.manifest.top.push(model::TopItem::new("nowhere"));
+        assert!(problems_with(&site, "top: 'nowhere' is neither"), "{:?}", site.problems());
+        site.manifest.top.pop();
+        site.manifest.top.push(site.manifest.top[0].clone());
+        assert!(problems_with(&site, "in the controller's list twice"));
+        site.manifest.top.pop();
+        let mut tagged = site.manifest.top[0].clone();
+        tagged.labels = vec!["Nowhere".into()];
+        site.manifest.top[0] = tagged;
+        assert!(problems_with(&site, "the label 'Nowhere', which is not in labels"));
+    }
+
+    #[test]
+    fn groups_hold_what_their_kind_allows() {
+        use model::{Group, GroupKind, Member};
+        let mut site = sample();
+        let group = |kind, members: &[&str]| Group {
+            kind,
+            members: members.iter().map(|m| Member::new(*m)).collect(),
+            settings: Default::default(),
+            card: Default::default(),
         };
-        let mut tour = layer("slideshow", "tour");
-        tour.items = vec![item("trees", "tour-trees")];
-        tour.steps = Some(Steps { sequence: vec![step("sun"), step("tour-trees")], ..Default::default() });
-        site.manifest.layers = vec![layer("sunlight", "sun"), tour.clone()];
+        site.manifest.layers.insert("sun".into(), package("sunlight"));
+        site.manifest.layers.insert("shade-trees".into(), package("trees"));
+        site.manifest.groups.insert("sun-set".into(), group(GroupKind::Set, &["sun", "shade-trees"]));
+        site.manifest.groups.insert("tour".into(), group(GroupKind::Slideshow, &["sun-set", "sun"]));
+        site.manifest.top.push(model::TopItem::new("tour"));
         assert!(site.problems().is_empty(), "{:?}", site.problems());
 
-        tour.steps.as_mut().unwrap().sequence.push(step("nowhere"));
-        tour.steps.as_mut().unwrap().sequence.push(step("tour"));
-        tour.steps.as_mut().unwrap().sequence[0].duration_s = Some(0.0);
-        site.manifest.layers = vec![layer("sunlight", "sun"), tour.clone()];
-        assert!(problems_with(&site, "step 3: shows 'nowhere'"), "{:?}", site.problems());
-        assert!(problems_with(&site, "step 4: a sequence cannot show itself"));
-        assert!(problems_with(&site, "step 1: duration_s"));
-
-        // Another layer's item is not this sequence's to show, and sequences do not nest.
-        let mut sun = layer("sunlight", "sun");
-        sun.items = vec![item("transit", "sun-transit")];
-        let mut other = layer("slideshow", "other");
-        other.steps = Some(Steps { sequence: vec![step("sun-transit"), step("tour")], ..Default::default() });
-        tour.steps = Some(Steps { sequence: vec![step("sun")], ..Default::default() });
-        site.manifest.layers = vec![sun, tour, other];
-        assert!(problems_with(&site, "shows 'sun-transit', which is neither"), "{:?}", site.problems());
-        assert!(problems_with(&site, "'tour' is a sequence too"));
+        site.manifest.groups.insert("peek".into(), group(GroupKind::Reveal, &["sun", "shade-trees", "sun"]));
+        assert!(problems_with(&site, "a reveal holds one or two members"));
+        site.manifest.groups.insert("peek".into(), group(GroupKind::Set, &["sun", "tour"]));
+        assert!(problems_with(&site, "a set holds layers only"));
+        site.manifest.groups.insert("peek".into(), group(GroupKind::Slideshow, &["tour", "sun"]));
+        assert!(problems_with(&site, "a slideshow cannot hold another slideshow"));
+        site.manifest.groups.insert("peek".into(), group(GroupKind::Reveal, &["peek"]));
+        assert!(problems_with(&site, "group 'peek': contains itself"), "{:?}", site.problems());
+        site.manifest.groups.remove("peek");
+        site.manifest.base.push(Member::new("tour"));
+        assert!(problems_with(&site, "Base holds layers only"));
     }
 
     #[test]
-    fn a_custom_layer_is_a_checked_recipe() {
+    fn a_layer_drawn_by_blocks_is_checked() {
         let mut site = sample();
-        let recipe: CustomLayer = serde_json::from_value(serde_json::json!({
-            "name": "Heat walk", "icon": "route", "category": "analysis",
-            "data": [
-                { "id": "paths", "dataset": "walkways" },
-                { "id": "photo", "wms": { "url": "https://example.org/wms", "layers": "ortho" } }
-            ],
-            "look": [{ "id": "lines", "block": "lines", "data": "paths", "props": { "color": "#ff8800", "width": 3 } }],
+        let layer: model::Layer = serde_json::from_value(serde_json::json!({
+            "draws": ["walkways"],
+            "look": [{ "id": "lines", "block": "lines", "data": "walkways", "props": { "color": "#ff8800", "width": 3 } }],
             "motion": [{ "id": "glow", "block": "glow", "on": "lines" }],
-            "interaction": [{ "id": "tap", "block": "tap-info", "data": "paths" }],
+            "interaction": [{ "id": "tap", "block": "tap-info", "data": "walkways" }],
             "enter": "fade",
             "controls": [{ "id": "width", "type": "range", "label": "Width", "min": 1, "max": 8, "step": 1, "default": 3, "bind": "look.lines.width" }],
             "legend": [{ "id": "hot", "label": "Hot", "color": "#ff4400", "shape": "line" }],
-            "attract": { "effect": "particles" }
+            "card": { "name": "Heat walk", "icon": "route" }
         }))
         .unwrap();
-        site.manifest.custom.insert("heat-walk".into(), recipe.clone());
-        site.manifest.layers.push(layer("custom:heat-walk", "heat-walk"));
+        site.manifest.layers.insert("heat-walk".into(), layer.clone());
         assert!(site.problems().is_empty(), "{:?}", site.problems());
 
-        site.manifest.layers.push(layer("custom:nothing", "nothing"));
-        assert!(problems_with(&site, "uses the custom layer 'nothing'"));
-        site.manifest.layers.pop();
-
-        let mut bad = recipe;
-        bad.data[0].path = Some("../outside.geojson".into());
-        bad.data[1].wms.as_mut().unwrap().url = "ftp://x".into();
-        bad.motion[0].on = Some("paths".into());
+        let mut bad = layer;
+        bad.draws = vec!["nowhere".into()];
+        bad.motion[0].on = Some("walkways".into());
         bad.look[0].data = Some("nope".into());
-        site.manifest.custom.insert("heat-walk".into(), bad);
-        assert!(problems_with(&site, "data 'paths': give exactly one"), "{:?}", site.problems());
-        assert!(problems_with(&site, "a WMS needs"));
-        assert!(problems_with(&site, "acts on 'paths'"));
+        site.manifest.layers.insert("heat-walk".into(), bad);
+        assert!(problems_with(&site, "draws 'nowhere', which is not in the library"), "{:?}", site.problems());
+        assert!(problems_with(&site, "acts on 'walkways'"));
         assert!(problems_with(&site, "reads data 'nope'"));
     }
 
     #[test]
     fn buttons_and_ribbons_are_checked() {
         let mut site = sample();
-        site.manifest.layers[1].button.group = Some(" ".into());
-        assert!(problems_with(&site, "a button group"));
-        site.manifest.layers[1].button.group = Some("Simulations".into());
-        site.manifest.layers[1].button.order = Some(2.0);
+        site.manifest.labels.push(model::Label { name: " ".into(), side: None });
+        assert!(problems_with(&site, "a label is a name"));
+        site.manifest.labels.pop();
         assert!(site.problems().is_empty(), "{:?}", site.problems());
         let table: Table = serde_json::from_value(serde_json::json!({
             "width_cm": 100, "height_cm": 60, "front": "left", "ribbons": { "bottom": { "cm": 9 }, "top": "auto", "left": "off" }
@@ -1130,14 +819,14 @@ mod tests {
         let data = site.info().data;
         assert_eq!(data["buildings"], "data/buildings.geojson");
         assert_eq!(data["trees"], "data/trees.geojson");
-        assert_eq!(data["roads"], "data/roads.geojson");
-        site.manifest.data.insert("roads".into(), "../elsewhere.geojson".into());
-        assert!(site.problems().iter().any(|p| p.starts_with("data.roads")));
+        assert_eq!(data["streets"], "data/streets.geojson");
+        site.manifest.data.insert("streets".into(), model::Data::file("../elsewhere.geojson"));
+        assert!(site.problems().iter().any(|p| p.starts_with("data.streets")));
     }
 
     fn site(data: &str) -> Site {
         let text = format!(
-            r#"{{ "format": 3, "id": "t", "name": "T", "origin": {{ "lon": 12, "lat": 57 }},
+            r#"{{ "format": 4, "id": "t", "name": "T", "origin": {{ "lon": 12, "lat": 57 }},
                  "extent": {{ "width_m": 100, "height_m": 100 }}, "scene": {{ "cell_m": 1 }}, "data": {data} }}"#
         );
         // The crate's own folder stands in for a site folder: Cargo.toml exists in it.
@@ -1146,15 +835,22 @@ mod tests {
 
     #[test]
     fn datasets_are_named_files_inside_the_site() {
-        let good = site(r#"{ "walkways": "Cargo.toml" }"#);
+        let good = site(r#"{ "walkways": { "source": "file", "path": "Cargo.toml" } }"#);
         assert_eq!(good.problems(), Vec::<String>::new());
         assert_eq!(good.info().data["walkways"], "Cargo.toml");
 
-        let problems = site(r#"{ "walkways": "missing.geojson", "trips": "../outside.json", "Bad Name": "Cargo.toml" }"#).problems();
+        let file = |path: &str| format!(r#"{{ "source": "file", "path": "{path}" }}"#);
+        let problems = site(&format!(
+            r#"{{ "walkways": {}, "trips": {}, "Bad Name": {} }}"#,
+            file("missing.geojson"),
+            file("../outside.json"),
+            file("Cargo.toml")
+        ))
+        .problems();
         assert_eq!(problems.len(), 3, "{problems:?}");
         assert!(problems.iter().any(|p| p.contains("data.walkways") && p.contains("does not exist")));
         assert!(problems.iter().any(|p| p.contains("data.trips") && p.contains("inside the site folder")));
-        assert!(problems.iter().any(|p| p.contains("'Bad Name'")));
+        assert!(problems.iter().any(|p| p.contains("data.Bad Name")));
     }
 
     #[test]

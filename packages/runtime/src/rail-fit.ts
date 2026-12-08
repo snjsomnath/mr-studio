@@ -36,6 +36,9 @@ export function fitRail(rail: HTMLElement, cards: HTMLElement, side: 'left' | 'r
     const bottom = cards.clientHeight - parseFloat(getComputedStyle(cards).paddingBottom || '0');
     const shown = (b: HTMLElement) => b.getBoundingClientRect().bottom - top <= bottom + 1;
     const fits = buttons.filter(shown).length;
+    // No real controller shows none of its buttons: a frame squeezed out of sight (the editor
+    // showing the map only, in the Mac app) measured 0 and warned of a problem that is not there.
+    if (fits === 0 && buttons.length > 0) return;
     const hidden = buttons.filter((b) => !shown(b)).map((b) => b.querySelector('.layer-button-name')?.textContent?.trim() ?? '');
     rail.dataset.buttons = String(buttons.length);
     rail.dataset.fits = String(fits);

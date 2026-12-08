@@ -174,12 +174,6 @@ export interface MapHandle {
   /** Moving lines drawn on the graphics card: see `StrokeOverlay`. */
   addStrokes(id: string, style?: { opacity?: number }): StrokeOverlay;
   /**
-   * An element covering the table, above everything the scene draws, for decorations a layer draws itself
-   * (a sun path, a compass). It ignores pointer input and is removed with the layer.
-   * The table's up direction is `site.extent.rotation_deg`.
-   */
-  addElement(): HTMLElement;
-  /**
    * A drawing in table metres at the layer's place in the scene, for what a layer draws itself: base maps,
    * media, glows that change only with the controls. Each `commit` sends the whole picture to the graphics
    * card, so draw anything that moves every frame with `addSprites` instead (#609).
@@ -187,7 +181,7 @@ export interface MapHandle {
   addDrawing(id: string, options?: { opacity?: number; /** Canvas width in pixels. Default 2048. */ resolution?: number }): DrawingOverlay;
   /**
    * A canvas above the scene, in CSS pixels, with a projection from WGS84. With `top` it stays
-   * above the other canvases, the layer's own items included, as the Magnifier's glass must (#554).
+   * above the other canvases, the members of the reveal it draws included, as the Magnifier's glass must (#554).
    */
   addCanvas(id: string, style?: { opacity?: number; top?: boolean }): CanvasOverlay;
   /**
@@ -368,20 +362,27 @@ export interface TableContext<P = Params> extends ContextBase<P> {
   publish(values: Record<string, unknown>): void;
   /** Sub-steps: parts of the layer that Next reveals one at a time, such as the categories of a map. */
   readonly steps: LayerSteps;
+  /**
+   * What the layer plays (its Sound tab), as it is now; absent when it plays nothing. The table
+   * plays a file itself; a layer with a built-in sound (`{ play: { builtin } }`, such as the
+   * isovist's soundscape) plays that itself, at this volume.
+   */
+  readonly sound: import('./sound.ts').LayerSound | undefined;
   /** The legend on the controller's stage, when it changes as the layer runs. */
   readonly legend: LayerLegend;
   /**
-   * For a layer whose layer.json says `reveals: true` (the Magnifier, the Reveal line): where its
-   * items show on the table. The runtime clips everything the items draw to the shape. Other
-   * layers' calls do nothing.
+   * For a layer whose layer.json says `reveals: true` (the Magnifier, the Reveal line), drawing a
+   * reveal: where the reveal's members show on the table. The runtime clips everything they draw
+   * to the shape. Other layers' calls do nothing.
    */
   readonly reveal: LayerReveal;
   /**
-   * The layers inside this one (#453), in site.json order, as they are now: read it when you
-   * need it (it is live). A layer that draws something an item may also draw, such as Wind's
-   * faint tree crowns under a Trees item, can leave its own out while that item is on (#623).
+   * The layers shown with this one, as they are now (it is live): the other members of a set
+   * whose main layer this is, or the members of a reveal this layer draws. A layer that draws
+   * something a member may also draw, such as Wind's faint tree crowns under Trees, can leave its
+   * own out while that member is on (#623).
    */
-  readonly items: readonly LayerItem[];
+  readonly members: readonly LayerMember[];
   /** Runs every animation frame while the layer is active. `dt` is seconds since the last call. */
   onFrame(callback: (dt: number) => void): void;
   /** Registers cleanup to run when the layer is turned off. */
@@ -420,10 +421,10 @@ export interface TableHandlers {
  * and inside a slideshow moves on to the next slide after the last one (or stops there,
  * as the slide's Next behaviour says).
  */
-/** A layer inside another one (#453): its instance id, the layer it uses and whether it is on. */
-export interface LayerItem {
+/** A layer shown with another one (`ctx.members`): its id, its package and whether it is on. */
+export interface LayerMember {
   readonly id: string;
-  /** The layer it is an instance of, such as `trees` or `custom:aerial-1960`. */
+  /** Its package, such as `trees`, or its catalogue source when blocks draw it (`blocks:aerial-1960`). */
   readonly use: string;
   readonly active: boolean;
 }
@@ -507,6 +508,12 @@ export interface LayerModule<P = Params> {
    * connection (#42). Errors are ignored: the layer shows its own when it is turned on.
    */
   prefetch?(site: SiteInfo, params: P): Promise<void> | void;
+  /**
+   * How loud the layer's sound plays for its values, 0 to 1, when its Sound tab says
+   * `when: "value"` (the wind's speed, the rain). The table plays the sound itself; this only
+   * says how loud. Without it, full volume.
+   */
+  loudness?(params: P): number;
 }
 
 /** Declares a layer. The default export of every layer package. */

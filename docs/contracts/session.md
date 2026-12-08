@@ -138,8 +138,14 @@ interface SessionState {
   protocol: 1;
   session: { id: string; code: string; port: number; join_url: string | null };
   site: SiteInfo;                          // id, name, origin, extent, grid, timezone, table, data, tv
-  scene: string[];                         // layer instance ids in draw order, bottom first
-  layers: Record<string, LayerState>;      // by instance id (the layer id unless site.json names the entry)
+  scene: string[];                         // layer ids in draw order, bottom first: Base, At rest, then the controller's list with each group's members (a reveal's drawing over them)
+  layers: Record<string, LayerState>;      // the layers that play, by id
+  groups: Record<string, GroupState>;      // the groups (sets, reveals, slideshows), by id
+  top: TopItem[];                          // the controller's list, in rail order (site.json's top)
+  base: Member[];                          // Base: always under everything
+  at_rest: Member[];                       // At rest: plays while the table is idle, steps aside when anything opens
+  labels: Label[];                         // the labels that put the controller's buttons on rails
+  library: { data: Record<string, Data>; layers: Record<string, Layer>; groups: Record<string, Group> };  // everything site.json holds, placed or not: what the editor edits
   participants: Participant[];
 }
 interface Participant {
@@ -152,30 +158,51 @@ interface Participant {
   name: string | null;  // the visitor's own name, at most 32 characters; null shows the fun name
 }
 interface LayerState {
-  layer: string;                           // the layer package this instance runs
+  layer: string;                           // the layer package this layer runs
   active: boolean;
-  intensity: number;                       // 0..2, how strongly the layer is drawn on the table; 1 is as designed
+  intensity: number;                       // 0..2, how strongly the layer is drawn on the table; 1 is as designed. The table multiplies it by place.opacity
   params: Record<string, unknown>;         // validated against the layer's controls
   shared: Record<string, unknown>;         // published by the table surface
-  button: { name?: string; description?: string; icon?: string; side?: 'left' | 'right' };  // the site's own words for the layer on the controller; empty fields fall back to layer.json
-  parent?: string;                         // for an item: the layer it belongs to
-  steps?: Steps;                           // how Next moves through it, and a sequence's steps, as site.json has them
-  step?: StepState;                        // where Next is, while the layer is on (see below)
-  shown_by?: string;                       // for the layer a sequence is showing as its current step: that sequence
+  button: { name?: string; description?: string; icon?: string; side?: 'left' | 'right' };  // from its card and its place in the controller's list
+  by?: string;                             // the group showing it now (a set, a reveal or a slideshow); absent while it shows on its own
+  place?: Place;                           // the settings of the place it shows in now: opacity, volume, the table time
+  rest?: 'base' | 'at_rest';               // where it sits at rest; it has no button there
+  top?: true;                              // it is in the controller's list
+  shape_of?: string;                       // the drawing of a reveal (its lens or line): that reveal's id
+  covers_map?: true;                       // it covers the whole table: Base hides under it
+  step?: StepState;                        // where Next is in the layer's own steps (a masterplan's phases), while it is on
+  sound?: LayerSound;                      // what it plays (see site.md, Sound)
 }
 interface StepState {
-  index: number;                           // a sequence: its current step. Any other layer: how many sub-steps are revealed, 0..count
+  index: number;                           // how many of its own steps are out, 0..count
   count: number;
-  sub?: { index: number; count: number };  // a sequence: the shown layer's sub-steps
-  playing: boolean;                        // moving on by itself (timed mode)
-  title?: string; description?: string; source?: string;  // a sequence's current step, for the controller's info strip
-  titles?: string[];                       // what each sub-step is called
+  playing: boolean;                        // played one after another by themselves
+  titles?: string[];                       // what each step is called
+}
+interface GroupState {
+  kind: 'set' | 'reveal' | 'slideshow';
+  active: boolean;
+  members: string[];                       // layer or group ids, in order
+  places: Place[];                         // each member's place settings, in the same order
+  settings?: Record<string, unknown>;      // as site.json has them: advance, loop, transition, shape, top...
+  button: LayerButton;                     // from its card and its place in the controller's list
+  notes?: string;                          // the guide's notes (#98)
+  by?: string;                             // the slideshow showing it, for a group inside one
+  top?: true;
+  step?: { index: number; count: number; own?: { index: number; count: number }; playing: boolean; titles?: string[] };  // a slideshow: which member shows, and how far Next is in that member's own steps
+  on?: Record<string, boolean>;            // a set's supporting members switched on or off live
 }
 ```
 
-**Steps.** A sequence (the slideshow) has `step` from the moment it turns on, at step 0. The host shows the current step's layer: it turns that layer on with the step's params (its own params come back when the step ends) and sets its `shown_by`; the layer shown before goes off. Turning the sequence off turns off the layer it shows. Opening a shown layer with `layer.activate` (its own button) takes it out of the sequence, so it stays on when the sequence closes. A sequence's own items come on only as its steps show them.
+**Groups play.** The host plays site.json's groups as they are (docs/authoring-model.md):
 
-A layer that reveals its parts one at a time reports how many with `layer.substeps` when it starts (`ctx.steps.define` in the SDK); its `step` then counts them, and a sequence showing it mirrors them in `step.sub`. Next on a sequence reveals the shown layer's next sub-step first; after the last one it moves on to the next step, or stays when the step's `next` (or the sequence's `reveal`) is `"stop"`. `"skip"` always moves on. `"previous"` goes to the start of the previous step. In timed mode the host moves on after each step's `duration_s` (default 8 s), playing sub-steps 1.4 s apart first. `loop` (default true) goes back to the first step after the last; without it a playing sequence stops at the end.
+- **A set** shows its first member (the main layer) with the others under it, each at its place's `opacity` and starting `on` unless its place says `on: false`. `group.switch { group, ref, on }` turns a supporting member on or off live; a phone may do it only for a member whose place is `switchable`.
+- **A reveal** shows its members, and its drawing (a layer whose id is the reveal's id, with `shape_of` set) as the lens or line. `settings.top` names the surface, the member shown outside the shape; the other shows through it. A member whose place is `on: false` is left out. `group.set { group, settings }` moves the shape live.
+- **A slideshow** has `step` from the moment it opens, at the first member that is on. The host shows that member with its place's settings (and sets the table time when the place has `time`); the member shown before goes off. Next (`group.step { group, to: "next" }`) plays the shown layer's own steps first; after the last one it moves on, or stays when the place's `then` (or the slideshow's) is `"stop"`. Members whose place is off are passed over. `"previous"` goes to the start of the previous member. With `advance: "timer"` (or `group.play`), the host moves on after each place's `seconds` (default 8 s), playing own steps 1.4 s apart first. `loop` (default true) goes back to the first member after the last.
+
+Opening a member with its own button (`layer.activate` or `group.activate`) takes it out of the group, so it stays on when the group closes. Turning a group off turns off what it shows.
+
+A layer that reveals its parts one at a time reports how many with `layer.steps` when it starts (`ctx.steps.define` in the SDK); its `step` then counts them, and a slideshow showing it mirrors them in `step.own`.
 
 `session.join_url` is the address the TV's QR code carries, `http://<address>:<port>/phone?c=<code>`.
 The host works the address out from the interface it listens on. It is `null` when the host listens on the loopback interface only, and it can be set outright (`SessionOptions::public_url`, `mrstudio dev --public-url`) when phones reach the studio through something else, such as the web dev server or a relay.
@@ -192,11 +219,14 @@ Reads a raster dataset of the site (`data` in site.json: a GeoTIFF, or a folder 
 ## A table's media
 
 ```
+GET /api/analyses
 GET /api/media
 GET /api/wms/layers?url=<address>[&service=wms|arcgis][&source=<id>]
 ```
 
-`/api/media` lists everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing? }] }`: the scene's `buildings`, `terrain` and `trees`, every dataset of `data` (by `name`), then the pictures and video under `data/media/`, the sounds under `data/sounds/` and the 3D model (by `path` only). `kind` is `map` (GeoJSON), `table` (CSV), `raster` (GeoTIFF or a folder of them), `drawing` (SVG), `picture`, `video`, `sound`, `model` or `data` (anything else, such as trips). `missing` is true for a file `site.json` names that is not in the folder. The editor's Media tab shows the list, and every setting with `media` in its control (layer.md) picks from it. Online sources are `GET /api/sources`.
+`/api/analyses` lists every analysis the app runs (`crates/mrs-site/analyses.json`) and whether the open table has the known data it needs (docs/authoring-model.md): `{ analyses: [{ kind, name, question, needs, uses, kernel?, ready, unmet: [{ known, column?, words, fixes }] }] }`. `needs` maps each kind of known data to the columns it must have (`{ "buildings": ["height"] }`); `uses` is the known data it reads when there is some. An unmet need names its kind, the missing column when the data itself is there (heights), the words the editor shows ("Needs building heights") and the ways to meet it. A 3D model of the site gives the buildings their heights. The New layer gallery greys out an analysis that is not ready.
+
+`/api/media` lists everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing?, known?, variant?, in_use?, local? }] }`: the known data first, by kind, the version in use before its others (`known`, `variant`, `in_use`), then every other dataset of `data` (by `name`; `local` when it stays on this computer) and the wind's `context`, then the pictures and video under `data/media/`, the sounds under `data/sounds/` and the 3D model (by `path` only). `kind` is `map` (GeoJSON), `table` (CSV), `raster` (GeoTIFF or a folder of them), `drawing` (SVG), `picture`, `video`, `sound`, `model` or `data` (anything else, such as trips). `missing` is true for a file `site.json` names that is not in the folder. The editor's Media tab shows the list, and every setting with `media` in its control (layer.md) picks from it. Online sources are `GET /api/sources`.
 
 ```
 GET /api/starter?features=table,tiles,buildings,streets,projection,glance&apps=qgis,illustrator,photoshop,powerpoint&canvas=table&ppc=20&as=json|zip
@@ -211,23 +241,26 @@ GET /api/starter?features=table,tiles,buildings,streets,projection,glance&apps=q
 Two HTTP endpoints take a file as the request body (any content type), with its name in an `X-Filename` header. Only this computer may call them: the host listens on the network while presenting, and a request from another address gets 403.
 
 ```
-POST /api/data/inspect?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer=<name>]   reads and checks, writes nothing
-POST /api/data/import?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer=<name>]    the same, then saves, re-bakes and sends `site.changed`
+POST /api/data/inspect?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer=<name>][&variant=<name>]   reads and checks, writes nothing
+POST /api/data/import?target=<target>[&crop=1][&swap=1][&crs=EPSG:<code>][&layer=<name>][&variant=<name>]    the same, then saves, re-bakes and sends `site.changed`
 ```
 
 | `target` | Accepts | Saved as | `site.json` |
 | --- | --- | --- | --- |
-| `buildings` | GeoJSON polygons | `data/buildings.geojson` | `scene.buildings` (`height_property` set to what was found) |
-| `trees` | GeoJSON points, or CSV with position columns | `data/trees.geojson` | `scene.trees` |
-| `walkways` | GeoJSON lines | `data/walkways.geojson` | `data.walkways` |
+| `buildings` | GeoJSON polygons | `data/buildings.geojson` | known `buildings` in `data` (`height.column` set to what was found) |
+| `trees` | GeoJSON points, or CSV with position columns | `data/trees.geojson` | known `trees` (`height.column` as for buildings) |
+| `water` | GeoJSON areas | `data/water.geojson` | known `water` |
+| `context` | GeoJSON footprints around the table | `data/context.geojson` | `scene.context` |
+| `streets` | GeoJSON lines | `data/streets.geojson` | known `streets` |
+| `walkways` | GeoJSON lines | `data/walkways.geojson` | known `walkways` |
 | `trips` | The mobility layer's `trips.json` | `data/trips.json` | `data.trips` |
-| `terrain` | A GeoTIFF of ground heights | `data/terrain.tif` | `scene.terrain` (`crs` only when the file does not name it) |
+| `terrain` | A GeoTIFF of ground heights | `data/terrain.tif` | known `terrain` (`crs` only when the file does not name it) |
 | `data:<name>` | GeoJSON, or CSV with position columns | `data/<name>.geojson` | `data.<name>` |
-| `data:<name>` | A GeoTIFF of values (#601): soil depth, rock surface, noise | `data/<name>.tif` | `data.<name>`, drawn by a custom layer's `raster` look |
+| `data:<name>` | A GeoTIFF of values (#601): soil depth, rock surface, noise | `data/<name>.tif` | `data.<name>`, drawn by a blocks layer's `raster` look |
 | `data:<name>` | An SVG plan drawing (#193) | `data/<name>.svg` | `data.<name>` |
 | `data:<name>` | A video: MP4, QuickTime or WebM (#194) | `data/<name>.mp4`, `.mov` or `.webm` | `data.<name>` |
 
-Settings already in `scene.buildings` or `scene.trees` are kept. Coordinates that are not WGS84 are recognised when the file names its system or when SWEREF99 TM, a SWEREF99 local zone or the site's UTM zone puts them on the table, and are converted. Buildings with only `building:levels` (or `levels`, `floors`, `våningar`) get a height of 3 m a storey. A terrain GeoTIFF that only cites its grid is tried as SWEREF99 TM, the local zones, the site's UTM zone and WGS84, and the first that covers the table is kept and written as `crs`; `crs=EPSG:<code>` names it outright. Its report says how much of the table it covers and the range of ground heights. A zip of Shapefiles (with their `.dbf`, `.prj` and `.cpg`), a GeoPackage, or a zip holding either or GeoTIFFs (#600) may hold many layers: the report lists them in `layers` (`name`, `count`, `on_table`, `shape`, `chosen`), and `layer=<name>` takes one; without it, the layer of the target's shape with the most on the table is taken. `crop=1` leaves out what lies more than a tenth of the table's size outside it; `swap=1` reads the first coordinate as latitude.
+Bringing data in fills the library and never makes a layer (#1027); New layer makes one from it. Known data (buildings, trees, water, streets, walkways, terrain) goes to the dataset in use for its kind (site.md, "Known data"), keeping what that entry already says (a name, a credit, one height for all); it re-runs the analyses that read it once it is saved, and the report names them in `reruns` (`["Sunlight", "Wind"]`, from `crates/mrs-site/analyses.json`). `variant=2035` brings it in as another version beside the one in use, which stays in use: the dataset `<kind>-<variant>` (`buildings-2035`, saved as `data/buildings-2035.geojson`) with `variant` set; the site's `known` switches between them. Only known data has versions (`variant.refused`). Coordinates that are not WGS84 are recognised when the file names its system or when SWEREF99 TM, a SWEREF99 local zone or the site's UTM zone puts them on the table, and are converted. Buildings with only `building:levels` (or `levels`, `floors`, `våningar`) get a height of 3 m a storey. A terrain GeoTIFF that only cites its grid is tried as SWEREF99 TM, the local zones, the site's UTM zone and WGS84, and the first that covers the table is kept and written as `crs`; `crs=EPSG:<code>` names it outright. Its report says how much of the table it covers and the range of ground heights. A zip of Shapefiles (with their `.dbf`, `.prj` and `.cpg`), a GeoPackage, or a zip holding either or GeoTIFFs (#600) may hold many layers: the report lists them in `layers` (`name`, `count`, `on_table`, `shape`, `chosen`), and `layer=<name>` takes one; without it, the layer of the target's shape with the most on the table is taken. `crop=1` leaves out what lies more than a tenth of the table's size outside it; `swap=1` reads the first coordinate as latitude.
 
 An SVG (by its `.svg` name or its first element) is read as a plan drawing in `crates/mrs-site/src/plan.rs`: it covers the table's frame, its top-level groups (or the groups inside a single wrapping group) are its phases, and it is made safe to show, with scripts, embedded pages, event handlers and links to other files taken out. Each phase group is marked `data-mrs-phase` (from 0) and `data-mrs-name`. The summary names the phases; `plan.shape` warns when the drawing is another shape than the table, `plan.cleaned` lists what was taken out, and the Masterplan layer (`packages/layers/plan`) shows it.
 
@@ -244,7 +277,7 @@ interface ImportReport {
   inside: number;            // on the table
   outside: number;
   crs?: { code: string; guessed: boolean };   // 'EPSG:3006', guessed when the file did not say
-  height_property?: string;  // buildings and trees
+  height_property?: string;  // buildings and trees: the column with heights, written as `height.column`
   issues: { code: string; severity: 'blocker' | 'warning' | 'note'; message: string; fix?: 'crop' | 'swap' }[];   // a terrain with code 'coords.unknown' needs `crs`
   preview?: GeoJSON.FeatureCollection;        // what was read, WGS84, in file order, at most 5000 features, on and off the table (before any crop), also on an 'extent.outside_all' refusal; not for trips or terrain
   path?: string;             // after an import: where it was saved
@@ -272,15 +305,15 @@ Add `source=osm` and send an empty body: the host asks OpenStreetMap (Overpass) 
 | `buildings` | `building` ways and multipolygon relations; `height` or `building:levels` give the height |
 | `trees` | `natural=tree` points |
 | `walkways` | `highway` footway, path, pedestrian, steps, cycleway, track, living street, residential, service, unclassified |
-| `data:roads` | `highway` streets, motorway to service, with `kind: 'street'` for the cars layer |
+| `streets` | `highway` streets, motorway to service, with `kind: 'street'` for the cars layer |
 
 #### Everything at once (#310)
 
 ```
-POST /api/data/osm?targets=buildings,trees,walkways,data:roads[&wait=15]   asks once, writes nothing
+POST /api/data/osm?targets=buildings,trees,streets,walkways[&wait=15]   asks once, writes nothing
 ```
 
-One Overpass query for every target (the same mirrors and retries), split into one GeoJSON per dataset by tag and kept for 15 minutes, so the `source=osm` import of each that follows asks OpenStreetMap nothing more. The answer is `{ datasets: [{ dataset, ok: true, count } | { dataset, ok: false, report }] }` in the order asked; `dataset` is the name layers know (`roads` for `data:roads`) and `report` is the refusal above (`osm.offline`, `osm.empty`, `osm.unavailable`). The wizard's **Fetch everything from open data** (`packages/runtime/src/editor/fetch-all.ts`) calls it, then imports each dataset in turn and the ground with `source=elevation`, holding the editor's reload until the last one is in.
+One Overpass query for every target (the same mirrors and retries), split into one GeoJSON per dataset by tag and kept for 15 minutes, so the `source=osm` import of each that follows asks OpenStreetMap nothing more. The answer is `{ datasets: [{ dataset, ok: true, count } | { dataset, ok: false, report }] }` in the order asked; `dataset` is the name layers know and `report` is the refusal above (`osm.offline`, `osm.empty`, `osm.unavailable`). The wizard's **Fetch everything from open data** (`packages/runtime/src/editor/fetch-all.ts`) calls it, then imports each dataset in turn and the ground with `source=elevation`, holding the editor's reload until the last one is in.
 
 Every OSM tag is kept as a property, with `osm_id` (`way/123`). The saved file carries `source: { name: 'OpenStreetMap', layer, attribution: '© OpenStreetMap contributors', licence: 'ODbL-1.0', fetched: 'YYYY-MM-DD' }`, and the report has a note with code `source.osm`: the credit must be shown wherever the table is. A refusal is a 422 report with one blocker: `osm.unavailable` (trips, terrain or another dataset name), `osm.offline` (no answer; try again) or `osm.empty` (nothing mapped there). `MRS_OVERPASS_URL` points the host at another Overpass server (several, separated by commas).
 
@@ -295,6 +328,12 @@ POST /api/site/place   { "name"?: "Harbour", "origin": { "lon": 11.97, "lat": 57
 ```
 
 Loopback only, like the data requests. It rewrites `name` (left out: kept), `origin` and `extent` of `site.json`, the table's `width_cm` when `table_width_cm` is given (10 cm to 20 m; it sets the model scale, 1 : `width_m` × 100 / `width_cm`), the table's `height_cm` so its shape follows, and `scene.cell_m` when the ground changed size or `detail` is given (#513; the analysis grid follows the ground, see site.md), then re-bakes the scene for the ground the table now covers, closes every engine stream and sends `site.changed`; surfaces reload. Data brought in stays where it is in the world. Answers `{ "site": <SiteInfo> }`, or 422 `{ "error" }` with the reason: a name over 60 characters, a place off the map, a side under 10 m or over 50 km, or a table whose ground is a raw height grid (`terrain.f32`), which is made for one extent and cannot move (a GeoTIFF can). The setup guide's "Name and place" step uses it.
+
+```
+GET /api/places?q=Järntorget, Göteborg   → { "places": [{ "name": "Järntorget, Haga, Göteborg, Sverige", "short": "Järntorget", "lat": 57.6994, "lon": 11.9529 }] }
+```
+
+Finds a place by its name or address for the new-table page and Name and place (change 1 of the editor redesign): at most five, from OpenStreetMap's Nominatim, asked once per press of Find or Enter as its usage policy asks, with the same `User-Agent` as the Overpass requests. `short` is the place's own name, which a new table takes until the author types one. 502 `{ "error" }` when the service cannot be reached; `MRS_GEOCODER_URL` replaces the service in tests.
 
 ## A picture of the table for Home
 
@@ -366,15 +405,24 @@ Requests:
 | `calibration.mode` | `{ active }` | table, tv, dev | Asks the table to open or close its calibration tool |
 | `calibration.state` | `{ open, index, count, label, status, problem, placed, needed, done, solved, showModel, preview, planKey, plan? }` | table, tv, dev | The table's calibration tool says where it is, broadcast for the controllers' panel (#594, model.md) |
 | `calibration.command` | `{ action, dx?, dy?, index?, u?, v? }` | table, tv, dev | A press on a controller's calibration panel, broadcast for the table's tool. `action` is `sync`, `back`, `next`, `skip`, `select`, `nudge`, `model`, `save`, `flat` or `pick` (a tap on the plan, `u` and `v` its fractions, #934) |
-| `scene.add` | `{ use, id?, parent?, index?, active?, params?, stack? }` | tv, dev | Adds a layer from the catalogue (`use` is its id, or `custom:<id>` for a custom layer) at `index` (default: on top, active). With `parent`, it becomes an item of that layer, at `index` among its items. Returns `{ id }`; without `id` the first copy is named after the layer and later ones `<layer>-2`, `-3`, ... An item may have `stack` (#606): `1` the surface, `2` underneath (the default) |
-| `scene.remove` | `{ layer }` | tv, dev | Takes a layer, with its items, or one item out of the scene. Steps of a sequence that showed it go too; the answer says how many: `{ dropped_steps }` |
-| `scene.move` | `{ layer, index, parent? }` | tv, dev | Moves a layer (with its items) or an item to `index` in its list: the scene's layers (0 is the bottom), or its layer's items. `parent` moves it into another layer as an item; `parent: null` makes an item a layer of the scene. A layer with items, steps or a button cannot become an item |
-| `scene.set` | `{ layer, params?, active?, button?, hide?, steps?, stack? }` | tv, dev | Like `layer.set` and `layer.activate`, and also saved as the layer's starting state. For an item, `active` is whether it comes on with its layer. `button` is `{ name?, description?, icon?, side?, group?, order?, hidden? }`: a value sets a field, `null` clears it, a field left out stays; items have none. `hide` is the whole list of control ids the controller and phones leave out. `steps` replaces the layer's steps whole (`null` clears them); only a sequence layer (`"sequence": true`) may have `steps.sequence`, and each step's params are checked against the layer it shows. `stack` moves an item between the surface (`1`) and underneath (`2` or `null`, #606). `scene.add` takes `button` and `hide` too |
-| `scene.arrange` | `{ rails: { left?: [layer], right?: [layer] } }` | tv, dev | Puts the named layers' buttons on that rail of the controller, in that order (`button.side` and `button.order` 1, 2, 3...), saved as one change (one undo) |
-| `custom.save` | `{ id, recipe }` | tv, dev | Saves a custom layer (site.md, Custom layers) under `custom` in site.json, new or replacing the one with that id, and offers it at once: every surface gets `catalog.changed { manifest }`. Instances of it on the table restyle in place and keep the params its controls still take. Refused for the id of a core layer. Returns `{ id, use }` (`use` is `custom:<id>`) |
+| `layer.create` | `{ layer, id?, at?, place? }` | tv, dev | Adds a layer to the library (`layer` as site.json has one: `package`, `data`, `settings`, `card`, `sound`...) and places it at `at` (a place, below; left out, the controller's list). Refused when the package is not in the catalogue or the site lacks a dataset it needs. Returns `{ id }` |
+| `layer.update` | `{ layer, patch }` | tv, dev | Merges `patch` into the layer (`null` removes a key). It changes everywhere the layer is used. A setting that belongs to the analysis the layer draws (`settings` in analyses.json) goes to that data's `analysis.settings` instead (made when the layer draws none yet), as it does on `layer.create` |
+| `layer.remove` | `{ layer, everywhere? }` | tv, dev | Takes a layer out of the library and every place. Refused while it is in two or more places unless `everywhere` |
+| `layer.duplicate` | `{ layer, at? }` | tv, dev | A separate copy named "<name> copy", placed right after the original (or at `at`). Returns `{ id }` |
+| `group.make` | `{ kind, members, id?, at?, card?, settings? }` | tv, dev | Makes a set, reveal or slideshow of the named layers or groups, in the place of the first one. Returns `{ id }` |
+| `group.update` | `{ group, settings?, card? }` | tv, dev | Merges its settings and card |
+| `group.convert` | `{ group, kind }` | tv, dev | Turns a set into a slideshow and back, keeping its members (a reveal holds 1 or 2) |
+| `group.ungroup` | `{ group }` | tv, dev | Puts its members where it was and removes it |
+| `group.move` | `{ ref, from?, to, reuse? }` | tv, dev | Moves a layer or group from one place to another. With `reuse`, it stays where it was too: the same item in two places, so an edit changes both |
+| `group.separate` | `{ ref, at }` | tv, dev | Makes the item at that place a copy of its own, so editing it no longer changes the others. Returns `{ id }` |
+| `group.remove` | `{ group, everywhere? }` | tv, dev | Removes a group with the members only it uses. Refused while it is in two or more places unless `everywhere` |
+| `group.duplicate` | `{ group, at? }` | tv, dev | A deep copy (its members copied too), placed right after the original. Returns `{ id }` |
+| `place.set` | `{ at, patch }` | tv, dev | The settings of one place: a member's `on`, `opacity`, `volume`, `seconds`, `transition`, `transition_s`, `then`, `time` and `switchable`; a controller entry's `labels`, `side` and `hidden` |
+| `place.remove` | `{ ref, at }` | tv, dev | Takes the item out of that place only; it stays in the library |
+| `label.update` | `{ name, side?, rename?, order? }` | tv, dev | Adds a label or changes its side (`null` clears it), name or `order` (its place among the labels, from 0) |
+| `data.update` | `{ data, patch }` | tv, dev | Merges `patch` into a dataset: `name`, `credit`, `licence`, and `analysis.settings` for an analysis (`null` removes a key). Refused for any other key and when the result is not a valid dataset. Every layer drawing it follows at once |
 | `data.remove` | `{ name }` | tv, dev | Takes a dataset out of the table (#52): removes it from site.json `data`, the file stays in the site folder. Refused while any layer reads it, naming those layers. Surfaces get `site.changed` |
-| `custom.remove` | `{ id }` | tv, dev | Removes a custom layer from site.json, refused while the table uses it. Surfaces get `catalog.removed { id }` |
-| `palette.set` | `{ palette }` | tv, dev | Saves the table's palette (`{ set?, slots? }`, site.md; `null` removes it). Surfaces get `palette.changed { palette }`, and the site's `palette` follows it; custom layers recolour at once |
+| `palette.set` | `{ palette }` | tv, dev | Saves the table's palette (`{ set?, slots? }`, site.md; `null` removes it). Surfaces get `palette.changed { palette }`, and the site's `palette` follows it; layers drawn by blocks recolour at once |
 | `feed.set` | `{ name, feed }` | tv, dev | Adds or changes a dataset from a web feed in `site.json` `feeds` (#820, #822; site.md, "Feeds"); `feed: null` takes it out. `name` is lowercase letters, digits and dashes, and not a dataset from a file. Every surface gets `site.changed` with `feeds_only: true`: the editor takes it in place, the others start again. The host fetches a new feed within 30 s, or at once with `POST /api/feeds/<name>/refresh` |
 | `feed.venues` | `{ name, venues: [{ name, aliases?, lon, lat }] }` | tv, dev | Writes the feed's venue list to `data/<name>-venues.csv` and sets its `venues` (#825), replacing the list. Every surface gets `site.changed` with `feeds_only: true` |
 | `site.table` | `{ name?, timezone?, branding?: { title?, logo?, welcome? }, table?: { front?, ribbons?: { top?, bottom?, left?, right? } } }` | tv, dev | Changes the table settings that are not its place (see "Settings" below). A field left out stays, `null` clears an optional one. `name` 1 to 60 characters, `timezone` an IANA zone such as `Europe/Stockholm`, `title` up to 80, `welcome` up to 160, `logo` a picture inside the site folder. `table.front` is `top`, `bottom`, `left` or `right`; each ribbon side is `"off"`, `"auto"` or `{ "cm": 2..40 }`, and `null` puts it back to the automatic choice (#62, #78). Every surface gets `site.settings`, and `site.changed` with `table_only: true` when `table` changed, which the editor takes in place. Moving or resizing goes through `POST /api/site/place` |
@@ -388,13 +436,18 @@ Requests:
 | `save.autosave` | `{ on }` | tv, dev | Turns AutoSave off (the table as it is now becomes the save point) or on (which saves, as Word does). Answers like `save.state` |
 | `save.now` | `{}` | tv, dev | Save: with AutoSave off, the table as it is now becomes the save point |
 | `save.discard` | `{}` | tv, dev | With AutoSave off: puts site.json back to the save point as one revision ("Discarded the unsaved changes") that `history.undo` takes back. Data files added since go to `.mrstudio/discarded/<time>/`, and an undo or restore that names them puts them back. Answers like `save.state` with `discarded: { moved, folder? }` |
-| `layer.step` | `{ layer, to }` | all | Moves a layer that is on through its steps: `"next"`, `"previous"`, `"first"`, `"skip"` (the next step, whatever sub-steps are left), `"all"` (every sub-step revealed) or a step number. See Steps above |
-| `layer.play` | `{ layer, playing }` | all | Plays or pauses a layer's steps; the host moves them on |
-| `layer.substeps` | `{ layer, count, titles? }` | table, dev | A layer that is on says how many sub-steps it has (at most 64), with a name for each. 0 removes them |
+| `layer.step` | `{ layer, to }` | all | Moves a layer that is on through its own steps: `"next"`, `"previous"`, `"first"`, `"all"` (every step out) or a step number |
+| `layer.play` | `{ layer, playing }` | all | Plays or pauses a layer's own steps; the host moves them on |
+| `layer.steps` | `{ layer, count, titles? }` | table, dev | A layer that is on says how many steps of its own it has (at most 64), with a name for each. 0 removes them |
+| `group.activate` | `{ group, active }` | table, tv, dev, phone | Opens or closes a group (see Groups play). Phones as for `layer.activate` |
+| `group.step` | `{ group, to }` | all | Moves a slideshow: `"next"` (the shown layer's own steps first), `"previous"`, `"first"`, `"skip"` (the next member, whatever own steps are left) or a member number |
+| `group.play` | `{ group, playing }` | all | Plays or pauses a slideshow on its timer |
+| `group.switch` | `{ group, ref, on }` | tv, dev, phone | Turns a set's supporting member on or off live. The main layer stays; phones only for a `switchable` place |
+| `group.set` | `{ group, settings }` | table, tv, dev | Changes a reveal's live settings (the lens size, the line's position), for this session only |
 
-In every `layer.*` and `tool.input` request, `layer` is the instance id.
-Items are instances like any other: they are in `scene` (right after their layer) and `layers`, with `parent` in their state. Turning a layer on turns on its items that are set to come on with it, and turning it off turns all of them off, each with its own `state.layer` event. `layer.activate` on an item works only while its layer is on.
-The `scene.*` requests rewrite the `layers` list of `site.json` before they take effect, and fail without changing anything if it cannot be saved.
+In every `layer.*` and `tool.input` request, `layer` is the layer's id; in every `group.*` request, `group` is the group's id.
+A place (`at`, `from`, `to`) is `{ in: "top" | "base" | "at_rest" | <group id>, index? }`; `index` left out is the end of that list.
+The editing requests (`layer.create` to `label.update`) change `site.json` (docs/authoring-model.md), check it, save it as one revision, and then the session plays the new model; they fail without changing anything if it cannot be saved. Groups that are open stay open, at the same step.
 `layer.set` and `layer.activate` change the running session only, so a slider moved on the TV or a phone is not written to the site.
 
 Events:
@@ -402,11 +455,12 @@ Events:
 | Event | Payload |
 | --- | --- |
 | `state.layer` | `{ layer, state: LayerState }` after any change to a layer |
-| `state.scene` | `{ scene, layers }` after a layer was added, removed or moved: the new order and every layer's state |
+| `state.group` | `{ group, state: GroupState }` after any change to a group (opened, stepped, a member switched) |
+| `state.scene` | `{ scene, layers, groups, top, base, at_rest, labels, library }` after an edit: the new arrangement and every layer's and group's state |
 | `state.participants` | `{ participants }` |
 | `layer.action` | `{ layer, action, from, participant?, words? }` |
-| `catalog.changed` | `{ manifest }` after `custom.save`: a custom layer was added or changed |
-| `catalog.removed` | `{ id }` after `custom.remove` |
+| `catalog.changed` | `{ manifest }` after an edit made or changed a layer drawn by blocks (`layer.create`, `layer.update`): its manifest, with the recipe the runtime draws under `recipe` |
+| `catalog.removed` | `{ id }` after an edit took a layer drawn by blocks out of the library |
 | `palette.changed` | `{ palette }` after `palette.set` |
 | `tool.input` | `{ layer, tool, geometry, from, participant? }` |
 | `phone.switched` | `{ layer, active, participant? }` after a phone turned a layer on or off; `participant` is `{ slot, colour, avatar, mood, name }` |
@@ -492,7 +546,7 @@ A layer must never be silently missing from the table.
   after their own retries for a host that is restarting), the table's runtime sends
   `layer.health { status: 'retrying', reason, retry_in }` and starts the layer again after
   1 s, 2 s, 5 s, 15 s, then every minute while it is on. A dataset is pinned on the layers that
-  name it in `requires.data` or in a setting; otherwise on the one layer starting just then.
+  need it (`needs`) or name it in a setting; otherwise on the one layer starting just then.
   Once a start reads everything, it sends `running` and the trouble ends. A layer whose code is
   not in the app is `failed` and waits.
 - **Trouble the layer does not report itself (#510).** Three more cases end as `layer.health`,
@@ -537,7 +591,7 @@ frames, with the worst of the last 10 s). The map library's drawing belongs to n
 shows in the frame time only.
 
 - **On screen.** Ctrl+Shift+P shows or hides the frame meter in the top right of one table or
-  controller window. Help › Show frame meter in the editor shows it on all of them for the
+  controller window. View › Frame meter in the editor (and the View menu) shows it on all of them for the
   session (`session.performance { on }`, from the editor or the controller; off when a session
   starts; `session.changed` carries it).
 - **In the editor.** `GET /api/performance` lists the windows' last beats with their budgets.
@@ -567,7 +621,7 @@ The host keeps every version of `site.json` (#72), whoever wrote it, in one list
 
 - **Who**: `by` is `editor` (a dev surface), `controller` (a tv surface), `import` (Add data, OpenStreetMap, elevation), `mcp` (the MCP server), `outside` (a text editor, `git pull`, any other program), `history` (a restore) or `start`.
 - **A revision** is `{ rev, at, by, summary, keys, surface? }`: `rev` counts up and is never reused, `at` is Unix seconds, `summary` is one line in plain words ("Added Sun study", "Changed outside MR Studio: the palette"), `keys` are the top-level keys of site.json that changed.
-- **Outside edits**: the host looks at `site.json` about once a second. A change it did not make becomes a revision and shows on every surface at once: the layers, custom layers, palette and the `tv` and `display` settings change live (`state.scene`, `catalog.*`, `palette.changed`, `site.tv`, `site.display`); anything else re-bakes the ground and sends `site.changed`. A file that does not load is recorded too and reported with `site.problem`.
+- **Outside edits**: the host looks at `site.json` about once a second. A change it did not make becomes a revision and shows on every surface at once: the layers, layers drawn by blocks, palette and the `tv` and `display` settings change live (`state.scene`, `catalog.*`, `palette.changed`, `site.tv`, `site.display`); anything else re-bakes the ground and sends `site.changed`. A file that does not load is recorded too and reported with `site.problem`.
 - **Naming an outside change**: a tool that writes site.json may first write `.mrstudio/next-change.json` in the site folder: `{ "by": "mcp", "summary": "Added trees", "at": <unix seconds> }`. The next outside change found within 30 seconds takes that name; the note is then deleted.
 - **More than one writer** (#515): the app, `mrstudio dev`, the MCP server and a text editor may all save the same site.json. Every writer of MR Studio's writes the new file beside it and renames it over the old one (`mrs_site::files::replace`; temporary names carry the process id), so a reader sees the old file or the new one, never half; calibration.json and a format upgrade are written the same way. The host looks at a site.json that does not parse once more, 700 ms later, before it records it or reports `site.problem`: a file caught half way through another tool's write never becomes a revision. The MCP server refuses to write when the file is no longer what it read ("site.json was changed by MR Studio or someone else …"), so it never undoes a change the app saved in between; it reads again and makes the change again.
 - **Undo and redo** walk the list and rewrite site.json; the running table follows as for an outside edit. A version that no longer loads (a layer package that is gone) is refused and site.json stays as it was.

@@ -6,6 +6,90 @@
 // Copyright (c) 2026 Nodal Works AB. These type definitions are licensed under the MIT License
 // (https://opensource.org/license/mit), unlike the rest of MR Studio.
 
+declare module "@mrstudio/sdk/colormap" {
+    /** A colour ramp: stops at positions 0..1 with RGBA 0..255. */
+    export interface Colormap {
+        stops: [position: number, r: number, g: number, b: number, a: number][];
+    }
+    export const colormaps: {
+        /** Shadow mask for projection: dark where shaded, a warm wash where lit. */
+        daylight: {
+            stops: [number, number, number, number, number][];
+        };
+        /** Sequential, dark to bright, for accumulated quantities. */
+        sun: {
+            stops: [number, number, number, number, number][];
+        };
+        /** Blue to red through green, for speeds. */
+        speed: {
+            stops: [number, number, number, number, number][];
+        };
+        /** Standing water by depth: clear on dry ground, a deepening blue in puddles, bright where it pools deep. */
+        water: {
+            stops: [number, number, number, number, number][];
+        };
+        /** Running water by speed: teal where it barely moves (pooling, as in the Chalmers demo), blue as it runs, white when fast. */
+        runoff: {
+            stops: [number, number, number, number, number][];
+        };
+    };
+    /** Renders a colormap to a 256-entry RGBA lookup table. */
+    export function lut(colormap: Colormap): Uint8Array;
+    /** A CSS gradient of the colormap, for legends. */
+    export function cssGradient(colormap: Colormap, direction?: string): string;
+    /**
+     * The same ramp reaching its top colour at `fraction` of the range instead of at the end.
+     * Use it to show a field quantised over 0..max on a legend that ends at `fraction * max`.
+     */
+    export function stretch(colormap: Colormap, fraction: number): Colormap;
+}
+declare module "@mrstudio/sdk/blocks/scale" {
+    import type { Colormap } from "@mrstudio/sdk/colormap";
+    /** Red, green, blue 0..255 and alpha 0..1. */
+    export type Rgba = readonly [r: number, g: number, b: number, a: number];
+    /** Parses `#rgb`, `#rrggbb`, `#rrggbbaa` and `rgb()/rgba()`. Unknown input is mid grey. */
+    export function colour(input: string | Rgba): Rgba;
+    /** A CSS colour, optionally with its alpha multiplied. */
+    export function css(c: Rgba, alpha?: number): string;
+    export function mix(a: Rgba, b: Rgba, t: number): Rgba;
+    export function clamp01(value: number): number;
+    /** Smooth start and stop, for reveals and fades. */
+    export function ease(t: number): number;
+    /** The smallest and largest finite value. */
+    export function extent(values: Iterable<number>): [number, number];
+    export interface LevelOptions {
+        /** Data values that map to 0 and 1. */
+        domain: readonly [number, number];
+        /** `sqrt` and `log` keep small values visible beside one very large one. */
+        curve?: 'linear' | 'sqrt' | 'log';
+        /**
+         * The level a present-but-tiny value still gets, 0..1. A member of a community that
+         * draws almost nothing must still read as a member on a projection table.
+         */
+        floor?: number;
+    }
+    /** A data value to a 0..1 level. */
+    export function levelScale(options: LevelOptions): (value: number) => number;
+    /** A 0..1 level to a colour along a colormap. */
+    export function rampScale(colormap: Colormap): (level: number) => Rgba;
+    /** Two colours as a ramp, e.g. an unlit building to its full demand colour. */
+    export function twoColourScale(from: string | Rgba, to: string | Rgba): (level: number) => Rgba;
+    /**
+     * Stepped classes: `bins` are the lower edges, in rising order, and each has a colour.
+     * A value below the first edge takes the first colour.
+     */
+    export function binScale(bins: readonly number[], colours: readonly (string | Rgba)[]): (value: number) => Rgba;
+    /** Named classes, e.g. an energy class or a kind of place, with a colour for anything unlisted. */
+    export function categoryScale(colours: Record<string, string | Rgba>, fallback?: string | Rgba): (key: unknown) => Rgba;
+    export interface LegendEntry {
+        label: string;
+        colour: string;
+    }
+    /** Legend rows for stepped classes: "0–5 min", "5–10 min", "30+ min". */
+    export function binLegend(bins: readonly number[], colours: readonly (string | Rgba)[], unit?: string): LegendEntry[];
+    /** Legend rows for named classes, in the order given. */
+    export function categoryLegend(colours: Record<string, string | Rgba>, labels?: Record<string, string>): LegendEntry[];
+}
 declare module "@mrstudio/sdk/format" {
     /**
      * One formatter for numbers, units, times and dates (#397), used by the Format pane, dialogs, the
@@ -43,7 +127,222 @@ declare module "@mrstudio/sdk/format" {
     /** A typed number, with a decimal point or comma and any spaces between thousands: null when it is none. */
     export function parseNumber(text: string): number | null;
 }
+declare module "@mrstudio/sdk/palette" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    /** The slots every set fills. */
+    export const PALETTE_SLOTS: readonly ["accent", "focus", "warm", "cool", "green", "warning", "neutral", "cat1", "cat2", "cat3", "cat4", "cat5", "cat6", "cat7", "cat8"];
+    export type PaletteSlot = (typeof PALETTE_SLOTS)[number];
+    /** What each slot is for, in the editor's words. */
+    export const SLOT_ROLES: Record<PaletteSlot, string>;
+    /** A ramp is a list of colours from low to high, spread evenly. */
+    export type Ramp = readonly string[];
+    export interface PaletteSet {
+        id: string;
+        name: string;
+        description: string;
+        slots: Record<PaletteSlot, string>;
+        /** Sequential ramps rise in lightness (C2); `diverging` has a lit middle (C6). */
+        ramps: Record<string, Ramp>;
+        /** The style's own variants, where they differ from STYLE_DEFAULTS. */
+        variants?: Partial<StyleVariants>;
+    }
+    /**
+     * The table style's variants (Design › Table styles): how every look that follows the style is
+     * drawn. Each is a factor on what a look sets, so a look keeps its own proportions. A look changed
+     * by hand (`own_style`) is drawn exactly as set, and colours that carry meaning (energy classes,
+     * signal in dBm, soil depth) never follow the style: they are ramps and schemes, not slots.
+     */
+    export interface StyleVariants {
+        /** Line widths, point sizes and outlines, 0.5 to 2. */
+        lines: number;
+        /** Glows, 0 (none) to 2. */
+        glow: number;
+        /** How far the map at rest dims while a layer is open, 0 (not at all) to 0.8. */
+        backdrop: number;
+        /** How fast things move: pulses, flows, particles, crowds, rays and draw-in, 0.5 to 2. */
+        pace: number;
+    }
+    export const STYLE_DEFAULTS: StyleVariants;
+    /** The limits of each variant. */
+    export const STYLE_LIMITS: Record<keyof StyleVariants, [number, number]>;
+    /** The steps the editor offers for each variant, in words. */
+    export const STYLE_STEPS: Record<keyof StyleVariants, readonly (readonly [number, string])[]>;
+    /** Ramps that stand for a measured quantity: a look using one keeps it when the table style changes. */
+    export const MEANING_RAMPS: readonly string[];
+    /** The built-in sets. `night` is the default. */
+    export const PALETTE_SETS: readonly PaletteSet[];
+    /** The table style as site.json has it (`palette`): a set, the slots this table changes and its variants. */
+    export interface SitePalette {
+        set?: string;
+        slots?: Record<string, string>;
+        lines?: number;
+        glow?: number;
+        backdrop?: number;
+        pace?: number;
+    }
+    export interface ResolvedPalette {
+        set: PaletteSet;
+        slots: Record<PaletteSlot, string>;
+        ramps: Record<string, Ramp>;
+        /** The variants every look that follows the style is drawn with. */
+        style: StyleVariants;
+    }
+    /** The site's palette with its overrides applied over its set (or `night`). */
+    export function resolvePalette(palette?: SitePalette | null): ResolvedPalette;
+    /**
+     * The palette a core layer draws with, from its site (`ctx.site`, which follows the table's
+     * palette as it changes). Cheap to call every frame: it resolves again only when the palette
+     * changed. Compare `.set` or the result itself to notice a change and redraw.
+     */
+    export function tablePalette(site: {
+        palette?: SitePalette | null;
+    }): ResolvedPalette;
+    /**
+     * The style a built-in layer's own colours follow (#1086: Street glow and the rest of map life kept
+     * their colours whatever the table style). Null while the table keeps the default style as it
+     * comes, so a table that never chose one keeps each layer's classic colours; once a style is
+     * chosen, or a colour of it changed, map life wears it. Variants (lines, glow, pace) are factors
+     * of 1 by default, so a layer can always multiply by `tablePalette(site).style`.
+     */
+    export function styleColours(site: {
+        palette?: SitePalette | null;
+    }): ResolvedPalette | null;
+    /** `#rrggbb` as the `r g b` a canvas's `rgb()` takes. */
+    export function rgbWords(hex: string): string;
+    /** The categorical slots, in order. */
+    export function categorySlots(palette: ResolvedPalette): string[];
+    /** A colour as written in a recipe: `@slot` from the palette, or `#rrggbb`. Unknown slots fall back to neutral. */
+    export function paletteColour(value: string | undefined, palette: ResolvedPalette, fallback?: PaletteSlot): Rgba;
+    /** The hex of a recipe colour, for swatches and legends. */
+    export function paletteHex(value: string | undefined, palette: ResolvedPalette): string;
+    /** A colour along a ramp, `t` from 0 to 1. */
+    export function rampColour(ramp: Ramp, t: number): Rgba;
+    /** CIE lightness, 0 (black) to 100 (white). */
+    export function lightness(hex: string): number;
+    /**
+     * Whether a colour shows on the projected table. A projector cannot draw darker than the
+     * room makes the model, so a dark colour shows as almost nothing (§1, C1). Returns a
+     * warning for the picker, or null.
+     */
+    export function projectionWarning(hex: string): string | null;
+}
+declare module "@mrstudio/sdk/schemes" {
+    export interface CategoryScheme {
+        id: string;
+        label: string;
+        /** The categories in order, with their colours. */
+        classes: {
+            value: string;
+            color: string;
+        }[];
+        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
+        normalise(value: unknown): string | null;
+    }
+    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
+    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
+    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
+    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
+    /** A value's colour in a scheme, or null when the value is not one of its classes. */
+    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
+    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
+    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
+    /**
+     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
+     * `auto` (or nothing) picks the one every value belongs to.
+     */
+    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
+}
+declare module "@mrstudio/sdk/recipe-scales" {
+    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
+    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
+    export type Paint = string | PaintBy;
+    export interface PaintBy {
+        by: string;
+        /** `category`: one palette colour per value (C5: six shown, the rest grouped). `number`: a ramp. */
+        kind: 'category' | 'number';
+        /** For categories: the colour of each value, when the author picked one. */
+        colors?: Record<string, string>;
+        /** For categories: a scheme of their own (`epc`), `palette` for the table's category colours, or `auto` (the default): a scheme when every value belongs to one (#207). */
+        scheme?: string;
+        /** For numbers: the ramp's name in the palette. Default `sun`. */
+        ramp?: string;
+        /**
+         * For numbers: a smooth ramp, or classes of equal width, equal count, natural breaks (Jenks),
+         * or the author's own edges (`custom`, in `stops`). Default `continuous`.
+         */
+        classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
+        /** How many classes, 2 to 7. Default 5. */
+        count?: number;
+        /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
+        stops?: number[];
+        /**
+         * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
+         * middle, such as 0 or an average, and the two ends spread from it. Default: halfway.
+         */
+        mid?: number;
+    }
+    /** The class edges a numeric paint draws with: the author's own, or worked out from the values. */
+    export function paintBreaks(paint: Pick<PaintBy, 'classes' | 'count' | 'stops'>, values: readonly number[]): number[];
+    /**
+     * Where a value sits on the ramp, 0 to 1. With a middle the two halves stretch apart, so the
+     * middle colour lands on `mid` however lopsided the data is.
+     */
+    export function rampShare(n: number, lo: number, hi: number, mid?: number): number;
+    /** A size in table millimetres: fixed, or spread over a range by a numeric column. */
+    export type Size = number | {
+        by: string;
+        range: [number, number];
+    };
+    type Props = Record<string, any>;
+    /** The numeric values of a column, skipping blanks. */
+    export function columnNumbers(rows: readonly Props[], column: string): number[];
+    /** The distinct values of a column, most common first. */
+    export function columnCategories(rows: readonly Props[], column: string): string[];
+    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
+    export function profileColumns(rows: readonly Props[]): {
+        name: string;
+        kind: 'number' | 'category';
+        distinct: number;
+    }[];
+    /** Class breaks for numbers: the upper bound of each class but the last. */
+    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
+    /**
+     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
+     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
+     * `n - 1` breaks, each the lowest value of the class above it.
+     */
+    export function naturalBreaks(sorted: readonly number[], n: number): number[];
+    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
+    export interface PaintScale {
+        colour(properties: Props): Rgba;
+        legend: {
+            label: string;
+            color: string;
+        }[];
+    }
+    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
+    /** A size scale over the rows, in table mm. */
+    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
+    /**
+     * Whether a column names each row rather than saying something about it: a different value on
+     * (nearly) every row, text or whole numbers counting up. Judged by the values, not the column's
+     * name, so it holds in any language: `objektidentitet`, `fid`, `uuid` and `Gebäude-ID` alike.
+     */
+    export function namesRows(rows: readonly Props[], name: string): boolean;
+    /**
+     * The columns in the order By data offers them: the one that tells the most first. A column
+     * whose values all belong to a known scheme (energy classes A to G) leads; then kinds of a few
+     * values (2 to 12), then numbers, then kinds of many values. Columns that name each row, and
+     * coordinates, come last, so they are never the first offered.
+     */
+    export function rankColumns<T extends {
+        name: string;
+        kind: 'number' | 'category';
+    }>(columns: readonly T[], rows: readonly Props[]): T[];
+}
 declare module "@mrstudio/sdk/entities" {
+    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
     import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from "@mrstudio/sdk/types";
     /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
     export type EntityOverrides = Record<string, Record<string, Record<string, unknown>>>;
@@ -60,6 +359,14 @@ declare module "@mrstudio/sdk/entities" {
         group?: string;
         /** The set's facts for this entity, as name and value, when the set has `facts`. */
         facts?: [string, string][];
+        /** The set's headline for this entity (#1045): its words, value, and colour on the table. */
+        headline?: {
+            label: string;
+            value: string;
+            colour?: string;
+        };
+        /** Its numbers compared with the rest of the set (#1045), in the set's order of facts. */
+        compared?: EntityComparison[];
         /** The properties the set's glyph reads (#678), by name. */
         values?: Record<string, unknown>;
         geometry: ToolGeometry | {
@@ -84,8 +391,27 @@ declare module "@mrstudio/sdk/entities" {
      * reads `properties.ecom.name`. A property whose own name has a dot (`"ecom.name"`) wins.
      */
     export function propertyAt(properties: Record<string, unknown> | null | undefined, path: string): unknown;
+    /**
+     * One number of an entity set against the others (#1045): where this one sits between the
+     * lowest and highest, the middle value, and the share of the others that are lower.
+     */
+    export interface EntityComparison {
+        label: string;
+        value: string;
+        /** 0 at the lowest of the set, 1 at the highest. */
+        at: number;
+        /** The median, on the same 0 to 1 strip, and as read. */
+        middle: number;
+        middleValue: string;
+        lowest: string;
+        highest: string;
+        /** Of the others with a value, the share lower than this one (0 to 1), and how many there are. */
+        lower: number;
+        others: number;
+    }
+    type Pickable = Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph' | 'headline'>;
     /** The entities of a set in its dataset, in the dataset's order. Features without a key are left out. */
-    export function entityFeatures(collection: Collection, set: Pick<EntitySet, 'key' | 'label' | 'group' | 'facts' | 'glyph'>): EntityFeature[];
+    export function entityFeatures(collection: Collection, set: Pickable, palette?: ResolvedPalette): EntityFeature[];
     /** The column a fact reads. */
     export function factColumn(fact: string | EntityFact): string;
     /**
@@ -176,6 +502,614 @@ declare module "@mrstudio/sdk/period" {
     export function periodSteps(from: string, to: string, unit: PeriodUnit): number;
     /** A period as a visitor reads it, in their language: "2024", "March 2024", "15 March 2024", "15 March, 14:00". */
     export function periodLabel(value: string, unit: PeriodUnit, locale?: string): string;
+}
+declare module "@mrstudio/sdk/site-types" {
+    export interface SiteJson {
+        format: number;
+        id: string;
+        name: string;
+        origin: LonLat;
+        extent: Extent;
+        timezone?: string | null;
+        table?: Table | null;
+        scene: SceneSpec;
+        /** The table's library: every dataset, by id (docs/authoring-model.md, "Data"). */
+        data?: Record<string, Data>;
+        /** Which dataset is in use for each kind of known data that has more than one version:
+         * `{ "buildings": "buildings-2035" }`. A kind left out uses its only dataset, or the one
+         * without a variant. */
+        known?: Record<string, string>;
+        basemap?: Basemap;
+        /** Every layer, by id. Each is defined once; everything else refers to it by id. */
+        layers?: Record<string, Layer>;
+        /** Every layer set, reveal and slideshow, by id. */
+        groups?: Record<string, Group>;
+        /** Base: drawn under everything (the base map). */
+        base?: Member[];
+        /** At rest: plays while the table is idle and steps aside when anything opens. */
+        at_rest?: Member[];
+        /** The controller's list, in rail order. */
+        top?: TopItem[];
+        /** The labels the controller's list uses, in the order their groups of buttons sit. */
+        labels?: Label[];
+        /** The table's colours (#93): a built-in set and the slots this table changes. */
+        palette?: Palette | null;
+        tv?: unknown;
+        /** Outside compute the table's layers reach through the host (#278): programs the host
+         * starts beside the table (a Python model in its own venv) or addresses it forwards to. */
+        services?: Service[];
+        /** How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best", "sounds": 0..1 }`. */
+        display?: unknown;
+        branding?: Branding;
+        /** Where the table's data came from and on what terms (#731): sources, licences, credits
+         * and whether a file may travel with the table. See `data_licences.rs`. */
+        data_licences?: DataLicence[];
+    }
+    export interface LonLat {
+        lon: number;
+        lat: number;
+    }
+    export interface Extent {
+        width_m: number;
+        height_m: number;
+        /** Bearing of the table's "up" edge, clockwise from north. */
+        rotation_deg?: number;
+    }
+    export interface Table {
+        width_cm: number;
+        height_cm: number;
+        tile_cm?: number | null;
+        /** The edge of the projected image where visitors stand. At-a-glance info goes there first,
+         * because for a viewer at the front the model hides what is projected on the far side. */
+        front?: TableSide | null;
+        /** What the projector's blank space around the model shows, per side (present.md, Ribbon). */
+        ribbons?: Ribbons;
+        /** A soft glow in the projector's blank space in the model's own colours (#476, present.md, Ambient glow). */
+        glow?: Glow | null;
+        /** How the projected table opens when it starts and after the controller's Reset: the place
+         * building itself from its streets, buildings and trees (the default, #697), the layers fading
+         * in one after another, or the zoom in from the city around it (#446). */
+        intro?: Intro | null;
+        /** The table's mix (docs/authoring-model.md, Sound): master volume, the opening's music,
+         * quiet when idle, and how far At rest sounds duck while something is open. */
+        sound?: TableSound;
+        /** How long the opening lasts (#775): short, normal (the default) or long. The music keeps
+         * time with it, so its big moment still lands as the dark lifts. */
+        intro_length?: IntroLength | null;
+    }
+    /** A side of the projected image. */
+    export type TableSide = 'top' | 'bottom' | 'left' | 'right';
+    export interface Ribbons {
+        top?: Ribbon | null;
+        bottom?: Ribbon | null;
+        left?: Ribbon | null;
+        right?: Ribbon | null;
+    }
+    /** One side's ribbon: `"off"`, `"auto"` (use the free band when there is one) or a size. */
+    export type Ribbon = RibbonMode | RibbonSize;
+    export type RibbonMode = 'off' | 'auto';
+    export interface RibbonSize {
+        cm: number;
+    }
+    /** The ambient glow around the model: the colours along the model's edges, or one colour for all of it. */
+    export interface Glow {
+        on?: boolean;
+        /** 0 to 1: how bright the glow is at the model's edge. */
+        strength?: number;
+        colours?: GlowColours;
+    }
+    export type GlowColours = 'edges' | 'one';
+    /** The projected table's opening (present.md, Opening). */
+    export type Intro = 'build' | 'fade' | 'zoom';
+    /** The table's mix (Design › Table sound). Sound plays from the table's speakers; phones stay silent. */
+    export interface TableSound {
+        /** Master volume of every layer's sound, 0 to 1. Default 1. */
+        volume?: number | null;
+        /** The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,
+         * or a sunrise of two chords, or none. Its volume is `display.sounds`. */
+        intro?: IntroSound | null;
+        /** At rest sounds go silent while the table is idle: since it went home, nobody has opened anything. */
+        quiet_when_idle?: boolean;
+        /** How loud At rest sounds stay while something is open, 0 to 1. Default 0.25. */
+        duck?: number | null;
+    }
+    /** The opening's music (present.md, Opening), made live on the table, timed to the build. */
+    export type IntroSound = 'reveal' | 'bloom' | 'sunrise' | 'none';
+    /** The opening's length (present.md, Opening): how long the build lasts. */
+    export type IntroLength = 'short' | 'normal' | 'long';
+    export interface SceneSpec {
+        /** Metres per cell of the scene's grid. */
+        cell_m: number;
+        /** How known buildings are baked. Their file is the library's known `buildings`. */
+        buildings?: Buildings;
+        /** How known terrain is baked. */
+        terrain?: Terrain;
+        mesh?: Mesh | null;
+        /** How known trees are baked. */
+        trees?: Trees;
+        /** Buildings around the table that only shape the wind (#488): footprints reaching past the
+         * table's edge. Nothing draws them. */
+        context?: WindContext | null;
+        /** What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast
+         * or drains away. Left out, the site's `streets` and `walkways` are read
+         * as OpenStreetMap surfaces; `[]` reads none. */
+        surfaces?: SurfaceSource[] | null;
+    }
+    /** How the scene bakes the table's known buildings (the library's `known` data holds the file). */
+    export interface Buildings {
+        /** Whether the footprints are raised into the top surface. Turn off when a mesh
+         * provides the building shapes and the footprints are only drawn. */
+        extrude?: boolean;
+    }
+    /** How the scene bakes the table's known terrain. */
+    export interface Terrain {
+        /** The terrain has the buildings raised in it (a surface model, #344): the ground under each
+         * footprint, and one cell around it, is set back to the ground beside it when baking. */
+        flatten_buildings?: boolean;
+    }
+    /** A 3D model of the site's top surface (ground and buildings), rasterised into the dsm.
+     * A mesh has no georeference of its own, so the manifest places it. */
+    export interface Mesh {
+        /** An STL (binary or ASCII), OBJ or GLB file. */
+        path: string;
+        /** Which of the file's axes points up. CAD and 3D printing use Z, glTF and many modelling tools Y. */
+        up?: Up;
+        /** Whether the model is a mirror image (its X axis is flipped), as some exports are. */
+        mirror?: boolean;
+        /** A model in map coordinates (#344): this point of the file, in its own units with the
+         * up axis made Z, is taken as its origin, so the numbers stay small. The anchor is where it lies. */
+        offset?: number[] | null;
+        /** Where the mesh's own origin (0, 0) is, after `offset`. */
+        anchor: LonLat;
+        /** Metres per mesh unit. */
+        unit_m?: number;
+        /** Compass bearing of the mesh's +Y axis, clockwise from north. +X is 90 degrees clockwise from +Y. */
+        bearing_deg?: number;
+        /** Elevation of the mesh's z = 0, in the terrain's height datum. */
+        base_m?: number;
+        /** The mesh's ground never matches the terrain exactly. Cells where the mesh is less
+         * than this above the terrain stay ground instead of becoming low obstacles. */
+        ground_tolerance_m?: number;
+    }
+    /** The up axis of a mesh file. */
+    export type Up = 'z' | 'y';
+    /** How the scene bakes the table's known trees. */
+    export interface Trees {
+        crown_radius_m?: number;
+    }
+    /** Footprints around the table, for the wind kernel only (#488). */
+    export interface WindContext {
+        /** GeoJSON footprints. Those inside the table are left to `buildings`. */
+        path: string;
+        /** How far past the table's edge they count, in metres. */
+        reach_m?: number;
+    }
+    /** One source of ground surfaces or soils (#624). Exactly one of `data` and `path`. */
+    export interface SurfaceSource {
+        /** A dataset of the site, by its name in `data` (or `buildings`, `trees`… of the scene). */
+        data?: string | null;
+        /** Or a file in the site folder: GeoJSON, or a GeoTIFF of class codes. */
+        path?: string | null;
+        /** How to read it. Default `osm`. */
+        classes?: SurfaceClasses;
+        /** The property that names the surface or soil, for `kind` (default `kind`) and `soil`
+         * (default: SGU's `jg2_tx`, else the first text property that names a soil). */
+        property?: string | null;
+        /** How wide a point is on the ground, metres. Default by surface: a drain 1, a rain garden 4, else 3. */
+        size_m?: number | null;
+        /** `EPSG:<code>` of a GeoTIFF that does not name its coordinate system itself. */
+        crs?: string | null;
+    }
+    /** How a surface source names what is on the ground (#624). */
+    export type SurfaceClasses = 'osm' | 'nmd' | 'soil' | 'kind';
+    /** One dataset of the library, `data.<id>` in site.json. */
+    export interface Data {
+        /** Its name for people. Default: its id. */
+        name?: string | null;
+        source: DataSource;
+        /** For `file`: the path in the site folder (GeoJSON, GeoTIFF, CSV, SVG, a picture, a video, a sound). */
+        path?: string | null;
+        /** For `feed`: the web feed the host fetches on a timer (#820). */
+        feed?: Feed | null;
+        /** For `service`: a WMS map. */
+        wms?: Wms | null;
+        /** For `service`: an XYZ tile URL template with `{z}`, `{x}` and `{y}`. */
+        tiles?: string | null;
+        /** Which kind of known data it is, when the table knows what its content means. */
+        known?: KnownKind | null;
+        /** For known data with more than one version: which one this is, such as `2035`. The
+         * site's `known` picks the version in use. */
+        variant?: string | null;
+        /** For known buildings and trees: where each one's height comes from. */
+        height?: Height | null;
+        /** `EPSG:<code>` of a GeoTIFF that does not name its coordinate system itself. */
+        crs?: string | null;
+        /** For raw little-endian f32 terrain (`.f32`): its columns and rows, covering the extent,
+         * row 0 at the top. A GeoTIFF carries its own size and place. */
+        cells?: Cells | null;
+        /** It stays on this computer: never in a shared table, a copy or a recording's export. */
+        local?: boolean;
+        /** For `visitors`: how long what visitors make is kept. Default `always`. */
+        keep?: Keep | null;
+        /** For `analysis`: the calculation that makes it and its settings. */
+        analysis?: Analysis | null;
+        /** Who made it, shown by every layer that draws it. */
+        credit?: string | null;
+        licence?: string | null;
+    }
+    /** Where a dataset comes from. */
+    export type DataSource = 'file' | 'feed' | 'service' | 'visitors' | 'analysis';
+    /** A dataset from a web feed (#820). Contract in docs/contracts/site.md, "Feeds". */
+    export interface Feed {
+        /** Its name for people. Default: the dataset's name. */
+        name?: string | null;
+        /** The connection in Sources it is fetched through (its id), which holds the server and any key. */
+        source: string;
+        /** The address on that server: a path such as `/v1/events?lang=en`, added to the
+         * connection's address, or a whole address on the same server. */
+        path?: string;
+        /** Where the list of items is in a JSON answer, as dotted keys (`events`, `data.items`).
+         * Needed for paging; pages' lists are joined into one answer. */
+        list?: string | null;
+        /** How to ask for the next page. Without it, one request. */
+        pages?: FeedPages | null;
+        /** Minutes between fetches. Default 60; at least 5. */
+        every_min?: number | null;
+        /** The ready-made reading this feed was set up with (`goteborg-co`), for the editor. */
+        preset?: string | null;
+        /** The table's venue list for this feed (#825), a CSV in the site folder (`name`, `aliases`,
+         * `lon`, `lat`): items without coordinates take their venue's spot. */
+        venues?: string | null;
+        /** Which field fills each role of an item (#822): `{ "title": "title.rendered", "dates":
+         * "information.dates", "lat": "...", "keep": ["pricing.free"] }`. Guessed when left out. */
+        mapping?: FeedMapping | null;
+        /** The category map (#826): the provider's categories folded into groups, tried in order. */
+        groups?: FeedGroup[];
+        /** The credit the source asks for (#831), shown while a layer reading this feed is on:
+         * "Source: goteborg.com/Göteborg & Co". */
+        credit?: string | null;
+        /** Its licence, named beside the credit: "CC BY 4.0". */
+        licence?: string | null;
+        /** The group of items no group takes. Default "Other". */
+        other_group?: string | null;
+        /** Its colour: a palette slot or `#rrggbb`. Default `@neutral`. */
+        other_colour?: string | null;
+    }
+    /** How a feed asks for its pages (#820). */
+    export interface FeedPages {
+        /** `page` (1, 2, 3…), `offset` (0, size, 2 × size…) or `next` (an address in the answer). */
+        by: FeedPaging;
+        /** The query parameter that carries the page or offset (`page`, `offset`, `start`). */
+        param?: string | null;
+        /** The query parameter for the page size (`per_page`, `limit`), and the size asked for. */
+        size_param?: string | null;
+        size?: number | null;
+        /** With `by: next`, where the next page's address is in the answer, as dotted keys (`links.next`). */
+        next?: string | null;
+        /** The most pages fetched. Default and most: 50. */
+        max?: number | null;
+    }
+    export type FeedPaging = 'page' | 'offset' | 'next';
+    /** Which field of a feed's rows fills each role (#822). Fields are dotted paths in the rows. */
+    export interface FeedMapping {
+        id?: string | null;
+        title?: string | null;
+        start?: string | null;
+        end?: string | null;
+        /** A list of dates, each with its own start and end. */
+        dates?: string | null;
+        /** When it repeats (#824): an iCal RRULE or weekly opening hours such as "Tue–Sun 11–17". */
+        repeat?: string | null;
+        lon?: string | null;
+        lat?: string | null;
+        place?: string | null;
+        address?: string | null;
+        category?: string | null;
+        link?: string | null;
+        free?: string | null;
+        /** Other fields to carry onto the table. Pictures never are (their rights are the photographer's). */
+        keep?: string[];
+    }
+    /** A group of a feed's category map (#826). */
+    export interface FeedGroup {
+        name: string;
+        /** A palette slot (`@cat1`) or `#rrggbb`. */
+        colour?: string | null;
+        /** The provider's categories it takes, compared without case, accents or punctuation. */
+        match?: string[];
+        /** Only in this season, `MM-DD/MM-DD`; it may wrap the new year (`11-15/01-06`). */
+        season?: string | null;
+    }
+    /** A WMS map. Sign-in, when the service needs it, comes from the app's Sources manager by
+     * `source`; nothing secret is in the site. */
+    export interface Wms {
+        url: string;
+        layers: string;
+        styles?: string | null;
+        format?: string | null;
+        source?: string | null;
+    }
+    /** A kind of known data. */
+    export type KnownKind = 'buildings' | 'terrain' | 'trees' | 'streets' | 'walkways' | 'water' | 'table';
+    /** Where each building's or tree's height comes from. With none of the three, a column named
+     * `height`, else the kind's usual height (12 m a building, 8 m a tree). */
+    export interface Height {
+        /** The column with each one's height in metres. */
+        column?: string | null;
+        /** Or the column with each building's storeys (OpenStreetMap's `building:levels`), at
+         * [`STOREY_M`] each. */
+        storeys?: string | null;
+        /** The height, in metres, of one that has none in its column, or of every one when there is no column. */
+        metres?: number | null;
+    }
+    /** The size of a raw grid of values. */
+    export interface Cells {
+        columns: number;
+        rows: number;
+    }
+    /** How long visitor data is kept. */
+    export type Keep = 'visit' | 'always';
+    /** A calculation the engine runs on known data (sunlight, wind, stormwater). */
+    export interface Analysis {
+        kind: string;
+        settings?: Record<string, unknown>;
+    }
+    export interface Basemap {
+        background?: string;
+        /** A MapLibre style URL, or null for no basemap. */
+        style?: string | null;
+    }
+    /** `layers.<id>` in site.json. Its look is made by code (`package`: a core layer or a
+     * layer package in the site) or by blocks (`look`, `motion`, `interaction`), never both. */
+    export interface Layer {
+        /** The code behind its look: a core layer id (`sunlight`) or a path to a layer package
+         * in the site (`./layers/ecom`). Without it, the blocks draw it. */
+        package?: string | null;
+        /** The package's settings, as its layer.json declares them (today's controls' values). */
+        settings?: Record<string, unknown>;
+        /** The datasets it draws, by data id. They move and are controlled together. */
+        draws?: string[];
+        /** Datasets it only reads (lookups such as well logs behind tap info), by data id. */
+        inputs?: string[];
+        /** How each dataset is drawn (2D only). A block's `data` names a data id. */
+        look?: RecipeBlock[];
+        /** What moves: reveals, pulses, particles, attractors, time. */
+        motion?: RecipeBlock[];
+        /** What a visitor can do: tap, step, pointer. */
+        interaction?: RecipeBlock[];
+        /** Controls, as in layer.json; a control's `bind` names the block prop it drives. */
+        controls?: unknown[];
+        legend?: LegendItem[];
+        /** How it comes onto the table and leaves it. */
+        enter?: Transition | null;
+        /** The effect behind it on the controller's attract loop. */
+        attract?: Attract | null;
+        /** Ids of its controls that the controller and phones do not show. The editor still does. */
+        hide_controls?: string[];
+        /** It covers the whole table (a picture, a video, an aerial photo): Base hides under it. */
+        covers_map?: boolean;
+        /** What it plays: its Sound tab (docs/authoring-model.md, Sound). */
+        sound?: Sound | null;
+        card?: Card;
+    }
+    /** One block of a layer drawn by blocks. The block names are the SDK's (docs/blocks.md). */
+    export interface RecipeBlock {
+        /** Names the block so controls and other blocks can refer to it. */
+        id: string;
+        /** Which block: `points`, `lines`, `fill`, `raster`, `glow`, `pulse`, `particles`, `tap-info`… */
+        block: string;
+        /** The data it draws or reads, by `data[].id`. */
+        data?: string | null;
+        /** For motion and interaction: the look block it acts on. */
+        on?: string | null;
+        props?: Record<string, unknown>;
+    }
+    /** One row of a layer's legend on the controller (present.md, Stage). */
+    export interface LegendItem {
+        id: string;
+        label: string;
+        color?: string | null;
+        shape?: string | null;
+    }
+    export type Transition = 'cut' | 'fade';
+    /** The effect behind a layer on the controller's attract loop (present.md, Button). */
+    export interface Attract {
+        effect: string;
+    }
+    /** A layer's sound. The table plays a file itself; a column or built-in is played by the layer's code. */
+    export interface Sound {
+        play: SoundPlay;
+        /** When it plays. Default `showing`. */
+        when?: SoundWhen | null;
+        /** 0 to 1. Default 0.6. */
+        volume?: number | null;
+        /** For point sounds: how far from a point it is heard, in metres. */
+        reach_m?: number | null;
+    }
+    /** What a layer plays: a sound file (a path in the table, `data/sounds/…`), a column of the data
+     * it draws naming a file per feature, or a built-in sound of its package. */
+    export type SoundPlay = {
+        file: string;
+    } | {
+        column: string;
+    } | {
+        builtin: string;
+    };
+    export type SoundWhen = 'showing' | 'value' | 'motion' | 'tap';
+    /** What people read about a layer or a group. Where the item sits decides how it is used:
+     * at the top level it is the controller button; inside a slideshow, the slide's title,
+     * caption and source; inside a set or reveal, the name on the visitor's switch. */
+    export interface Card {
+        name?: string | null;
+        description?: string | null;
+        /** An icon name from the editor's set, such as `sun` or `route`. */
+        icon?: string | null;
+        /** Who made what it shows, one line under its name (#659). */
+        credit?: string | null;
+        /** Where what it shows comes from, as a slide's source line. */
+        source?: string | null;
+        /** What the guide says about it (#98): the guide's phone and the editor only. */
+        notes?: string | null;
+        /** How the controller shows its legend (#660). Without it, `auto`. */
+        legend?: LegendMode | null;
+        /** "How this works" (#1024): boxes of a heading and text, such as "What you are seeing" or
+         * "Built on". When there are any, they replace the package's own. */
+        info?: InfoBox[];
+    }
+    /** How much of a layer's legend the controller shows (#660). */
+    export type LegendMode = 'auto' | 'full' | 'compact' | 'off';
+    /** One box of a layer's "How this works" (#1024): a heading and plain text, where links and
+     * DOIs become links. */
+    export interface InfoBox {
+        title: string;
+        text: string;
+    }
+    /** `groups.<id>` in site.json. */
+    export interface Group {
+        kind: GroupKind;
+        members: Member[];
+        /** The kind's settings. Slideshow: `advance` (`tap` or `timer`), `loop`, `transition`,
+         * `transition_s`, `then` (`stop` or `then-next`). Reveal: `shape` (`lens` or `line`),
+         * `top` (the member shown on top, by ref) and the drawing settings of that shape. Set: none. */
+        settings?: Record<string, unknown>;
+        card?: Card;
+    }
+    export type GroupKind = 'set' | 'reveal' | 'slideshow';
+    /** A place in a group, Base or At rest: what it shows, and the settings of the place. */
+    export interface Member {
+        /** A layer id or a group id. */
+        ref: string;
+        place?: Place;
+    }
+    /** Settings that belong to where an item sits, never to the item. */
+    export interface Place {
+        /** In a set, Base or At rest: whether it starts on. Default on. */
+        on?: boolean | null;
+        /** In a set: how opaque a supporting layer is, 0 to 1. */
+        opacity?: number | null;
+        /** In a slideshow: how long it stays up when the slideshow runs on a timer. */
+        seconds?: number | null;
+        /** In a slideshow: how it comes in, unless the slideshow says otherwise. */
+        transition?: StepTransition | null;
+        transition_s?: number | null;
+        /** In a slideshow: what Next does after its own steps, unless the slideshow says otherwise. */
+        then?: Reveal | null;
+        /** How loud its sound plays here, 0 to 1. */
+        volume?: number | null;
+        /** In a slideshow: the table time it sets as it comes in (a slide at nine in the morning). */
+        time?: TableTime | null;
+        /** In a set: visitors may switch it on and off from their phones. */
+        switchable?: boolean;
+    }
+    /** How a sequence goes from one step to the next (#43). `Fade` cross-fades the two layers;
+     * `Dip` fades the old one out to the empty map, then the new one in. */
+    export type StepTransition = 'cut' | 'fade' | 'dip';
+    export type Reveal = 'stop' | 'then-next';
+    /** The table's time: its date and hour, which layers with a date or hour clock follow. */
+    export interface TableTime {
+        /** `YYYY-MM-DD`. */
+        date?: string | null;
+        /** Hours from midnight in the table's time zone, 0 to 24. */
+        hour?: number | null;
+    }
+    /** One entry of `top`, the controller's list, in rail order. */
+    export interface TopItem {
+        /** A layer id or a group id. */
+        ref: string;
+        labels?: string[];
+        /** For an item with no label: the rail it sits on. */
+        side?: ButtonSide | null;
+        /** Kept off the controller and phones without taking it out of the table (#58). */
+        hidden?: boolean;
+    }
+    export type ButtonSide = 'left' | 'right';
+    /** One entry of `labels` in site.json. */
+    export interface Label {
+        name: string;
+        /** The rail its buttons sit on. Without it, the controller shares the rails out. */
+        side?: ButtonSide | null;
+    }
+    /** The table style (Design › Table styles): one of the built-in sets the SDK knows (`night`
+     * when missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's
+     * variants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so
+     * changing the palette recolours them all; every look that follows the style takes the
+     * variants (`packages/sdk/src/table-style.ts`). */
+    export interface Palette {
+        set?: string | null;
+        slots?: Record<string, string>;
+        /** Line widths, point sizes and outlines, a factor from 0.5 to 2. */
+        lines?: number | null;
+        /** Glows, a factor from 0 (none) to 2. */
+        glow?: number | null;
+        /** How far Base dims while a layer is open, 0 (not at all) to 0.8. */
+        backdrop?: number | null;
+        /** How fast things move, a factor from 0.5 to 2. */
+        pace?: number | null;
+    }
+    /** One outside service (#278). Exactly one of `run` and `url`. Contract in docs/contracts/site.md. */
+    export interface Service {
+        /** What layers call it by: `requires.services` and `ctx.service(id)`. */
+        id: string;
+        /** Its name for people, in the operator's view. Default: the id. */
+        name?: string | null;
+        /** A program the host starts with the table and keeps running. */
+        run?: ServiceRun | null;
+        /** A service that runs elsewhere, such as `https://ecom.example.org`. The host forwards to it. */
+        url?: string | null;
+        /** The path that answers 200 when the service is ready. Default `/`. */
+        health?: string | null;
+    }
+    /** How the host starts a service of this site. */
+    export interface ServiceRun {
+        /** Its folder, relative to the site, for example `services/ecom`. */
+        cwd: string;
+        /** The program and its arguments. `{port}` is the port the host picked for it, and
+         * `{python}` the Python of `venv` (or of this computer when there is none). */
+        command: string[];
+        /** A virtual environment, relative to `cwd`, for example `.venv`. The host makes it on the
+         * first start when it is missing, and installs `requirements` into it. */
+        venv?: string | null;
+        /** A requirements file, relative to `cwd`, installed when the venv is made or the file changed. */
+        requirements?: string | null;
+        /** Extra environment variables. `{port}` is filled in here too. Keys go in Sources and keys, never here. */
+        env?: Record<string, string>;
+        /** Environment variables filled from Sources and keys when the service starts (#972): the
+         * variable, then the source's id for its key, or `<id>.user` for its user name. For example
+         * `{ "GRB_WLSACCESSID": "gurobi.user", "GRB_LICENSEID": "gurobi" }`. The key stays on
+         * the computer that runs the table; site.json only names it. */
+        secrets?: Record<string, string>;
+        /** Seconds the service may take to answer its health path after it starts. Default 60. */
+        start_s?: number | null;
+    }
+    export interface Branding {
+        title?: string | null;
+        logo?: string | null;
+        /** The line under the title on the controller's home screen, for visitors (#73). */
+        welcome?: string | null;
+        /** The languages visitors can switch between (#80), the first the table starts in:
+         * `["en", "sv"]`. Empty or one language: no switch. */
+        languages?: string[];
+        /** The site's own words in other languages, by language and then by the English text:
+         * `{ "sv": { "Sample district": "Exempelstadsdelen" } }`. Titles, the welcome line, button
+         * names, slide titles and the like. A layer's own words are in its package (`locales/`). */
+        translations?: Record<string, Record<string, string>>;
+    }
+    /** A `site.json` `data_licences` entry: the terms of some of the table's files. */
+    export interface DataLicence {
+        /** Site-relative paths. A path ending in `/` or `*` covers everything under it. */
+        files: string[];
+        /** Who it came from, such as "Lantmäteriet" or "SGU". */
+        source: string;
+        /** The licence, such as "CC0", "ODbL-1.0", "CC BY 4.0" or "FUK". */
+        licence?: string | null;
+        /** The credit to show, such as "© Lantmäteriet". */
+        attribution?: string | null;
+        /** Whether it may travel with the table. Worked out from the licence when left out. */
+        share?: Share | null;
+        note?: string | null;
+    }
+    /** Whether a file may leave this computer with the table. */
+    export type Share = 'open' | 'attribution' | 'restricted';
 }
 declare module "@mrstudio/sdk/voices" {
     /** A value fixed, or mapped from a published one: `params.x` or `shared.x`, from a range to a range. */
@@ -304,6 +1238,82 @@ declare module "@mrstudio/sdk/expression" {
     export function expression(expr: unknown): CompiledExpression;
     /** Evaluates an expression once: for a value read now and then, not per feature. */
     export function evaluateExpression(expr: unknown, scope?: ExpressionScope): unknown;
+}
+declare module "@mrstudio/sdk/sound" {
+    /** What a layer plays: a sound file in the library, a column naming a file per feature, or a built-in. */
+    export type SoundPlay = {
+        file: string;
+    } | {
+        column: string;
+    } | {
+        builtin: string;
+    };
+    /**
+     * When a layer's sound plays.
+     * - `showing`: loops while the layer shows.
+     * - `value`: loops while it shows, as loud as the layer's values say (`LayerModule.loudness`):
+     *   the wind's speed, the rain.
+     * - `motion`: a feature's sound plays on a motion event (a point's pulse).
+     * - `tap`: a feature's sound plays when it is tapped.
+     */
+    export type SoundWhen = 'showing' | 'value' | 'motion' | 'tap';
+    /** A layer's sound: its Sound tab. */
+    export interface LayerSound {
+        play: SoundPlay;
+        /** Default `showing`. */
+        when?: SoundWhen;
+        /** 0 to 1, default 0.6. */
+        volume?: number;
+        /** For point sounds: how far from a point it is heard, in metres. */
+        reach_m?: number;
+    }
+    /** The table's mix (`table.sound`): Design › Table sound. */
+    export interface TableSound {
+        /** Master volume of the table's speakers, 0 to 1. Default 1. */
+        volume?: number;
+        /** The opening's music. Default `reveal`. */
+        intro?: 'reveal' | 'bloom' | 'sunrise' | 'none';
+        /** At rest sounds go silent while the table is idle (nobody has used it since the last reset). Default false. */
+        quiet_when_idle?: boolean;
+        /** How loud At rest sounds stay while something is open, 0 to 1. Default 0.25. */
+        duck?: number;
+    }
+    export const SOUND_VOLUME = 0.6;
+    export const SOUND_DUCK = 0.25;
+    /** Whether a layer's sound loops on its own (a file played while it shows), so the table plays it without the layer's code. */
+    export function loops(sound: LayerSound | undefined | null): sound is LayerSound & {
+        play: {
+            file: string;
+        };
+    };
+    /** One layer as the sound player sees it. */
+    export interface Sounding {
+        sound: LayerSound | undefined | null;
+        /** On now: open, in a member that is showing, or on in At rest (even while its drawing stands aside). */
+        on: boolean;
+        /** Part of At rest, and not opened on its own. */
+        atRest: boolean;
+        /** The volume its place sets (`place.volume`), 0 to 1. */
+        place?: number;
+        /** For `when: value`: how loud the layer's values say, 0 to 1. */
+        loudness?: number;
+    }
+    /** The table at this moment, as the mix sees it. */
+    export interface MixNow {
+        mix: TableSound | undefined | null;
+        /** Something other than At rest is open. */
+        open: boolean;
+        /** Nobody has used the table since it went home. */
+        idle: boolean;
+        /** The table's one mute (the ♪ on the controller). */
+        muted: boolean;
+    }
+    /**
+     * How loud a layer's sound plays now, 0 to 1: its own volume, times its place, times how loud its
+     * values say, times the table's master volume. At rest sounds duck while something is open and
+     * keep playing; they go quiet while idle when the mix says so.
+     */
+    export function soundLevel(layer: Sounding, now: MixNow): number;
 }
 declare module "@mrstudio/sdk/blocks/geo" {
     import type { SiteInfo } from "@mrstudio/sdk/types";
@@ -790,7 +1800,7 @@ declare module "@mrstudio/sdk/feed-map" {
      */
     export function feedFirstPage(base: string, feed: Pick<SiteFeed, 'path' | 'pages'>): string;
     /**
-     * The credits of the feeds a custom layer reads (#831), as they are shown while it is on:
+     * The credits of the feeds a layer drawn by blocks reads (#831), as they are shown while it is on:
      * "Source: goteborg.com/Göteborg & Co (CC BY 4.0)". Needs no setup by the author.
      */
     export function feedCredits(recipe: {
@@ -802,6 +1812,8 @@ declare module "@mrstudio/sdk/feed-map" {
 declare module "@mrstudio/sdk/types" {
     import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
     import type { PeriodUnit } from "@mrstudio/sdk/period";
+    import type { Paint } from "@mrstudio/sdk/recipe-scales";
+    import type * as SiteModel from "@mrstudio/sdk/site-types";
     export const PROTOCOL = 1;
     export const LAYER_API = 1;
     /** `guide` is the guide's phone (#98): it drives tours and reads their notes. */
@@ -827,7 +1839,15 @@ declare module "@mrstudio/sdk/types" {
          * shares it, such as where a video is (#194).
          */
         tier?: 'primary' | 'secondary' | 'more' | 'state';
+        /**
+         * Which tab of the layer's Format pane it sits in (docs/authoring-model.md, "Format pane"):
+         * `data` what it draws or reads, `look` (the default) how it is drawn, `motion` what moves,
+         * `sound` what it plays, `interaction` what a visitor or the guide does with it. A setting an
+         * analysis lists (crates/mrs-site/analyses.json `settings`) belongs to the computed data instead.
+         */
+        tab?: ControlTab;
     }
+    export type ControlTab = 'data' | 'look' | 'motion' | 'sound' | 'interaction';
     export interface RangeControl extends ControlBase {
         type: 'range';
         min: number;
@@ -948,7 +1968,7 @@ declare module "@mrstudio/sdk/types" {
     export interface EntitySet {
         /** The set's id, unique in the layer: `params.entities[id]`. */
         id: string;
-        /** A dataset from site.json `data` (also `buildings`, the scene's footprints). Name it in `requires.data`. */
+        /** A dataset from site.json `data`, or known data by its kind (`buildings`, `streets`…). Name known data the layer cannot do without in `needs`. */
         dataset: string;
         /** The feature property that names each entity: unique, a string or a number. `#` is the feature's place in the dataset. */
         key: string;
@@ -965,6 +1985,13 @@ declare module "@mrstudio/sdk/types" {
          * layer's "tap to read"). A set may have facts and no controls.
          */
         facts?: (string | EntityFact)[];
+        /**
+         * One fact read big at the top of the picked one's card (#1045), such as an energy class: a
+         * badge in the colour the entity has on the table (`colour`, the look's paint), beside its name.
+         */
+        headline?: EntityFact & {
+            colour?: Paint;
+        };
         /**
          * A log of layers read from another dataset (#602): a well's or a borehole's soil and rock from
          * the top down, drawn as a column on the controller for the picked entity.
@@ -989,6 +2016,16 @@ declare module "@mrstudio/sdk/types" {
         scale?: number;
         /** Decimals for a number. Default: none for whole numbers, else up to two. */
         decimals?: number;
+        /**
+         * A number compared with every other entity of the set (#1045): the card draws a strip with
+         * the range, the middle value and this one, and says how many are lower.
+         */
+        compare?: boolean;
+        /**
+         * Yes/no columns read as one fact (#1045): the words of each column that is set (true, 1, yes,
+         * ja), joined, such as a building's kinds of ventilation. `column` is then only its name.
+         */
+        flags?: Record<string, string>;
     }
     /**
      * Where an entity's log is (#602): rows of another dataset, one per layer, found by the entity's
@@ -996,7 +2033,7 @@ declare module "@mrstudio/sdk/types" {
      * "BRUNNS_ID", from: "FRANDJUP", to: "TILLDJUP", material: "JORD_BERG" }`.
      */
     export interface EntityLog {
-        /** A dataset from site.json `data`. Name it in `requires.data`. */
+        /** A dataset from site.json `data`, or known data by its kind. Name known data the layer cannot do without in `needs`. */
         dataset: string;
         /** The column of the log that holds the entity's key. */
         key: string;
@@ -1038,6 +2075,39 @@ declare module "@mrstudio/sdk/types" {
         /** A live preview beside the controls: `phone-spot` is the phone's Mark a spot sheet. */
         preview?: 'phone-spot';
     }
+    /** A kind of known data (docs/authoring-model.md): data that describes the place itself, one slot each. */
+    export type KnownKind = 'buildings' | 'terrain' | 'trees' | 'streets' | 'walkways' | 'water' | 'table';
+    /** What an analysis or a layer needs: each kind of known data, with the columns it must have, such as `{ buildings: ['height'] }`. */
+    export type Needs = Partial<Record<KnownKind, string[]>>;
+    /** The kinds of known data a layer needs, the table's outline left out (every table has it). */
+    export function knownNeeds(manifest: {
+        needs?: Needs;
+    }): KnownKind[];
+    /** The analyses the app runs (crates/mrs-site/src/analysis.rs). */
+    export type AnalysisKind = 'sunlight' | 'wind' | 'stormwater' | 'coolpaths' | 'isovist';
+    /** One need a table does not meet yet, as `GET /api/analyses` names it. */
+    export interface Unmet {
+        known: KnownKind;
+        /** The missing column, when the data itself is there. */
+        column?: string;
+        /** "Needs building footprints". */
+        words: string;
+        /** Ways to meet it, in the editor's words. */
+        fixes: string[];
+    }
+    /** An analysis as one table sees it (`GET /api/analyses`). */
+    export interface AnalysisReadiness {
+        kind: AnalysisKind;
+        name: string;
+        /** The question it answers, for New layer's "from a question". */
+        question: string;
+        needs: Needs;
+        /** Known data it reads when the table has it. */
+        uses: KnownKind[];
+        kernel?: string;
+        ready: boolean;
+        unmet: Unmet[];
+    }
     /** A publication or project a layer is built on (#1021). */
     export interface LayerReference {
         /** As they are cited: "Deepank Verma, Olaf Mumm and Vanessa Miriam Carlow". */
@@ -1067,13 +2137,15 @@ declare module "@mrstudio/sdk/types" {
         phone_switch?: boolean;
         /** The layer may share the table with a second open layer (#473). Default true; false for one that fills the table, such as the slideshow. */
         combine?: boolean;
-        /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. */
+        /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. `services`: outside services it calls with `ctx.service(id)`. */
         requires?: {
-            kernels?: string[];
-            data?: string[];
             services?: string[];
             app?: string;
         };
+        /** The known data the layer needs, each kind with the columns it must have: `{ "streets": [] }`. The host refuses to add the layer to a table that lacks one. */
+        needs?: Needs;
+        /** The analysis the layer draws (`sunlight`, `wind`, `stormwater`, `coolpaths`, `isovist`): the layer needs what the analysis needs. */
+        analysis?: AnalysisKind;
         /** For people choosing layers, read by the MCP server's find_capabilities: what it is for, the questions it answers, what it goes well with and its limits. */
         about?: {
             purpose?: string;
@@ -1109,15 +2181,13 @@ declare module "@mrstudio/sdk/types" {
         sound?: import("@mrstudio/sdk/voices").VoiceSpec[];
         /** TV panels the layer contributes while it is on. Rules in docs/contracts/dashboard.md. */
         panels?: PanelSpec[];
-        /** The layer is a sequence: its instances may have `steps.sequence` that show other layers (the slideshow). */
-        sequence?: boolean;
         /**
          * Larger panels for the editor (#644): a button in the layer's settings opens a dialog with these
          * controls and actions, so settings that need room (a walk's design) get it. In the editor they live
          * only there; the controller lists them as usual.
          */
         dialogs?: LayerDialog[];
-        /** The layer reveals its items through a shape it sets with `ctx.reveal` (the Magnifier, the Reveal line, #287). Default false. */
+        /** The layer draws a reveal: the reveal's members show through a shape it sets with `ctx.reveal` (the Magnifier, the Reveal line, #287). Default false. */
         reveals?: boolean;
         /**
          * For a site's own code layer (#277): the address its built module is imported from, set by the
@@ -1133,8 +2203,8 @@ declare module "@mrstudio/sdk/types" {
         needs_app?: string;
         /** With `needs_app`: this computer's version. */
         this_app?: string;
-        /** For a custom layer saved in the site: the recipe the runtime draws. Absent for a code layer. */
-        custom?: CustomLayer;
+        /** For a layer drawn by blocks (no package): the recipe the runtime draws, which the host makes from the layer. Absent for a code layer. */
+        recipe?: Recipe;
         /** Rows of the layer's legend on the controller (docs/contracts/present.md). */
         legend?: LegendItem[];
         /** The effect behind the layer on the controller's attract loop (docs/contracts/present.md). */
@@ -1178,34 +2248,11 @@ declare module "@mrstudio/sdk/types" {
         /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
         group?: string;
     }
-    /** How Next moves through a layer, and a sequence's steps. */
-    export interface Steps {
-        mode?: 'manual' | 'timed';
-        loop?: boolean;
-        /** What Next does once a step's sub-steps are done. */
-        reveal?: 'stop' | 'then-next';
-        /** How a sequence goes from one step to the next, unless a step says otherwise (#43). Default a 0.7 s fade. */
-        transition?: 'cut' | 'fade' | 'dip';
-        transition_s?: number;
-        sequence?: SequenceStep[];
-    }
-    /** One step of a sequence: another instance, a layer of the scene or one of the sequence's items. */
-    export interface SequenceStep {
-        layer: string;
-        params?: Params;
-        duration_s?: number;
-        /** `fade` cross-fades; `dip` fades out to the empty map, then in. */
-        transition?: 'cut' | 'fade' | 'dip';
-        transition_s?: number;
-        next?: 'stop' | 'then-next';
-        title?: string;
-        description?: string;
-        source?: string;
-        /** What the guide says at this step (#98): on the guide's phone and in the editor, never for visitors. */
-        notes?: string;
-    }
-    /** A custom layer: a recipe of blocks, saved under `custom` in site.json and used as `custom:<id>`. */
-    export interface CustomLayer {
+    /**
+     * What the recipe player draws for a layer drawn by blocks: the host makes it from the layer (its
+     * card, the data it draws, its blocks), and the SDK's ready-made layers (Events) start as one.
+     */
+    export interface Recipe {
         name: string;
         description?: string;
         icon?: string;
@@ -1223,7 +2270,7 @@ declare module "@mrstudio/sdk/types" {
             effect: string;
         };
     }
-    /** One source of a custom layer: exactly one of dataset, path, wms and tiles. */
+    /** One source of a recipe: exactly one of dataset, path, wms and tiles. */
     export interface RecipeData {
         id: string;
         dataset?: string;
@@ -1429,8 +2476,8 @@ declare module "@mrstudio/sdk/types" {
             };
             /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
             intro?: 'build' | 'fade' | 'zoom';
-            /** The opening's music on the table's speakers (#784): the grand reveal (the default), a startup-style bloom, or a sunrise of two chords. */
-            intro_sound?: 'reveal' | 'bloom' | 'sunrise';
+            /** The table's mix (Design › Table sound): master volume, the opening's music (#784), At rest ducking. */
+            sound?: import("@mrstudio/sdk/sound").TableSound;
             /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
             intro_length?: 'short' | 'normal' | 'long';
         } | null;
@@ -1472,10 +2519,14 @@ declare module "@mrstudio/sdk/types" {
             quality?: DisplayQuality;
             sounds?: number;
         } | null;
-        /** The table's palette (#93): a built-in set and the slots it changes. Resolve with `resolvePalette`. */
+        /** The table style (#93, Design › Table styles): a built-in set, the slots it changes and its variants. Resolve with `resolvePalette`. */
         palette?: {
             set?: string;
             slots?: Record<string, string>;
+            lines?: number;
+            glow?: number;
+            backdrop?: number;
+            pace?: number;
         } | null;
         /** The 3D model of the site (`scene.mesh`, docs/contracts/site.md), and whether footprints are raised beside it. */
         mesh?: SiteMesh;
@@ -1547,25 +2598,20 @@ declare module "@mrstudio/sdk/types" {
         button: LayerButton;
         /** Ids of the controls the controller and phones leave out. The editor still shows them. */
         hide?: string[];
-        /** For an item: the layer it belongs to. It has no button and comes on with that layer. */
-        parent?: string;
-        /**
-         * For an item of a revealing layer (#606): 1 puts it in the surface stack, shown outside the
-         * glass or on the far side of the line; absent, it is in the stack underneath, shown through it.
-         */
-        stack?: 1;
-        /** How Next moves through the layer, and a sequence's steps, as site.json has them. */
-        steps?: Steps;
-        /** Where Next is while the layer is on: a sequence's current step, or the sub-steps the layer reported. */
+        /** The group showing it now (a set, a reveal or a slideshow). Absent while it shows on its own. */
+        by?: string;
+        /** The settings of the place it shows in now (opacity, volume, the table time). */
+        place?: SiteModel.Place;
+        /** Where it sits at rest: in Base, always under, or At rest, which steps aside when anything opens. It has no button there. */
+        rest?: 'base' | 'at_rest';
+        /** It is in the controller's list (`top`). */
+        top?: true;
+        /** The drawing of a reveal (its lens or line): that reveal's id. */
+        shape_of?: string;
+        /** It covers the whole table: Base hides under it. */
+        covers_map?: true;
+        /** Where Next is in the layer's own steps (a masterplan's phases), while it is on. */
         step?: StepState;
-        /** For the layer a sequence is showing as its current step: that sequence. */
-        shown_by?: string;
-        /**
-         * Part of the map at rest although its package is not a base or ambient layer: a layer of
-         * the scene that site.json starts on and gives no button (#204). It has no button on the
-         * controller and stays on while button layers open and close.
-         */
-        rest?: boolean;
         /** The entity picked on the table or the controller (#279), shared by every surface. */
         selection?: EntitySelection | null;
         /**
@@ -1575,6 +2621,8 @@ declare module "@mrstudio/sdk/types" {
         health?: LayerHealth;
         /** The layer's play head (#373), kept by the host: read it with `ctx.clock.now()`. Absent until the table sets one. */
         clock?: LayerClock;
+        /** What the layer plays (its Sound tab). The table plays a file sound itself; see `LayerModule.loudness`. */
+        sound?: import("@mrstudio/sdk/sound").LayerSound;
     }
     /**
      * Where a layer's time is (#373): `value`, in the units of its `clock` time control, at the host's
@@ -1594,27 +2642,58 @@ declare module "@mrstudio/sdk/types" {
         retry_in?: number;
     }
     /**
-     * Where Next is in a layer (docs/contracts/present.md, Steps). Moved with the host request
-     * `layer.step { layer, to: 'next' | 'previous' | 'first' | 'skip' | 'all' | number }`, and
-     * played or paused with `layer.play { layer, playing }`.
-     *
-     * For a sequence, `index` and `count` count its steps, and `sub` is the shown layer's
-     * sub-steps. For any other layer they count its sub-steps, and `index` is how many are
-     * revealed, from 0 to `count`.
+     * Where Next is in a layer's own steps (docs/contracts/present.md, Steps): a masterplan's
+     * phases, reported by the table with `layer.steps { layer, count, titles? }`. Moved with
+     * `layer.step { layer, to: 'next' | 'previous' | 'first' | 'skip' | 'all' | number }`;
+     * `index` is how many are revealed, from 0 to `count`.
      */
     export interface StepState {
         index: number;
         count: number;
-        sub?: {
+        /** Played one after another by themselves. */
+        playing: boolean;
+        /** What each step is called, for the controller's legend. */
+        titles?: string[];
+    }
+    /**
+     * A group as it plays (docs/authoring-model.md): a set, a reveal or a slideshow. Opened with
+     * `group.activate { group, active }`; a slideshow moves with `group.step { group, to }` and
+     * plays with `group.play { group, playing }`; a set's supporting member switches with
+     * `group.switch { group, ref, on }`; a reveal's live settings change with `group.set { group, settings }`.
+     */
+    export interface GroupState {
+        kind: SiteModel.GroupKind;
+        active: boolean;
+        /** Its members, by layer or group id, in order. */
+        members: string[];
+        /** The settings of each member's place, in the same order. */
+        places: SiteModel.Place[];
+        /** Its own settings, as site.json has them (`advance`, `loop`, `shape`, `top`…). */
+        settings?: Record<string, unknown>;
+        /** How the controller offers it, from its card and its place in the controller's list. */
+        button: LayerButton;
+        /** The guide's notes about it (#98). */
+        notes?: string;
+        /** The slideshow showing it, for a group inside one. */
+        by?: string;
+        /** It is in the controller's list. */
+        top?: true;
+        /** A slideshow's place: which member shows, and how far Next has gone in that member's own steps. */
+        step?: GroupStep;
+        /** A set's supporting members switched on or off live, by id. */
+        on?: Record<string, boolean>;
+    }
+    /** Where a slideshow is: member `index` of `count` shows; `own` is that member's own steps. */
+    export interface GroupStep {
+        index: number;
+        count: number;
+        own?: {
             index: number;
             count: number;
         };
-        /** Moving on by itself: timed mode, or sub-steps played one after another. */
+        /** Moving on by itself on its timer. */
         playing: boolean;
-        title?: string;
-        description?: string;
-        source?: string;
-        /** What each sub-step is called, for the controller's legend. */
+        /** The showing member's own steps' names, for the controller's legend. */
         titles?: string[];
     }
     /** The button that opens a layer on the controller, as the site's author set it. */
@@ -1709,10 +2788,26 @@ declare module "@mrstudio/sdk/types" {
             };
         };
         site: SiteInfo;
-        /** Layer instance ids in draw order, bottom first. */
+        /** Layer ids in draw order, bottom first: Base, At rest, then the controller's list with each group's members (a reveal's drawing over them). */
         scene: string[];
-        /** By instance id, which is the layer id unless site.json names the entry. */
+        /** The layers that play, by id. */
         layers: Record<string, LayerState>;
+        /** The groups, by id. */
+        groups: Record<string, GroupState>;
+        /** The controller's list, in rail order. */
+        top: SiteModel.TopItem[];
+        /** Base: always under everything. */
+        base: SiteModel.Member[];
+        /** At rest: plays while the table is idle and steps aside when anything opens. */
+        at_rest: SiteModel.Member[];
+        /** The labels that put the controller's buttons on rails. */
+        labels: SiteModel.Label[];
+        /** Everything site.json holds, placed or not, as it has them: what the editor edits. */
+        library: {
+            data: Record<string, SiteModel.Data>;
+            layers: Record<string, SiteModel.Layer>;
+            groups: Record<string, SiteModel.Group>;
+        };
         participants: Participant[];
     }
     /** A `[lon, lat]` position in WGS84. */
@@ -1866,16 +2961,10 @@ declare module "@mrstudio/sdk/blocks/view" {
         readonly canvas: HTMLCanvasElement;
     }
     /**
-     * Puts a canvas inside a table decoration (`ctx.map.addElement()`) and returns views
-     * onto it. The canvas follows the element's size and the screen's pixel density.
-     */
-    export function canvasSurface(container: HTMLElement, frame: TableFrame): CanvasSurface;
-    /**
      * Views onto a map canvas (`ctx.map.addCanvas(id)`), for layers that draw blocks on the table
      * (#414). The canvas follows the map, so drawings land on the base buildings wherever the map
      * puts the table: inside margins, calibrated or turned. Each `begin` clears the canvas and clips
-     * to the table, so nothing spills past its edge. Prefer this to `canvasSurface(ctx.map.addElement())`,
-     * which fits the table to the whole window and comes out too large when the map has margins.
+     * to the table, so nothing spills past its edge.
      */
     export function mapSurface(overlay: CanvasOverlay, frame: TableFrame): CanvasSurface;
 }
@@ -2143,43 +3232,6 @@ declare module "@mrstudio/sdk/blocks/interaction" {
         /** Works out which regions are held, and says which began and ended. */
         private refresh;
     }
-}
-declare module "@mrstudio/sdk/colormap" {
-    /** A colour ramp: stops at positions 0..1 with RGBA 0..255. */
-    export interface Colormap {
-        stops: [position: number, r: number, g: number, b: number, a: number][];
-    }
-    export const colormaps: {
-        /** Shadow mask for projection: dark where shaded, a warm wash where lit. */
-        daylight: {
-            stops: [number, number, number, number, number][];
-        };
-        /** Sequential, dark to bright, for accumulated quantities. */
-        sun: {
-            stops: [number, number, number, number, number][];
-        };
-        /** Blue to red through green, for speeds. */
-        speed: {
-            stops: [number, number, number, number, number][];
-        };
-        /** Standing water by depth: clear on dry ground, a deepening blue in puddles, bright where it pools deep. */
-        water: {
-            stops: [number, number, number, number, number][];
-        };
-        /** Running water by speed: teal where it barely moves (pooling, as in the Chalmers demo), blue as it runs, white when fast. */
-        runoff: {
-            stops: [number, number, number, number, number][];
-        };
-    };
-    /** Renders a colormap to a 256-entry RGBA lookup table. */
-    export function lut(colormap: Colormap): Uint8Array;
-    /** A CSS gradient of the colormap, for legends. */
-    export function cssGradient(colormap: Colormap, direction?: string): string;
-    /**
-     * The same ramp reaching its top colour at `fraction` of the range instead of at the end.
-     * Use it to show a field quantised over 0..max on a legend that ends at `fraction * max`.
-     */
-    export function stretch(colormap: Colormap, fraction: number): Colormap;
 }
 declare module "@mrstudio/sdk/frame" {
     import type { FieldFrame } from "@mrstudio/sdk/types";
@@ -2521,13 +3573,13 @@ declare module "@mrstudio/sdk/model" {
 declare module "@mrstudio/sdk/reveal" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     /**
-     * Where a revealing layer's items show, in table metres (x right, y down from the top left).
+     * Where a reveal's members show, in table metres (x right, y down from the top left).
      * - `circle`: inside a circle, a magnifying glass; with `outside`, everywhere but the circle
      *   (the surface around an X-ray, #606).
      * - `side`: on one side of a straight line across the table, `before` the smaller coordinate
      *   (left of a vertical line, above a horizontal one) or `after` it.
-     * - `none`: nowhere; the items are hidden.
-     * `null` instead of a shape shows the items everywhere.
+     * - `none`: nowhere; the members are hidden.
+     * `null` instead of a shape shows the members everywhere.
      */
     export type RevealShape = {
         kind: 'circle';
@@ -2544,24 +3596,24 @@ declare module "@mrstudio/sdk/reveal" {
     };
     /** What a revealing layer's context offers: `ctx.reveal`. */
     export interface LayerReveal {
-        /** Shows the layer's items only inside `shape`; null shows them everywhere. Cheap to call every frame. */
+        /** Shows the reveal's members only inside `shape`; null shows them everywhere. Cheap to call every frame. */
         set(shape: RevealShape | null): void;
         /**
-         * Gives one item, by its place among the layer's items (0 is the first), a shape of its own
-         * instead of the layer's: the Reveal line's second map on the other side of the line (#349).
-         * `undefined` hands the item back to the layer's shape.
+         * Gives one member, by its place in the reveal (0 is the first), a shape of its own instead of
+         * the layer's: the Reveal line's second map on the other side of the line (#349). `undefined`
+         * hands the member back to the layer's shape.
          */
-        item(index: number, shape: RevealShape | null | undefined): void;
+        member(index: number, shape: RevealShape | null | undefined): void;
     }
     /** The other side of a line; any other shape is returned as it is. */
     export function otherSide(shape: RevealShape): RevealShape;
     /**
-     * Everywhere the shape is not (#606): stack 1 of a revealing layer, the surface, shows here while
-     * stack 2 shows through the shape. Outside a glass, the other side of a line; everywhere for
+     * Everywhere the shape is not (#606): a reveal's member on top (the surface) shows here while the
+     * other member shows through the shape. Outside a glass, the other side of a line; everywhere for
      * nowhere, and nowhere for everywhere (`null`).
      */
     export function revealComplement(shape: RevealShape | null): RevealShape | null;
-    /** Whether a point (table metres) is where the items show. */
+    /** Whether a point (table metres) is where the members show. */
     export function revealContains(shape: RevealShape | null, point: Point): boolean;
     /**
      * The shape as a polygon in table metres, inside a table of `width` by `height` metres:
@@ -2691,8 +3743,14 @@ declare module "@mrstudio/sdk/widgets" {
          * picked now, and a way to pick one (null: none). Absent when the panel has no link.
          */
         link?: PanelLink;
+        /**
+         * The table's layers and groups (#1087), for buttons that open one: a scenario picture, a slideshow.
+         * Every panel has it in the runtime, with or without a layer; `touch` is false where the panel
+         * can't be touched.
+         */
+        table?: PanelTable;
         /** For `custom` only: hands the element to the layer's `panel` function. */
-        custom?: (el: HTMLElement) => {
+        drawPanel?: (el: HTMLElement) => {
             update?(): void;
         } | void;
         /**
@@ -2728,6 +3786,16 @@ declare module "@mrstudio/sdk/widgets" {
         set(id: string, value: unknown): void;
         /** Presses an action control or a named action. */
         press(id: string): void;
+    }
+    /** The table's layers and groups as a widget reaches them (#1087). */
+    export interface PanelTable {
+        readonly touch: boolean;
+        /** Whether a layer or group is open on the table now. */
+        isOpen(id: string): boolean;
+        /** Its name on the controller, if the table has it. */
+        name(id: string): string | undefined;
+        /** Opens or closes it, as its controller button does. */
+        open(id: string, active: boolean): void;
     }
     /** A panel's layer as a widget reaches it: the site, what is picked, and the ways to the table. */
     export interface PanelLayer extends Pick<import("@mrstudio/sdk/layer").PanelContext, 'site' | 'selection' | 'select' | 'sendTool' | 'action'> {
@@ -2957,12 +4025,6 @@ declare module "@mrstudio/sdk/layer" {
             opacity?: number;
         }): StrokeOverlay;
         /**
-         * An element covering the table, above everything the scene draws, for decorations a layer draws itself
-         * (a sun path, a compass). It ignores pointer input and is removed with the layer.
-         * The table's up direction is `site.extent.rotation_deg`.
-         */
-        addElement(): HTMLElement;
-        /**
          * A drawing in table metres at the layer's place in the scene, for what a layer draws itself: base maps,
          * media, glows that change only with the controls. Each `commit` sends the whole picture to the graphics
          * card, so draw anything that moves every frame with `addSprites` instead (#609).
@@ -2973,7 +4035,7 @@ declare module "@mrstudio/sdk/layer" {
         }): DrawingOverlay;
         /**
          * A canvas above the scene, in CSS pixels, with a projection from WGS84. With `top` it stays
-         * above the other canvases, the layer's own items included, as the Magnifier's glass must (#554).
+         * above the other canvases, the members of the reveal it draws included, as the Magnifier's glass must (#554).
          */
         addCanvas(id: string, style?: {
             opacity?: number;
@@ -3151,20 +4213,27 @@ declare module "@mrstudio/sdk/layer" {
         publish(values: Record<string, unknown>): void;
         /** Sub-steps: parts of the layer that Next reveals one at a time, such as the categories of a map. */
         readonly steps: LayerSteps;
+        /**
+         * What the layer plays (its Sound tab), as it is now; absent when it plays nothing. The table
+         * plays a file itself; a layer with a built-in sound (`{ play: { builtin } }`, such as the
+         * isovist's soundscape) plays that itself, at this volume.
+         */
+        readonly sound: import("@mrstudio/sdk/sound").LayerSound | undefined;
         /** The legend on the controller's stage, when it changes as the layer runs. */
         readonly legend: LayerLegend;
         /**
-         * For a layer whose layer.json says `reveals: true` (the Magnifier, the Reveal line): where its
-         * items show on the table. The runtime clips everything the items draw to the shape. Other
-         * layers' calls do nothing.
+         * For a layer whose layer.json says `reveals: true` (the Magnifier, the Reveal line), drawing a
+         * reveal: where the reveal's members show on the table. The runtime clips everything they draw
+         * to the shape. Other layers' calls do nothing.
          */
         readonly reveal: LayerReveal;
         /**
-         * The layers inside this one (#453), in site.json order, as they are now: read it when you
-         * need it (it is live). A layer that draws something an item may also draw, such as Wind's
-         * faint tree crowns under a Trees item, can leave its own out while that item is on (#623).
+         * The layers shown with this one, as they are now (it is live): the other members of a set
+         * whose main layer this is, or the members of a reveal this layer draws. A layer that draws
+         * something a member may also draw, such as Wind's faint tree crowns under Trees, can leave its
+         * own out while that member is on (#623).
          */
-        readonly items: readonly LayerItem[];
+        readonly members: readonly LayerMember[];
         /** Runs every animation frame while the layer is active. `dt` is seconds since the last call. */
         onFrame(callback: (dt: number) => void): void;
         /** Registers cleanup to run when the layer is turned off. */
@@ -3200,10 +4269,10 @@ declare module "@mrstudio/sdk/layer" {
      * and inside a slideshow moves on to the next slide after the last one (or stops there,
      * as the slide's Next behaviour says).
      */
-    /** A layer inside another one (#453): its instance id, the layer it uses and whether it is on. */
-    export interface LayerItem {
+    /** A layer shown with another one (`ctx.members`): its id, its package and whether it is on. */
+    export interface LayerMember {
         readonly id: string;
-        /** The layer it is an instance of, such as `trees` or `custom:aerial-1960`. */
+        /** Its package, such as `trees`, or its catalogue source when blocks draw it (`blocks:aerial-1960`). */
         readonly use: string;
         readonly active: boolean;
     }
@@ -3282,6 +4351,12 @@ declare module "@mrstudio/sdk/layer" {
          * connection (#42). Errors are ignored: the layer shows its own when it is turned on.
          */
         prefetch?(site: SiteInfo, params: P): Promise<void> | void;
+        /**
+         * How loud the layer's sound plays for its values, 0 to 1, when its Sound tab says
+         * `when: "value"` (the wind's speed, the rain). The table plays the sound itself; this only
+         * says how loud. Without it, full volume.
+         */
+        loudness?(params: P): number;
     }
     /** Declares a layer. The default export of every layer package. */
     export function defineLayer<P = Params>(layer: LayerModule<P>): LayerModule<P>;
@@ -3664,8 +4739,8 @@ declare module "@mrstudio/sdk/data" {
     /** Whether the site provides a named dataset. */
     export function hasSiteData(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string): boolean;
     /**
-     * Loads a named dataset from the site package as JSON. The name comes from the
-     * layer's `requires.data`; the site maps it to a file under `data` in site.json.
+     * Loads a named dataset from the site package as JSON. The name is a kind of
+     * known data (`buildings`, `streets`…) or one of site.json `data`, which maps it to a file.
      */
     export function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string, signal?: AbortSignal): Promise<T>;
     /**
@@ -4045,13 +5120,13 @@ declare module "@mrstudio/sdk/site-geometry" {
      */
     export function readSiteGeometry(site: SiteInfo, name: string): Promise<SiteGeometry | null>;
     /**
-     * The site's streets as lines in table metres, from its `roads` dataset, read in the data worker
+     * The site's streets as lines in table metres, from its `streets` known data, read in the data worker
      * and kept. A site without one has no streets: nothing is made up, because a made-up grid on a
-     * real place would put traffic through its buildings. Layers that need streets say so in `requires.data`.
+     * real place would put traffic through its buildings. Layers that need streets say so in `needs`.
      */
     export function streetLines(site: SiteInfo): Promise<Placed<XY[]>[]>;
     /**
-     * A street graph of a site's lines (the `roads` dataset unless named), as `new StreetGraph(lines,
+     * A street graph of a site's lines (the `streets` unless named), as `new StreetGraph(lines,
      * specOptions(spec))` would make it: built in the SDK's data worker and kept until the file
      * changes, so a second layer, or the same layer turned off and on, gets it at once. Layers
      * share the graph: read it, don't change it. Null when the site hasn't got the dataset.
@@ -4188,53 +5263,6 @@ declare module "@mrstudio/sdk/projector" {
         view: number[];
         projection: number[];
     };
-}
-declare module "@mrstudio/sdk/blocks/scale" {
-    import type { Colormap } from "@mrstudio/sdk/colormap";
-    /** Red, green, blue 0..255 and alpha 0..1. */
-    export type Rgba = readonly [r: number, g: number, b: number, a: number];
-    /** Parses `#rgb`, `#rrggbb`, `#rrggbbaa` and `rgb()/rgba()`. Unknown input is mid grey. */
-    export function colour(input: string | Rgba): Rgba;
-    /** A CSS colour, optionally with its alpha multiplied. */
-    export function css(c: Rgba, alpha?: number): string;
-    export function mix(a: Rgba, b: Rgba, t: number): Rgba;
-    export function clamp01(value: number): number;
-    /** Smooth start and stop, for reveals and fades. */
-    export function ease(t: number): number;
-    /** The smallest and largest finite value. */
-    export function extent(values: Iterable<number>): [number, number];
-    export interface LevelOptions {
-        /** Data values that map to 0 and 1. */
-        domain: readonly [number, number];
-        /** `sqrt` and `log` keep small values visible beside one very large one. */
-        curve?: 'linear' | 'sqrt' | 'log';
-        /**
-         * The level a present-but-tiny value still gets, 0..1. A member of a community that
-         * draws almost nothing must still read as a member on a projection table.
-         */
-        floor?: number;
-    }
-    /** A data value to a 0..1 level. */
-    export function levelScale(options: LevelOptions): (value: number) => number;
-    /** A 0..1 level to a colour along a colormap. */
-    export function rampScale(colormap: Colormap): (level: number) => Rgba;
-    /** Two colours as a ramp, e.g. an unlit building to its full demand colour. */
-    export function twoColourScale(from: string | Rgba, to: string | Rgba): (level: number) => Rgba;
-    /**
-     * Stepped classes: `bins` are the lower edges, in rising order, and each has a colour.
-     * A value below the first edge takes the first colour.
-     */
-    export function binScale(bins: readonly number[], colours: readonly (string | Rgba)[]): (value: number) => Rgba;
-    /** Named classes, e.g. an energy class or a kind of place, with a colour for anything unlisted. */
-    export function categoryScale(colours: Record<string, string | Rgba>, fallback?: string | Rgba): (key: unknown) => Rgba;
-    export interface LegendEntry {
-        label: string;
-        colour: string;
-    }
-    /** Legend rows for stepped classes: "0–5 min", "5–10 min", "30+ min". */
-    export function binLegend(bins: readonly number[], colours: readonly (string | Rgba)[], unit?: string): LegendEntry[];
-    /** Legend rows for named classes, in the order given. */
-    export function categoryLegend(colours: Record<string, string | Rgba>, labels?: Record<string, string>): LegendEntry[];
 }
 declare module "@mrstudio/sdk/blocks/series" {
     /** The value of a series at a decimal position. */
@@ -4773,62 +5801,6 @@ declare module "@mrstudio/sdk/blocks/index" {
     export * from "@mrstudio/sdk/blocks/interaction";
     export * from "@mrstudio/sdk/blocks/network";
 }
-declare module "@mrstudio/sdk/palette" {
-    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    /** The slots every set fills. */
-    export const PALETTE_SLOTS: readonly ["accent", "focus", "warm", "cool", "green", "warning", "neutral", "cat1", "cat2", "cat3", "cat4", "cat5", "cat6", "cat7", "cat8"];
-    export type PaletteSlot = (typeof PALETTE_SLOTS)[number];
-    /** What each slot is for, in the editor's words. */
-    export const SLOT_ROLES: Record<PaletteSlot, string>;
-    /** A ramp is a list of colours from low to high, spread evenly. */
-    export type Ramp = readonly string[];
-    export interface PaletteSet {
-        id: string;
-        name: string;
-        description: string;
-        slots: Record<PaletteSlot, string>;
-        /** Sequential ramps rise in lightness (C2); `diverging` has a lit middle (C6). */
-        ramps: Record<string, Ramp>;
-    }
-    /** The built-in sets. `night` is the default. */
-    export const PALETTE_SETS: readonly PaletteSet[];
-    /** The palette as site.json has it: a set and the slots this table changes. */
-    export interface SitePalette {
-        set?: string;
-        slots?: Record<string, string>;
-    }
-    export interface ResolvedPalette {
-        set: PaletteSet;
-        slots: Record<PaletteSlot, string>;
-        ramps: Record<string, Ramp>;
-    }
-    /** The site's palette with its overrides applied over its set (or `night`). */
-    export function resolvePalette(palette?: SitePalette | null): ResolvedPalette;
-    /**
-     * The palette a core layer draws with, from its site (`ctx.site`, which follows the table's
-     * palette as it changes). Cheap to call every frame: it resolves again only when the palette
-     * changed. Compare `.set` or the result itself to notice a change and redraw.
-     */
-    export function tablePalette(site: {
-        palette?: SitePalette | null;
-    }): ResolvedPalette;
-    /** The categorical slots, in order. */
-    export function categorySlots(palette: ResolvedPalette): string[];
-    /** A colour as written in a recipe: `@slot` from the palette, or `#rrggbb`. Unknown slots fall back to neutral. */
-    export function paletteColour(value: string | undefined, palette: ResolvedPalette, fallback?: PaletteSlot): Rgba;
-    /** The hex of a recipe colour, for swatches and legends. */
-    export function paletteHex(value: string | undefined, palette: ResolvedPalette): string;
-    /** A colour along a ramp, `t` from 0 to 1. */
-    export function rampColour(ramp: Ramp, t: number): Rgba;
-    /** CIE lightness, 0 (black) to 100 (white). */
-    export function lightness(hex: string): number;
-    /**
-     * Whether a colour shows on the projected table. A projector cannot draw darker than the
-     * room makes the model, so a dark colour shows as almost nothing (§1, C1). Returns a
-     * warning for the picker, or null.
-     */
-    export function projectionWarning(hex: string): string | null;
-}
 declare module "@mrstudio/sdk/isovist" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { XY } from "@mrstudio/sdk/table-space";
@@ -5304,105 +6276,6 @@ declare module "@mrstudio/sdk/area-sound" {
         share: number;
         colour: Rgba;
     }[], alpha: number): void;
-}
-declare module "@mrstudio/sdk/schemes" {
-    export interface CategoryScheme {
-        id: string;
-        label: string;
-        /** The categories in order, with their colours. */
-        classes: {
-            value: string;
-            color: string;
-        }[];
-        /** A value as the scheme spells it, or null when it is not one of the scheme's. */
-        normalise(value: unknown): string | null;
-    }
-    export const CATEGORY_SCHEMES: readonly CategoryScheme[];
-    export function categoryScheme(id: string | null | undefined): CategoryScheme | null;
-    /** The scheme every non-empty value belongs to, if any: what a layer is offered without asking. */
-    export function schemeFor(values: readonly unknown[]): CategoryScheme | null;
-    /** A value's colour in a scheme, or null when the value is not one of its classes. */
-    export function schemeColour(scheme: CategoryScheme, value: unknown): string | null;
-    /** Values sorted in the scheme's order (A before B), values outside it last, in their own order. */
-    export function schemeOrder(scheme: CategoryScheme, values: readonly string[]): string[];
-    /**
-     * Which scheme a layer uses: `palette` turns schemes off, a scheme's id picks it, and
-     * `auto` (or nothing) picks the one every value belongs to.
-     */
-    export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
-}
-declare module "@mrstudio/sdk/recipe-scales" {
-    import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
-    /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
-    export type Paint = string | PaintBy;
-    export interface PaintBy {
-        by: string;
-        /** `category`: one palette colour per value (C5: six shown, the rest grouped). `number`: a ramp. */
-        kind: 'category' | 'number';
-        /** For categories: the colour of each value, when the author picked one. */
-        colors?: Record<string, string>;
-        /** For categories: a scheme of their own (`epc`), `palette` for the table's category colours, or `auto` (the default): a scheme when every value belongs to one (#207). */
-        scheme?: string;
-        /** For numbers: the ramp's name in the palette. Default `sun`. */
-        ramp?: string;
-        /**
-         * For numbers: a smooth ramp, or classes of equal width, equal count, natural breaks (Jenks),
-         * or the author's own edges (`custom`, in `stops`). Default `continuous`.
-         */
-        classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
-        /** How many classes, 2 to 7. Default 5. */
-        count?: number;
-        /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
-        stops?: number[];
-        /**
-         * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
-         * middle, such as 0 or an average, and the two ends spread from it. Default: halfway.
-         */
-        mid?: number;
-    }
-    /** The class edges a numeric paint draws with: the author's own, or worked out from the values. */
-    export function paintBreaks(paint: Pick<PaintBy, 'classes' | 'count' | 'stops'>, values: readonly number[]): number[];
-    /**
-     * Where a value sits on the ramp, 0 to 1. With a middle the two halves stretch apart, so the
-     * middle colour lands on `mid` however lopsided the data is.
-     */
-    export function rampShare(n: number, lo: number, hi: number, mid?: number): number;
-    /** A size in table millimetres: fixed, or spread over a range by a numeric column. */
-    export type Size = number | {
-        by: string;
-        range: [number, number];
-    };
-    type Props = Record<string, any>;
-    /** The numeric values of a column, skipping blanks. */
-    export function columnNumbers(rows: readonly Props[], column: string): number[];
-    /** The distinct values of a column, most common first. */
-    export function columnCategories(rows: readonly Props[], column: string): string[];
-    /** Which columns of a dataset are numbers and which are categories, for the "based on" pickers. */
-    export function profileColumns(rows: readonly Props[]): {
-        name: string;
-        kind: 'number' | 'category';
-        distinct: number;
-    }[];
-    /** Class breaks for numbers: the upper bound of each class but the last. */
-    export function classBreaks(values: readonly number[], classes: 'equal' | 'quantile' | 'natural', count: number): number[];
-    /**
-     * Natural breaks (Fisher-Jenks): the class boundaries that keep each class as tight as it can
-     * be, so gaps in the data become edges between colours. `sorted` is ascending. Returns
-     * `n - 1` breaks, each the lowest value of the class above it.
-     */
-    export function naturalBreaks(sorted: readonly number[], n: number): number[];
-    /** A paint turned into a colour for each shape's properties, with the legend rows that explain it. */
-    export interface PaintScale {
-        colour(properties: Props): Rgba;
-        legend: {
-            label: string;
-            color: string;
-        }[];
-    }
-    export function paintScale(paint: Paint | undefined, rows: readonly Props[], palette: ResolvedPalette): PaintScale;
-    /** A size scale over the rows, in table mm. */
-    export function sizeScale(size: Size | undefined, rows: readonly Props[], fallback: number): (properties: Props) => number;
 }
 declare module "@mrstudio/sdk/recipe-waves" {
     import type { Area, Spot } from "@mrstudio/sdk/blocks/sources";
@@ -6299,7 +7172,7 @@ declare module "@mrstudio/sdk/recipe" {
     import type { PlaceExtras, PlaceTables } from "@mrstudio/sdk/places";
     import type { PlaceStage } from "@mrstudio/sdk/place-motions";
     import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
-    import type { CustomLayer, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
+    import type { Recipe, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
     import type { ExpressionScope } from "@mrstudio/sdk/expression";
     import type { EventBars, OwnPeriod, WhatsOn } from "@mrstudio/sdk/event-time";
     import type { Paint, Size } from "@mrstudio/sdk/recipe-scales";
@@ -6536,6 +7409,8 @@ declare module "@mrstudio/sdk/recipe" {
         network: NetworkProps;
         rays: RaysProps;
         ambience: AmbienceProps;
+        /** Next brings out one category of the look at a time (`revealLook`); it has no props of its own. */
+        reveal: {};
     };
     /** Which motions fit which look (L1: verbs fit the form). */
     export const MOTIONS_FOR: Record<GeometryKind, (keyof typeof MOTION_DEFAULTS)[]>;
@@ -6685,7 +7560,7 @@ declare module "@mrstudio/sdk/recipe" {
         };
     }
     /** Whether a recipe needs the buildings as obstacles: rings that stop at walls, rays, or direction wedges, which always stop at walls (#980, #981, #982). */
-    export function needsObstacles(recipe: Pick<CustomLayer, 'motion'> & Partial<Pick<CustomLayer, 'look'>>): boolean;
+    export function needsObstacles(recipe: Pick<Recipe, 'motion'> & Partial<Pick<Recipe, 'look'>>): boolean;
     /** Props of a look block over its defaults, with control overrides (`look.<id>.<prop>`) applied. */
     export function lookProps<K extends GeometryKind>(kind: K, block: RecipeBlock, overrides?: Record<string, unknown>): (typeof LOOK_DEFAULTS)[K];
     /**
@@ -6710,12 +7585,12 @@ declare module "@mrstudio/sdk/recipe" {
         tables: Partial<Record<'activity' | 'flows' | 'links', string>>;
     };
     /** The motion blocks acting on a look block, as compileLook takes them. */
-    export function motionFor(recipe: Pick<CustomLayer, 'motion'>, look: string, overrides?: Record<string, Record<string, unknown>>): LookMotion;
+    export function motionFor(recipe: Pick<Recipe, 'motion'>, look: string, overrides?: Record<string, Record<string, unknown>>): LookMotion;
     /**
      * Control values as overrides of block props: a control whose `bind` is
      * `look.<block>.<prop>` or `motion.<block>.<prop>` sets that prop.
      */
-    export function boundOverrides(recipe: Pick<CustomLayer, 'controls'>, params: Record<string, unknown>): {
+    export function boundOverrides(recipe: Pick<Recipe, 'controls'>, params: Record<string, unknown>): {
         look: Record<string, Record<string, unknown>>;
         motion: Record<string, Record<string, unknown>>;
     };
@@ -6730,7 +7605,21 @@ declare module "@mrstudio/sdk/recipe" {
      * `filter.<look>.<column>`. A choice keeps the features with that value (an empty choice keeps
      * all); a slider keeps those at or above its value.
      */
-    export function boundFilters(recipe: Pick<CustomLayer, 'controls'>, params: Record<string, unknown>): Record<string, ShapeFilter[]>;
+    export function boundFilters(recipe: Pick<Recipe, 'controls'>, params: Record<string, unknown>): Record<string, ShapeFilter[]>;
+    /** How strongly a category still to come shows during a category reveal. */
+    export const REVEAL_WAITING = 0.18;
+    /**
+     * A category reveal (the `reveal` motion block, on a look painted by a category column): Next
+     * brings out one category more each time, in the legend's order (energy classes A to G), while
+     * the ones still to come stay faint. Before the first Next, and after the last, every category
+     * shows in full. The look comes back with each category's colour pinned (so no colour moves as
+     * categories come out), and the categories, which are the layer's own steps' titles. Shapes in
+     * no category ("Others") stay faint until every category is out.
+     */
+    export function revealLook(look: RecipeBlock, rows: readonly Record<string, unknown>[], palette: ResolvedPalette, revealed: number): {
+        look: RecipeBlock;
+        titles: string[];
+    };
     /** The shapes that pass every rule. The same object when there are no rules, so nothing is copied. */
     export function filterShapes<S extends Shapes>(shapes: S, filters: readonly ShapeFilter[] | undefined): S;
     /**
@@ -6756,6 +7645,175 @@ declare module "@mrstudio/sdk/recipe" {
         block: RecipeBlock;
         rows: readonly LegendItem[];
     }[]): LegendItem[];
+}
+declare module "@mrstudio/sdk/table-style" {
+    import type { StyleVariants } from "@mrstudio/sdk/palette";
+    import type { Paint } from "@mrstudio/sdk/recipe-scales";
+    import type { RecipeBlock } from "@mrstudio/sdk/types";
+    type StyleProps = Record<string, any>;
+    /** Whether a look follows the table style: every look does until it is changed by hand. */
+    export function followsStyle(block: Pick<RecipeBlock, 'props'>): boolean;
+    /** The style props of a look (Look tab): changing one by hand stops the look following the table style. */
+    export const STYLED_PROPS: readonly string[];
+    /**
+     * A look block as the table style draws it. The block itself is not changed; a look changed by
+     * hand, or a style with every variant at 1, gives the block back as it is.
+     */
+    export function styleLook(block: RecipeBlock, style: StyleVariants | undefined): RecipeBlock;
+    /** Motion props as the table style's pace draws them: faster or slower, never different. */
+    export function styleMotion(block: string, props: StyleProps, style: StyleVariants | undefined): StyleProps;
+    /**
+     * Whether a colour carries meaning of its own: a category scheme (energy classes A to G) or a
+     * ramp that stands for a quantity (signal, soil depth, a change around a middle). The editor says
+     * such a scale stays as it is when the table style changes.
+     */
+    export function carriesMeaning(paint: Paint | undefined): boolean;
+}
+declare module "@mrstudio/sdk/look-presets" {
+    import type { GeometryKind } from "@mrstudio/sdk/recipe";
+    type PresetProps = Record<string, any>;
+    /** A column of the data, as `profileColumns` gives it. */
+    export interface LookColumn {
+        name: string;
+        kind: 'number' | 'category';
+    }
+    /** The kinds of data a look is written for. `any` fits every dataset of its geometry. */
+    export const DATA_KINDS: {
+        readonly any: {
+            readonly label: "Any data";
+            readonly family: "Any data";
+        };
+        readonly streets: {
+            readonly label: "Streets and roads";
+            readonly family: "City";
+        };
+        readonly routes: {
+            readonly label: "Routes and flows";
+            readonly family: "City";
+        };
+        readonly buildings: {
+            readonly label: "Buildings";
+            readonly family: "City";
+        };
+        readonly green: {
+            readonly label: "Trees and green";
+            readonly family: "City";
+        };
+        readonly water: {
+            readonly label: "Water";
+            readonly family: "City";
+        };
+        readonly places: {
+            readonly label: "Places";
+            readonly family: "City";
+        };
+        readonly zones: {
+            readonly label: "Zones and plans";
+            readonly family: "City";
+        };
+        readonly signal: {
+            readonly label: "Signal strength";
+            readonly family: "Waves and radio";
+        };
+        readonly 'signal-change': {
+            readonly label: "Change in coverage";
+            readonly family: "Waves and radio";
+        };
+        readonly antennas: {
+            readonly label: "Antennas and sources";
+            readonly family: "Waves and radio";
+        };
+        readonly 'soil-depth': {
+            readonly label: "Soil depth";
+            readonly family: "Underground";
+        };
+        readonly geology: {
+            readonly label: "Geology units";
+            readonly family: "Underground";
+        };
+        readonly faults: {
+            readonly label: "Faults and fractures";
+            readonly family: "Underground";
+        };
+        readonly wells: {
+            readonly label: "Wells and boreholes";
+            readonly family: "Underground";
+        };
+        readonly groundwater: {
+            readonly label: "Groundwater";
+            readonly family: "Underground";
+        };
+        readonly measure: {
+            readonly label: "Measured values";
+            readonly family: "Any data";
+        };
+    };
+    export type DataKind = keyof typeof DATA_KINDS;
+    /** One look of the gallery. */
+    export interface LookPreset {
+        id: string;
+        name: string;
+        /** The geometry it draws. */
+        block: GeometryKind;
+        /** The kinds of data it is written for; `any` fits all of its geometry. */
+        fits: readonly DataKind[];
+        /** One line on what it shows, for the gallery's tooltip and the MCP server. */
+        about: string;
+        props: PresetProps;
+        motion?: {
+            block: string;
+            props: PresetProps;
+        };
+        /** Props worked out from the data's columns: the column to colour or point by. */
+        adapt?: (columns: readonly LookColumn[]) => PresetProps;
+    }
+    export const LOOK_PRESETS: readonly LookPreset[];
+    /** The look named `id`, if there is one. */
+    export function lookPreset(id: string | null | undefined): LookPreset | undefined;
+    /** The looks for a geometry, those written for `kind` first, then the ones that fit any data. */
+    export function looksFor(block: GeometryKind, kind?: DataKind): {
+        fits: LookPreset[];
+        more: LookPreset[];
+    };
+    /** The props (and motion) a look gives a look block, worked out for the data's columns. */
+    export function presetProps(preset: LookPreset, columns?: readonly LookColumn[]): {
+        props: PresetProps;
+        motion?: {
+            block: string;
+            props: PresetProps;
+        };
+    };
+    /** What can be read about a dataset to guess what it is. */
+    export interface DataClues {
+        /** The dataset's name, its file name or its title, in any language. */
+        name?: string;
+        block: GeometryKind;
+        columns?: readonly LookColumn[];
+        /** A raster's unit, when it says. */
+        unit?: string;
+        /** A raster's values, low and high. */
+        range?: [number, number];
+    }
+    /**
+     * The kind of data a dataset most likely is, from its name, columns and unit. A guess: the
+     * gallery always offers every look of the geometry, and `any` when nothing fits.
+     */
+    export function guessDataKind(clues: DataClues): DataKind;
+    /** The look a new layer starts with: the first written for its kind of data, else the first for its geometry. */
+    export function startingLook(clues: DataClues): LookPreset;
+}
+declare module "@mrstudio/sdk/recipe-layer" {
+    import type { Recipe } from "@mrstudio/sdk/types";
+    import type * as SiteModel from "@mrstudio/sdk/site-types";
+    /**
+     * The blocks of a layer drawn by blocks, from a recipe (the builder's working copy, or a
+     * ready-made layer such as Events): its sources become the data ids it draws, and its blocks name
+     * those ids. The card is left out: its words live in the Card tab. Every block list is present,
+     * empty when it has none, so a patch with it replaces the layer's lists whole.
+     */
+    export function blocksOf(recipe: Recipe): Required<Pick<SiteModel.Layer, 'draws' | 'look' | 'motion' | 'interaction' | 'controls' | 'legend'>> & Pick<SiteModel.Layer, 'enter' | 'attract'>;
+    /** A new layer drawn by blocks, from a recipe: its blocks and its card (name, words, icon). */
+    export function layerOf(recipe: Recipe): SiteModel.Layer;
 }
 declare module "@mrstudio/sdk/raster-look" {
     import type { Paint } from "@mrstudio/sdk/recipe";
@@ -6841,7 +7899,7 @@ declare module "@mrstudio/sdk/raster-look" {
     };
 }
 declare module "@mrstudio/sdk/feed-presets" {
-    import type { CustomLayer, SiteFeed } from "@mrstudio/sdk/types";
+    import type { Recipe, SiteFeed } from "@mrstudio/sdk/types";
     export interface FeedPreset {
         id: string;
         /** What Sources and the Data feed dialog call it. */
@@ -6870,7 +7928,7 @@ declare module "@mrstudio/sdk/feed-presets" {
      * spot (#827), shown while each is on through the next seven days (#828), each group with its
      * effect (#830). Events up to 500 m off the table show at its edge, pointing their way (#834). Phones, the controller and the TV get What's on (#832) and the credit (#831).
      */
-    export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): CustomLayer;
+    export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): Recipe;
 }
 declare module "@mrstudio/sdk/hero" {
     export interface HeroFact {
@@ -6921,18 +7979,18 @@ declare module "@mrstudio/sdk/hero" {
     };
 }
 declare module "@mrstudio/sdk/transition" {
-    import type { Steps } from "@mrstudio/sdk/types";
-    /** How a sequence goes from one step to the next (#43). */
+    import type { GroupState } from "@mrstudio/sdk/types";
+    /** How a slideshow goes from one slide to the next (#43). */
     export type StepTransitionKind = 'cut' | 'fade' | 'dip';
-    /** The transition a sequence uses when nothing says otherwise: the Chalmers demo's cross-fade. */
+    /** The transition a slideshow uses when nothing says otherwise: the Chalmers demo's cross-fade. */
     export const DEFAULT_TRANSITION: {
         kind: StepTransitionKind;
         seconds: number;
     };
     /** The longest a transition may take. */
     export const MAX_TRANSITION_S = 10;
-    /** The transition into step `index` of a sequence: the step's own, else the sequence's, else the default. */
-    export function stepTransition(steps: Steps | undefined, index: number | undefined): {
+    /** The transition into slide `index` of a slideshow: its place's own, else the slideshow's, else the default. */
+    export function stepTransition(group: Pick<GroupState, 'places' | 'settings'> | undefined, index: number | undefined): {
         kind: StepTransitionKind;
         seconds: number;
     };
@@ -6960,7 +8018,7 @@ declare module "@mrstudio/sdk/controller-map" {
     /** What a tap does: `pick` gives a point, `line` and `polygon` add corners until `points` are placed or `finish()`. */
     export type ControllerMapMode = 'pick' | 'line' | 'polygon' | 'none';
     export interface ControllerMapOptions {
-        /** Datasets drawn bottom first. Default: the site's `roads` and `buildings`, when it has them. */
+        /** Datasets drawn bottom first. Default: the site's `streets` and `buildings`, when it has them. */
         data?: ControllerMapData[];
         mode?: ControllerMapMode;
         /** For `line` and `polygon`: finish by itself once this many corners are placed, such as 2 for a route from A to B. */
@@ -7277,8 +8335,7 @@ declare module "@mrstudio/sdk/readiness" {
      */
     export type ReadyLevel = 'must' | 'should' | 'nice';
     /**
-     * Layers that carry the author's own data (a GeoJSON file, a picture, a web map, a plan, a
-     * slideshow). Their package's description says what kind of layer they are, which is for the
+     * Layers that carry the author's own data (a GeoJSON file, a picture, a web map, a plan). Their package's description says what kind of layer they are, which is for the
      * gallery, not for visitors (#586): until the author writes one, visitors see none.
      */
     export const KIND_LAYERS: ReadonlySet<string>;
@@ -7320,7 +8377,7 @@ declare module "@mrstudio/sdk/readiness" {
         /** Hidden from the controller. */
         hidden?: boolean;
         side?: 'left' | 'right';
-        /** Site data it reads (`requires.data`). */
+        /** Known data it needs (layer.json `needs`, with its analysis's). */
         needs?: string[];
         /** Visitors see no words about it: it holds the author's own data and none were written (#586). */
         noWords?: boolean;
@@ -7343,6 +8400,7 @@ declare module "@mrstudio/sdk/readiness" {
 }
 declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/types";
+    export type * as SiteModel from "@mrstudio/sdk/site-types";
     export * from "@mrstudio/sdk/layer";
     export * from "@mrstudio/sdk/connection";
     export * from "@mrstudio/sdk/engine";
@@ -7373,7 +8431,10 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/projector";
     export * from "@mrstudio/sdk/blocks/index";
     export * from "@mrstudio/sdk/palette";
+    export * from "@mrstudio/sdk/table-style";
+    export * from "@mrstudio/sdk/look-presets";
     export * from "@mrstudio/sdk/recipe";
+    export * from "@mrstudio/sdk/recipe-layer";
     export * from "@mrstudio/sdk/raster-look";
     export * from "@mrstudio/sdk/marks";
     export * from "@mrstudio/sdk/places";
@@ -7410,4 +8471,5 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/glyphs";
     export * from "@mrstudio/sdk/spread";
     export * from "@mrstudio/sdk/event-time";
+    export * from "@mrstudio/sdk/sound";
 }

@@ -2,12 +2,15 @@
 // the map, and the controller and phone previews beside it. Moved from editor.ts as functions of
 // the one editor state; no change in behaviour.
 import type { LayerManifest, LayerState } from '@mrstudio/sdk';
-import { el, isAtRest, layerButton } from '../controls.ts';
+import { el, layerButton } from '../controls.ts';
+import { tableModel } from './left-panel.ts';
+import { holds, kindWord } from './tree/model.ts';
 import { returnCorners } from './drawing-frame.ts';
 import { icon } from './icons.ts';
 import type { RailFit } from '../rail-fit.ts';
 import type { PanelFit } from '../dashboard.ts';
 import { AT_REST } from './wizard.ts';
+import { dataName } from './format/data.ts';
 import type { Editor, LegendFit } from './editor.ts';
 import { checkRails } from './chrome.ts';
 
@@ -38,8 +41,10 @@ export function drawPhone(ed: Editor): void {
   screen.append(frame);
   // A phone is laid out for its own width; it is scaled down to fit its column, as in Rehearse.
   new ResizeObserver(() => {
-    const scale = Math.min(screen.clientWidth / 406, screen.clientHeight / 816);
-    frame.style.transform = `translateX(-50%) scale(${Math.max(0.1, scale)})`;
+    const scale = Math.max(0.1, Math.min(screen.clientWidth / 406, screen.clientHeight / 816));
+    frame.style.transform = `translateX(-50%) scale(${scale})`;
+    // Centred in its column, as the map and the controller are in theirs.
+    frame.style.top = `${Math.max(0, (screen.clientHeight - 816 * scale) / 2)}px`;
   }).observe(screen);
   box.append(caption, screen);
 }
@@ -83,20 +88,48 @@ export function shrinkControls(ed: Editor, box: HTMLElement): void {
   box.querySelector('.ed-surface-caption')!.append(toggle);
   box.append(enlarge);
 }
-/** Opens one layer on the map and closes the rest, as its button on the controller does. Null leaves the map at rest. */
-export function show(ed: Editor, id: string | null): void {
+/**
+ * Opens what was picked on the map, as its button on the controller does, and closes the rest. A
+ * layer or group inside a group opens the button it is under; inside a slideshow the slideshow
+ * goes to it. Something in Base or At rest, or null, leaves the map at rest.
+ */
+export function show(ed: Editor, ref: string | null, at?: { in: string; index: number }): void {
   const { store, connection } = ed;
-  const alongside = id !== null && store.manifest(store.state.layers[id]?.layer ?? '')?.alongside;
-  for (const other of store.state.scene) {
-    const state = store.state.layers[other];
-    const manifest = state && store.manifest(state.layer);
-    // Items come and go with their layer; the host switches them.
-    if (!state || !manifest || isAtRest(manifest, state) || state.parent) continue;
-    // A layer a slideshow is showing belongs to the slideshow while it stays open.
-    if (state.shown_by && state.shown_by === id) continue;
-    const wanted = other === id || (state.active && id !== null && Boolean(alongside || manifest.alongside));
-    if (state.active !== wanted) void connection.request('layer.activate', { layer: other, active: wanted }).catch(() => {});
+  const model = tableModel(ed);
+  const root = ref === null ? null : (model.top.find((t) => t.ref === ref || holds(model, t.ref, ref))?.ref ?? null);
+  const manifestOf = (id: string) => store.manifest(store.state.layers[id]?.layer ?? '');
+  const alongside = root !== null && Boolean(manifestOf(root)?.alongside);
+  for (const { ref: other } of model.top) {
+    const group = store.state.groups?.[other];
+    const active = group ? group.active : Boolean(store.state.layers[other]?.active);
+    const wanted = other === root || (active && root !== null && Boolean(alongside || manifestOf(other)?.alongside));
+    if (active === wanted) continue;
+    if (group) void connection.request('group.activate', { group: other, active: wanted }).catch(() => {});
+    else void connection.request('layer.activate', { layer: other, active: wanted }).catch(() => {});
   }
+  if (ref && at && model.groups[at.in]?.kind === 'slideshow') void connection.request('group.step', { group: at.in, to: at.index }).catch(() => {});
+}
+
+/** The layers an item draws: itself, or every layer inside a group. */
+function drawnBy(ed: Editor, ref: string, out = new Set<string>()): Set<string> {
+  const group = ed.store.state.library?.groups?.[ref];
+  if (!group) out.add(ref);
+  else if (!out.has(`group:${ref}`)) {
+    out.add(`group:${ref}`);
+    for (const member of group.members) drawnBy(ed, member.ref, out);
+  }
+  return out;
+}
+
+/** The map shows the soloed item alone (Alt-click its eye), or the group being worked inside with the rest dimmed. */
+export function soloOnCanvas(ed: Editor): void {
+  const inside = ed.panel.tree.insideGroup;
+  const ref = ed.soloRef;
+  if (!ref) return void ed.picker?.solo(null);
+  const ids = drawnBy(ed, ref);
+  // A reveal's drawing (the glass or the line) belongs to its group.
+  for (const [id, state] of Object.entries(ed.store.state.layers)) if (state.shape_of && ids.has(`group:${state.shape_of}`)) ids.add(id);
+  ed.picker?.solo(ids, inside === ref ? 0.2 : 0);
 }
 
 /** Swaps the map for the live controller in the middle of the window. */
@@ -164,43 +197,33 @@ export function clickToSelect(ed: Editor): void {
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4 || event.timeStamp - start.time > 600) return;
     const open = ed.context.kind === 'layer' ? ed.context.id : null;
     if (open && ed.picker.listens(open)) return;
-    const hit = ed.picker.hits(event.clientX, event.clientY).find((id) => ed.store.state.layers[id]);
+    // The same inside an open group: a reveal's glass is pinned by a click, which picked the layer
+    // under it and left the reveal (#1088). A member or the drawing of what is open keeps its clicks.
+    const group = ed.context.kind === 'group' ? ed.context.id : open ? (ed.store.state.layers[open]?.by ?? null) : null;
+    if (group && Object.entries(ed.store.state.layers).some(([id, s]) => s.active && (s.by === group || s.shape_of === group) && ed.picker!.listens(id))) return;
+    // A locked layer lets the click through to what is under it.
+    const hit = ed.picker.hits(event.clientX, event.clientY).find((id) => ed.store.state.layers[id] && !ed.locked.has(id));
     if (!hit) return;
     pickOnMap(ed, hit);
   });
 }
 
-/** Selects a layer, an item or a piece of map life the map was clicked on. */
+/** Picks in the tree the layer the map was clicked on, where it sits in what is open. */
 export function pickOnMap(ed: Editor, id: string): void {
-  const state = ed.store.state.layers[id]!;
-  const manifest = ed.store.manifest(state.layer);
-  if (ed.also.size) ed.also.clear();
-  if (state.parent) {
-    if (ed.context.kind === 'layer' && ed.context.id === state.parent && ed.layerItem === id) return;
-    ed.go({ kind: 'layer', id: state.parent }, id);
-  } else if (manifest && isAtRest(manifest, state)) {
-    if (ed.context.kind === 'home' && ed.homeItem === id) return;
-    ed.homeItem = id;
-    ed.go({ kind: 'home' });
-  } else {
-    if (ed.context.kind === 'layer' && ed.context.id === id && !ed.layerItem) return;
-    ed.go({ kind: 'layer', id });
-  }
+  if (ed.context.kind === 'layer' && ed.context.id === id) return;
+  const state = ed.store.state.layers[id];
+  ed.panel.tree.pick(id, state?.by ?? undefined);
 }
 
-/** A press on the live controller selects that layer here, so the two stay in step. */
+/** A press on the live controller picks that button here, so the two stay in step. */
 export function follow(ed: Editor, id: string, state: LayerState): void {
   if (ed.wizard || (ed.context.kind !== 'home' && ed.context.kind !== 'layer')) return;
+  // Only a button of the controller: a layer a group shows is not someone opening it.
+  if (!state.top || state.by) return;
   const manifest = ed.store.manifest(state.layer);
-  // A slideshow showing a layer is not someone opening that layer.
-  if (!manifest || isAtRest(manifest, state) || state.parent || state.shown_by) return;
   const mine = ed.context.kind === 'layer' && ed.context.id === id;
-  if (state.active && !mine && !manifest.alongside) ed.context = { kind: 'layer', id };
-  else if (!state.active && mine) {
-    ed.context = { kind: 'home' };
-    ed.homeItem = null;
-  } else return;
-  ed.render();
+  if (state.active && !mine && !manifest?.alongside) ed.panel.tree.pick(id, 'top');
+  else if (!state.active && mine) ed.go({ kind: 'home' }, false);
 }
 export function renderCanvas(ed: Editor, instances: { id: string; manifest: LayerManifest; state: LayerState }[]): void {
   const { context } = ed;
@@ -209,12 +232,24 @@ export function renderCanvas(ed: Editor, instances: { id: string; manifest: Laye
   let title = AT_REST;
   let detail = 'What the map shows when no layer is open';
   let notice: string | null = null;
-  if (context.kind === 'layer') {
-    const layer = instances.find((i) => i.id === context.id)!;
-    const as = layerButton(layer.id, layer.manifest, layer.state);
-    iconName = as.icon;
-    title = as.name;
-    detail = as.description || 'Layer';
+  if (context.kind === 'layer' || context.kind === 'group') {
+    const layer = context.kind === 'layer' ? instances.find((i) => i.id === context.id) : undefined;
+    const as = layer ? layerButton(layer.id, layer.manifest, layer.state) : null;
+    const group = context.kind === 'group' ? ed.store.state.library?.groups?.[context.id] : undefined;
+    iconName = as?.icon ?? (group ? { set: 'layers', reveal: 'contrast', slideshow: 'play' }[group.kind] : 'layers');
+    title = ed.panel.tree.nameOf(context.id);
+    detail = as?.description || (group ? kindWord(group.kind) : 'Layer');
+  } else if (context.kind === 'data' || context.kind === 'label') {
+    // Data and labels draw nothing of their own: the map stays as it is, under its name.
+    const data = context.kind === 'data' ? ed.store.state.library?.data?.[context.id] : undefined;
+    iconName = context.kind === 'label' ? 'bookmark' : data?.analysis ? 'sun' : 'table';
+    title = context.kind === 'label' ? context.name : data ? dataName(ed, context.id, data) : context.id;
+    detail = context.kind === 'label' ? 'A label on the controller' : data?.analysis ? 'Worked out by the table' : 'Data';
+  } else if (context.kind === 'table') {
+    // The table itself: the map stays as it is, under the table's name.
+    iconName = 'table';
+    title = ed.store.state.site.name;
+    detail = 'The table: where it is, how it stands in the room, how it opens and its sound';
   } else if (context.kind === 'phone') {
     iconName = 'phone';
     title = 'Phones';
@@ -242,7 +277,7 @@ export function renderCanvas(ed: Editor, instances: { id: string; manifest: Laye
 /** Shows the open Masterplan's frame on the map, with handles to place its drawing by hand (#301). */
 export function frameDrawing(ed: Editor, instances: { id: string; manifest: LayerManifest; state: LayerState }[]): void {
   const open = ed.context.kind === 'layer' ? ed.context.id : null;
-  const plan = [ed.layerItem, open].map((id) => instances.find((i) => i.id === id)).find((i) => i?.manifest.id === 'plan');
+  const plan = instances.find((i) => i.id === open && i.manifest.id === 'plan');
   const surface = ed.canvas.querySelector<HTMLElement>('.table-surface');
   if (!plan || !surface || ed.wizard) {
     ed.framedDrawing = null;
@@ -257,7 +292,7 @@ export function frameDrawing(ed: Editor, instances: { id: string; manifest: Laye
   ed.drawingTurns.set(plan.id, turn);
   if (before !== undefined && before !== turn && corners) {
     const turned = returnCorners(ed.store.state.site, corners, turn - before);
-    if (turned !== corners) void ed.send('scene.set', { layer: plan.id, params: { corners: turned } });
+    if (turned !== corners) void ed.send('layer.update', { layer: plan.id, patch: { settings: { corners: turned } } });
   }
   ed.drawingFrame.show(surface, corners);
 }

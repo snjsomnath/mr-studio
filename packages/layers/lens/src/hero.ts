@@ -10,7 +10,7 @@ import { GlassView } from './view.ts';
 
 const STYLE = `
 .mrs-lens { display: flex; gap: 1.5rem; align-items: center; justify-content: center; }
-.mrs-lens-glass { position: relative; flex: 0 0 auto; width: clamp(16rem, 52vh, 40rem); aspect-ratio: 1; border-radius: 50%;
+.mrs-lens-glass { position: relative; flex: 0 0 auto; width: calc(clamp(16rem, 52vh, 40rem) * var(--mrs-hero-scale, 1)); aspect-ratio: 1; border-radius: 50%;
   background: radial-gradient(circle at 50% 45%, #141824 0%, #07090f 70%);
   box-shadow: 0 0 0 1px rgb(255 226 170 / 0.18), 0 0 4rem rgb(255 213 143 / 0.16), 0 1.5rem 4rem rgb(0 0 0 / 0.45); }
 .mrs-lens-glass canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }

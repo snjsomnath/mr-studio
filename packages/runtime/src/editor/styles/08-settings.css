@@ -70,26 +70,6 @@
   font: inherit;
   font-size: 12px;
 }
-
-.ed-slide-notes {
-  flex: 1 1 100%;
-  resize: vertical;
-  min-height: 2.6em;
-  font: inherit;
-  font-size: 12px;
-}
-
-/* The guide's phone (#98). */
-.ed-guide {
-  margin-top: 12px;
-  border: 1px solid var(--ed-line, #e4e4e7);
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-.ed-guide summary {
-  cursor: pointer;
-  font-weight: 600;
-}
 .ed-guide-body {
   display: flex;
   gap: 12px;
@@ -348,7 +328,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Table size and place › Opening music (#784): the choice and a Listen button on one row. */
+/* The table's Opening tab › Music (#784): the choice and a Listen button on one row. */
 .ed-music {
   display: flex;
   align-items: center;
@@ -383,20 +363,6 @@
 .ed-feed-group .lb-colour { flex: 0 0 170px; }
 .ed-feed-group .lb-colour .lb-swatch-button { width: 100%; }
 .ed-feed-groups > .ed-button { width: auto; }
-
-/* A slideshow's link to Present › Guide's phone… (#847), and that window's card. */
-.ed-guide .ed-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ed-accent, #3557d4);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.ed-guide .ed-hint {
-  margin: 4px 0 0;
-}
 .ed-dialog.is-guide .ed-guide-body {
   margin: 4px 0;
 }

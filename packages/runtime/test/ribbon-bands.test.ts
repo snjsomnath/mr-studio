@@ -41,3 +41,15 @@ test('the editor preview always has room', () => {
   const bands = ribbonBands({ footprint, surface: { width: 1000, height: 600 }, table, preview: true });
   assert.equal(bands[0]!.cm, 9);
 });
+
+test('in the plan lane the room the projector reaches can start above and left of the plan (#1042)', () => {
+  // The projector reaches 150 px above the plan's top edge, 70 px below the model and 40 px left of it.
+  const room = { left: -40, top: -150, width: 1080, height: 820 };
+  const bands = ribbonBands({ footprint, surface: room, table: { ...table, ribbons: { top: 'auto', bottom: 'auto', left: 'auto' } } });
+  const top = bands.find((band) => band.side === 'top')!;
+  assert.equal(top.cm, 9);
+  assert.deepEqual(top.rect, { left: 0, top: -95, width: 1000, height: 90 });
+  const bottom = bands.find((band) => band.side === 'bottom')!;
+  assert.equal(bottom.cm, 6.5, 'the bottom gets the 7 cm there is, less the gap');
+  assert.equal(bands.some((band) => band.side === 'left'), false, '4 cm free on the left is too little');
+});

@@ -2,7 +2,7 @@
 
 This is the guiding model for what an author builds in MR Studio. It defines the things a table is made of, how they nest, which settings belong to which thing, and how the code, `site.json`, the host, the MCP server and the editor name them. When a design, a setting, a host request or a module does not fit this model, change the model first (with Sanjay's agreement) or change the work.
 
-Agreed with Sanjay on 2026-12-05 as the direction. **It is not built yet.** Today's editor, `site.json` format 3 and the runtime still work the old way; "Where today differs" below lists the gaps. Living copy with comments: [What a layer is: the MR Studio authoring model](https://claude.ai/artifact/Whp9QesjmVukbG1CiBiVb3). The evidence behind it is the Chalmers rebuild journey of 2026-12-04, tested against all 69 layer placements on the Chalmers table.
+Agreed with Sanjay on 2026-12-05 as the direction, and built on the `authoring-model` branch in seven steps (#1026 to #1032, tracking #1033): site format 4, the library and known data, the group player and one sound model, the editor's Table and Library tree, one Format pane, the Data tab with one New layer, and the clean-up. "Where today differs" below was the gap list; each row says what closed it. Living copy with comments: [What a layer is: the MR Studio authoring model](https://claude.ai/artifact/Whp9QesjmVukbG1CiBiVb3). The evidence behind it is the Chalmers rebuild journey of 2026-12-04, tested against all 69 layer placements on the Chalmers table.
 
 [editor-ui.md](editor-ui.md) decides **where** things go in the editor window. This document decides **what** the things are. When the two disagree, this document wins and editor-ui.md is updated.
 
@@ -39,7 +39,7 @@ Layer sets and arrangements are both **groups**. A set shows its members togethe
 - An analysis is available only once the known data it needs is in. The editor offers it greyed out with what is missing ("Needs building footprints"), one click from Add data with that kind picked.
 - Changing known data re-runs every analysis that uses it, and the editor says which.
 - At rest layers depend on known data the same way: street glow, street life and traffic need streets; building lights need footprints; trees need trees.
-- Every analysis and every layer that depends on known data **declares what it needs** in its manifest (today `requires.kernels` names the engine but not the known data the engine reads).
+- Every analysis and every layer that depends on known data **declares what it needs**: an analysis in `crates/mrs-site/analyses.json`, a layer in `needs` in its `layer.json` (plus the needs of the analysis it draws, named in `analysis`). `GET /api/analyses` says what a table still lacks.
 
 ### Layer
 
@@ -89,6 +89,7 @@ What is selected is what is edited. Each setting has exactly one home.
 
 | Selected | The inspector shows | It never shows |
 | --- | --- | --- |
+| The table | Place (name, where, size, scale, time zone), Room (visitors' side, ribbons, glow), Opening (style, music, length), Sound (the table's mix) | Any layer's settings |
 | Data | Source, refresh, columns and units, time range, credit and licence, analysis settings, where it is used | Colours, motion, buttons |
 | Layer | Data, Look, Motion, Interaction, Legend, Controls | Slideshow timing, reveal shape |
 | Layer set | Main layer, which supporting layers start on, which visitors may switch | Any layer's look |
@@ -109,7 +110,7 @@ A few settings belong to where an item sits, not to the item: how long a slide s
 | Selection | Right-click offers |
 | --- | --- |
 | Data | Show on the table (one layer each), Show together (one set) |
-| One layer | Add a layer under it (makes a set), Use in…, Duplicate, Label… |
+| One layer | Add a layer under it (makes a set), Use in…, Move to At rest / Base / the controller, Duplicate, Label… |
 | Two items | Make a reveal, Make a layer set (first picked is main), Make a slideshow |
 | Three or more | Make a slideshow, Make a layer set |
 | A group | Change to… (where the member count fits), Ungroup, Label… |
@@ -128,14 +129,14 @@ From the stress test of 2026-12-05 (44 cases across structure, data, the other t
 1. **No cycles.** A group can never contain itself, directly or through reuse.
 2. **Drawn once.** A layer that is already on (in Base, At rest or another member) is not drawn a second time.
 3. **Reuse asks.** Changing the structure of a reused item asks "everywhere or only here"; only here makes a separate copy first. Deleting a reused item lists its places.
-4. **Variants of known data.** "Buildings: today" and "Buildings: 2035" are two variants of one kind. An analysis picks a variant; comparing them is a reveal of two analysis layers.
+4. **Variants of known data.** "Buildings: today" and "Buildings: 2035" are two variants of one kind (`variant` on each dataset; the site's `known` picks the one in use, which the scene is baked from). An analysis picks a variant; comparing them is a reveal of two analysis layers.
 5. **Needs name columns,** such as building heights, and offer a fix (storeys, OSM levels, one height).
 6. **The table itself is known data** (outline and extent), so a grid or edge glow has something to draw.
 7. **Tools run alongside.** A layer marked "Runs alongside" (sketch, spotlight) stays on over whatever is open. Otherwise one item is open at a time, over Base and At rest.
 8. **Settings of the place** are opacity, volume, timing, transition and the table time on entry (date and hour, which are table state, not a layer's look).
 9. **At rest may hold one slideshow** as an attract loop. Base holds layers only.
-10. **Data can stay on this computer** (licensed data such as SGU): never shared, exported or committed.
-11. **Visitor data has a lifetime:** this session (cleared at idle reset) or kept.
+10. **Data can stay on this computer** (licensed data such as SGU, `local`): never shared, exported or committed.
+11. **Visitor data has a lifetime** (`keep`): this visit (cleared at the idle reset) or kept.
 12. **Groups below their minimum** (a slideshow with one slide) are flagged by the readiness check, not removed.
 13. **No slideshow directly inside a slideshow** for now; a reveal or a set inside one is fine.
 14. **Plugins are top-level** unless they declare they can be nested. The TV and phones follow the member that is showing.
@@ -153,16 +154,17 @@ The window keeps the PowerPoint layout of [editor-ui.md](editor-ui.md). What cha
 | --- | --- |
 | Home | **Selection:** Duplicate, Delete, Rename, Move up, Move down, Reset · **Arrange:** Make set, Make reveal, Make slideshow, Ungroup, Change to…, Use in… · **Organise:** Label…, Lock, Turn off · Find |
 | Insert | **New layer** (from data you have, or from a question; analyses whose known data is missing are greyed out with what they need) · Starter pack |
-| Data (new) | **Add:** Add data ▾ (file, feed, web map, picture, video, sound, 3D model), Open data · **Known data:** Buildings, Terrain, Trees, Streets, Walkways, each showing whether it is filled · **Keep up to date:** Refresh feeds, Replace…, Re-run analyses · **Sources and keys…** |
-| Design | As today, plus **Labels…**; the base map style lives on the base map layer |
+| Data (built in #1031) | **Add:** Add data (files of every kind at once: data, pictures, video, sound), From a web address (a feed), Open data, 3D model… · **Known data:** Buildings, Ground, Trees, Streets, Walking paths, each pressed when filled · **Keep up to date:** Refresh feeds, Kept for offline… · **Sources and keys…** (web maps are set up there and listed in New layer). Replace is on the Library row; analyses re-run by themselves when known data changes, so they have no button |
+| Design | As today, plus **Labels…**; the base map style lives on the base map layer. **Table:** Place, Room, Opening and Table sound pick the table's row at that tab |
 | Present | As today; Quality and sounds becomes **Sound and quality…** |
-| View | As today, without the media library (it is the Library tab) |
+| View | As today, without the media library (it is the Library tab). Closed by #1031 |
 
 ### Left panel
 
 Two tabs: **Table** (what plays) and **Library** (what it is made of).
 
-- The Table tree shows Base and At rest pinned at the top, then top-level items in rail order under Left and Right with their labels, then Controller and Phones. Items used only inside a group appear only there.
+- The Table tree's first row is **the table itself** (redesign change 6). Picking it shows the table's own settings in the Format pane; there is no dialog for them. The Design ribbon's Place, Room, Opening and Table sound only pick this row at that tab, and so does the table's name above the tree.
+- Under it, Base and At rest are pinned, then top-level items in rail order under Left and Right with their labels, then Controller and Phones. Items used only inside a group appear only there.
 - A row shows its kind (Set, Reveal, Slideshow; a plain row is a layer), "used 3×" when reused, ♪ when it sounds, a dot when something needs attention, and a chevron for groups.
 - Order means one thing per place: drawing order in a set, slide order in a slideshow, top and bottom in a reveal, button order at the top level.
 - **The eye really turns an item off,** as in every layers tool: an item that is off does not play, and that is saved. Alt-click the eye to preview one item alone. **Lock** stops canvas clicks from picking an item.
@@ -173,6 +175,7 @@ Two tabs: **Table** (what plays) and **Library** (what it is made of).
 
 | Selected | Tabs |
 | --- | --- |
+| The table | Place · Room · Opening · Sound |
 | Data | Source · Columns · Credit · Used by |
 | Analysis | Settings · Needs · Used by |
 | Layer | Data · Look (with legend) · Motion · Sound · Interaction (tap info, visitor controls) · Card |
@@ -193,7 +196,7 @@ Sound gets one home at each level, replacing today's five forms (Sound and Sound
 4. The place sets volume.
 5. A slideshow plays its current member's sound, a set plays its members at their place volumes, a reveal plays the member on top.
 6. At rest sounds duck to a set level when anything opens.
-7. The table's mix (master volume, opening music, quiet when idle) is in Present › Sound and quality…. Sound plays from the table's speakers; phones stay silent.
+7. The table's mix (master volume, how far At rest ducks, quiet when idle) is the table row's **Sound** tab, and the opening music its **Opening** tab. Sound plays from the table's speakers; phones stay silent.
 8. Items with sound show ♪ on the controller and phone grid, with one mute for the table.
 
 ## Architecture
@@ -213,7 +216,8 @@ A future format, one top-level key per concept, each thing defined once and refe
 ```json
 {
   "format": 4,
-  "data":   { "<id>": { "source": "file | feed | service | visitors | analysis", "known": "buildings | terrain | trees | streets | walkways", "analysis": { "kind": "sunlight", "settings": {} } } },
+  "data":   { "<id>": { "source": "file | feed | service | visitors | analysis", "known": "buildings | terrain | trees | streets | walkways | water", "variant": "2035", "height": { "column": "height" }, "local": false, "keep": "visit | always", "analysis": { "kind": "sunlight", "settings": {} } } },
+  "known":  { "buildings": "<data id of the version in use>" },
   "layers": { "<id>": { "draws": ["<data id>"], "inputs": ["<data id>"], "look": [], "motion": [], "interaction": [], "legend": [], "controls": [], "card": {}, "covers_map": false } },
   "groups": { "<id>": { "kind": "set | reveal | slideshow", "members": [{ "ref": "<layer or group id>", "place": {} }], "settings": {}, "card": {} } },
   "base": ["<layer id>"],
@@ -233,9 +237,9 @@ Each concept has one home per part of the system, named after it:
 | --- | --- | --- | --- | --- | --- |
 | Data | `model/data.rs` | `Data`, `KnownData` | data loading | `editor/library/` | `data.add`, `data.update`, `data.remove` |
 | Analysis | `model/analysis.rs` (needs) | `Analysis`, `needs` | engine jobs | `editor/library/` | `analysis.run` |
-| Layer | `model/layer.rs` | `Layer`, `Card` | `layer-player` | `editor/layer/` | `layer.create`, `layer.update`, `layer.remove` |
-| Group | `model/group.rs` | `Group`, `Place` | `group-player` (one player for set, reveal, slideshow) | `editor/group/` | `group.make`, `group.convert`, `group.ungroup`, `group.move` |
-| Label | `model/label.rs` | `Label` | rail and phone grid | `editor/organise/` | `label.set` |
+| Layer | `model/layer.rs` | `Layer`, `Card` | `layer-player` | `editor/tree/` (rows), Format pane | `layer.create`, `layer.update`, `layer.remove` |
+| Group | `model/group.rs` | `Group`, `Place` | `group-player` (one player for set, reveal, slideshow) | `editor/group/` (settings, place strip), `editor/tree/` (arrange verbs, drag) | `group.make`, `group.update`, `group.convert`, `group.ungroup`, `group.move`, `group.separate`, `place.set` |
+| Label | `model/label.rs` | `Label` | rail and phone grid | `editor/tree/` (rail sections, Label menu) | `label.update` |
 
 Rules for the code:
 
@@ -274,14 +278,15 @@ Status on main at 0.86.0. Each line is a gap to close.
 
 | Today | In this model |
 | --- | --- |
-| Eight ways to start a layer (New layer, Custom layer, Bring in a file, Data file, Map data, Add inside, Add a slide, a picker's Add media…) | Add data, New layer, and the right-click verbs |
-| Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data |
-| Importing data creates a layer | Importing fills the library |
-| Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal |
+| Eight ways to start a layer (New layer, Custom layer, Bring in a file, Data file, Map data, Add inside, Add a slide, a picker's Add media…) | Add data, New layer, and the right-click verbs. Closed by #1031: Data › Add data fills the library, Insert › New layer (from data or a question) is the one way to make a layer |
+| Three kinds of layer with different panels (core, builder `custom`, `mapdata`) | One layer; analyses are data. Panels closed by #1030: every layer has the same six Format pane tabs, the builder's Data, Look and Motion are those tabs, and its Button tab is the Card tab. Closed by #1032: the map data package is gone (a layer drawn by blocks with the `reveal` motion does the same: one category at a time), and the host's `custom.save` and `custom.remove` are gone (the builder saves with `layer.create` and `layer.update` like any edit) |
+| Sunlight, Wind, Stormwater, Cool paths and Isovist keep their date, hour, speed and rain on the layer, in their own panel | Closed by #1030: an analysis's settings (`settings` in analyses.json) live on the computed data it makes (`data.<id>.analysis.settings`), edited in that data's Format pane (Settings · Needs · Used by); the layer that draws it is an ordinary layer and the sun study drawing is one of its Look options. Two layers drawing the same analysis share its settings |
+| A button's name, words, icon and side in a Button section, the rail side again on the layer, a More settings fold | Closed by #1030: the Card tab holds the words, the side of an unlabelled button is in its "On the controller" place strip, a labelled one takes its label's side (Label pane: Name · Side · Order). No folds: Look shows its settings, at most 12 per layer |
+| Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal. Closed by #1028: one group player; the slideshow package is gone, lens and swipe are a reveal's drawing |
 | The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |
-| Slide title, description and source in `steps.sequence` | The member's card |
-| `requires.kernels` names the engine only | Analyses declare the known data they need |
+| Slide title, description and source in `steps.sequence` | The member's card. Closed by #1028 |
 | Rail `side`, `group` and `order` on each button | Labels |
+| Five sound forms (per-layer `sound` and `soundVolume` settings, the isovist's soundscape, `table.intro_sound`) | One Sound per layer and the table's mix. Closed by #1028; the isovist's soundscape by #1032: it is the isovist's built-in sound in its Sound tab (`{ "play": { "builtin": "soundscape" } }`), at that tab's volume |
 
 ## How to check a change
 

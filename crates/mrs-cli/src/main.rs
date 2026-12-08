@@ -71,8 +71,13 @@ enum Command {
         #[arg(long, default_value = "auto")]
         backend: String,
     },
-    /// Rewrite a site's site.json for this version's site format. The original is kept beside it.
-    Migrate { site: PathBuf },
+    /// Convert a table to site format 4, which MR Studio reads. The original is kept beside it.
+    Convert {
+        site: PathBuf,
+        /// The core layers folder (default: packages/layers, or the installed app's).
+        #[arg(long)]
+        layers: Option<PathBuf>,
+    },
     /// Pack a table into one .mrstable file to open on another computer. No keys go with it.
     Export {
         site: PathBuf,
@@ -193,7 +198,7 @@ enum DataCommand {
         /// A GeoJSON, CSV, zipped Shapefiles, a GeoPackage or a GeoTIFF. Leave out with --osm or --elevation.
         #[arg(long)]
         file: Option<PathBuf>,
-        /// Fetch it from OpenStreetMap for the table's area (buildings, trees, walkways, data:roads).
+        /// Fetch it from OpenStreetMap for the table's area (buildings, trees, streets, walkways).
         #[arg(long)]
         osm: bool,
         /// Fetch free elevation for the ground (terrain).
@@ -217,6 +222,9 @@ enum DataCommand {
         /// Which layer of a zipped shapefile or GeoPackage that holds several (the report lists them).
         #[arg(long)]
         layer: Option<String>,
+        /// For known data: bring it in as another version beside the one in use, such as 2035.
+        #[arg(long)]
+        variant: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -322,7 +330,7 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Command::Migrate { site } => migrate(&site),
+        Command::Convert { site, layers } => convert(&site, layers),
         Command::Export { site, out, layers } => export(site, &out, layers).await,
         Command::Import { file, into } => import(&file, &into),
         Command::StarterPack { site, out, features, apps, canvas, px_per_cm, json } => {
@@ -402,9 +410,6 @@ async fn export(site: PathBuf, out: &Path, layers: PathBuf) -> anyhow::Result<()
 fn import(file: &Path, into: &Path) -> anyhow::Result<()> {
     let imported = mrs_site::package::import(file, into)?;
     println!("Opened '{}' as {} ({} files).", imported.name, imported.dir.display(), imported.files);
-    if let Some(upgraded) = &imported.upgraded {
-        println!("  {upgraded}");
-    }
     let missing = mrs_host::missing_sources(&open_sources(), &imported.sources);
     print_sources(&missing, "Not set up on this computer yet (add them in Sources and keys):");
     for problem in &imported.problems {
@@ -424,15 +429,22 @@ fn print_sources(sources: &[mrs_site::package::SourceNeed], heading: &str) {
     }
 }
 
-fn migrate(dir: &Path) -> anyhow::Result<()> {
-    match mrs_site::migrate::upgrade_site(dir)? {
+fn convert(dir: &Path, layers: Option<PathBuf>) -> anyhow::Result<()> {
+    let core = core_layers_dir(layers);
+    if core.is_none() {
+        bail!("no core layers folder was found, so where each layer belongs is unknown (pass --layers)");
+    }
+    let category = mrs_site::convert::categories(core.as_deref(), dir);
+    match mrs_site::convert::site(dir, &category)? {
         None => println!("{} is already site format {}.", dir.display(), mrs_site::FORMAT),
         Some(done) => {
-            println!("Upgraded {} from site format {} to {}:", dir.display(), done.from, done.to);
-            for change in &done.changes {
-                println!("  {change}");
+            println!("Converted {} from site format {} to {}.", dir.display(), done.from, mrs_site::FORMAT);
+            for note in &done.notes {
+                println!("  {note}");
             }
             println!("The original is kept as site.format-{}.json.", done.from);
+            Site::load(dir)?;
+            println!("It loads.");
         }
     }
     Ok(())
@@ -454,8 +466,8 @@ fn core_layers_dir(given: Option<PathBuf>) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_dir())
 }
 
-/// Every layer the scene uses must exist (#865): a core layer by its id, a site layer as
-/// `./layers/<name>` (Site::load checks those), a custom layer as `custom:<id>` in "custom". The app
+/// Every package the table's layers use must exist (#865): a core layer by its id, a site layer
+/// as `./layers/<name>` (Site::load checks those); a layer drawn by blocks has no package. The app
 /// leaves an unknown one out without a word, so validate says it.
 fn check_layer_ids(site: &Site, layers: Option<PathBuf>) -> anyhow::Result<()> {
     let core: Option<Vec<String>> = core_layers_dir(layers).map(|dir| {
@@ -472,16 +484,13 @@ fn check_layer_ids(site: &Site, layers: Option<PathBuf>) -> anyhow::Result<()> {
         ids
     });
     let mut problems = Vec::new();
-    for (used, id, _) in site.instances() {
-        if let Some(custom) = used.strip_prefix(mrs_site::CUSTOM_PREFIX) {
-            if !site.manifest.custom.contains_key(custom) {
-                problems.push(format!("'{id}' uses the custom layer '{custom}', which is not in \"custom\""));
-            }
-        } else if used.starts_with('.') {
+    for (used, id) in site.uses() {
+        if used.starts_with(mrs_site::BLOCKS_PREFIX) || used.starts_with('.') {
+            // Layers drawn by blocks, and site layer folders, are checked by Site::load.
             // Site::load already refuses a site layer folder without a layer.json.
         } else if let Some(core) = &core {
-            if !core.iter().any(|c| c == used) {
-                let own = site.dir.join("layers").join(used).join("layer.json").is_file();
+            if !core.contains(&used) {
+                let own = site.dir.join("layers").join(&used).join("layer.json").is_file();
                 let hint = if own { format!(" A site layer is named by its folder: \"./layers/{used}\".") } else { String::new() };
                 problems.push(format!("'{id}' uses '{used}', which is not a core layer.{hint} Core layers: {}", core.join(", ")));
             }
@@ -517,7 +526,7 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
         println!("  terrain    {} cells are outside the terrain raster and took its lowest elevation", stats.terrain_missing_cells);
     }
     println!("  trees      {}", stats.trees);
-    if site.manifest.scene.water.is_some() {
+    if site.has_known(mrs_site::model::KnownKind::Water) {
         println!("  water      {:.1}% of cells", stats.water_fraction * 100.0);
     }
     if stats.surface_fraction > 0.0 || stats.soil_fraction > 0.0 {
@@ -534,27 +543,27 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
         println!("  terrain    {} cells under footprints set to the ground beside them", stats.terrain_flattened_cells);
     }
     println!("  built area {:.1}% of cells, highest point {:.1} m", stats.solid_fraction * 100.0, stats.max_height_m);
-    let layer = |l: &mrs_site::LayerRef| {
-        let name = if l.id == mrs_site::LayerRef::default_id(&l.r#use) { l.id.clone() } else { format!("{} ({})", l.id, l.r#use) };
-        let items: Vec<&str> = l.items.iter().map(|i| i.id.as_str()).collect();
-        let steps = l.steps.as_ref().map_or(0, |s| s.sequence.len());
-        match (items.is_empty(), steps) {
-            (true, 0) => name,
-            (true, n) => format!("{name} [{n} steps]"),
-            (false, 0) => format!("{name} [+ {}]", items.join(", ")),
-            (false, n) => format!("{name} [+ {}; {n} steps]", items.join(", ")),
-        }
+    let m = &site.manifest;
+    let group = |id: &String| {
+        let g = &m.groups[id];
+        let members: Vec<&str> = g.members.iter().map(|x| x.r#ref.as_str()).collect();
+        format!("{id} [{:?}: {}]", g.kind, members.join(", ")).to_lowercase()
     };
-    println!("  layers     {}", site.manifest.layers.iter().map(layer).collect::<Vec<_>>().join(", "));
-    if !site.manifest.custom.is_empty() {
-        println!("  custom     {}", site.manifest.custom.keys().cloned().collect::<Vec<_>>().join(", "));
+    println!("  data       {}", m.data.len());
+    println!("  layers     {}", m.layers.keys().cloned().collect::<Vec<_>>().join(", "));
+    if !m.groups.is_empty() {
+        println!("  groups     {}", m.groups.keys().map(group).collect::<Vec<_>>().join(", "));
     }
+    let refs = |list: &[mrs_site::model::Member]| list.iter().map(|x| x.r#ref.clone()).collect::<Vec<_>>().join(", ");
+    println!("  base       {}", refs(&m.base));
+    println!("  at rest    {}", refs(&m.at_rest));
+    println!("  top        {}", m.top.iter().map(|t| t.r#ref.clone()).collect::<Vec<_>>().join(", "));
     println!("  baked in {:.0} ms", started.elapsed().as_secs_f64() * 1e3);
     // Rasters of values that look wrong (#985): warned, not refused.
     for warning in mrs_site::field::check_rasters(&site) {
         println!("Warning: {warning}");
     }
-    if stats.buildings == 0 && site.manifest.scene.buildings.is_some() {
+    if stats.buildings == 0 && site.known_path(mrs_site::model::KnownKind::Buildings).is_some() {
         bail!("no building falls inside the extent; check origin and extent");
     }
     if site.manifest.scene.mesh.is_some() && stats.mesh_coverage == 0.0 {
@@ -669,7 +678,7 @@ async fn data(action: DataCommand) -> anyhow::Result<()> {
         std::process::exit(1);
     };
     match action {
-        DataCommand::Add { site, target, file, osm, elevation, write, crop, swap, flatten, crs, layer, json } => {
+        DataCommand::Add { site, target, file, osm, elevation, write, crop, swap, flatten, crs, layer, variant, json } => {
             let parsed = Target::parse(&target).map_err(anyhow::Error::msg)?;
             let crs = match crs.as_deref().map(|c| c.trim().trim_start_matches("EPSG:").trim_start_matches("epsg:").parse::<u32>()) {
                 None => None,
@@ -696,7 +705,14 @@ async fn data(action: DataCommand) -> anyhow::Result<()> {
             };
             let site_dir = site.clone();
             let mut report = tokio::task::spawn_blocking(move || {
-                mrs_host::data::import_file(&site_dir, &target, &filename, &bytes, Options { crop, swap, crs, flatten, layer }, write)
+                mrs_host::data::import_file(
+                    &site_dir,
+                    &target,
+                    &filename,
+                    &bytes,
+                    Options { crop, swap, crs, flatten, layer, variant },
+                    write,
+                )
             })
             .await?
             .map_err(anyhow::Error::msg)?;
@@ -847,7 +863,8 @@ mod validate_tests {
         check_layer_ids(&sample, layers.clone()).unwrap();
 
         let mut site = sample;
-        site.manifest.layers.push(serde_json::from_value(json!({ "use": "vote", "id": "vote" })).unwrap());
+        site.manifest.layers.insert("vote".into(), serde_json::from_value(json!({ "package": "vote" })).unwrap());
+        site.manifest.top.push(serde_json::from_value(json!({ "ref": "vote" })).unwrap());
         let err = check_layer_ids(&site, layers).unwrap_err().to_string();
         assert!(err.contains("'vote' uses 'vote', which is not a core layer"), "{err}");
     }

@@ -41,6 +41,8 @@ export interface CanvasHost {
   surfaces: HTMLElement;
   /** The map's element, holding the `.table-frame`. */
   canvas: HTMLElement;
+  /** The view or the outline changed, so the ribbon shows which is on (#1082). */
+  changed?: () => void;
 }
 
 export class CanvasTools {
@@ -97,6 +99,7 @@ export class CanvasTools {
     this.zoomLabel.addEventListener('click', () => this.setZoom(this.zoom === 'fit' ? 1 : 'fit'));
     this.outlineButton = tool('grid', 'The table outline and tile seams over the map', () => this.setOutline(!this.outline));
     this.outlineButton.classList.add('is-toggle');
+    this.outlineButton.ariaPressed = String(this.outline);
     this.mapTools.append(out, this.zoomLabel, into, this.outlineButton);
     this.element.append(views, this.mapTools);
 
@@ -106,8 +109,15 @@ export class CanvasTools {
 
   /** The Controller and Table settings contexts show the controller alone, whatever the choice. */
   force(controllerOnly: boolean): void {
+    const was = this.shown;
     this.forced = controllerOnly;
     this.apply();
+    if (this.shown !== was) this.host.changed?.();
+  }
+
+  /** What the middle shows now: the choice, or the controller alone where the context needs it. */
+  get shown(): SurfaceView {
+    return this.forced ? 'controller' : this.view;
   }
 
   setView(view: SurfaceView): void {
@@ -115,6 +125,7 @@ export class CanvasTools {
     this.forced = false;
     store(VIEW_KEY, view);
     this.apply();
+    this.host.changed?.();
   }
 
   get outlined(): boolean {
@@ -125,6 +136,8 @@ export class CanvasTools {
     this.outline = on;
     store(OUTLINE_KEY, on ? 'on' : 'off');
     this.drawOutline();
+    this.outlineButton.ariaPressed = String(on);
+    this.host.changed?.();
   }
 
   /** The projector's width in pixels, which 100 % shows the map at. */

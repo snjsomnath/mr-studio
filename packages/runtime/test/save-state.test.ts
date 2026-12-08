@@ -33,7 +33,7 @@ test('a slow answer says Saving… first, then Saved', async () => {
 test('a refused change answers null, says why and keeps it until a change is saved', async () => {
   const { drawn, save } = state();
   assert.equal(await save.send(() => Promise.reject(new Error('the layer is gone'))), null);
-  assert.deepEqual(drawn.at(-1), { text: 'the layer is gone', title: 'This change could not be saved. Click for the history.', icon: 'alert', error: true });
+  assert.deepEqual(drawn.at(-1), { text: 'the layer is gone', title: 'This change could not be saved. Click for Version history.', icon: 'alert', error: true });
   assert.equal(save.problem, 'the layer is gone');
   await save.send(async () => true);
   assert.equal(save.problem, null);

@@ -7,46 +7,54 @@ import { isAmbient, isAtRest, parseValue, phoneControl, phoneMaySwitch, railButt
 import type { Store } from '../src/store.ts';
 import { canJoin, chosenLayers } from '../src/two-layers.ts';
 
-type Layer = { layer: string; active?: boolean; parent?: string; shown_by?: string; rest?: boolean; button?: { side?: 'left' | 'right'; order?: number; group?: string; hidden?: boolean } };
-type Manifest = { id: string; category?: string; alongside?: boolean; combine?: boolean; phone_switch?: boolean };
+import { groupItem } from '../src/store.ts';
 
-/** Just enough of a Store: a scene, its layers and their manifests. */
-function store(layers: Record<string, Layer>, manifests: Manifest[], tv: Record<string, unknown> = {}): Store {
-  const listeners: ((id: string, state: Layer, previous?: Layer) => void)[] = [];
+type Layer = { layer: string; active?: boolean; by?: string; rest?: 'base' | 'at_rest'; button?: { side?: 'left' | 'right'; order?: number; group?: string; hidden?: boolean } };
+type Manifest = { id: string; category?: string; alongside?: boolean; combine?: boolean; phone_switch?: boolean };
+type Group = { kind: 'set' | 'reveal' | 'slideshow'; active: boolean; members: string[]; places: object[]; button: object };
+
+/** Just enough of a Store: the layers and groups, the controller's list (every layer not at rest unless `top` says) and the manifests. */
+function store(layers: Record<string, Layer>, manifests: Manifest[], tv: Record<string, unknown> = {}, groups: Record<string, Group> = {}, top?: string[]): Store {
+  const listed = top ?? [...Object.keys(layers).filter((id) => !layers[id]!.rest), ...Object.keys(groups)];
+  const state = { scene: Object.keys(layers), layers, groups, top: listed.map((ref) => ({ ref })), at_rest: [], site: { tv } };
   return {
-    state: { scene: Object.keys(layers), layers, site: { tv } },
-    manifest: (id: string) => manifests.find((m) => m.id === id),
-    onLayer: (listener: (id: string, state: Layer, previous?: Layer) => void) => {
-      listeners.push(listener);
-      return () => {};
-    },
+    state,
+    manifest: (id: string) => manifests.find((m) => m.id === id) ?? (id.startsWith('group:') ? { id, category: 'analysis' } : undefined),
+    item: (id: string) => layers[id] ?? (groups[id] ? groupItem(groups[id] as never) : undefined),
+    group: (id: string) => groups[id],
+    isGroup: (id: string) => id in groups,
+    onLayer: () => () => {},
+    onGroup: () => () => {},
   } as unknown as Store;
 }
 
 const analysis = (id: string, extra: Partial<Manifest> = {}): Manifest => ({ id, category: 'analysis', ...extra });
 
-test('base and ambient layers are at rest; a layer marked rest is too, unless it is an item', () => {
+test('a layer in Base or At rest is at rest, unless it is a tool kept alongside', () => {
   assert.equal(isAmbient({ category: 'base' } as never), true);
   assert.equal(isAmbient({ category: 'analysis' } as never), false);
-  assert.equal(isAtRest({ category: 'ambient' } as never, undefined), true);
-  assert.equal(isAtRest({ category: 'analysis' } as never, { rest: true } as never), true);
-  assert.equal(isAtRest({ category: 'analysis' } as never, { rest: true, parent: 'tour' } as never), false);
+  assert.equal(isAtRest({ category: 'analysis' } as never, undefined), false);
+  assert.equal(isAtRest({ category: 'analysis' } as never, { rest: 'at_rest' } as never), true);
+  assert.equal(isAtRest({ category: 'base' } as never, { rest: 'base' } as never), true);
+  assert.equal(isAtRest({ category: 'analysis', alongside: true } as never, { rest: 'at_rest' } as never), false);
 });
 
-test('rail buttons: the map at rest and items get none, the rest share both sides', () => {
+test('rail buttons: the controller’s list, layers and groups, shared over both sides', () => {
   const s = store(
     {
-      map: { layer: 'basemap' },
+      map: { layer: 'basemap', rest: 'base' },
       sun: { layer: 'sunlight' },
       wind: { layer: 'wind' },
       rain: { layer: 'stormwater' },
-      flood: { layer: 'stormwater', parent: 'rain' },
-      paths: { layer: 'coolpaths' },
+      flood: { layer: 'stormwater', by: 'story' },
     },
-    [{ id: 'basemap', category: 'base' }, analysis('sunlight'), analysis('wind'), analysis('stormwater'), analysis('coolpaths')],
+    [{ id: 'basemap', category: 'base' }, analysis('sunlight'), analysis('wind'), analysis('stormwater')],
+    {},
+    { story: { kind: 'slideshow', active: false, members: ['flood', 'sun'], places: [{}, {}], button: {} } },
+    ['story', 'rain', 'wind', 'sun'],
   );
   const buttons = railButtons(s);
-  assert.deepEqual(buttons.map((b) => b.id), ['paths', 'rain', 'wind', 'sun'], 'top of the scene first');
+  assert.deepEqual(buttons.map((b) => b.id), ['story', 'rain', 'wind', 'sun'], 'in the order of the list');
   assert.deepEqual(buttons.map((b) => b.side), ['left', 'left', 'right', 'right'], 'half on each side');
 });
 
@@ -107,13 +115,15 @@ test('phones may switch layers unless the table, the layer or a running slidesho
   assert.equal(phoneMaySwitch(store({ sun: { layer: 'sunlight' } }, [sun]), sun as never), true);
   assert.equal(phoneMaySwitch(store({ sun: { layer: 'sunlight' } }, [sun], { phone_switch: false }), sun as never), false);
   assert.equal(phoneMaySwitch(store({ sun: { layer: 'sunlight' } }, [sun]), { ...sun, phone_switch: false } as never), false);
-  assert.equal(phoneMaySwitch(store({ sun: { layer: 'sunlight', shown_by: 'tour' } }, [sun]), sun as never), false);
+  const tour = { kind: 'slideshow' as const, active: true, members: ['sun'], places: [{}], button: {} };
+  assert.equal(phoneMaySwitch(store({ sun: { layer: 'sunlight', by: 'tour' } }, [sun], {}, { tour }), sun as never), false);
+  assert.equal(phoneMaySwitch(store({ sun: { layer: 'sunlight' } }, [sun], {}, { tour: { ...tour, active: false } }), sun as never), true);
 });
 
 test('two layers at once: a second joins the open one, not with a layer that fills the table', () => {
   const manifests = [{ id: 'basemap', category: 'base' }, analysis('sunlight'), analysis('wind'), analysis('video', { combine: false }), analysis('ruler', { alongside: true })];
   const layers: Record<string, Layer> = {
-    map: { layer: 'basemap', active: true },
+    map: { layer: 'basemap', active: true, rest: 'base' },
     sun: { layer: 'sunlight', active: true },
     wind: { layer: 'wind' },
     film: { layer: 'video' },

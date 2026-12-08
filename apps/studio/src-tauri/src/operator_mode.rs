@@ -210,10 +210,12 @@ pub fn open_window_at(app: &AppHandle, page: &str) -> anyhow::Result<()> {
             let url = if page.is_empty() { "operator.html".to_string() } else { format!("operator.html#{page}") };
             let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App(url.into()))
                 .title("MR Studio · Operator")
+                .accept_first_mouse(true)
                 .inner_size(760.0, 620.0)
                 .min_inner_size(560.0, 480.0)
                 .center()
                 .build()?;
+            crate::screens::beside_editor(app, &window);
             // In operator mode the window does not close: leaving takes the PIN. It goes out of
             // the way instead. Once operator mode is off it closes as any window does.
             let handle = app.clone();

@@ -204,7 +204,7 @@ test('a site can restyle but not break the rules', () => {
 
 test('the registry is plain data an editor can read', () => {
   const described = registry.describe();
-  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'chart', 'decor', 'custom']);
+  assert.deepEqual(described.map((w) => w.type), ['stat', 'gauge', 'bars', 'list', 'donut', 'compare', 'balance', 'control', 'buttons', 'map', 'media', 'legend', 'series', 'ramp', 'timeline', 'text', 'svg', 'chart', 'decor', 'custom']);
   assert.deepEqual(JSON.parse(JSON.stringify(described)), described);
   for (const widget of described) for (const prop of Object.values(widget.props)) assert.ok(prop.label, `${widget.type} props need labels`);
 });
@@ -303,8 +303,8 @@ test('a map panel picks the entity under a tap: an area that holds it, else the 
   assert.equal(entityAt(features, [10.5, 10.5], project)?.id, 'stop');
   assert.equal(entityAt(features, [6, 6], project), undefined);
   const widget = coreWidgets().get('map')!;
-  assert.equal(widget.reads({ data: [{ name: 'roads' }, { name: 'buildings' }], hint: 'Tap a building' }, 'block'), 4);
-  assert.deepEqual(validateLayerPanels([{ id: 'm', widget: 'map', size: 'block', title: 'Pick a building', props: { data: [{ name: 'roads', slot: 2 }], entities: 'buildings', shapes: { bind: 'shared.route' } } }], coreWidgets()), []);
+  assert.equal(widget.reads({ data: [{ name: 'streets' }, { name: 'buildings' }], hint: 'Tap a building' }, 'block'), 4);
+  assert.deepEqual(validateLayerPanels([{ id: 'm', widget: 'map', size: 'block', title: 'Pick a building', props: { data: [{ name: 'streets', slot: 2 }], entities: 'buildings', shapes: { bind: 'shared.route' } } }], coreWidgets()), []);
   assert.ok(validateLayerPanels([{ id: 'm', widget: 'map', size: 'block', title: 'Bad', props: { shapes: 3 } }], coreWidgets()).length > 0);
 });
 

@@ -80,7 +80,7 @@ function runOne(task) {
       '--allowedTools', 'mcp__mrstudio__*', '--disallowedTools', 'mcp__mrstudio__submit_development_request', 'mcp__mrstudio__submit_module_request');
   } else {
     args.push('--system-prompt',
-      `${BASE} You work with files. Each table is a folder with site.json and data/. The MR Studio docs are in ./_docs (contracts/site.md is the site.json format, blocks.md the custom layer recipe blocks, layers/<id>.json each core layer's controls). ` +
+      `${BASE} You work with files. Each table is a folder with site.json and data/. The MR Studio docs are in ./_docs (contracts/site.md is the site.json format, blocks.md the blocks a layer is drawn with, layers/<id>.json each core layer's controls). ` +
         'The `mrstudio` command line is installed: `mrstudio validate <folder>` checks a table, `mrstudio data --help` brings data in. Validate before you finish.' + skillText,
       '--tools', 'Read,Write,Edit,Glob,Grep,Bash', '--strict-mcp-config');
   }

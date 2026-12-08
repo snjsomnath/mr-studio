@@ -3,7 +3,7 @@
  * the step strip, the legend, busy, entity, sound and guest zones, full screen and the play head.
  */
 import { entityOverrides, entityValues, isVisible } from '@mrstudio/sdk';
-import type { Connection, Control, EntityFeature, EntitySet, LayerManifest, LegendRow, LayerState, PanelContext, PanelHandlers, TvAbout } from '@mrstudio/sdk';
+import type { Connection, Control, EntityComparison, EntityFeature, EntitySet, LayerManifest, LegendRow, LayerState, PanelContext, PanelHandlers, TvAbout } from '@mrstudio/sdk';
 import { icon } from './editor/icons.ts';
 import { LANGUAGE_NAMES, say, t } from './i18n.ts';
 import type { Language } from './i18n.ts';
@@ -11,7 +11,7 @@ import { entitySender, baseContext, paramSender } from './layer-manager.ts';
 import { loadEntities } from './entities.ts';
 import { entityLog } from './entity-log.ts';
 import { layerModule } from './registry.ts';
-import { customHero, hasCustomHero } from './custom-hero.ts';
+import { recipeHero, hasRecipeHero } from './recipe-hero.ts';
 import type { Store } from './store.ts';
 import { el, visibleControls, widget } from './control-widgets.ts';
 import type { Widget } from './control-widgets.ts';
@@ -117,8 +117,8 @@ export function aboutPage(about: TvAbout, fallback: string, siteLogo: string | n
 
 /**
  * ◀ ▶, play and the info strip for a layer with steps (docs/contracts/present.md, Steps):
- * a slideshow's current step (counter, title, one line, source) and the sub-steps of the
- * layer on show, which Next reveals one at a time. Hidden for a layer without steps.
+ * a slideshow's current slide (counter, and the title, caption and source of its card) and the
+ * own steps of the layer on show, which Next reveals one at a time. Hidden for a layer without steps.
  */
 export function stepStrip(id: string, store: Store, connection: Connection): { element: HTMLElement; sync(state: LayerState): void } {
   const strip = el('div', 'step-strip');
@@ -134,11 +134,11 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
     nav.append(press);
     return press;
   };
-  const step = (to: string) => void connection.request('layer.step', { layer: id, to }).catch(() => {});
+  const step = (to: string) => void store.step(connection, id, to).catch(() => {});
   const previous = button(t('Previous step'), 'previous', () => step('previous'));
   const play = button(t('Play the steps'), 'play', () => {
-    const playing = store.state.layers[id]?.step?.playing ?? false;
-    void connection.request('layer.play', { layer: id, playing: !playing }).catch(() => {});
+    const playing = store.item(id)?.step?.playing ?? false;
+    void store.play(connection, id, !playing).catch(() => {});
   });
   const next = button(t('Next step'), 'next', () => step('next'));
   play.classList.add('is-play');
@@ -157,22 +157,22 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
       const at = state.step;
       strip.hidden = !at || at.count === 0;
       if (!at || at.count === 0) return;
-      const sequence = Boolean(store.manifest(state.layer)?.sequence);
-      // The layer the slideshow shows now, for its name and its sub-steps' names.
+      const sequence = isShow(state);
+      // The member the slideshow shows now: its card is the slide's title, caption and source.
       const shown = sequence ? shownBy(store, id) : undefined;
-      const shownState = shown ? store.state.layers[shown] : undefined;
+      const shownState = shown ? store.item(shown) : undefined;
+      const card = shown ? (store.state.library?.layers[shown]?.card ?? store.state.library?.groups[shown]?.card) : undefined;
       const shownName = shownState ? (shownState.button?.name ? t(shownState.button.name) : (store.manifest(shownState.layer)?.name ?? '')) : '';
-      // A step's words come from the site (a slide's title) or from the layer (its own steps).
       const words = store.manifest((sequence ? shownState?.layer : state.layer) ?? state.layer);
       count.textContent = sequence ? t('{n} of {count}', { n: Math.min(at.index + 1, at.count), count: at.count }) : t('{n} of {count} shown', { n: at.index, count: at.count });
-      title.textContent = at.title ? say(at.title, words) : shownName;
+      title.textContent = card?.name ? say(card.name, words) : shownName;
       title.hidden = !title.textContent;
-      line.textContent = say(at.description ?? '', words);
+      line.textContent = say(card?.description ?? '', words);
       line.hidden = !line.textContent;
-      source.textContent = at.source ? t('Source: {source}', { source: at.source }) : '';
-      source.hidden = !at.source;
-      // Sub-steps: the slideshow mirrors the shown layer's; any other layer has its own.
-      const sub = sequence ? at.sub : { index: at.index, count: at.count };
+      source.textContent = card?.source ? t('Source: {source}', { source: card.source }) : '';
+      source.hidden = !card?.source;
+      // Its own steps: the slideshow mirrors the shown layer's; any other layer has its own.
+      const sub = sequence ? store.group(id)?.step?.own : { index: at.index, count: at.count };
       const names = (sequence ? shownState?.step?.titles : at.titles) ?? [];
       subs.hidden = !sub || sub.count === 0 || (sequence === false && names.length === 0);
       if (sub && sub.count > 0) {
@@ -184,7 +184,7 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
         });
         subs.replaceChildren(...items);
       }
-      previous.disabled = sequence ? at.index === 0 && (at.sub?.index ?? 0) === 0 && state.steps?.loop === false : at.index === 0;
+      previous.disabled = sequence ? at.index === 0 && (sub?.index ?? 0) === 0 && store.group(id)?.settings?.loop === false : at.index === 0;
       next.disabled = !sequence && at.index >= at.count;
       if (playing !== at.playing) {
         playing = at.playing;
@@ -197,19 +197,23 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
   };
 }
 
-/** The layer a slideshow shows now, or undefined. */
-function shownBy(store: Store, sequence: string): string | undefined {
-  return store.state.scene.find((other) => store.state.layers[other]?.shown_by === sequence);
+/** Whether a button is a slideshow (see `groupItem`). */
+const isShow = (state: LayerState) => state.layer === 'group:slideshow';
+
+/** The member a slideshow shows now, or undefined. */
+function shownBy(store: Store, show: string): string | undefined {
+  const group = store.group(show);
+  return group?.step ? group.members[group.step.index] : undefined;
 }
 
 /**
- * An item a visitor steers, such as a Magnifier's glass or a Reveal line, inside an open layer
- * (#658): its hero and controls show under the layer's, as the Lindholmen artwork had its glass.
+ * A reveal's drawing a visitor steers, such as a Magnifier's glass or a Reveal line, inside an
+ * open set (#658): its hero and controls show under the set's, as the Lindholmen artwork had its glass.
  */
 function steeredItem(store: Store, parent: string): string | undefined {
   return store.state.scene.find((other) => {
     const item = store.state.layers[other];
-    return item?.parent === parent && item.active && Boolean(store.manifest(item.layer)?.reveals);
+    return other !== parent && item?.by === parent && item.active && Boolean(item.shape_of);
   });
 }
 
@@ -258,7 +262,10 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
   const tell = () => {
     const box = zone.closest<HTMLElement>('.open-layers');
     if (!box || box.clientHeight === 0 || window.parent === window) return;
-    const report = { type: 'mrs-legend-fit', layer: id, scrolls: !zone.hidden && box.scrollHeight > box.clientHeight + 1, mode: zone.dataset.mode ?? 'auto' };
+    // Only when the legend is what makes it scroll: without it the centre would fit. A few pixels
+    // are not worth a warning, and a card shown alongside is not the legend's doing (#1079, #1082).
+    const over = box.scrollHeight - box.clientHeight;
+    const report = { type: 'mrs-legend-fit', layer: id, scrolls: !zone.hidden && over > 12 && over <= zone.offsetHeight, mode: zone.dataset.mode ?? 'auto' };
     const key = JSON.stringify(report);
     if (key === told) return;
     told = key;
@@ -266,10 +273,27 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
   };
   let fitting = 0;
   let again = false;
+  // The centre also changes without this layer changing: a card at rest shows alongside, a hero
+  // draws (#1082: Sketch alongside pushed the centre into scrolling, the legend stayed large and the
+  // editor blamed it). Any child of the centre changing size checks the fit again.
+  let watched: Element | null = null;
+  const watch = () => {
+    const box = zone.closest('.open-layers');
+    if (!box || box === watched || typeof ResizeObserver === 'undefined') return;
+    watched = box;
+    const sized = new ResizeObserver(() => {
+      if (!zone.hidden) queueFit(false);
+    });
+    for (const child of box.children) sized.observe(child);
+    new MutationObserver((changes) => {
+      for (const change of changes) for (const node of change.addedNodes) if (node instanceof Element) sized.observe(node);
+    }).observe(box, { childList: true });
+  };
   const queueFit = (fresh = false) => {
     again ||= fresh;
     clearTimeout(fitting);
     fitting = window.setTimeout(() => {
+      watch();
       fit(again);
       again = false;
       tell();
@@ -279,14 +303,18 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
   return {
     element: zone,
     sync(state) {
-      const source = (store.manifest(state.layer)?.sequence ? shownBy(store, id) : undefined) ?? id;
+      const source = (isShow(state) ? shownBy(store, id) : undefined) ?? id;
       const from = source ? store.state.layers[source] : undefined;
       const shared = (from?.shared ?? {}) as { legend?: unknown; legend_highlight?: unknown; legend_shown?: unknown };
       const own = source ? legendRows(store, source) : [];
-      // A layer of items with no legend of its own (an X-ray glass, a Reveal line, #637) shows its
+      // A reveal's drawing with no legend of its own (an X-ray glass, a Reveal line, #637) shows its
       // items' legends, each under the item's name when more than one has rows.
-      const items = own.length > 0 || !source ? [] : store.state.scene.filter((other) => store.state.layers[other]?.parent === source);
-      const parts = items.map((item) => ({ name: itemName(store, item), rows: legendRows(store, item) })).filter((part) => part.rows.length > 0);
+      const items = own.length > 0 || !source ? [] : store.state.scene.filter((other) => other !== source && store.state.layers[other]?.by === source);
+      // Each item's own "Legend on the controller" counts here too: No legend leaves its rows out.
+      const parts = items
+        .filter((item) => store.state.layers[item]?.button?.legend !== 'off')
+        .map((item) => ({ name: itemName(store, item), rows: legendRows(store, item), mode: store.state.layers[item]?.button?.legend }))
+        .filter((part) => part.rows.length > 0);
       const rows =
         own.length > 0 || parts.length === 0
           ? own
@@ -304,7 +332,9 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
         return { row, waiting, current: current !== undefined && (key(row) === current || row.label === current) };
       });
       // The table's choice for this layer (#660): the shown layer's own, else the open one's.
-      const mode = from?.button?.legend ?? state.button?.legend ?? 'auto';
+      // A reveal's legend made of its items' takes their size when they agree on one.
+      const theirs = own.length === 0 && parts.length > 0 && parts.every((part) => part.mode && part.mode === parts[0]!.mode) ? parts[0]!.mode : undefined;
+      const mode = from?.button?.legend ?? theirs ?? state.button?.legend ?? 'auto';
       zone.hidden = rows.length === 0 || mode === 'off';
       zone.dataset.mode = mode;
       // When the rows name the sub-steps, the legend shows the reveal and the strip's row of names steps aside.
@@ -416,11 +446,19 @@ function entitySetPart(
   const words = el('div', 'entity-words');
   const kicker = el('span', 'entity-kicker', kind);
   const name = el('h3', 'entity-name');
-  const hint = el('p', 'entity-hint', t('Tap one on the table, or choose it from the list.'));
+  // A set only read (Tap to read, #1045) is picked on the table alone: no list beside the card.
+  const readOnly = (set.controls ?? []).length === 0;
+  const hint = el('p', 'entity-hint', readOnly ? t('Tap one on the table.') : t('Tap one on the table, or choose it from the list.'));
   words.append(kicker, name, hint);
   const list = el('select', 'entity-list');
   list.setAttribute('aria-label', t('Choose a {thing}', { thing: kind.toLowerCase() }));
-  head.append(words, list);
+  // The headline (#1045): one fact read big, a badge in the picked one's colour on the table.
+  const badge = el('div', 'entity-badge');
+  badge.hidden = true;
+  const badgeValue = el('strong', 'entity-badge-value');
+  const badgeLabel = el('span', 'entity-badge-label');
+  badge.append(badgeValue, badgeLabel);
+  head.append(badge, words, ...(readOnly ? [] : [list]));
   const controls = el('div', 'controls entity-controls');
   const actions = el('div', 'entity-actions');
   const reset = el('button', 'entity-button', t('Back to default'));
@@ -434,7 +472,10 @@ function entitySetPart(
   facts.hidden = true;
   // A log of layers under the picked one (#602): a well's soil and rock, from the top down.
   const log = set.log ? entityLog(store.state.site, set.log) : null;
-  part.append(head, facts, ...(log ? [log.element] : []), controls, actions);
+  // Numbers against the rest of the set (#1045): a strip from the lowest to the highest.
+  const compared = el('div', 'entity-compared');
+  compared.hidden = true;
+  part.append(head, compared, facts, ...(log ? [log.element] : []), controls, actions);
   if ((set.controls ?? []).length === 0) actions.hidden = true;
 
   let features: EntityFeature[] = [];
@@ -459,6 +500,7 @@ function entitySetPart(
   });
 
   let listed = '';
+  let opened: string | null = null;
   const sync = (state: LayerState) => {
     const selection = state.selection?.set === set.id ? state.selection.id : null;
     picked = selection;
@@ -484,6 +526,26 @@ function entitySetPart(
     name.textContent = feature?.label ?? selection ?? '';
     name.hidden = selection === null;
     hint.hidden = selection !== null;
+    const head = feature?.headline;
+    badge.hidden = !head;
+    if (head) {
+      badgeValue.textContent = head.value;
+      badgeLabel.textContent = say(head.label, manifest);
+      part.style.setProperty('--badge', head.colour ?? 'var(--accent, #ffb84d)');
+      badge.classList.toggle('is-dark', head.colour ? darkColour(head.colour) : false);
+      badge.classList.toggle('is-long', head.value.length > 3);
+    }
+    compared.hidden = !feature?.compared?.length;
+    compared.replaceChildren(...(feature?.compared ?? []).map((c) => comparisonRow(c, manifest)));
+    // A new pick opens the card again, so the eye sees it change (#1045).
+    if (selection !== opened) {
+      opened = selection;
+      part.classList.remove('is-opening');
+      if (selection !== null) {
+        void part.offsetWidth;
+        part.classList.add('is-opening');
+      }
+    }
     const rows = feature?.facts ?? [];
     facts.hidden = rows.length === 0;
     facts.replaceChildren(...rows.flatMap(([term, value]) => [el('dt', undefined, say(term, manifest)), el('dd', undefined, value)]));
@@ -504,6 +566,42 @@ function entitySetPart(
     sync(store.layer(id));
   });
   return { element: part, sync };
+}
+
+/** One number of the picked entity against the rest of its set (#1045): the value, a strip and a line of words. */
+function comparisonRow(c: EntityComparison, manifest: LayerManifest): HTMLElement {
+  const row = el('div', 'entity-compare');
+  const top = el('div', 'entity-compare-top');
+  top.append(el('span', 'entity-compare-label', say(c.label, manifest)), el('strong', 'entity-compare-value', c.value));
+  const strip = el('div', 'entity-strip');
+  strip.setAttribute('aria-hidden', 'true');
+  const middle = el('span', 'entity-strip-middle');
+  middle.style.left = `${(c.middle * 100).toFixed(1)}%`;
+  const dot = el('span', 'entity-strip-dot');
+  dot.style.setProperty('--at', `${(c.at * 100).toFixed(1)}%`);
+  strip.append(middle, dot);
+  const ends = el('div', 'entity-strip-ends');
+  ends.append(el('span', undefined, c.lowest), el('span', undefined, t('middle {value}', { value: c.middleValue })), el('span', undefined, c.highest));
+  const share = Math.round(c.lower * 100);
+  const said =
+    c.lower === 0 ? t('The lowest of the {count} on the table', { count: c.others + 1 })
+    : c.lower === 1 ? t('The highest of the {count} on the table', { count: c.others + 1 })
+    : t('Higher than {share} % of the {count} others on the table', { share, count: c.others });
+  const words = el('p', 'entity-compare-words', said);
+  row.append(top, strip, ends, words);
+  return row;
+}
+
+/** Whether a CSS colour (#rrggbb or rgb()/rgba()) is dark enough to want white words on it. */
+function darkColour(colour: string): boolean {
+  const hex = /^#([0-9a-f]{6})$/i.exec(colour);
+  const parts = hex ? [0, 2, 4].map((i) => parseInt(hex[1]!.slice(i, i + 2), 16)) : (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  if (parts.length < 3) return false;
+  const [r, g, b] = parts.map((v) => {
+    const c = v! / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! < 0.35;
 }
 
 /** A sound a layer published for the controller (#150). */
@@ -528,7 +626,7 @@ export function soundZone(id: string, store: Store, connection: Connection): { e
   return {
     element: zone,
     sync(state) {
-      const source = (store.manifest(state.layer)?.sequence ? shownBy(store, id) : undefined) ?? id;
+      const source = (isShow(state) ? shownBy(store, id) : undefined) ?? id;
       const from = store.state.layers[source];
       const list = (from?.shared as { sounds?: unknown } | undefined)?.sounds;
       const rows = Array.isArray(list) ? (list as SoundRow[]).filter((row) => row && typeof row.label === 'string' && Array.isArray(row.at)) : [];
@@ -576,7 +674,7 @@ export function guestZone(id: string, store: Store, connection: Connection): { e
     const module = layerModule(manifest.id);
     const heroOf =
       module?.hero ??
-      (!module && hasCustomHero(manifest.custom) ? (ctx: PanelContext, place: HTMLElement) => customHero(ctx, place, () => store.manifest(manifest.id)?.custom) : undefined);
+      (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe, () => store.state.layers[manifest.id]?.step?.index ?? 0) : undefined);
     if (heroOf) {
       const hero = el('div', 'layer-hero');
       const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, shown)), {
@@ -642,14 +740,14 @@ export function guestZone(id: string, store: Store, connection: Connection): { e
   return {
     element: zone,
     sync(state) {
-      const shown = !state.active ? undefined : store.manifest(state.layer)?.sequence ? shownBy(store, id) : steeredItem(store, id);
+      const shown = !state.active ? undefined : isShow(state) ? shownBy(store, id) : steeredItem(store, id);
       if (guest?.id !== shown) {
         guest?.dispose();
         guest = shown ? build(shown) : undefined;
       }
       zone.hidden = !guest;
       // A steered item's glass stands in for the layer's own picture, so the glass gets the room (#658).
-      zone.toggleAttribute('data-steered', Boolean(guest && !store.manifest(state.layer)?.sequence));
+      zone.toggleAttribute('data-steered', Boolean(guest && !isShow(state)));
       guest?.sync();
     },
     dispose() {

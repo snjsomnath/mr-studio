@@ -1,18 +1,19 @@
-import type { Steps } from './types.ts';
+import type { GroupState } from './types.ts';
 
-/** How a sequence goes from one step to the next (#43). */
+/** How a slideshow goes from one slide to the next (#43). */
 export type StepTransitionKind = 'cut' | 'fade' | 'dip';
 
-/** The transition a sequence uses when nothing says otherwise: the Chalmers demo's cross-fade. */
+/** The transition a slideshow uses when nothing says otherwise: the Chalmers demo's cross-fade. */
 export const DEFAULT_TRANSITION: { kind: StepTransitionKind; seconds: number } = { kind: 'fade', seconds: 0.7 };
 /** The longest a transition may take. */
 export const MAX_TRANSITION_S = 10;
 
-/** The transition into step `index` of a sequence: the step's own, else the sequence's, else the default. */
-export function stepTransition(steps: Steps | undefined, index: number | undefined): { kind: StepTransitionKind; seconds: number } {
-  const step = index === undefined ? undefined : steps?.sequence?.[index];
-  const kind = step?.transition ?? steps?.transition ?? DEFAULT_TRANSITION.kind;
-  const raw = step?.transition_s ?? steps?.transition_s ?? DEFAULT_TRANSITION.seconds;
+/** The transition into slide `index` of a slideshow: its place's own, else the slideshow's, else the default. */
+export function stepTransition(group: Pick<GroupState, 'places' | 'settings'> | undefined, index: number | undefined): { kind: StepTransitionKind; seconds: number } {
+  const place = index === undefined ? undefined : group?.places[index];
+  const settings = (group?.settings ?? {}) as { transition?: StepTransitionKind; transition_s?: number };
+  const kind = place?.transition ?? settings.transition ?? DEFAULT_TRANSITION.kind;
+  const raw = place?.transition_s ?? settings.transition_s ?? DEFAULT_TRANSITION.seconds;
   const seconds = kind === 'cut' ? 0 : Math.min(MAX_TRANSITION_S, Math.max(0, Number.isFinite(raw) ? raw : DEFAULT_TRANSITION.seconds));
   return { kind: seconds === 0 ? 'cut' : kind, seconds };
 }

@@ -51,11 +51,13 @@ const via: Record<string, (a: any) => [string, Record<string, unknown>]> = {
   import_data: (a) => ['add_files', a],
   add_media: (a) => ['add_files', { kind: 'picture', ...a }],
   add_sound: (a) => ['add_files', { kind: 'sound', ...a }],
-  save_custom_layer: (a) => ['design_look', { add: false, ...a }],
+  save_blocks_layer: (a) => ['design_look', { place: false, ...a }],
   add_layer: ({ use, ...a }) => ['edit_layer', { action: 'add', layer: use, ...a }],
-  set_layer: ({ id, index, use, ...a }) => ['edit_layer', { action: 'set', layer: id ?? (index !== undefined ? `#${index}` : use), ...a }],
-  move_layer: ({ id, index, use, to, ...a }) => ['edit_layer', { action: 'move', layer: id ?? (index !== undefined ? `#${index}` : use), position: to, ...a }],
-  remove_layer: ({ id, index, use, ...a }) => ['edit_layer', { action: 'remove', layer: id ?? (index !== undefined ? `#${index}` : use), ...a }],
+  set_layer: ({ id, ...a }) => ['edit_layer', { action: 'set', layer: id, ...a }],
+  move_layer: ({ id, ...a }) => ['edit_layer', { action: 'move', layer: id, ...a }],
+  remove_layer: ({ id, ...a }) => ['edit_layer', { action: 'remove', layer: id, ...a }],
+  set_group: ({ id, ...a }) => ['edit_layer', { action: 'group', layer: id, ...a }],
+  copy_layer: ({ id, copy, ...a }) => ['edit_layer', { action: copy, layer: id, ...a }],
   list_versions: (a) => ['history', a],
   restore_version: (a) => ['history', { action: 'restore', ...a }],
   find_related_issues: (a) => ['request_feature', { action: 'search', ...a }],
@@ -106,9 +108,12 @@ describe('unit', () => {
     const catalog = loadLive(resolve(pkg, '..', '..'));
     const schema = catalog.siteSchema!;
     assert.ok(schema['']!.fields.includes('scene') && schema['']!.required.includes('scene'));
-    assert.ok(schema['layers[]']!.required.includes('use'));
-    assert.ok(schema['layers[].button']!.fields.includes('legend'));
-    assert.ok(schema['scene.buildings']!.required.includes('path'));
+    assert.ok(schema['layers.*']!.fields.includes('package'));
+    assert.ok(schema['layers.*.card']!.fields.includes('legend'));
+    assert.ok(schema['groups.*']!.required.includes('kind'));
+    assert.ok(schema['top[]']!.required.includes('ref'));
+    assert.ok(schema['data.*']!.fields.includes('known') && schema['data.*']!.fields.includes('variant'));
+    assert.ok(schema['data.*.height']!.fields.includes('storeys'));
   });
 
   test('roadmap tables become rows', () => {
@@ -149,19 +154,19 @@ describe('unit', () => {
           { id: 'o', block: 'draw-in', on: 'e', props: { duration_s: 1, speed: 2 } },
         ],
       },
-      'custom.junk',
+      'layers.junk',
     );
     const at = (path: string) => issues.filter((i) => i.path === path);
-    assert.match(at('custom.junk.look[0].block')[0]!.message, /not a look block/);
-    assert.equal(at('custom.junk.look[1].props.color')[0]!.level, 'error');
-    assert.equal(at('custom.junk.look[1].props.wobble')[0]!.level, 'error');
-    assert.match(at('custom.junk.look[2].props.color')[0]!.message, /not a ramp/);
-    assert.match(at('custom.junk.look[2].props.icon')[0]!.message, /not a pictogram/);
-    assert.equal(at('custom.junk.look[3].props.color').length + at('custom.junk.look[3].props.dash').length, 0, 'good props pass');
-    assert.match(at('custom.junk.motion[0].block')[0]!.message, /does not act on a points look/);
-    assert.match(at('custom.junk.motion[1].block')[0]!.message, /not a motion block/);
-    assert.equal(at('custom.junk.motion[2].props.speed')[0]!.level, 'error');
-    assert.equal(at('custom.junk.icon')[0]!.level, 'warning');
+    assert.match(at('layers.junk.look[0].block')[0]!.message, /not a look block/);
+    assert.equal(at('layers.junk.look[1].props.color')[0]!.level, 'error');
+    assert.equal(at('layers.junk.look[1].props.wobble')[0]!.level, 'error');
+    assert.match(at('layers.junk.look[2].props.color')[0]!.message, /not a ramp/);
+    assert.match(at('layers.junk.look[2].props.icon')[0]!.message, /not a pictogram/);
+    assert.equal(at('layers.junk.look[3].props.color').length + at('layers.junk.look[3].props.dash').length, 0, 'good props pass');
+    assert.match(at('layers.junk.motion[0].block')[0]!.message, /does not act on a points look/);
+    assert.match(at('layers.junk.motion[1].block')[0]!.message, /not a motion block/);
+    assert.equal(at('layers.junk.motion[2].props.speed')[0]!.level, 'error');
+    assert.equal(at('layers.junk.icon')[0]!.level, 'warning');
     assert.equal(checkPaint('@accent'), null);
     assert.equal(checkPaint('#12ab9f'), null);
     assert.match(checkPaint('@nope')!, /palette slot/);
@@ -235,7 +240,7 @@ describe('server over stdio', () => {
 
   test('offers tools, prompts and docs', async () => {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
-    for (const name of ['read_doc', 'set_steps', 'sdk_reference', 'create_layer', 'check_layer', 'build_layer', 'preview_layer', 'add_service', 'add_feed', 'export_starter_pack', 'explore', 'plan_experience', 'start_table', 'get_table', 'edit_layer', 'design_look', 'add_files', 'table_settings', 'check_table', 'history', 'request_feature']) {
+    for (const name of ['read_doc', 'sdk_reference', 'create_layer', 'check_layer', 'build_layer', 'preview_layer', 'add_service', 'add_feed', 'export_starter_pack', 'explore', 'plan_experience', 'start_table', 'get_table', 'edit_layer', 'design_look', 'add_files', 'table_settings', 'check_table', 'history', 'request_feature']) {
       assert.ok(tools.includes(name), `missing tool ${name}`);
     }
     for (const name of ['create_site', 'add_layer', 'import_data', 'get_site']) {
@@ -263,8 +268,8 @@ describe('server over stdio', () => {
       if (!t.annotations?.readOnlyHint) assert.equal(typeof t.annotations?.destructiveHint, 'boolean', `${t.name} has destructiveHint`);
       assert.ok(t.outputSchema, `${t.name} has an output schema`);
     }
-    const steps = tools.find((t) => t.name === 'set_steps')!;
-    assert.match(steps.description!, /notes/, 'set_steps documents presenter notes (#323)');
+    const edit = tools.find((t) => t.name === 'edit_layer')!;
+    assert.match(edit.description!, /notes/, 'edit_layer documents presenter notes (#323)');
     const overview = await call(client, 'overview');
     assert.equal(overview.structured.ok, true);
     assert.equal(typeof overview.structured.summary, 'string');
@@ -356,14 +361,18 @@ describe('server over stdio', () => {
     assert.deepEqual(b.structured.skipped.map((s: any) => s.step), ['Buildings in 3D']);
     assert.equal(b.structured.gaps.length, 2);
     const site = JSON.parse(readFileSync(join(work, 'harbour-2040', 'site.json'), 'utf8'));
-    const story = site.layers.find((l: any) => l.use === 'slideshow');
-    assert.equal(story.button.name, 'Harbour 2040');
-    assert.deepEqual(story.steps.sequence.map((s: any) => s.layer), ['plan', 'sunlight', 'wind', 'sketch']);
-    assert.equal(story.steps.sequence[1].notes, 'Which spots lose sun?');
-    assert.equal(story.steps.sequence[1].description, 'Shadows on 21 December');
-    assert.deepEqual(site.layers.find((l: any) => l.id === 'sunlight').items.map((i: any) => i.use), ['transit']);
-    assert.equal(site.layers.find((l: any) => l.use === 'cars').active, true);
-    assert.ok(!site.layers.some((l: any) => l.use === 'blocks-demo'));
+    // Format 4: a slideshow group on the controller, each slide a layer (or a set) whose card is the step's words.
+    const [storyId, story] = Object.entries(site.groups).find(([, g]: any) => g.kind === 'slideshow') as [string, any];
+    assert.equal(story.card.name, 'Harbour 2040');
+    assert.ok(site.top.some((t: any) => t.ref === storyId));
+    const slides = story.members.map((m: any) => m.ref);
+    assert.deepEqual(slides.map((r: any) => site.layers[r]?.package ?? site.groups[r]?.kind), ['plan', 'set', 'wind', 'sketch']);
+    const shadows = site.groups[slides[1]];
+    assert.equal(shadows.card.notes, 'Which spots lose sun?');
+    assert.equal(shadows.card.description, 'Shadows on 21 December');
+    assert.deepEqual(shadows.members.map((m: any) => site.layers[m.ref].package), ['sunlight', 'transit']);
+    assert.ok(site.at_rest.some((m: any) => site.layers[m.ref].package === 'cars' && m.place?.on !== false));
+    assert.ok(!Object.values(site.layers).some((l: any) => l.package === 'blocks-demo'));
     // Building twice changes nothing new.
     const again = await call(client, 'build_experience', { site: 'harbour-2040', ...plan });
     assert.deepEqual(again.structured.built, []);
@@ -377,7 +386,7 @@ describe('server over stdio', () => {
     const plain = await connect(bundle, work, [], { MRSTUDIO_DEVELOPER: '0' });
     try {
       const { tools } = await plain.listTools();
-      assert.deepEqual(tools.map((t) => t.name).sort(), ['add_files', 'check_table', 'design_look', 'edit_layer', 'explore', 'get_table', 'history', 'plan_experience', 'read_doc', 'request_feature', 'set_steps', 'start_table', 'table_settings']);
+      assert.deepEqual(tools.map((t) => t.name).sort(), ['add_files', 'check_table', 'design_look', 'edit_layer', 'explore', 'get_table', 'history', 'plan_experience', 'read_doc', 'request_feature', 'start_table', 'table_settings']);
       const size = JSON.stringify(tools).length;
       // The main tools say what they return (#858).
       const out = (n: string) => Object.keys((tools.find((t) => t.name === n)?.outputSchema as any)?.properties ?? {});
@@ -387,7 +396,7 @@ describe('server over stdio', () => {
       assert.ok(size <= 32_000, `the tool list is ${size} characters (about ${Math.round(size / 4)} tokens); the budget is 32,000`);
       assert.ok(instructions.length <= 2_200, `the instructions are ${instructions.length} characters; the budget is 2,200`);
       // Nothing a client lists by default sends the model to a tool it cannot see (#856).
-      const hidden = /\b(find_capabilities|describe_capability|suggest_features|list_layers|describe_layer|assess_experience|build_experience|create_site|get_site|update_site|list_site_files|import_data|add_media|add_sound|add_layer|set_layer|move_layer|remove_layer|save_custom_layer|validate_site|preview_site|list_versions|restore_version|find_related_issues|draft_development_request|submit_development_request|list_building_blocks|check_layer_idea|draft_module_request|submit_module_request)\b/;
+      const hidden = /\b(find_capabilities|describe_capability|suggest_features|list_layers|describe_layer|assess_experience|build_experience|create_site|get_site|update_site|list_site_files|import_data|add_media|add_sound|add_layer|set_layer|move_layer|remove_layer|set_group|save_blocks_layer|validate_site|preview_site|list_versions|restore_version|find_related_issues|draft_development_request|submit_development_request|list_building_blocks|check_layer_idea|draft_module_request|submit_module_request)\b/;
       for (const t of tools) assert.doesNotMatch(t.description ?? '', hidden, `${t.name}'s description names a tool that is not listed`);
       assert.doesNotMatch(instructions, hidden);
       for (const p of (await plain.listPrompts()).prompts) {
@@ -399,6 +408,13 @@ describe('server over stdio', () => {
     }
   });
 
+  test('start_table takes the physical table first and the scale; the ground follows (redesign change 1)', async () => {
+    const made = await call(client, 'start_table', { dir: 'table-first', name: 'Square', lat: 57.7, lon: 11.97, table_width_cm: 80, table_height_cm: 80, scale: 1250, timezone: 'Europe/Stockholm' });
+    assert.equal(made.isError, false, made.text);
+    const site = JSON.parse(readFileSync(join(work, 'table-first', 'site.json'), 'utf8'));
+    assert.deepEqual([site.extent.width_m, site.extent.height_m, site.table.width_cm, site.table.height_cm], [1000, 1000, 80, 80]);
+  });
+
   test('the task tools do what the tools behind them do (#863)', async () => {
     const made = await call(client, 'start_table', { dir: 'tasks-863', name: 'Tasks', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' });
     assert.equal(made.isError, false, made.text);
@@ -407,40 +423,100 @@ describe('server over stdio', () => {
     assert.equal((await call(client, 'explore', { id: 'sunlight' })).structured.id, 'layer:sunlight');
     const described = await call(client, 'edit_layer', { site: 'tasks-863', action: 'describe', layer: 'wind' });
     assert.ok(described.structured.controls?.length || described.data?.controls?.length, described.text);
-    // add with a button, then set, move and remove by id, index or layer id.
-    const added = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'wind', button: { name: 'Draughts', group: 'Climate' } });
+    // add with a card and a label, then set, place and remove by id.
+    assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { labels: [{ name: 'Climate', side: 'left' }] } })).isError, false);
+    const added = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'wind', card: { name: 'Draughts' }, labels: ['Climate'] });
     assert.equal(added.isError, false, added.text);
     let site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
-    assert.equal(site.layers.find((l: any) => l.use === 'wind').button.name, 'Draughts');
-    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlight', params: { hour: 9 } })).isError, false);
-    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'move', layer: 'wind', position: 1 })).isError, false);
+    assert.equal(site.layers.wind.card.name, 'Draughts');
+    assert.deepEqual(site.top.find((t: any) => t.ref === 'wind').labels, ['Climate']);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlight', settings: { hour: 9 } })).isError, false);
+    { const mv = await call(client, 'edit_layer', { site: 'tasks-863', action: 'move', layer: 'wind', to: 'top', position: 0 }); assert.equal(mv.isError, false, mv.text); }
     site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
-    assert.deepEqual(site.layers.map((l: any) => l.use), ['basemap', 'wind', 'sunlight']);
-    assert.equal(site.layers[2].params.hour, 9);
-    const bad = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlight', params: { nope: 1 } });
+    assert.deepEqual(site.top.map((t: any) => t.ref), ['wind', 'sunlight']);
+    assert.deepEqual(site.top[0].labels, ['Climate'], 'a move within the list keeps its labels');
+    // Sunlight's hour is the analysis's: it lives on the data the layer draws, shared by every layer drawing it (#1030).
+    assert.equal(site.layers.sunlight.settings?.hour, undefined);
+    const sunData = site.layers.sunlight.draws.find((d: string) => site.data[d]?.analysis?.kind === 'sunlight');
+    assert.equal(site.data[sunData].analysis.settings.hour, 9);
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'data', layer: sunData, settings: { hour: 15 }, card: { credit: 'SMHI' } }); assert.equal(r.isError, false, r.text); }
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.equal(site.data[sunData].analysis.settings.hour, 15);
+    assert.equal(site.data[sunData].credit, 'SMHI');
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'data', layer: sunData, settings: { opacity: 1 } })).isError, true, 'a layer setting is not the analysis\'s');
+    // After an item: right after it, with its labels; and one change for several layers in one call.
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'stormwater', after: 'wind' }); assert.equal(r.isError, false, r.text); }
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.deepEqual(site.top.map((t: any) => t.ref).slice(0, 2), ['wind', 'stormwater']);
+    assert.deepEqual(site.top[1].labels, ['Climate'], 'it takes the labels of the one it follows');
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'wind', layers: ['stormwater'], card: { credit: 'SMHI' } }); assert.equal(r.isError, false, r.text); }
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.deepEqual([site.layers.wind.card.credit, site.layers.stormwater.card.credit], ['SMHI', 'SMHI']);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'trees', after: 'ghost' })).isError, true);
+    // After a set's member: after the set, not into it.
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'group', layer: 'wind-set', group: { kind: 'set', members: [{ ref: 'stormwater' }] } }); assert.equal(r.isError, false, r.text); }
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'move', layer: 'wind-set', to: 'top' }); assert.equal(r.isError, false, r.text); }
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'stormwater', from: 'top' }); assert.equal(r.isError, false, r.text); }
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'isovist', after: 'stormwater' }); assert.equal(r.isError, false, r.text); }
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.deepEqual(site.groups['wind-set'].members.map((x: any) => x.ref), ['stormwater'], 'the set keeps its members');
+    const setAt = site.top.findIndex((t: any) => t.ref === 'wind-set');
+    assert.equal(site.top[setAt + 1].ref, 'isovist', 'right after the set');
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'isovist' })).isError, false);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'group', layer: 'wind-set', group: null })).isError, false);
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'stormwater' })).isError, false);
+    // A layer's sound is one Sound, the same for every layer (#1028).
+    { const r = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'wind', sound: { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 } }); assert.equal(r.isError, false, r.text); }
+    assert.deepEqual(JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8')).layers.wind.sound, { play: { file: 'data/sounds/wind.mp3' }, when: 'value', volume: 0.5 });
+    const bad = await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlight', settings: { nope: 1 } });
     assert.equal(bad.isError, true);
-    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: '#1' })).isError, false);
-    // A look from data goes into the scene in one call.
+    // A slideshow of two layers, then the same layer reused in a second place.
+    const tour = await call(client, 'edit_layer', { site: 'tasks-863', action: 'group', layer: 'tour', group: { kind: 'slideshow', members: [{ ref: 'sunlight' }, { ref: 'wind' }], card: { name: 'Tour' } } });
+    assert.equal(tour.isError, false, tour.text);
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.deepEqual(site.groups.tour.members.map((m: any) => m.ref), ['sunlight', 'wind']);
+    assert.ok(site.top.some((t: any) => t.ref === 'tour'));
+    const reveal = await call(client, 'edit_layer', { site: 'tasks-863', action: 'group', layer: 'compare', group: { kind: 'reveal', members: [{ ref: 'sunlight' }, { ref: 'wind' }, { ref: 'basemap' }] } });
+    assert.equal(reveal.isError, true, 'a reveal holds at most two');
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'wind', from: 'top' })).isError, false);
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.ok(site.layers.wind && !site.top.some((t: any) => t.ref === 'wind'), 'taken off the controller, still in the slideshow');
+    assert.equal((await call(client, 'edit_layer', { site: 'tasks-863', action: 'remove', layer: 'wind' })).isError, false);
+    site = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8'));
+    assert.ok(!site.layers.wind && !site.groups.tour.members.some((m: any) => m.ref === 'wind'), 'removed from the library and the slideshow');
+    // A look from data goes onto the controller in one call.
     mkdirSync(join(work, 'tasks-863', 'data'), { recursive: true });
     writeFileSync(join(work, 'tasks-863', 'data', 'zones.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { use: 'park' }, geometry: { type: 'Polygon', coordinates: [[[11.969, 57.699], [11.971, 57.699], [11.971, 57.701], [11.969, 57.699]]] } }] }));
-    const look = await call(client, 'design_look', { site: 'tasks-863', id: 'zones', recipe: { name: 'Land use', data: [{ id: 'z', path: 'data/zones.geojson' }], look: [{ id: 'f', block: 'fill', data: 'z', props: { color: { by: 'use', kind: 'category' } } }] } });
+    assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { data: { zones: { source: 'file', path: 'data/zones.geojson' } } } })).isError, false);
+    const look = await call(client, 'design_look', { site: 'tasks-863', id: 'land-use', layer: { card: { name: 'Land use' }, draws: ['zones'], look: [{ id: 'f', block: 'fill', data: 'zones', props: { color: { by: 'use', kind: 'category' } } }] } });
     assert.equal(look.isError, false, look.text);
-    assert.equal(look.structured.added, true);
+    assert.equal(look.structured.placed, true);
     const summary = await call(client, 'get_table', { site: 'tasks-863' });
-    assert.deepEqual(summary.structured.scene.map((l: any) => l.use), ['basemap', 'sunlight', 'custom:zones']);
-    assert.equal((await call(client, 'get_table', { site: 'tasks-863', part: 'layer:zones' })).structured.recipe.name, 'Land use');
+    assert.deepEqual(summary.structured.scene.top.map((t: any) => t.ref), ['sunlight', 'tour', 'land-use']);
+    assert.equal((await call(client, 'get_table', { site: 'tasks-863', part: 'layer:land-use' })).structured.blocks.card.name, 'Land use');
     assert.ok((await call(client, 'get_table', { site: 'tasks-863', part: 'files' })).structured.files.some((f: any) => f.path === 'data/zones.geojson'));
     assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { branding: { languages: ['sv', 'en'] } } })).isError, false);
     // #985: a column the data does not have is warned, with the near name.
-    const miswritten = await call(client, 'design_look', { site: 'tasks-863', id: 'zones-typo', add: false, recipe: { name: 'Land use typo', data: [{ id: 'z', path: 'data/zones.geojson' }], look: [{ id: 'f', block: 'fill', data: 'z', props: { color: { by: 'Use', kind: 'category' } } }] } });
+    const miswritten = await call(client, 'design_look', { site: 'tasks-863', id: 'zones-typo', place: false, layer: { card: { name: 'Land use typo' }, draws: ['zones'], look: [{ id: 'f', block: 'fill', data: 'zones', props: { color: { by: 'Use', kind: 'category' } } }] } });
     assert.match(miswritten.text, /no column 'Use' \(did you mean 'use'\?\)/, miswritten.text);
+    // A standard look by name (Format › Look's gallery): its props, its column from the data, and the table style.
+    const styled = await call(client, 'design_look', { site: 'tasks-863', id: 'zones-look', place: false, layer: { card: { name: 'Zones' }, draws: ['zones'], look: [{ id: 'f', data: 'zones', preset: 'by-category', props: { opacity: 0.4 } }] } });
+    assert.equal(styled.isError, false, styled.text);
+    const stored = JSON.parse(readFileSync(join(work, 'tasks-863', 'site.json'), 'utf8')).layers['zones-look'].look[0];
+    assert.equal(stored.block, 'fill');
+    assert.deepEqual(stored.props.color, { by: 'use', kind: 'category' });
+    assert.equal(stored.props.opacity, 0.4, 'props given win over the look');
+    assert.equal(stored.props.preset, 'by-category');
+    assert.match((await call(client, 'design_look', { site: 'tasks-863', id: 'zones-bad', place: false, layer: { draws: ['zones'], look: [{ id: 'f', data: 'zones', preset: 'signl' }] } })).text, /no look 'signl'/);
+    assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { palette: { set: 'quiet', lines: 1.4 } } })).isError, false);
+    assert.equal((await call(client, 'table_settings', { site: 'tasks-863', set: { palette: { glow: 7 } } })).isError, true, 'a variant past its limit is refused');
     assert.equal((await call(client, 'check_table', { site: 'tasks-863' })).isError, false);
     // #858: near misses get a "did you mean", readiness hints name the tool call, failed saves say so.
     const typo = await call(client, 'edit_layer', { site: 'tasks-863', action: 'add', layer: 'sunlite' });
     assert.equal(typo.isError, true);
     assert.match(typo.text, /Did you mean 'sunlight'\?/);
-    assert.match((await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlihgt', params: { hour: 8 } })).text, /Did you mean 'sunlight'/);
-    assert.match((await call(client, 'get_table', { site: 'tasks-863', part: 'layer:zone' })).text, /Did you mean 'zones'/);
+    assert.match((await call(client, 'edit_layer', { site: 'tasks-863', action: 'set', layer: 'sunlihgt', settings: { hour: 8 } })).text, /Did you mean 'sunlight'/);
+    assert.match((await call(client, 'get_table', { site: 'tasks-863', part: 'layer:land-us' })).text, /Did you mean 'land-use'/);
     const guide = await call(client, 'read_doc', { name: 'guide/20-custom-layers' });
     assert.equal(guide.isError, true);
     assert.match(guide.text, /Did you mean/);
@@ -448,9 +524,9 @@ describe('server over stdio', () => {
     assert.ok(hints.length > 0);
     for (const h of hints) assert.doesNotMatch(h.message, /in the editor\.\)/, h.message);
     assert.ok(hints.some((h: any) => /table_settings \{|edit_layer \{|add_files \{/.test(h.message)), JSON.stringify(hints));
-    const props = await call(client, 'design_look', { site: 'tasks-863', id: 'energy', recipe: { name: 'Energy', data: [{ id: 'z', path: 'data/zones.geojson' }], look: [{ id: 'f', block: 'fill', data: 'z', props: { colour: 'red', glow: 2 } }] } });
+    const props = await call(client, 'design_look', { site: 'tasks-863', id: 'energy', layer: { card: { name: 'Energy' }, draws: ['zones'], look: [{ id: 'f', block: 'fill', data: 'zones', props: { colour: 'red', glow: 2 } }] } });
     assert.equal(props.isError, true);
-    assert.doesNotMatch(props.text, /Saved the custom layer|No legend yet/);
+    assert.doesNotMatch(props.text, /Saved the layer|No legend yet/);
     assert.match(props.structured.summary, /Not saved, nothing was written.*colour' \(did you mean 'color'\?\)/);
     assert.equal(props.structured.saved, false);
     // A plan is checked, then built.
@@ -492,7 +568,16 @@ describe('server over stdio', () => {
     const b = await call(client, 'build_experience', { site: 'haga-853', ...plan });
     assert.ok(b.structured.skipped.some((s: any) => s.step === 'Before and after'), JSON.stringify(b.structured.skipped));
     const site = JSON.parse(readFileSync(join(work, 'haga-853', 'site.json'), 'utf8'));
-    assert.ok(!site.layers.some((l: any) => l.use === 'swipe'));
+    assert.ok(!Object.values(site.layers).some((l: any) => l.package === 'swipe') && !Object.values(site.groups ?? {}).some((g: any) => g.kind === 'reveal'));
+    // With the two states named, a swipe step becomes a reveal across a line, in the slideshow.
+    const compare = await call(client, 'build_experience', { site: 'haga-853', title: 'Haga then and now', goal: 'Compare', steps: [{ title: 'Evening', use: 'sunlight' }, { title: 'Then and now', use: 'swipe', with: ['sunlight', 'basemap'] }] });
+    assert.equal(compare.isError, false, compare.text);
+    const after = JSON.parse(readFileSync(join(work, 'haga-853', 'site.json'), 'utf8'));
+    const reveal = after.groups['then-and-now'];
+    assert.equal(reveal.kind, 'reveal');
+    assert.equal(reveal.settings.shape, 'line');
+    assert.deepEqual(reveal.members.map((x: any) => x.ref).sort(), ['basemap', 'sunlight']);
+    assert.ok(Object.values(after.groups).some((g: any) => g.kind === 'slideshow' && g.members.some((x: any) => x.ref === 'then-and-now')));
   });
 
   test('knows the core layers and docs', async () => {
@@ -526,70 +611,105 @@ describe('server over stdio', () => {
     assert.ok(existsSync(join(dir, 'site.json')) && existsSync(join(dir, 'README.md')) && existsSync(join(dir, 'requests')));
     assert.equal((await call(client, 'create_site', { dir: 'harbour', name: 'x', lon: 0, lat: 0, width_m: 1, height_m: 1, timezone: 'UTC' })).isError, true);
 
-    // Bad params are refused and nothing is written.
-    const bad = await call(client, 'add_layer', { site: 'harbour', use: 'sunlight', params: { mode: 'night', nope: 1 } });
+    // Bad settings are refused and nothing is written.
+    const bad = await call(client, 'set_layer', { site: 'harbour', id: 'sunlight', settings: { mode: 'night', nope: 1 } });
     assert.equal(bad.isError, true);
     assert.match(bad.text, /no control 'nope'/);
-    assert.equal(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers.length, 2);
+    assert.equal(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers.sunlight.settings, undefined);
 
     // A value is snapped like the host would, with a warning.
-    const set = await call(client, 'set_layer', { site: 'harbour', use: 'sunlight', params: { hour: 17.03, date: '2026-09-22' } });
+    const set = await call(client, 'set_layer', { site: 'harbour', id: 'sunlight', settings: { hour: 17.03, date: '2026-09-22' } });
     assert.equal(set.isError, false, set.text);
     const manifest = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
-    // A new site starts with the base map under the sunlight.
-    assert.deepEqual(manifest.layers.map((l: any) => l.use), ['basemap', 'sunlight']);
-    assert.equal(manifest.layers[1].params.hour, 17.05);
+    // A new site starts with the base map in Base and the sunlight on the controller.
+    assert.equal(manifest.format, 4);
+    assert.deepEqual(Object.keys(manifest.layers), ['basemap', 'sunlight']);
+    assert.deepEqual(manifest.base, [{ ref: 'basemap' }]);
+    assert.deepEqual(manifest.top, [{ ref: 'sunlight' }]);
+    // The hour is Sunlight's, kept on the data the layer draws (#1030).
+    assert.deepEqual(manifest.layers.sunlight.draws, ['sunlight']);
+    assert.equal(manifest.data.sunlight.analysis.settings.hour, 17.05);
+    assert.equal(manifest.layers.sunlight.settings, undefined);
 
     // A second sunlight gets its own id; then it is moved and removed by that id.
-    assert.deepEqual(manifest.layers.map((l: any) => l.id), ['basemap', 'sunlight'], 'every entry has its id');
-    assert.equal((await call(client, 'add_layer', { site: 'harbour', use: 'sunlight', params: { mode: 'day' }, position: 0 })).isError, false);
+    assert.equal((await call(client, 'add_layer', { site: 'harbour', use: 'sunlight', settings: { mode: 'day' }, position: 0 })).isError, false);
     const two = await call(client, 'get_site', { site: 'harbour' });
-    assert.equal(two.data.scene.length, 3);
-    assert.equal(two.data.scene[0].id, 'sunlight-2');
-    assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'sunlight-2', to: 1 })).isError, false);
-    // Two sun studies: "sunlight" is the first one's id, so it names that one, not either.
-    assert.equal((await call(client, 'edit_layer', { site: 'harbour', action: 'set', layer: 'sunlight', active: false })).isError, false, 'an id wins over a layer id');
+    assert.equal(two.data.library.length, 3);
+    assert.deepEqual(two.data.scene.top.map((t: any) => t.ref), ['sunlight-2', 'sunlight']);
+    assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'sunlight-2', to: 'top', position: 1 })).isError, false);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).top.map((t: any) => t.ref), ['sunlight', 'sunlight-2']);
     assert.equal((await call(client, 'add_layer', { site: 'harbour', use: 'trees', id: 'sunlight' })).isError, true, 'ids are unique');
 
-    // Items: trees that show only with the sun study, and a button in a group.
-    const item = await call(client, 'add_layer', { site: 'harbour', use: 'trees', parent: 'sunlight' });
+    // A set: trees that show only with the sun study, and a label on the controller.
+    assert.equal((await call(client, 'table_settings', { site: 'harbour', set: { labels: [{ name: 'Simulations', side: 'left' }] } })).isError, false);
+    const made = await call(client, 'set_group', { site: 'harbour', id: 'sun-and-trees', group: { kind: 'set', members: [{ ref: 'sunlight' }] } });
+    assert.equal(made.isError, false, made.text);
+    const item = await call(client, 'add_layer', { site: 'harbour', use: 'trees', parent: 'sun-and-trees' });
     assert.equal(item.isError, false, item.text);
-    assert.equal((await call(client, 'set_layer', { site: 'harbour', id: 'trees', button: { name: 'Trees' } })).isError, true, 'an item has no button');
-    assert.equal((await call(client, 'set_layer', { site: 'harbour', id: 'sunlight', button: { group: 'Simulations', order: 1 } })).isError, false);
+    assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'sun-and-trees', to: 'top', position: 0 })).isError, false);
+    assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: 'sunlight', from: 'top' })).isError, false);
+    assert.equal((await call(client, 'set_layer', { site: 'harbour', id: 'sun-and-trees', labels: ['Simulations'] })).isError, false);
+    assert.equal((await call(client, 'set_layer', { site: 'harbour', id: 'trees', labels: ['Simulations'] })).isError, true, 'labels belong to the controller list');
     let saved = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
-    const sun = saved.layers.find((l: any) => l.id === 'sunlight');
-    assert.deepEqual(sun.items, [{ use: 'trees', id: 'trees' }]);
-    assert.deepEqual(sun.button, { group: 'Simulations', order: 1 });
+    assert.deepEqual(saved.groups['sun-and-trees'], { kind: 'set', members: [{ ref: 'sunlight' }, { ref: 'trees' }] });
+    assert.deepEqual(saved.top[0], { ref: 'sun-and-trees', labels: ['Simulations'] });
+    assert.ok(!saved.top.some((t: any) => t.ref === 'sunlight'));
 
-    // A sequence: only the slideshow may show other layers, and only layers that exist.
-    assert.equal((await call(client, 'add_layer', { site: 'harbour', use: 'slideshow', id: 'tour' })).isError, false);
-    const steps = { mode: 'manual', loop: true, sequence: [{ layer: 'sunlight', params: { hour: 9 }, title: 'Morning' }, { layer: 'sunlight-2' }] };
-    const setSteps = await call(client, 'set_steps', { site: 'harbour', id: 'tour', steps });
-    assert.equal(setSteps.isError, false, setSteps.text);
-    assert.equal((await call(client, 'set_steps', { site: 'harbour', id: 'tour', steps: { sequence: [{ layer: 'ghost' }] } })).isError, true);
+    // A slideshow: members exist, a slide's words are its member's card.
+    const steps = { kind: 'slideshow' as const, settings: { advance: 'tap', loop: true }, members: [{ ref: 'sunlight' }, { ref: 'sunlight-2' }] };
+    const show = await call(client, 'set_group', { site: 'harbour', id: 'tour', group: steps });
+    assert.equal(show.isError, false, show.text);
+    assert.equal((await call(client, 'set_group', { site: 'harbour', id: 'tour', group: { members: [{ ref: 'ghost' }] } })).isError, true);
     // Presenter notes are kept (#323).
-    const noted = await call(client, 'set_steps', { site: 'harbour', id: 'tour', steps: { ...steps, sequence: [{ ...steps.sequence[0], notes: 'Ask who walks here at nine.' }, steps.sequence[1]] } });
+    const noted = await call(client, 'set_layer', { site: 'harbour', id: 'sunlight', card: { name: 'Morning', notes: 'Ask who walks here at nine.' } });
     assert.equal(noted.isError, false, noted.text);
-    assert.equal(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers.find((l: any) => l.id === 'tour').steps.sequence[0].notes, 'Ask who walks here at nine.');
+    assert.match(noted.text, /used in/);
+    saved = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
+    assert.equal(saved.layers.sunlight.card.notes, 'Ask who walks here at nine.');
+    assert.ok(saved.top.some((t: any) => t.ref === 'tour'));
+    assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'tour', to: 'tour', also: true })).isError, true, 'a group never holds itself');
+    // Make separate: the slideshow's sunlight becomes its own layer; the set keeps the original.
+    assert.equal((await call(client, 'copy_layer', { site: 'harbour', id: 'sunlight', copy: 'separate' })).isError, true, 'used twice: say which place');
+    const apart = await call(client, 'copy_layer', { site: 'harbour', id: 'sunlight', copy: 'separate', from: 'tour' });
+    assert.equal(apart.isError, false, apart.text);
+    saved = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
+    const own = saved.groups.tour.members[0].ref;
+    assert.notEqual(own, 'sunlight');
+    assert.deepEqual(saved.layers[own], saved.layers.sunlight);
+    assert.ok(saved.groups['sun-and-trees'].members.some((m: any) => m.ref === 'sunlight'));
+    // Duplicate: a deep copy of the slideshow, its slides copied too, just after it.
+    const twin = await call(client, 'copy_layer', { site: 'harbour', id: 'tour', copy: 'duplicate' });
+    assert.equal(twin.isError, false, twin.text);
+    saved = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
+    const at = saved.top.findIndex((t: any) => t.ref === 'tour');
+    const copy = saved.top[at + 1].ref;
+    assert.equal(saved.groups[copy].kind, 'slideshow');
+    assert.ok(saved.groups[copy].members.every((m: any, i: number) => m.ref !== saved.groups.tour.members[i].ref));
+    assert.match(saved.groups[copy].card?.name ?? copy, /copy|tour/);
+    assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: copy })).isError, false);
+    // Put the slideshow's original sunlight back for the checks below.
+    assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'sunlight', to: 'tour', position: 0, also: true })).isError, false);
+    assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: own })).isError, false);
     // A picture that is not in the site is refused (#321).
-    const pic = await call(client, 'add_layer', { site: 'harbour', use: 'media', id: 'pic', params: { file: 'data/media/missing.mp4' } });
+    const pic = await call(client, 'add_layer', { site: 'harbour', use: 'media', id: 'pic', settings: { file: 'data/media/missing.mp4' } });
     assert.equal(pic.isError, true, pic.text);
     assert.match(pic.text, /missing\.mp4 does not exist/);
     // A refusal never reads as a success.
     assert.doesNotMatch(pic.structured.summary, /Added/);
     assert.equal(pic.structured.error.code, 'would_invalidate');
-    assert.equal((await call(client, 'set_steps', { site: 'harbour', id: 'sunlight', steps: { sequence: [{ layer: 'tour' }] } })).isError, true);
 
-    // Custom layers: saved recipes, used as custom:<id>, refused while in use.
-    const recipe = { name: 'Bright paths', data: [{ id: 'aerial', wms: { url: 'https://example.org/wms', layers: 'ortho' } }], look: [{ id: 'photo', block: 'raster', data: 'aerial' }] };
-    assert.equal((await call(client, 'save_custom_layer', { site: 'harbour', id: 'bright', recipe })).isError, false);
+    // Layers drawn by blocks: the data comes from the library.
+    assert.equal((await call(client, 'table_settings', { site: 'harbour', set: { data: { aerial: { source: 'service', wms: { url: 'https://example.org/wms', layers: 'ortho' } } } } })).isError, false);
+    const bright = await call(client, 'design_look', { site: 'harbour', id: 'bright', place: false, layer: { card: { name: 'Bright paths' }, draws: ['aerial'], look: [{ id: 'photo', block: 'raster', data: 'aerial' }] } });
+    assert.equal(bright.isError, false, bright.text);
     // The legend is worked out from the looks and their data, as the editor does (#326).
     mkdirSync(join(dir, 'data', 'zones'), { recursive: true });
     const square = (x: number) => [[[x, 57.7], [x + 0.001, 57.7], [x + 0.001, 57.701], [x, 57.701], [x, 57.7]]];
     writeFileSync(join(dir, 'data', 'zones', 'use.geojson'), JSON.stringify({ type: 'FeatureCollection', features: ['homes', 'shops', 'park'].map((use, i) => ({ type: 'Feature', properties: { use }, geometry: { type: 'Polygon', coordinates: square(11.9 + i * 0.002) } })) }));
-    const zones = await call(client, 'save_custom_layer', { site: 'harbour', id: 'zones', recipe: { name: 'Land use', data: [{ id: 'z', path: 'data/zones/use.geojson' }], look: [{ id: 'fill', block: 'fill', data: 'z', props: { color: { by: 'use', kind: 'category' } } }] } });
+    assert.equal((await call(client, 'table_settings', { site: 'harbour', set: { data: { z: { source: 'file', path: 'data/zones/use.geojson' } } } })).isError, false);
+    const zones = await call(client, 'save_blocks_layer', { site: 'harbour', id: 'zones', layer: { card: { name: 'Land use' }, draws: ['z'], look: [{ id: 'fill', block: 'fill', data: 'z', props: { color: { by: 'use', kind: 'category' } } }] } });
     assert.equal(zones.isError, false, zones.text);
-    const legend = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).custom.zones.legend;
+    const legend = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers.zones.legend;
     assert.deepEqual(legend.map((r: any) => r.label).sort(), ['homes', 'park', 'shops']);
     assert.match(zones.structured.summary, /legend has 3 rows/);
     // The files tool sees the dataset, its category column and who uses it (#320).
@@ -600,27 +720,26 @@ describe('server over stdio', () => {
     assert.equal(use.features, 3);
     assert.deepEqual(use.geometry, ['Polygon']);
     assert.deepEqual(use.columns.find((c: any) => c.name === 'use').values, ['homes', 'park', 'shops']);
-    assert.deepEqual(use.used_by, ['custom.zones.data.z']);
+    assert.deepEqual(use.used_by, ['data.z']);
     const spots = files.structured.files.find((f: any) => f.path === 'data/zones/spots.csv');
     assert.equal(spots.points, true);
     assert.equal(spots.features, 2);
     assert.deepEqual(spots.columns.find((c: any) => c.name === 'visitors').range, [40, 120]);
     assert.deepEqual(spots.used_by, []);
-    assert.equal((await call(client, 'save_custom_layer', { site: 'harbour', id: 'broken', recipe: { name: 'x', look: [{ id: 'a', block: 'lines', data: 'nope' }] } })).isError, true);
-    const junk = await call(client, 'save_custom_layer', { site: 'harbour', id: 'junk', recipe: { name: 'Junk', data: [{ id: 'd', wms: { url: 'https://example.org/wms', layers: 'x' } }], look: [{ id: 'a', block: 'extrude', data: 'd', props: { wobble: 3 } }] } });
+    assert.equal((await call(client, 'save_blocks_layer', { site: 'harbour', id: 'broken', layer: { card: { name: 'x' }, draws: ['nope'], look: [{ id: 'a', block: 'lines', data: 'nope' }] } })).isError, true);
+    const junk = await call(client, 'save_blocks_layer', { site: 'harbour', id: 'junk', layer: { card: { name: 'Junk' }, draws: ['aerial'], look: [{ id: 'a', block: 'extrude', data: 'aerial', props: { wobble: 3 } }] } });
     assert.equal(junk.isError, true, 'unknown blocks are refused (#321)');
     assert.equal(junk.structured.error.code, 'would_invalidate');
     assert.doesNotMatch(junk.structured.summary, /Saved/);
-    const custom = await call(client, 'add_layer', { site: 'harbour', use: 'custom:bright' });
-    assert.equal(custom.isError, false, custom.text);
-    assert.equal((await call(client, 'save_custom_layer', { site: 'harbour', id: 'bright', recipe: null })).isError, true, 'still in use');
+    assert.equal((await call(client, 'move_layer', { site: 'harbour', id: 'bright', to: 'top' })).isError, false);
     const listed = await call(client, 'list_layers', { site: 'harbour', include_roadmap: false });
-    assert.ok(listed.data.available.some((l: any) => l.use === 'custom:bright'));
+    assert.ok(listed.data.available.some((l: any) => l.use === 'bright'), JSON.stringify(listed.data.available.map((l: any) => l.use)));
 
-    // Removing a layer takes its items and the steps that showed it.
+    // Removing a layer takes it out of every place, the slideshow too.
     assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: 'sunlight-2' })).isError, false);
     saved = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
-    assert.deepEqual(saved.layers.find((l: any) => l.id === 'tour').steps.sequence.map((s: any) => s.layer), ['sunlight']);
+    assert.deepEqual(saved.groups.tour.members.map((s: any) => s.ref), ['sunlight']);
+    assert.ok(!saved.layers['sunlight-2'] && !saved.top.some((t: any) => t.ref === 'sunlight-2'));
 
     // Settings: allowed keys merge; unknown keys point at a module request.
     assert.equal((await call(client, 'update_site', { site: 'harbour', set: { basemap: { background: '#101418' } } })).isError, false);
@@ -646,13 +765,13 @@ describe('server over stdio', () => {
     // Hand edits are caught.
     const broken = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
     broken.extra = true;
-    broken.layers.push({ use: 'no-such-layer' });
+    broken.layers.ghost = { package: 'no-such-layer' };
     writeFileSync(join(dir, 'site.json'), JSON.stringify(broken));
     const invalid = await call(client, 'validate_site', { site: 'harbour' });
     assert.equal(invalid.isError, true);
     if (invalid.data.cli.ran) assert.equal(invalid.data.cli.ok, false, 'mrstudio validate refuses the unknown key too');
     assert.ok(invalid.data.issues.some((i: any) => i.path === 'extra'));
-    assert.ok(invalid.data.issues.some((i: any) => /^layers\[\d+\]\.use$/.test(i.path)));
+    assert.ok(invalid.data.issues.some((i: any) => i.path === 'layers.ghost.package'), JSON.stringify(invalid.data.issues));
   });
 
   test('works from the embedded snapshot outside a core checkout', async () => {
@@ -810,12 +929,12 @@ describe('bringing data in through the mrstudio command line (#320)', () => {
       assert.equal(existsSync(join(work, 'kit', 'data', 'buildings.geojson')), false);
       const wrote = await call(client, 'import_data', { site: 'kit', target: 'buildings', file: join(kit, 'buildings.geojson'), write: true });
       assert.equal(wrote.isError, false, wrote.text);
-      assert.match(wrote.text, /site.json now points at it/);
+      assert.match(wrote.text, /in the library/);
       const site = JSON.parse(readFileSync(join(work, 'kit', 'site.json'), 'utf8'));
-      assert.ok(site.scene.buildings, 'scene.buildings is set');
-      assert.ok(existsSync(join(work, 'kit', site.scene.buildings.path)));
+      assert.equal(site.data.buildings?.known, 'buildings', 'known buildings are in the library');
+      assert.ok(existsSync(join(work, 'kit', site.data.buildings.path)));
       const files = await call(client, 'list_site_files', { site: 'kit' });
-      assert.ok(files.structured.files.some((f: any) => f.path === site.scene.buildings.path));
+      assert.ok(files.structured.files.some((f: any) => f.path === site.data.buildings.path));
       const picture = await call(client, 'add_media', { site: 'kit', file: join(kit, 'overlay.png') });
       assert.equal(picture.isError, false, picture.text);
       assert.ok(existsSync(join(work, 'kit', picture.structured.path)));
@@ -841,7 +960,7 @@ describe('for layer developers (#284)', () => {
   /** A site with the CLI's layer template filled in, as `mrstudio layer new` writes it. */
   const siteWithLayer = (id: string) => {
     const site = mkdtempSync(join(tmpdir(), 'mrstudio-layer-'));
-    writeFileSync(join(site, 'site.json'), JSON.stringify({ format: 3, id: 's', name: 'S', origin: { lon: 11.97, lat: 57.7 }, extent: { width_m: 1000, height_m: 600 }, scene: {}, layers: [] }));
+    writeFileSync(join(site, 'site.json'), JSON.stringify({ format: 4, id: 's', name: 'S', origin: { lon: 11.97, lat: 57.7 }, extent: { width_m: 1000, height_m: 600 }, scene: {}, layers: {} }));
     for (const f of ['layer.json', 'src/index.ts', 'locales/sv.json']) {
       const to = join(site, 'layers', id, f);
       mkdirSync(dirname(to), { recursive: true });
@@ -913,7 +1032,7 @@ describe('for layer developers (#284)', () => {
       assert.equal(feed.structured.mapping.title, 'title.rendered');
       assert.equal(feed.structured.preview[0].place, 'Konserthuset');
       assert.ok(!feed.structured.fields.some((f: string) => /image/.test(f)), 'pictures are never offered');
-      const kept = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.events;
+      const kept = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).data.events.feed;
       assert.deepEqual([kept.source, kept.list, kept.mapping.dates], ['goteborg-co', 'events', 'information.dates']);
       assert.equal((await call(client, 'add_feed', { site: '.', name: 'events', source: 'goteborg-co', mapping: { when: 'x' } })).structured.error.code, 'invalid_params');
       // Items that only name a place are listed until the person gives its position (#825).
@@ -924,22 +1043,22 @@ describe('for layer developers (#284)', () => {
       const placed = await call(client, 'add_feed', { ...named, venues: [{ name: 'Ullevi', lon: 11.9866, lat: 57.7058 }] });
       assert.deepEqual(placed.structured.unknown_places, []);
       assert.match(readFileSync(join(site, 'data', 'matches-venues.csv'), 'utf8'), /^Ullevi,,11\.986600,57\.705800$/m);
-      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.venues, 'data/matches-venues.csv');
+      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).data.matches.feed.venues, 'data/matches-venues.csv');
       // A category map (#826).
       const grouped = await call(client, 'add_feed', { ...named, mapping: { ...named.mapping, category: 'title' }, groups: [{ name: 'Sport', colour: '@cat2', match: ['Match'] }], credit: 'Source: Malmö stad', licence: 'CC0' });
       assert.deepEqual(grouped.structured.categories, [{ category: 'Match', count: 1 }]);
-      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.groups[0].colour, '@cat2');
-      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds.matches.credit, 'Source: Malmö stad');
+      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).data.matches.feed.groups[0].colour, '@cat2');
+      assert.equal(JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).data.matches.feed.credit, 'Source: Malmö stad');
       // The Göteborg & Co preset (#833): one call, then its Events layer.
       const ready = await call(client, 'add_feed', { site: '.', name: 'goteborg-events', preset: 'goteborg-co', sample: 'answer.json' });
       assert.equal(ready.isError, false, ready.text);
-      const gbg = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).feeds['goteborg-events'];
+      const gbg = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8')).data['goteborg-events'].feed;
       assert.deepEqual([gbg.source, gbg.preset, gbg.credit, gbg.pages.size_param], ['goteborg-co', 'goteborg-co', 'Source: goteborg.com/Göteborg & Co', 'per_page']);
       assert.ok(gbg.groups.some((g: any) => g.name === 'Christmas' && g.season === '11-15/01-06'));
       const recipe = ready.structured.layer_recipe;
-      assert.equal(recipe.data[0].dataset, 'goteborg-events');
+      assert.deepEqual(recipe.draws, ['goteborg-events']);
       assert.equal(recipe.motion.find((m: any) => m.block === 'place').props.effects['Music & stage'], 'light-cones');
-      const layer = await call(client, 'save_custom_layer', { site: '.', id: 'events', recipe });
+      const layer = await call(client, 'design_look', { site: '.', id: 'events', layer: recipe });
       assert.equal(layer.isError, false, layer.text);
     } finally {
       await client.close();
@@ -1116,7 +1235,7 @@ describe('suggesting features that fit an idea (#477)', () => {
 test('a layer.json-only layer with a map stage passes check_layer, and the map stage rules hold (#374)', async () => {
   const { checkLayerPackage } = await import('../src/devlayer.ts');
   const dir = join(pkg, '..', '..', 'samples', 'map-stage-example', 'layers', 'building-uses');
-  const site = { manifest: { scene: { cell_m: 1, buildings: { path: 'data/buildings.geojson' } }, layers: [] }, kernels: [] };
+  const site = { manifest: { scene: { cell_m: 1 }, data: { buildings: { source: 'file' as const, path: 'data/buildings.geojson', known: 'buildings' as const } }, layers: {} }, kernels: [] };
   const ok = checkLayerPackage(dir, site);
   assert.deepEqual(ok.issues.filter((i) => i.rule === 'code' || i.rule === 'build' || i.rule === 'stage'), [], JSON.stringify(ok.issues));
   const work = mkdtempSync(join(tmpdir(), 'mrstudio-stage-'));

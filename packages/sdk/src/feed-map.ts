@@ -331,7 +331,7 @@ export function feedFirstPage(base: string, feed: Pick<SiteFeed, 'path' | 'pages
 }
 
 /**
- * The credits of the feeds a custom layer reads (#831), as they are shown while it is on:
+ * The credits of the feeds a layer drawn by blocks reads (#831), as they are shown while it is on:
  * "Source: goteborg.com/Göteborg & Co (CC BY 4.0)". Needs no setup by the author.
  */
 export function feedCredits(recipe: { data?: readonly { dataset?: string }[] } | null | undefined, feeds: Record<string, SiteFeed> | null | undefined): string[] {

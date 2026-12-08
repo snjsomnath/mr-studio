@@ -123,12 +123,6 @@ body[data-role='edit'] .table-surface {
 }
 
 /* A layer's settings heading, with its Help page beside it (#291). */
-.ed-settings-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .ed-help-link {
   all: unset;
   display: inline-flex;
@@ -318,4 +312,256 @@ body[data-role='edit'] .table-surface {
 
 .ed .control-why {
   font-size: 11px;
+}
+
+/* ---- The Format pane's tabs (docs/authoring-model.md, "Format pane") ------------------------ */
+
+.fp-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--ed-line);
+  background: var(--ed-panel);
+}
+
+.ed .fp-tab {
+  position: relative;
+  display: grid;
+  justify-content: center;
+  text-align: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 0 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ed-text-2);
+  font-size: 10px;
+}
+
+.ed .fp-tab > span:not(.fp-tab-count) {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed .fp-tab:hover {
+  color: var(--ed-text);
+}
+
+.ed .fp-tab:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ed .fp-tab:disabled:hover {
+  color: inherit;
+}
+
+.ed .fp-tab[aria-selected='true'] {
+  border-bottom-color: var(--ed-accent);
+  color: var(--ed-accent);
+  font-weight: 600;
+}
+
+.fp-tab-count {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 20px);
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--ed-chrome);
+  color: var(--ed-text-2);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.fp-body {
+  display: grid;
+  gap: 0;
+}
+
+/* The table's Place tab (format/table.ts): the guide's place form and its map, in the pane's width.
+   The pane names the table, so the step's own heading and lead are left out. */
+.fp-table,
+.fp-table .wz-body,
+.fp-table .wz-form,
+.fp-table .wz-field {
+  min-width: 0;
+}
+
+.fp-table .wz.is-panel.is-place {
+  width: auto;
+  min-width: 0;
+  border: 0;
+  order: initial;
+}
+
+.fp-table .wz-field input,
+.fp-table .wz-field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.fp-table .wz-body {
+  padding: 12px;
+}
+
+.fp-table .wz-body > h2,
+.fp-table .wz-body > h2 + .wz-lead {
+  display: none;
+}
+
+.fp-table .wz-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  justify-content: flex-end;
+  padding: 10px 12px;
+  background: var(--ed-panel);
+}
+
+.fp-table input[type='checkbox'] {
+  justify-self: start;
+  margin-left: 0;
+}
+
+.fp-percent {
+  display: flex;
+  gap: 8px;
+}
+
+.fp-percent input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The slider is not a number field: without the field's padding and border its thumb reaches the end at 100 %. */
+.ed .ed-number.fp-percent input[type='range'] {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* The same room for 5 % and 100 %, so the slider keeps its length at every value. */
+.fp-percent > span {
+  flex: none;
+  min-width: 5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-blocks {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.fp-blocks > .ed-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fp-data-list {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fp-data {
+  display: flex;
+  gap: 8px;
+  align-content: center;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.fp-data.is-missing {
+  color: #b42318;
+}
+
+.fp-data.is-optional {
+  color: var(--ed-text-2);
+}
+
+.fp-data-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-data-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-fact-value {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.fp-columns-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.fp-columns-table th,
+.fp-columns-table td {
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--ed-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.fp-columns-table th {
+  color: var(--ed-text-2);
+  font-weight: 600;
+}
+
+.fp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 12px 12px;
+}
+
+.ed .fp-tab > svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.fp-data > * {
+  align-self: center;
+}
+
+/* Several layers picked: a shared setting whose values differ says Mixed (format/many.ts). */
+.ed-setting.is-mixed {
+  position: relative;
+}
+
+.ed-setting.is-mixed select,
+.ed-setting.is-mixed input {
+  color: var(--ed-muted, #667085);
+  font-style: italic;
+}
+
+.fp-mixed {
+  font-size: 11px;
+  color: var(--ed-muted, #667085);
+  font-style: italic;
+  white-space: nowrap;
+  align-self: center;
 }

@@ -53,7 +53,7 @@
       }
     },
     {
-      "media": "../roads.geojson",
+      "media": "../streets.geojson",
       "type": "geojson",
       "duration": 8000,
       "metadata": {

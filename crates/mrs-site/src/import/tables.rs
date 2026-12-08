@@ -18,6 +18,7 @@ pub(super) fn trips(site: &Site, target: &Target, text: &str, mut issues: Vec<Is
         preview: None,
         path: None,
         layers: Vec::new(),
+        reruns: Vec::new(),
     };
     let value: Value = match serde_json::from_str(text) {
         Ok(value) => value,
@@ -29,7 +30,15 @@ pub(super) fn trips(site: &Site, target: &Target, text: &str, mut issues: Vec<Is
             ));
             report.summary = "Not a trips file.".into();
             report.issues = issues;
-            return Prepared { target: target.clone(), report, content: None, terrain_crs: None, flatten: false, file: None };
+            return Prepared {
+                target: target.clone(),
+                report,
+                content: None,
+                terrain_crs: None,
+                flatten: false,
+                variant: None,
+                file: None,
+            };
         }
     };
     let Some(list) = value["trips"].as_array() else {
@@ -40,7 +49,7 @@ pub(super) fn trips(site: &Site, target: &Target, text: &str, mut issues: Vec<Is
         ));
         report.summary = "Not a trips file.".into();
         report.issues = issues;
-        return Prepared { target: target.clone(), report, content: None, terrain_crs: None, flatten: false, file: None };
+        return Prepared { target: target.clone(), report, content: None, terrain_crs: None, flatten: false, variant: None, file: None };
     };
     let frame = Frame::new(site);
     let mut broken = 0;
@@ -93,7 +102,7 @@ pub(super) fn trips(site: &Site, target: &Target, text: &str, mut issues: Vec<Is
     report.ok = !issues.iter().any(|i| i.severity == Severity::Blocker);
     report.issues = issues;
     let content = report.ok.then(|| json_file(&value));
-    Prepared { target: target.clone(), report, content, terrain_crs: None, flatten: false, file: None }
+    Prepared { target: target.clone(), report, content, terrain_crs: None, flatten: false, variant: None, file: None }
 }
 
 // ---- Tables -------------------------------------------------------------------
@@ -172,6 +181,7 @@ pub(super) fn table(site: &Site, target: &Target, text: &str, mut issues: Vec<Is
         preview: None,
         path: None,
         layers: Vec::new(),
+        reruns: Vec::new(),
     };
     let content = ok.then(|| out.into_bytes());
     Prepared {
@@ -180,6 +190,7 @@ pub(super) fn table(site: &Site, target: &Target, text: &str, mut issues: Vec<Is
         content,
         terrain_crs: None,
         flatten: false,
+        variant: None,
         file: Some(format!("data/{}.csv", target.name())),
     }
 }

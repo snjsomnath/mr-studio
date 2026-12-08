@@ -105,9 +105,6 @@ body[data-role='tv'] .layer-button-card.is-second .layer-button[aria-pressed='tr
 /* The ambient glow in the projector's blank space (#476): a small canvas the browser stretches smooth, under the ribbons. */
 .table-glow {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   z-index: 4;
   pointer-events: none;
 }
@@ -122,7 +119,7 @@ body[data-role='tv'] .layer-button-card.is-second .layer-button[aria-pressed='tr
   opacity: 0;
 }
 
-/* Table size and place › Ambient glow (#476): switch, strength, colours on one row. */
+/* The table's Room tab › Ambient glow (#476): switch, strength, colours on one row. */
 .ed-glow {
   display: flex;
   align-items: center;

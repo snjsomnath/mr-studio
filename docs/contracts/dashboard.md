@@ -8,7 +8,7 @@ The reasoning and the full tables of rules are in [../DASHBOARD.md](../DASHBOARD
 ```ts
 interface PanelSpec {
   id: string;                      // lower-case letters, digits, dashes; unique in its layer or page
-  widget: string;                  // stat | gauge | bars | list | donut | compare | balance | control | map | media | legend | series | ramp | timeline | text | svg | chart | custom, or a team's <layer>/<type>
+  widget: string;                  // stat | gauge | bars | list | donut | compare | balance | control | buttons | map | media | legend | series | ramp | timeline | text | svg | chart | custom, or a team's <layer>/<type>
   size: PanelSize;                 // chip | tile | wide | tall | block | hero | band | strip
   title: string;                   // required, at most 28 characters
   props?: Record<string, unknown>; // per the widget's schema; literals or bindings
@@ -105,7 +105,7 @@ A layer that has a `panel` function but no `panels` gets one `custom` tile.
   "map_controls": true,            // Reset view, Full screen and Calibrate on the controller (default); false leaves Reset alone
   "phone_switch": true,            // visitors' phones turn layers on and off (default; never while a slideshow shows); false: phones only change controls (#335)
   "two_layers": true,              // hold a layer button (or Shift-click) to add it to the open one, two at most (default); false: one at a time (#473)
-  "show_how": true,                // opening a layer shows How this works under its controls, and open on phones (default); false: behind its button (#1023)
+  "show_how": true,                // opening a layer shows How this works under its controls (its first box, the rest one tap away), and open on phones (default); false: behind its button (#1023)
   "theme": { "color.accent": "#c2410c", "shape.radius": "none" },   // style tokens only
   "theme_name": "palette",         // the theme picked in the editor; "palette" follows the table palette (#93): accent and data colours from its slots
   "rotate_s": 12,                  // seconds per page, 6 to 60
@@ -236,6 +236,22 @@ A bound value arrives as the layer published it, then is read for the prop's kin
 number or a number written as text. A widget says its own words in the visitors' language with
 `env.say(text, vars?)`: the layer's `locales`, then the site's, then the runtime's.
 
+### Layer buttons (#1087)
+
+A `buttons` panel holds up to four buttons, each opening a layer or a group of the table (a scenario
+picture, a slideshow) the way its controller button does: pressed, it opens; pressed again, it
+closes; the open one is lit (`aria-pressed`). It needs no `layer` of its own, so it stays up whatever is open.
+
+```json
+{ "id": "scenarios", "widget": "buttons", "size": "wide", "title": "Scenarios",
+  "props": { "items": [{ "layer": "today", "label": "Today" }, { "layer": "plan-2050", "label": "2050" }] } }
+```
+
+Widgets reach the table through `env.table` (`PanelTable`: `touch`, `isOpen(id)`, `name(id)`,
+`open(id, active)`), given to every panel in the runtime; where a panel can't be touched (the
+table's ribbon) the buttons only show which one is open. The Controller pages dialog offers
+`control` and `buttons` with pickers: a control by its name, each button's layer by its name.
+
 ### Text boxes with live values (#671)
 
 A `text` panel's `body` may write values in. `{{name}}` is one of its `values`, and `**words**` are
@@ -359,7 +375,7 @@ A `map` panel is the site's map with no code: the same map a layer's own stage g
 ```jsonc
 { "id": "pick", "widget": "map", "size": "block", "title": "Pick a building", "layer": "model-runs",
   "props": {
-    "data": [ { "name": "roads", "slot": 2 } ],   // up to 4 site datasets, in the data colours
+    "data": [ { "name": "streets", "slot": 2 } ],   // up to 4 site datasets, in the data colours
     "entities": "buildings",                      // a tap picks one of the layer's entities (#279), drawn picked
     "tool": "start",                              // or: a tap sends a point to one of the layer's tools
     "shapes": { "bind": "shared.route" },         // GeoJSON the layer publishes, drawn on top in the accent

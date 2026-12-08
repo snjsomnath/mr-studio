@@ -3,6 +3,18 @@
 const { test, assert, until, phoneJoined } = require('./studio.cjs');
 const http = require('node:http');
 
+/** Brings a file of the table folder into its library as Add data does, as the dataset `name`. */
+async function importData(studio, name, file) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const response = await fetch(`${studio.base}/api/data/import?target=${encodeURIComponent(`data:${name}`)}`, {
+    method: 'POST',
+    headers: { 'X-Filename': encodeURIComponent(path.basename(file)) },
+    body: fs.readFileSync(path.join(studio.site, file)),
+  });
+  if (response.status !== 200) throw new Error(`${file} was not taken: ${await response.text()}`);
+}
+
 test.use({ setup: 'editor' });
 
 /** A feed in Göteborg & Co's shape: two pages of two and one events, with pictures that must not travel. */
@@ -34,9 +46,9 @@ test('a data feed is added from Sources, its fields matched with pickers, and fe
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'City events', url: at }) });
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-tab[data-tab="data"]').click();
     // Add data, From a web address (#841): one way to bring data in.
-    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = editor.locator('dialog.is-add-data');
     await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Address').fill('/v1/events?lang=en');
@@ -63,8 +75,8 @@ test('a data feed is added from Sources, its fields matched with pickers, and fe
     await map.scrollIntoViewIfNeeded();
     await studio.shot(dialog, 'feeds/822-match-fields');
     await dialog.getByRole('button', { name: 'Add the feed' }).click();
-    await until(() => studio.saved().feeds?.events?.mapping?.title === 'title.rendered', 'the feed saved in site.json');
-    const feed = studio.saved().feeds.events;
+    await until(() => studio.saved().data?.events?.feed?.mapping?.title === 'title.rendered', 'the feed saved in site.json');
+    const feed = studio.saved().data.events.feed;
     assert.deepEqual([feed.list, feed.pages.by, feed.pages.size], ['events', 'page', 2]);
     // The host fetched every page and keeps the joined answer.
     await until(async () => (await fetch(`${studio.base}/api/feeds/events`)).ok, 'the feed fetched');
@@ -94,16 +106,16 @@ test('places a feed only names are placed once by pasting a position (#825)', as
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'Matches', url: at }) });
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-tab[data-tab="data"]').click();
     // Add data, From a web address (#841): one way to bring data in.
-    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = editor.locator('dialog.is-add-data');
     await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Name on the table').fill('matches');
     await dialog.getByRole('button', { name: 'Fetch a sample' }).click();
     await dialog.locator('.ed-hint', { hasText: '0 of 3 have a place on the map' }).waitFor();
     await dialog.getByRole('button', { name: 'Add the feed' }).click();
-    await until(() => Boolean(studio.saved().feeds?.matches), 'the feed saved');
+    await until(() => Boolean(studio.saved().data?.matches?.feed), 'the feed saved');
     const places = dialog.locator('table.ed-feed-places');
     const row = (place) => places.locator('tr', { has: editor.locator('th', { hasText: place }) });
     await row('Ullevi').locator('td', { hasText: '2' }).first().waitFor();
@@ -115,7 +127,7 @@ test('places a feed only names are placed once by pasting a position (#825)', as
     await dialog.getByRole('button', { name: 'Save the places' }).click();
     await dialog.locator('.ed-hint', { hasText: 'Every place is on the map' }).waitFor();
     await dialog.locator('.ed-hint', { hasText: '3 of 3 have a place on the map' }).waitFor();
-    assert.equal(studio.saved().feeds.matches.venues, 'data/matches-venues.csv');
+    assert.equal(studio.saved().data.matches.feed.venues, 'data/matches-venues.csv');
   } finally {
     server.close();
   }
@@ -138,9 +150,9 @@ test("a feed's categories fold into coloured groups, a seasonal one first (#826)
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'feed', name: 'Events', url: at }) });
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-tab[data-tab="data"]').click();
     // Add data, From a web address (#841): one way to bring data in.
-    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = editor.locator('dialog.is-add-data');
     await dialog.getByRole('tab', { name: 'From a web address' }).click();
     await dialog.getByLabel('Name on the table').fill('events');
@@ -162,8 +174,8 @@ test("a feed's categories fold into coloured groups, a seasonal one first (#826)
     await groups.scrollIntoViewIfNeeded();
     await studio.shot(dialog, 'feeds/826-groups');
     await dialog.getByRole('button', { name: 'Add the feed' }).click();
-    await until(() => studio.saved().feeds?.events?.groups?.length === 3, 'the groups saved');
-    const saved = studio.saved().feeds.events.groups;
+    await until(() => studio.saved().data?.events?.feed?.groups?.length === 3, 'the groups saved');
+    const saved = studio.saved().data.events.feed.groups;
     assert.deepEqual(saved.map((g) => [g.name, g.match, g.season ?? null]), [['Christmas', ['Jul'], '11-15/01-06'], ['Music & stage', ['Konsert'], null], ['Sport & outdoors', ['Sport'], null]]);
   } finally {
     server.close();
@@ -183,16 +195,17 @@ test('a plain CSV of events with start and end comes up, starts, is on and winds
     'Exhibition,2026-11-01 11:00,2027-01-31 17:00,11.9712,57.7015,Art,@cat4',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'evening', 'data/evening.csv');
+  await remote.request('layer.create', {
     id: 'evening',
-    recipe: {
-      name: 'Evening',
-      data: [{ id: 'events', path: 'data/evening.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, glow: 0.6, spread: true } }],
+    layer: {
+      card: { name: 'Evening' },
+      draws: ['evening'],
+      look: [{ id: 'look', block: 'points', data: 'evening', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, glow: 0.6, spread: true } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-05T17:00', to: '2026-12-06T01:00', lead_min: 60, tail_min: 20 } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:evening', id: 'evening', button: { name: 'Evening', side: 'left' } });
+  await remote.request('group.move', { ref: 'evening', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'evening', active: true });
   const table = await studio.open('/table?intro=0', { width: 1200, height: 720 });
   const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });
@@ -226,16 +239,17 @@ test('the controller scrubs a period on a strip of events per hour, and Next sta
     'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'weekend', 'data/weekend.csv');
+  await remote.request('layer.create', {
     id: 'weekend',
-    recipe: {
-      name: 'Weekend',
-      data: [{ id: 'events', path: 'data/weekend.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+    layer: {
+      card: { name: 'Weekend' },
+      draws: ['weekend'],
+      look: [{ id: 'look', block: 'points', data: 'weekend', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:weekend', id: 'weekend', button: { name: 'Weekend', side: 'left' } });
+  await remote.request('group.move', { ref: 'weekend', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'weekend', active: true });
   await remote.request('layer.set', { layer: 'weekend', params: { time_play: false, time_at: 0 } });
   await studio.open('/table?intro=0', { width: 1200, height: 720 });
@@ -269,16 +283,17 @@ test('events on the controller: one Show choice, the strip as the scrubber, no b
     'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'show', 'data/show.csv');
+  await remote.request('layer.create', {
     id: 'show',
-    recipe: {
-      name: 'Show',
-      data: [{ id: 'events', path: 'data/show.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
+    layer: {
+      card: { name: 'Show' },
+      draws: ['show'],
+      look: [{ id: 'look', block: 'points', data: 'show', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:show', id: 'show', button: { name: 'Show', side: 'left' } });
+  await remote.request('group.move', { ref: 'show', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'show', active: true });
   await remote.request('layer.set', { layer: 'show', params: { time_play: false, time_at: 50 } });
   await studio.open('/table?intro=0', { width: 1200, height: 720 });
@@ -289,7 +304,7 @@ test('events on the controller: one Show choice, the strip as the scrubber, no b
   const show = open.getByRole('radiogroup', { name: 'Show' });
   assert.deepEqual(await show.getByRole('radio').allTextContents(), ['Now', 'Tonight', 'This weekend', 'Next 7 days', 'Its dates']);
   assert.equal(await open.getByRole('radiogroup', { name: 'Pace' }).count(), 0);
-  assert.equal(await open.locator('.custom-hero-map').count(), 0);
+  assert.equal(await open.locator('.recipe-hero-map').count(), 0);
   // The plain slider steps aside: the strip is the scrubber, and a drag moves the play head.
   assert.equal(await open.locator('.control-range.has-strip > input[type="range"]').isVisible(), false);
   const when = open.locator('.control', { hasText: 'When' }).locator('.control-value');
@@ -327,16 +342,17 @@ test("phones, the controller and the TV follow what is on as the guide scrubs (#
     'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3,Ullevi,false,',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'whatson', 'data/whatson.csv');
+  await remote.request('layer.create', {
     id: 'whatson',
-    recipe: {
-      name: 'Whats on',
-      data: [{ id: 'events', path: 'data/whatson.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+    layer: {
+      card: { name: 'Whats on' },
+      draws: ['whatson'],
+      look: [{ id: 'look', block: 'points', data: 'whatson', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:whatson', id: 'whatson', button: { name: 'Whats on', side: 'left' } });
+  await remote.request('group.move', { ref: 'whatson', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'whatson', active: true });
   // Saturday 20:15 is 51.25 h into the 55 h period: 27.3 %.
   await remote.request('layer.set', { layer: 'whatson', params: { time_play: false, time_at: 49.5 } });
@@ -381,24 +397,25 @@ test("a visitor's phone lists the next 7 days on its own, the table keeps its ti
     `Derby,${at(75)},${at(77)},11.9668,57.6987,Sport,Ullevi`,
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'soon', 'data/soon.csv');
+  await remote.request('layer.create', {
     id: 'soon',
-    recipe: {
-      name: 'Coming up',
-      data: [{ id: 'events', path: 'data/soon.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
+    layer: {
+      card: { name: 'Coming up' },
+      draws: ['soon'],
+      look: [{ id: 'look', block: 'points', data: 'soon', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6 } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'next7' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:soon', id: 'soon', button: { name: 'Coming up', side: 'left' } });
-  // An item shown inside the layer, as a slideshow's web maps are: no row of its own on a phone.
-  await remote.request('scene.add', { use: 'grid', id: 'soon-grid', parent: 'soon' });
+  await remote.request('group.move', { ref: 'soon', to: { in: 'top' } });
+  // A layer that is not on the controller's list (here in Base) has no row of its own on a phone.
+  await remote.request('layer.create', { id: 'soon-grid', layer: { package: 'grid' }, at: { in: 'base' } });
   await remote.request('layer.activate', { layer: 'soon', active: true });
   // The guide holds the table at the start of the week.
   await remote.request('layer.set', { layer: 'soon', params: { time_play: false, time_at: 0 } });
   await studio.open('/table?intro=0', { width: 1200, height: 720 });
   const { phone, openApp } = await phoneJoined(studio);
-  assert.equal(await phone.getByRole('button', { name: /^Open Grid/ }).count(), 0, 'an item inside a layer has no row');
+  assert.equal(await phone.getByRole('button', { name: /^Open Grid/ }).count(), 0, 'a layer off the controller\'s list has no row');
   await openApp('Coming up');
   const card = phone.locator('.layer-card.is-open');
   // The time strip is the guide's: no Play or When on the phone.
@@ -428,16 +445,17 @@ test('scrubbing events moves Sunlight to the same moment: one table time (#836)'
     'Derby,2026-12-06 15:00,2026-12-06 17:00,11.9668,57.6987,Sport,@cat3',
   ].join('\n'));
   const remote = await studio.join('dev');
-  await remote.request('custom.save', {
+  await importData(studio, 'weekend', 'data/weekend.csv');
+  await remote.request('layer.create', {
     id: 'weekend',
-    recipe: {
-      name: 'Weekend',
-      data: [{ id: 'events', path: 'data/weekend.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
+    layer: {
+      card: { name: 'Weekend' },
+      draws: ['weekend'],
+      look: [{ id: 'look', block: 'points', data: 'weekend', props: { color: { by: 'group', kind: 'category' }, radius_mm: 6, spread: true } }],
       motion: [{ id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } }],
     },
   });
-  await remote.request('scene.add', { use: 'custom:weekend', id: 'weekend', button: { name: 'Weekend', side: 'left' } });
+  await remote.request('group.move', { ref: 'weekend', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'sunlight', active: true });
   // Sunlight playing its own midsummer day: the events take it over.
   await remote.request('layer.set', { layer: 'sunlight', params: { mode: 'instant', date: '2026-06-21', hour: 12, play: true } });
@@ -471,16 +489,16 @@ test('scrubbing events moves Sunlight to the same moment: one table time (#836)'
   remote.close();
 });
 
-test('Göteborg & Co events: the source, the ready-made feed, then its layer from New custom layer (#833)', async ({ studio }) => {
+test('Göteborg & Co events: the source, the ready-made feed, then its layer from New layer (#833)', async ({ studio }) => {
   const server = await feedServer({ 1: { categories: ['Music & concerts', 'Julmys'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets', 'Julmys'] } });
   try {
     // As Sources adds it, but at a stand-in server.
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'goteborg-co', kind: 'feed', name: 'Göteborg & Co events', url: `http://127.0.0.1:${server.address().port}` }) });
     assert.ok(added.ok, await added.text());
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tab[data-tab="insert"]').click();
+    await editor.locator('.ed-tab[data-tab="data"]').click();
     // Add data, From a web address (#841): one way to bring data in.
-    await editor.locator('.ed-ribbon [data-command="data.file"]').click();
+    await editor.locator('.ed-ribbon [data-command="data.add"]').click();
     const dialog = editor.locator('dialog.is-add-data');
     await dialog.getByRole('tab', { name: 'From a web address' }).click();
     // Everything is filled in: address, pages, name, credit.
@@ -492,20 +510,20 @@ test('Göteborg & Co events: the source, the ready-made feed, then its layer fro
     await dialog.locator('table.ed-feed-map').first().waitFor();
     await studio.shot(dialog, 'feeds/833-ready-made');
     await dialog.getByRole('button', { name: 'Add the feed' }).click();
-    await until(() => studio.saved().feeds?.['goteborg-events']?.preset === 'goteborg-co', 'the feed saved');
-    assert.ok(studio.saved().feeds['goteborg-events'].groups.some((g) => g.name === 'Christmas'));
+    await until(() => studio.saved().data?.['goteborg-events']?.feed?.preset === 'goteborg-co', 'the feed saved');
+    assert.ok(studio.saved().data['goteborg-events'].feed.groups.some((g) => g.name === 'Christmas'));
     await until(async () => (await fetch(`${studio.base}/api/feeds/goteborg-events`)).ok, 'the feed fetched');
     await editor.keyboard.press('Escape');
-    // Step two: New custom layer, From a data feed.
+    // Step two: New layer, Show your data: the feed is in the library.
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
-    const pick = editor.locator('dialog.lb-new');
-    await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).click();
-    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'goteborg-events'), 'the Events layer saved');
-    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'goteborg-events');
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    const pick = editor.locator('dialog.lg-gallery');
+    await pick.locator('.lg-card[data-data="goteborg-events"] .lg-pick').click();
+    await until(() => studio.savedLayers().some((l) => (l.draws ?? []).includes('goteborg-events')), 'the Events layer saved');
+    const recipe = studio.savedLayers().find((l) => (l.draws ?? []).includes('goteborg-events'));
     const place = recipe.motion.find((m) => m.block === 'place');
     assert.deepEqual([place.props.motion, place.props.effects['Markets & festivals']], ['event-mix', 'festoon']);
-    await until(() => studio.savedLayers().some((l) => String(l.use).startsWith('custom:')), 'on the table');
+    await until(() => (studio.saved().top ?? []).some((t) => (studio.savedLayer(t.ref)?.draws ?? []).length > 0), 'on the table');
   } finally {
     server.close();
   }
@@ -530,19 +548,21 @@ test('a weekend of Göteborg & Co events scrubbed on the Events layer: effects b
   const remote = await studio.join('dev');
   // The Events layer as eventsLayer() makes it, over this weekend.
   const effects = { Christmas: 'snow', 'Music & stage': 'light-cones', 'Art & exhibitions': 'paint', 'Sport & outdoors': 'crowd-wave', 'Markets & festivals': 'festoon', 'Sights & tours': 'tours', Other: 'festoon' };
-  await remote.request('custom.save', {
+  await importData(studio, 'gbg-weekend', 'data/gbg-weekend.csv');
+  await remote.request('layer.create', {
     id: 'gbg',
-    recipe: {
-      name: 'Göteborg & Co events', icon: 'sparkle', category: 'analysis', enter: 'fade',
-      data: [{ id: 'events', path: 'data/gbg-weekend.csv' }],
-      look: [{ id: 'look', block: 'points', data: 'events', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true, edge_m: 500 } }],
+    layer: {
+      card: { name: 'Göteborg & Co events', icon: 'sparkle' },
+      draws: ['gbg-weekend'],
+      enter: 'fade',
+      look: [{ id: 'look', block: 'points', data: 'gbg-weekend', props: { color: { by: 'group', kind: 'category' }, radius_mm: 5, glow: 0.5, spread: true, edge_m: 500 } }],
       motion: [
         { id: 'look-time', block: 'timeline', on: 'look', props: { column: 'start', end_column: 'end', period: 'custom', from: '2026-12-04T17:00', to: '2026-12-07T00:00' } },
-        { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'roads', buildings: 'buildings' } },
+        { id: 'look-place', block: 'place', on: 'look', props: { motion: 'event-mix', effects, effects_by: 'group', colours: 'category', streets: 'streets', buildings: 'buildings' } },
       ],
     },
   });
-  await remote.request('scene.add', { use: 'custom:gbg', id: 'gbg', button: { name: 'Events', side: 'left' } });
+  await remote.request('group.move', { ref: 'gbg', to: { in: 'top' } });
   await remote.request('layer.activate', { layer: 'gbg', active: true });
   // Friday 17:00 to Monday 00:00 is 55 h: Friday 20:00 is 5.5 %, Saturday 20:30 is 50 %, Sunday 16:30 is 86.4 %.
   await remote.request('layer.set', { layer: 'gbg', params: { time_play: false, time_at: 5.5 } });
@@ -567,38 +587,38 @@ test('a weekend of Göteborg & Co events scrubbed on the Events layer: effects b
   remote.close();
 });
 
-test('a ready-made feed and its layer in one click from New custom layer (#840)', async ({ studio }) => {
+test('a ready-made feed and its layer in one click from New layer (#840)', async ({ studio }) => {
   const server = await feedServer({ 1: { categories: ['Music & concerts'] }, 2: { categories: ['Julmys'] }, 3: { categories: ['Markets'] } });
   try {
     // The ready-made source, at a stand-in server so the test stays offline.
     const added = await fetch(`${studio.base}/api/sources`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'goteborg-co', kind: 'feed', name: 'Göteborg & Co events', url: `http://127.0.0.1:${server.address().port}` }) });
     assert.ok(added.ok, await added.text());
-    assert.equal(studio.saved().feeds, undefined, 'no feed on the table yet');
+    assert.ok(!Object.values(studio.saved().data ?? {}).some((d) => d.source === 'feed'), 'no feed on the table yet');
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
-    const pick = editor.locator('dialog.lb-new');
-    const card = pick.locator('.lb-data-card', { hasText: 'Ready-made' });
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    const pick = editor.locator('dialog.lg-gallery');
+    const card = pick.locator('.lg-card', { hasText: 'Ready-made' }).locator('.lg-pick');
     await card.waitFor();
     await studio.shot(pick, 'feeds/840-one-click');
     await card.click();
-    await until(() => studio.saved().feeds?.['goteborg-events']?.preset === 'goteborg-co', 'the feed added');
-    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'goteborg-events'), 'the Events layer saved');
-    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'goteborg-events');
+    await until(() => studio.saved().data?.['goteborg-events']?.feed?.preset === 'goteborg-co', 'the feed added');
+    await until(() => studio.savedLayers().some((l) => (l.draws ?? []).includes('goteborg-events')), 'the Events layer saved');
+    const recipe = studio.savedLayers().find((l) => (l.draws ?? []).includes('goteborg-events'));
     assert.equal(recipe.motion.find((m) => m.block === 'place').props.motion, 'event-mix');
     assert.equal(recipe.motion.find((m) => m.block === 'timeline').props.end_column, 'end');
-    await until(() => studio.savedLayers().some((l) => String(l.use).startsWith('custom:')), 'on the table');
+    await until(() => (studio.saved().top ?? []).some((t) => (studio.savedLayer(t.ref)?.draws ?? []).length > 0), 'on the table');
     // Through time's fine-tuning waits behind More (#843), closed at its defaults.
-    await editor.locator('.lb-tab[data-tab="motion"]').click();
-    const more = editor.locator('.lb details.ed-more', { has: editor.locator('summary', { hasText: /^More$/ }) });
+    await editor.locator('.ed-inspector .fp-tab[data-tab="motion"]').click();
+    const more = editor.locator('.fp-blocks details.ed-more', { has: editor.locator('summary', { hasText: /^More$/ }) });
     await more.waitFor();
     assert.equal(await more.evaluate((d) => d.open), false);
-    await editor.locator('.lb').getByText('Shows').first().waitFor();
-    await studio.shot(editor.locator('.lb'), 'feeds/843-more');
+    await editor.locator('.fp-blocks').getByText('Shows').first().waitFor();
+    await studio.shot(editor.locator('.ed-inspector'), 'feeds/843-more');
     // Again: the table's feed is reused, not added twice.
-    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
-    await pick.locator('.lb-data-card', { hasText: 'Göteborg & Co events' }).waitFor();
-    assert.equal(await pick.locator('.lb-data-card', { hasText: 'Ready-made' }).count(), 0);
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    await pick.locator('.lg-card[data-data="goteborg-events"]').waitFor();
+    assert.equal(await pick.locator('.lg-card', { hasText: 'Ready-made' }).count(), 0);
   } finally {
     server.close();
   }
@@ -613,11 +633,11 @@ test.describe('a feed without times', () => {
     await remote.request('feed.set', { name: 'sensors', feed: { source: 'city-sensors', name: 'Air sensors', mapping: { title: 'name', lon: 'lon', lat: 'lat', keep: ['pm25'] } } });
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
     await editor.locator('.ed-tab[data-tab="insert"]').click();
-    await editor.locator('.ed-ribbon [data-command="layer.custom"]').click();
-    const pick = editor.locator('dialog.lb-new');
-    await pick.locator('.lb-data-card', { hasText: 'Air sensors' }).filter({ hasText: 'styled like a file of points' }).click();
-    await until(() => Object.values(studio.saved().custom ?? {}).some((c) => c.data?.[0]?.dataset === 'sensors'), 'the layer saved');
-    const recipe = Object.values(studio.saved().custom).find((c) => c.data?.[0]?.dataset === 'sensors');
+    await editor.locator('.ed-ribbon [data-command="layer.new"]').click();
+    const pick = editor.locator('dialog.lg-gallery');
+    await pick.locator('.lg-card[data-data="sensors"] .lg-pick').click();
+    await until(() => studio.savedLayers().some((l) => (l.draws ?? []).includes('sensors')), 'the layer saved');
+    const recipe = studio.savedLayers().find((l) => (l.draws ?? []).includes('sensors'));
     assert.equal(recipe.look[0].block, 'points');
     assert.ok(!(recipe.motion ?? []).some((m) => m.block === 'timeline' || m.block === 'place'), 'no event time or effects');
     remote.close();
@@ -631,11 +651,15 @@ test.describe('a feed not fetched yet', () => {
   test("a layer reading a feed shows the feed's credit on the controller, with no setup (#831)", async ({ studio }) => {
     const remote = await studio.join('dev');
     await remote.request('feed.set', { name: 'events', feed: { source: 'goteborg-co', credit: 'Source: goteborg.com/Göteborg & Co' } });
-    await remote.request('custom.save', {
+    await remote.request('layer.create', {
       id: 'events',
-      recipe: { name: 'Events', data: [{ id: 'events', dataset: 'events' }], look: [{ id: 'look', block: 'points', data: 'events' }] },
+      layer: {
+        card: { name: 'Events' },
+        draws: ['events'],
+        look: [{ id: 'look', block: 'points', data: 'events' }],
+      },
     });
-    await remote.request('scene.add', { use: 'custom:events', id: 'events', button: { name: 'Events', side: 'left' } });
+    await remote.request('group.move', { ref: 'events', to: { in: 'top' } });
     await remote.request('layer.activate', { layer: 'events', active: true });
     await studio.open('/table?intro=0', { width: 1200, height: 720 });
     const tv = await studio.open('/tv?idle=0', { width: 1600, height: 900 });

@@ -1,0 +1,108 @@
+
+.ed-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ed-text-2);
+}
+
+/* ---- A layer's style under its row in the guide (the base map at rest) ---- */
+
+/* Known data the table has already: replace it, or add another version (#1027). */
+.im-version { display: grid; gap: 6px; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--ed-line); border-radius: 8px; background: var(--ed-panel); }
+.im-version legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
+.im-count { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--ed-text-2, #5b6472); }
+.im-version-choice { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.lb-stops { height: 24px; padding: 0 6px; border: 1px solid var(--ed-line, #dcdfe5); border-radius: 4px; font: inherit; font-size: 12px; }
+
+/* How this works boxes in the Format pane (#1024): heading, Markdown and its preview. */
+.ed-info-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.ed-info-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--ed-line);
+  border-radius: 6px;
+  background: var(--ed-panel);
+}
+
+.ed-info-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ed-info-title {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  font-weight: 600;
+}
+
+.ed-info-text {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-size: 12px;
+}
+
+.ed-info-preview {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ed-text-2);
+}
+
+.ed-info-preview strong:first-child {
+  display: block;
+  color: var(--ed-text);
+}
+
+.ed-info-preview p,
+.ed-info-preview ul,
+.ed-info-preview ol {
+  margin: 2px 0;
+  font-size: 12px;
+}
+
+.ed-info-preview .how-note {
+  display: inline-block;
+  font-size: 11px;
+}
+
+.ed-info-preview ul,
+.ed-info-preview ol {
+  padding-left: 16px;
+}
+
+.ed-info-preview a {
+  color: var(--ed-accent);
+  overflow-wrap: anywhere;
+}
+
+.ed-info-own {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ed-info-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ed-text-2);
+}
+
+.ed-info-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}

@@ -133,8 +133,8 @@ mod tests {
         std::fs::create_dir_all(dir.join("data/pet")).unwrap();
         std::fs::write(
             dir.join("site.json"),
-            r#"{ "format": 3, "id": "t", "name": "T", "origin": { "lon": 12, "lat": 57 },
-                 "extent": { "width_m": 100, "height_m": 60 }, "scene": { "cell_m": 2 }, "data": { "pet": "data/pet" } }"#,
+            r#"{ "format": 4, "id": "t", "name": "T", "origin": { "lon": 12, "lat": 57 },
+                 "extent": { "width_m": 100, "height_m": 60 }, "scene": { "cell_m": 2 }, "data": { "pet": { "source": "file", "path": "data/pet" } } }"#,
         )
         .unwrap();
         dir

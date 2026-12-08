@@ -61,8 +61,8 @@ export function hasSiteData(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string
 }
 
 /**
- * Loads a named dataset from the site package as JSON. The name comes from the
- * layer's `requires.data`; the site maps it to a file under `data` in site.json.
+ * Loads a named dataset from the site package as JSON. The name is a kind of
+ * known data (`buildings`, `streets`…) or one of site.json `data`, which maps it to a file.
  */
 export async function loadSiteData<T = unknown>(site: Pick<SiteInfo, 'data' | 'feeds'>, name: string, signal?: AbortSignal): Promise<T> {
   // A feed (#820) is read from the host's last good copy; a file from the site folder.

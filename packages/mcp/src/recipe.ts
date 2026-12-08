@@ -1,4 +1,4 @@
-// What a custom layer recipe may say, taken from the SDK the recipe player draws with
+// What a layer drawn by blocks may say, taken from the SDK the recipe player draws with
 // (packages/sdk/src/recipe.ts, palette.ts, marks.ts, place-motions.ts) and the controller's
 // icon set. The bundle carries the vocabulary of the commit it was built from, so the server
 // refuses exactly what the player would ignore or draw wrongly (#321).
@@ -11,6 +11,9 @@ import { PLACE_MOTION_IDS } from '../../sdk/src/place-motions.ts';
 import { EVENT_TIME_DEFAULTS } from '../../sdk/src/event-time.ts';
 import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe.ts';
 import { EXPRESSION_OPERATORS } from '../../sdk/src/expression.ts';
+import { DATA_KINDS, LOOK_PRESETS, guessDataKind, lookPreset, presetProps } from '../../sdk/src/look-presets.ts';
+import type { GeometryKind } from '../../sdk/src/recipe.ts';
+import { profileColumns } from '../../sdk/src/recipe-scales.ts';
 import { readShapes, type GeoJsonCollection } from '../../sdk/src/blocks/sources.ts';
 import type { TableFrame } from '../../sdk/src/blocks/geo.ts';
 import type { LegendItem, RecipeBlock as SdkRecipeBlock } from '../../sdk/src/types.ts';
@@ -20,7 +23,8 @@ const meant = (known: readonly string[], key: string): string => {
   const near = didYouMean(known, key, 1)[0];
   return near ? ` (did you mean '${near}'?)` : '';
 };
-import type { CustomLayer, Palette } from './site-types.ts';
+import type { Layer, Palette } from './site-types.ts';
+import type { Recipe } from '../../sdk/src/types.ts';
 import { resolvePalette } from '../../sdk/src/palette.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,10 +36,37 @@ type Look = keyof typeof LOOK_DEFAULTS;
 
 const RAMPS = [...new Set(PALETTE_SETS.flatMap((set) => Object.keys(set.ramps)))];
 
+/**
+ * A layer drawn by blocks in the shape the recipe player reads: its draws and inputs become
+ * sources named by their data ids, its card gives the name.
+ */
+/** The file a data library entry reads (`{ source: "file", path }`), if it reads one. */
+export function fileOf(entry: unknown): string | undefined {
+  if (typeof entry === 'string') return entry;
+  const path = (entry as { path?: unknown } | null)?.path;
+  return typeof path === 'string' ? path : undefined;
+}
+
+export function asRecipe(layer: Layer, id: string): Recipe {
+  const ids = [...new Set([...(layer.draws ?? []), ...(layer.inputs ?? [])])];
+  const out: Recipe = { name: layer.card?.name ?? id, data: ids.map((d) => ({ id: d, dataset: d })) };
+  if (layer.card?.description) out.description = layer.card.description;
+  if (layer.card?.icon) out.icon = layer.card.icon;
+  for (const stage of ['look', 'motion', 'interaction'] as const) if (layer[stage]?.length) out[stage] = layer[stage] as Recipe['look'];
+  if (layer.controls?.length) out.controls = layer.controls as Recipe['controls'];
+  if (layer.legend?.length) out.legend = layer.legend as Recipe['legend'];
+  if (layer.enter) out.enter = layer.enter;
+  if (layer.attract) out.attract = layer.attract;
+  return out;
+}
+
 /** The recipe vocabulary, for the schema resource and for messages. */
 export const RECIPE_VOCABULARY = {
   // `columns` and `where` are a look's own worked-out columns and filter, as expressions (#669).
-  look: Object.fromEntries(Object.entries(LOOK_DEFAULTS).map(([k, v]) => [k, [...Object.keys(v), 'legend', 'columns', 'where']])) as Record<Look, string[]>,
+  // `preset` names the look of the gallery it started from; `own_style` stops it following the table style.
+  look: Object.fromEntries(Object.entries(LOOK_DEFAULTS).map(([k, v]) => [k, [...Object.keys(v), 'legend', 'columns', 'where', 'preset', 'own_style']])) as Record<Look, string[]>,
+  /** The looks by kind of data (Format › Look's gallery): `{ preset: "<id>" }` on a look block starts it from one. */
+  looks: LOOK_PRESETS.map((p) => ({ id: p.id, name: p.name, block: p.block, for: p.fits.map((k) => DATA_KINDS[k].label), about: p.about, ...(p.motion ? { motion: p.motion.block } : {}) })),
   /** Safe expressions (#669): each operator with one line on what it does. */
   expression_operators: EXPRESSION_OPERATORS,
   // A timeline over things that start and end also takes the event time settings (#828).
@@ -43,6 +74,8 @@ export const RECIPE_VOCABULARY = {
   motions_for: MOTIONS_FOR as Record<Look, string[]>,
   place_motions: [...PLACE_MOTION_IDS],
   palette_slots: [...PALETTE_SLOTS],
+  /** The table styles (table_settings palette.set), each with its own lines, glow, backdrop and pace. */
+  table_styles: PALETTE_SETS.map((set) => ({ id: set.id, name: set.name, about: set.description })),
   ramps: RAMPS,
   classes: ['continuous', 'equal', 'quantile', 'natural'],
   point_shapes: [...POINT_SHAPES],
@@ -89,7 +122,7 @@ export function checkIcon(value: unknown): string | null {
 }
 
 /** Checks a recipe's blocks and props against the player. Data and `on` references are checked by the caller. */
-export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
+export function checkRecipe(recipe: Recipe, at: string): Issue[] {
   const issues: Issue[] = [];
   const err = (path: string, message: string) => issues.push({ level: 'error', path, message });
   const warn = (path: string, message: string) => issues.push({ level: 'warning', path, message });
@@ -158,6 +191,13 @@ export function checkRecipe(recipe: CustomLayer, at: string): Issue[] {
     if (block?.block !== 'tap-info') return warn(`${here}.block`, `'${block?.block}' is saved but does nothing on the table; the one interaction block is tap-info (a sound motion's tap works without one)`);
     const source = (Array.isArray(recipe.data) ? recipe.data : []).find((d) => d?.id === block.data);
     if (source && !source.dataset) warn(`${here}.data`, `tap-info on '${block.data}' does nothing: only a site dataset (data { id, dataset }) can be picked, not a path, WMS or tiles`);
+    // The card (#1045): a headline names one column; compare only means something on numbers.
+    const props = (block.props ?? {}) as { headline?: unknown; facts?: unknown };
+    if (props.headline !== undefined && (typeof props.headline !== 'object' || props.headline === null || typeof (props.headline as { column?: unknown }).column !== 'string'))
+      err(`${here}.props.headline`, 'must be { column, label?, unit? }: the one column read big on the card');
+    (Array.isArray(props.facts) ? props.facts : []).forEach((fact, f) => {
+      if (fact && typeof fact === 'object' && 'compare' in fact && typeof (fact as { compare?: unknown }).compare !== 'boolean') err(`${here}.props.facts[${f}].compare`, 'must be true or false');
+    });
   });
   return issues;
 }
@@ -190,7 +230,7 @@ function readGeo(file: string): GeoJsonCollection | null {
  * no look could be read (data missing, a WMS map, or no looks), or when a look is a raster:
  * the table works that legend out from the raster itself (#622).
  */
-export function legendFor(recipe: CustomLayer, dir: string, siteData: Record<string, unknown> = {}, palette?: Palette | null): { id: string; label: string; color?: string; shape?: string }[] | null {
+export function legendFor(recipe: Recipe, dir: string, siteData: Record<string, unknown> = {}, palette?: Palette | null): { id: string; label: string; color?: string; shape?: string }[] | null {
   const data = Array.isArray(recipe.data) ? recipe.data : [];
   // Legend rows need only the values, not where they are: positions stay in lon/lat.
   const frame = { toTable: (c: [number, number]) => c } as TableFrame;
@@ -201,7 +241,7 @@ export function legendFor(recipe: CustomLayer, dir: string, siteData: Record<str
   for (const block of blocks) {
     if (!block || !(block.block in LOOK_DEFAULTS)) continue;
     const entry = data.find((d) => d?.id === block.data);
-    const path = entry?.dataset ? siteData[entry.dataset] : entry?.path;
+    const path = entry?.dataset ? fileOf(siteData[entry.dataset]) : entry?.path;
     if (typeof path !== 'string' || !existsSync(join(dir, path))) continue;
     const geo = readGeo(join(dir, path));
     if (!geo) continue;
@@ -251,7 +291,7 @@ function namedColumns(block: { block?: string; props?: Record<string, unknown> |
  * `landuse` draws everything in one colour and says nothing. Warned with the near names, and the
  * sounds an ambience or sound motion names that are not in data/sounds/.
  */
-export function checkRecipeData(recipe: CustomLayer, at: string, dir: string, siteData: Record<string, unknown> = {}): Issue[] {
+export function checkRecipeData(recipe: Recipe, at: string, dir: string, siteData: Record<string, unknown> = {}): Issue[] {
   const issues: Issue[] = [];
   const data = Array.isArray(recipe.data) ? recipe.data : [];
   const looks = Array.isArray(recipe.look) ? recipe.look : [];
@@ -260,7 +300,7 @@ export function checkRecipeData(recipe: CustomLayer, at: string, dir: string, si
     if (columnsOf.has(lookId)) return columnsOf.get(lookId)!;
     const look = looks.find((l) => l?.id === lookId);
     const entry = data.find((d) => d?.id === look?.data);
-    const path = entry?.dataset ? siteData[entry.dataset] : entry?.path;
+    const path = entry?.dataset ? fileOf(siteData[entry.dataset]) : entry?.path;
     let found: string[] | null = null;
     if (look?.block !== 'raster' && typeof path === 'string' && /\.(geo)?json$|\.csv$/i.test(path) && existsSync(join(dir, path))) {
       const geo = readGeo(join(dir, path));
@@ -296,3 +336,48 @@ export function checkRecipeData(recipe: CustomLayer, at: string, dir: string, si
   return issues;
 }
 
+
+
+/**
+ * Looks named by `preset` (the editor's Look gallery, look-presets.ts) made into blocks, as the
+ * editor makes them: the look's props under the caller's own, its motion when the look has none,
+ * and the column it colours or points by taken from the data. `preset: "auto"` picks the first
+ * look for the kind of data the dataset seems to be. Unknown names are left for checkRecipe.
+ */
+export function expandLooks(layer: Layer, dir: string, siteData: Record<string, unknown> = {}): { layer: Layer; used: string[]; unknown: string[] } {
+  const used: string[] = [];
+  const unknown: string[] = [];
+  const look = (layer.look ?? []).map((raw) => {
+    const block = raw as unknown as { id?: string; block?: string; data?: string; preset?: string; props?: Record<string, unknown> };
+    if (typeof block?.preset !== 'string') return raw;
+    const { preset: name, ...rest } = block;
+    const rows = rowsOf(dir, siteData, block.data);
+    const columns = rows ? profileColumns(rows).map((c) => ({ name: c.name, kind: c.kind })) : [];
+    let preset = lookPreset(name);
+    if (name === 'auto') {
+      const geometry = (block.block ?? 'points') as GeometryKind;
+      const kind = guessDataKind({ name: `${block.data ?? ''} ${fileOf(siteData[block.data ?? '']) ?? ''}`, block: geometry, columns });
+      preset = LOOK_PRESETS.find((p) => p.block === geometry && p.fits.includes(kind)) ?? LOOK_PRESETS.find((p) => p.block === geometry);
+    }
+    if (!preset || (block.block && block.block !== preset.block)) {
+      unknown.push(name);
+      return raw;
+    }
+    used.push(preset.id);
+    const made = presetProps(preset, columns);
+    const id = block.id ?? 'look';
+    if (made.motion && !(layer.motion ?? []).some((m) => (m as { on?: string }).on === id)) {
+      layer = { ...layer, motion: [...(layer.motion ?? []), { id: `${id}-${made.motion.block}`, block: made.motion.block, on: id, props: made.motion.props } as never] };
+    }
+    return { ...rest, id, block: preset.block, props: { ...made.props, ...(block.props ?? {}) } } as never;
+  });
+  return { layer: { ...layer, look }, used, unknown };
+}
+
+/** The rows of the vector data a look draws, when the file can be read. */
+function rowsOf(dir: string, siteData: Record<string, unknown>, data: string | undefined): Record<string, unknown>[] | null {
+  const path = data ? fileOf(siteData[data]) : undefined;
+  if (!path || !/\.((geo)?json|csv)$/i.test(path) || !existsSync(join(dir, path))) return null;
+  const geo = readGeo(join(dir, path));
+  return geo ? geo.features.map((f) => (f.properties ?? {}) as Record<string, unknown>) : null;
+}

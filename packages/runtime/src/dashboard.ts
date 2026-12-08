@@ -1,6 +1,6 @@
 import { controlProblems, DashboardView, validateArtwork, LOOK_ATTRIBUTES, panelIsEmpty, panelLink, resolveProps, stylePanel, themeVariables, validateLayerPanels, validatePage, validatePanel } from '@mrstudio/dashboard';
 import type { PanelInput, PanelOverflow, WidgetDefinition, WidgetHandle } from '@mrstudio/dashboard';
-import type { Connection, LayerManifest, PanelContext, PanelControls, PanelLayer, PanelSpec, StageLayout } from '@mrstudio/sdk';
+import type { Connection, LayerManifest, PanelContext, PanelControls, PanelLayer, PanelSpec, PanelTable, StageLayout } from '@mrstudio/sdk';
 
 import { say, t } from './i18n.ts';
 import { baseContext, isAtRest, paramSender } from './layer-manager.ts';
@@ -57,13 +57,14 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
     // Pages that follow the table (#677), and the page a guide pinned.
     const pages = tv.pages;
     for (const page of pages) {
-      const problem = page.follows && followProblem(page.follows, store.state.layers);
+      const problem = page.follows && followProblem(page.follows, store.states());
       if (problem) console.warn(`[site page ${page.id}] ${problem}`);
     }
     const chooser = new PageChooser();
-    const follow = () => view.focus(chooser.choose(pages, store.state.layers, store.state.session?.page));
+    const follow = () => view.focus(chooser.choose(pages, store.states(), store.state.session?.page));
     follow();
     store.onLayer(follow);
+    store.onGroup(follow);
     store.onScene(follow);
     connection.on('session.changed', follow);
   } else {
@@ -98,13 +99,13 @@ export function mountDashboard(root: HTMLElement, store: Store, connection: Conn
     view.setArtwork([], tv.artwork);
   }
 
-  // "Turn a layer on" only while none is open: an open layer without panels (a custom layer, #342)
+  // "Turn a layer on" only while none is open: an open layer without panels (a layer drawn by blocks, #342)
   // leaves the canvas quiet instead of asking for a layer.
   const anyOpen = () =>
     store.state.scene.some((id) => {
       const state = store.state.layers[id];
       const manifest = state && store.manifest(state.layer);
-      return Boolean(state?.active && !state.parent && manifest && manifest.category !== 'ambient' && manifest.category !== 'base' && !isAtRest(manifest, state));
+      return Boolean(state?.active && manifest && !isAtRest(manifest, state));
     });
   const empty = () => view.setEmpty(anyOpen() ? '' : t('Turn a layer on to see it here'));
   empty();
@@ -206,7 +207,7 @@ function mountMapStage(el: HTMLElement, store: Store, connection: Connection, id
     panel.append(inner);
     into.append(panel);
     try {
-      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(spec, input.layer), say: input.say }) });
+      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, drawPanel: input.drawPanel, controls: input.controls, layer: input.layer, table: input.table, source: () => input.source(), link: panelLink(spec, input.layer), say: input.say }) });
     } catch (error) {
       console.error(`[${input.key}] stage panel failed to mount`, error);
       panel.remove();
@@ -265,6 +266,7 @@ export function panelInput(store: Store, connection: Connection, layer: string |
   return {
     controls: layer === undefined ? undefined : panelControls(store, connection, id, touch),
     layer: layer === undefined ? undefined : panelLayer(store, connection, id, touch),
+    table: panelTable(store, connection, touch),
     key,
     spec,
     page,
@@ -281,10 +283,9 @@ export function panelInput(store: Store, connection: Connection, layer: string |
       // The entity picked now, on the table or a linked panel (#676): `pick.id` in bindings.
       pick: state()?.selection ?? null,
     }),
-    // A panel that reads a layer is only up while that layer is on. A slideshow made of layers
-    // has nothing of its own to show: the controller's step strip speaks for it (#43).
-    active: () => layer === undefined || (state()?.active === true && !(state()?.step && store.manifest(state()!.layer)?.sequence)),
-    custom: (el) => {
+    // A panel that reads a layer is only up while that layer is on.
+    active: () => layer === undefined || state()?.active === true,
+    drawPanel: (el) => {
       const module = state() ? layerModule(state()!.layer) : undefined;
       if (!module?.panel) return;
       const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, id)), {
@@ -296,6 +297,18 @@ export function panelInput(store: Store, connection: Connection, layer: string |
     onRemove: () => {
       for (const cleanup of cleanups) cleanup();
       cleanups = [];
+    },
+  };
+}
+
+/** The table's layers and groups as a widget reaches them (#1087): Layer buttons open one. */
+function panelTable(store: Store, connection: Connection, touch: boolean): PanelTable {
+  return {
+    touch,
+    isOpen: (id) => (store.isGroup(id) ? store.item(id)?.active === true : store.state.layers[id]?.active === true),
+    name: (id) => store.item(id)?.button?.name ?? store.state.library?.groups?.[id]?.card?.name ?? undefined,
+    open: (id, active) => {
+      if (touch) void store.activate(connection, id, active).catch((error: Error) => console.warn(`[${id}] ${error.message}`));
     },
   };
 }

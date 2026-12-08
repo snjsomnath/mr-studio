@@ -50,9 +50,9 @@ fn scratch_site(name: &str) -> PathBuf {
     dir
 }
 
-fn saved_layers(site: &std::path::Path) -> Vec<Value> {
-    let manifest: Value = serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap();
-    manifest["layers"].as_array().unwrap().clone()
+/// site.json as it is on disk.
+fn saved(site: &std::path::Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap()
 }
 
 async fn start(site_dir: PathBuf, options: SessionOptions) -> RunningHost {
@@ -160,27 +160,15 @@ async fn welcome_carries_site_state_and_manifests() {
     assert_eq!(sunlight["active"], false);
     assert_eq!(sunlight["params"]["hour"], 15.0);
     assert_eq!(sunlight["params"]["mode"], "instant");
-    // The scene is site.json's list, bottom first, and the base map is on.
+    // The scene, bottom first: Base, then At rest, then the controller's list in rail order.
     let scene: Vec<&str> = state["scene"].as_array().unwrap().iter().map(|id| id.as_str().unwrap()).collect();
     assert_eq!(
         scene,
-        [
-            "basemap",
-            "sunlight",
-            "building-lights",
-            "cars",
-            "transit",
-            "trees",
-            "slideshow",
-            "sketch",
-            "coolpaths",
-            "isovist",
-            "mobility",
-            "wind"
-        ]
+        ["basemap", "building-lights", "cars", "transit", "trees", "sketch", "wind", "mobility", "isovist", "coolpaths", "sunlight"]
     );
+    assert_eq!(state["groups"]["slideshow"]["kind"], "slideshow", "a slideshow is a group, not a layer it draws");
     assert_eq!(state["layers"]["basemap"]["active"], true);
-    assert_eq!(state["site"]["data"]["roads"], "data/roads.geojson");
+    assert_eq!(state["site"]["data"]["streets"], "data/streets.geojson");
     assert_eq!(state["site"]["data"]["buildings"], "data/buildings.geojson");
     // The manifests are the whole catalogue, each with a palette category.
     let manifests = tv.welcome["manifests"].as_array().unwrap();
@@ -585,225 +573,205 @@ async fn the_scene_is_composed_and_saved() {
     let mut table = Surface::join(&host, "table", None).await.unwrap();
     let order = |event: &Value| event["scene"].as_array().unwrap().iter().map(|id| id.as_str().unwrap().to_string()).collect::<Vec<_>>();
 
-    // A second copy of a layer gets its own id and its own state, and lands on top.
-    let added = composer.request("scene.add", json!({ "use": "cars", "params": { "density": 30 } })).await.unwrap();
+    // A second copy of a layer gets its own id and its own settings; in At rest it plays at once.
+    let layer = json!({ "package": "cars", "settings": { "density": 30 } });
+    let added = composer.request("layer.create", json!({ "layer": layer, "at": { "in": "at_rest" } })).await.unwrap();
     assert_eq!(added["id"], "cars-2");
     let event = table.event("state.scene").await;
-    assert_eq!(order(&event).last().unwrap(), "cars-2");
+    assert!(order(&event).contains(&"cars-2".to_string()));
     assert_eq!(event["layers"]["cars-2"]["layer"], "cars");
-    assert_eq!(event["layers"]["cars-2"]["active"], true);
+    assert_eq!(event["layers"]["cars-2"]["rest"], "at_rest");
     assert_eq!(event["layers"]["cars-2"]["params"]["density"], 30.0);
     assert_eq!(event["layers"]["cars"]["params"]["density"], 10.0);
-    let saved = saved_layers(&site);
-    assert_eq!(saved.last().unwrap(), &json!({ "use": "cars", "id": "cars-2", "active": true, "params": { "density": 30.0 } }));
+    assert_eq!(saved(&site)["layers"]["cars-2"], json!({ "package": "cars", "settings": { "density": 30 } }));
 
-    // Each copy is addressed by its id.
+    // Each copy is addressed by its id; layer.set changes the session only.
     composer.request("layer.set", json!({ "layer": "cars-2", "params": { "speed": 80 } })).await.unwrap();
     let event = table.event("state.layer").await;
     assert_eq!((event["layer"].as_str().unwrap(), &event["state"]["params"]["speed"]), ("cars-2", &json!(80.0)));
+    assert!(saved(&site)["layers"]["cars-2"]["settings"].get("speed").is_none(), "layer.set is not written to site.json");
 
-    // Moving changes the draw order, in the session and in the file.
-    composer.request("scene.move", json!({ "layer": "cars-2", "index": 0 })).await.unwrap();
-    assert_eq!(order(&table.event("state.scene").await)[..2], ["cars-2", "basemap"]);
-    assert_eq!(saved_layers(&site)[0]["id"], "cars-2");
-    composer.request("scene.move", json!({ "layer": "basemap", "index": 99 })).await.unwrap();
-    assert_eq!(order(&table.event("state.scene").await).last().unwrap(), "basemap");
+    // layer.update saves settings, merged; null takes one out.
+    composer.request("layer.update", json!({ "layer": "trees", "patch": { "settings": { "size": 3 } } })).await.unwrap();
+    let event = table.event("state.scene").await;
+    assert_eq!(event["layers"]["trees"]["params"]["size"], 3.0);
+    assert_eq!(saved(&site)["layers"]["trees"], json!({ "package": "trees", "settings": { "size": 3 } }));
 
-    // scene.set saves settings; layer.set changes the session only.
-    composer.request("scene.set", json!({ "layer": "trees", "params": { "size": 9 }, "active": false })).await.unwrap();
-    let event = table.event("state.layer").await;
-    assert_eq!((&event["state"]["params"]["size"], &event["state"]["active"]), (&json!(3.0), &json!(false)));
-    let trees = saved_layers(&site).into_iter().find(|l| l["use"] == "trees").unwrap();
-    assert_eq!(trees, json!({ "use": "trees", "id": "trees", "active": false, "params": { "size": 3.0 } }));
-    let live_only = saved_layers(&site).into_iter().find(|l| l["id"] == "cars-2").unwrap();
-    assert_eq!(live_only["params"], json!({ "density": 30.0 }), "layer.set is not written to site.json");
+    // A layer's card: its name, description and icon. Null clears a field.
+    let card = json!({ "name": "Shade", "description": "Where the trees are", "icon": "tree" });
+    composer.request("layer.update", json!({ "layer": "wind", "patch": { "card": card } })).await.unwrap();
+    let event = table.event("state.scene").await;
+    assert_eq!(event["layers"]["wind"]["button"]["name"], "Shade");
+    assert_eq!(saved(&site)["layers"]["wind"]["card"], card);
+    composer.request("layer.update", json!({ "layer": "wind", "patch": { "card": { "description": null, "icon": null } } })).await.unwrap();
+    assert_eq!(saved(&site)["layers"]["wind"]["card"], json!({ "name": "Shade" }));
+    for bad in [json!({ "name": "x".repeat(81) }), json!({ "icon": "Tree!" }), json!({ "colour": "red" }), json!("Shade")] {
+        let refused = composer.request("layer.update", json!({ "layer": "wind", "patch": { "card": bad } })).await;
+        assert!(refused.is_err(), "{bad} should be refused");
+    }
+    // Where it sits on the controller is its place in the list: a label puts it on a rail.
+    composer.request("place.set", json!({ "at": { "in": "top", "index": 0 }, "patch": { "labels": ["Weather"] } })).await.unwrap();
+    composer.request("label.update", json!({ "name": "Weather", "side": "right" })).await.unwrap();
+    let event = host.state.hub.welcome(0)["state"].clone();
+    assert_eq!(event["layers"]["wind"]["button"]["side"], "right");
+    assert_eq!(event["layers"]["wind"]["button"]["group"], "Weather");
+    assert_eq!(saved(&site)["labels"], json!([{ "name": "Weather", "side": "right" }]));
+    // Kept off the controller (#58), and back.
+    composer.request("place.set", json!({ "at": { "in": "top", "index": 0 }, "patch": { "hidden": true } })).await.unwrap();
+    assert_eq!(saved(&site)["top"][0]["hidden"], true);
+    assert!(composer.request("place.set", json!({ "at": { "in": "top", "index": 0 }, "patch": { "hidden": "yes" } })).await.is_err());
+    // Controls can be left off the controller and phones, and must name real controls.
+    composer.request("layer.update", json!({ "layer": "trees", "patch": { "hide_controls": ["opacity"] } })).await.unwrap();
+    assert_eq!(saved(&site)["layers"]["trees"]["hide_controls"], json!(["opacity"]));
 
-    // A layer's button on the controller: its own name, description, icon and side. Null clears a field.
-    let button = json!({ "name": " Shade ", "description": "Where the trees are", "icon": "tree", "side": "right" });
-    composer.request("scene.set", json!({ "layer": "trees", "button": button })).await.unwrap();
-    let shown = json!({ "name": "Shade", "description": "Where the trees are", "icon": "tree", "side": "right" });
-    assert_eq!(table.event("state.layer").await["state"]["button"], shown);
-    assert_eq!(saved_layers(&site).into_iter().find(|l| l["use"] == "trees").unwrap()["button"], shown);
+    // Several picked, one change (the Format pane with several layers): every one of them, one request.
     composer
-        .request("scene.set", json!({ "layer": "trees", "button": { "description": null, "icon": null, "side": null } }))
+        .request("layer.update", json!({ "layers": ["wind", "trees"], "patch": { "card": { "credit": "Lantmäteriet" } } }))
         .await
         .unwrap();
-    assert_eq!(table.event("state.layer").await["state"]["button"], json!({ "name": "Shade" }));
-    for bad in [
-        json!({ "side": "top" }),
-        json!({ "name": "x".repeat(41) }),
-        json!({ "icon": "Tree!" }),
-        json!({ "colour": "red" }),
-        json!("Shade"),
-    ] {
-        assert!(composer.request("scene.set", json!({ "layer": "trees", "button": bad })).await.is_err(), "{bad} should be refused");
-    }
-    composer.request("scene.set", json!({ "layer": "trees", "button": { "name": null } })).await.unwrap();
-    table.event("state.layer").await;
-    // Controls can be left off the controller and phones. The list is replaced whole, and must name real controls.
-    let control = "opacity";
-    composer.request("scene.set", json!({ "layer": "trees", "hide": [control, control] })).await.unwrap();
-    assert_eq!(table.event("state.layer").await["state"]["hide"], json!([control]));
-    assert_eq!(saved_layers(&site).into_iter().find(|l| l["use"] == "trees").unwrap()["hide"], json!([control]));
-    assert!(composer.request("scene.set", json!({ "layer": "trees", "hide": ["no-such-control"] })).await.is_err());
-    assert!(composer.request("scene.set", json!({ "layer": "trees", "hide": "all" })).await.is_err());
-    composer.request("scene.set", json!({ "layer": "trees", "hide": [] })).await.unwrap();
-    assert!(table.event("state.layer").await["state"].get("hide").is_none());
-    assert!(
-        saved_layers(&site).into_iter().find(|l| l["use"] == "trees").unwrap().get("button").is_none(),
-        "an empty button is not written"
-    );
+    assert_eq!(saved(&site)["layers"]["wind"]["card"]["credit"], "Lantmäteriet");
+    assert_eq!(saved(&site)["layers"]["trees"]["card"]["credit"], "Lantmäteriet");
+    assert!(composer.request("layer.update", json!({ "layers": [], "patch": {} })).await.is_err(), "names no layer");
+    assert!(composer
+        .request("layer.update", json!({ "layers": ["wind", "ghost"], "patch": { "card": { "credit": "x" } } }))
+        .await
+        .is_err());
+    assert_eq!(saved(&site)["layers"]["wind"]["card"]["credit"], "Lantmäteriet", "all or nothing");
+
+    // A rail picked by its heading in the tree: the new layer goes at the end of that rail.
+    let made =
+        composer.request("layer.create", json!({ "layer": { "package": "cars" }, "at": { "in": "top" }, "side": "right" })).await.unwrap();
+    let id = made["id"].as_str().unwrap().to_string();
+    let top = saved(&site)["top"].as_array().unwrap().clone();
+    assert_eq!(top.last().unwrap(), &json!({ "ref": id, "side": "right" }));
+    composer.request("layer.remove", json!({ "layer": id })).await.unwrap();
 
     // Removing takes the layer out of the session and the file.
-    composer.request("scene.remove", json!({ "layer": "cars-2" })).await.unwrap();
-    let event = table.event("state.scene").await;
-    assert!(event["layers"].get("cars-2").is_none() && !order(&event).contains(&"cars-2".to_string()));
-    assert!(saved_layers(&site).iter().all(|l| l["id"] != "cars-2"));
+    composer.request("layer.remove", json!({ "layer": "cars-2" })).await.unwrap();
+    let event = host.state.hub.welcome(0)["state"].clone();
+    assert!(event["layers"].get("cars-2").is_none());
+    assert!(!order(&event).contains(&"cars-2".to_string()));
+    assert!(saved(&site)["layers"].get("cars-2").is_none());
     assert!(composer.request("layer.set", json!({ "layer": "cars-2", "params": {} })).await.is_err());
 
     // Bad requests are refused and change nothing.
-    let before = saved_layers(&site);
-    assert!(composer.request("scene.add", json!({ "use": "ghost" })).await.is_err());
-    assert!(composer.request("scene.add", json!({ "use": "cars", "id": "trees" })).await.is_err());
-    assert!(composer.request("scene.add", json!({ "use": "cars", "id": "Not OK" })).await.is_err());
-    assert!(composer.request("scene.add", json!({ "use": "cars", "params": { "nope": 1 } })).await.is_err());
-    assert!(composer.request("scene.move", json!({ "layer": "ghost", "index": 0 })).await.is_err());
-    assert!(composer.request("scene.remove", json!({ "layer": "ghost" })).await.is_err());
-    // The table and phones cannot edit the scene.
-    assert!(table.request("scene.remove", json!({ "layer": "trees" })).await.is_err());
+    let before = saved(&site);
+    assert!(composer.request("layer.create", json!({ "layer": { "package": "ghost" }, "at": { "in": "top" } })).await.is_err());
+    assert!(composer.request("layer.create", json!({ "id": "trees", "layer": { "package": "cars" } })).await.is_err());
+    assert!(composer.request("layer.create", json!({ "id": "Not OK", "layer": { "package": "cars" } })).await.is_err());
+    assert!(composer.request("layer.remove", json!({ "layer": "ghost" })).await.is_err());
+    // The table and phones cannot edit the table.
+    assert!(table.request("layer.remove", json!({ "layer": "trees" })).await.is_err());
     let code = host.state.hub.session().code.clone();
     let mut phone = Surface::join(&host, "phone", Some(&code)).await.unwrap();
-    assert!(phone.request("scene.add", json!({ "use": "cars" })).await.is_err());
-    assert_eq!(saved_layers(&site), before);
+    assert!(phone.request("layer.create", json!({ "layer": { "package": "cars" } })).await.is_err());
+    assert_eq!(saved(&site), before);
     host.shutdown().await;
 
-    // The saved scene is what the next session starts with, and the rest of site.json is untouched.
+    // What was saved is what the next session starts with, and the rest of site.json is untouched.
     let host = host_for(site.clone()).await;
     let tv = Surface::join(&host, "tv", None).await.unwrap();
     let state = &tv.welcome["state"];
-    assert_eq!(state["scene"].as_array().unwrap().last().unwrap(), "basemap");
+    assert_eq!(state["scene"].as_array().unwrap().first().unwrap(), "basemap", "Base is always under");
     assert_eq!(state["layers"]["trees"]["params"]["size"], 3.0);
-    assert_eq!(state["layers"]["trees"]["active"], false);
     assert_eq!(state["site"]["grid"]["width"], 1000);
     host.shutdown().await;
     let original: Value = serde_json::from_str(&std::fs::read_to_string(repo().join("sites/sample/site.json")).unwrap()).unwrap();
     let mut rewritten: Value = serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap();
-    rewritten["layers"] = original["layers"].clone();
+    for key in mrs_site::SCENE_KEYS {
+        match original.get(key) {
+            Some(value) => rewritten[key] = value.clone(),
+            None => drop(rewritten.as_object_mut().unwrap().remove(key)),
+        }
+    }
     assert_eq!(rewritten, original);
     let _ = std::fs::remove_dir_all(&site);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn layers_hold_items_and_sequences_show_layers() {
-    let site = scratch_site("items");
+async fn groups_show_their_members_and_a_layer_is_one_layer_wherever_it_is_used() {
+    let site = scratch_site("groups");
     let host = host_for(site.clone()).await;
     let mut editor = Surface::join(&host, "dev", None).await.unwrap();
     let mut table = Surface::join(&host, "table", None).await.unwrap();
-    let saved = |id: &str| saved_layers(&site).into_iter().find(|l| l["id"] == id).unwrap();
+    let state = || host.state.hub.welcome(0)["state"].clone();
 
-    // Public transport inside the sun study: an item, drawn right on top of its layer, off while it is closed.
-    let added = editor.request("scene.add", json!({ "use": "transit", "parent": "sunlight" })).await.unwrap();
-    assert_eq!(added["id"], "transit-2", "the map at rest keeps its own 'transit'");
-    let event = table.event("state.scene").await;
-    let scene: Vec<&str> = event["scene"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
-    let at = scene.iter().position(|id| *id == "sunlight").unwrap();
-    assert_eq!(scene[at + 1], "transit-2");
-    assert_eq!(event["layers"]["transit-2"]["parent"], "sunlight");
-    assert_eq!(event["layers"]["transit-2"]["active"], false, "the sun study is closed");
-    assert_eq!(saved("sunlight")["items"], json!([{ "use": "transit", "id": "transit-2" }]));
-    assert!(saved_layers(&site).iter().all(|l| l["id"] != "transit-2"), "an item is not a layer of the scene");
-
-    // Opening the layer brings its items; an item cannot open on its own; closing takes them away.
-    assert!(editor.request("layer.activate", json!({ "layer": "transit-2", "active": true })).await.is_err());
-    editor.request("layer.activate", json!({ "layer": "sunlight", "active": true })).await.unwrap();
-    assert_eq!(table.event("state.layer").await["layer"], "sunlight");
-    let item = table.event("state.layer").await;
-    assert_eq!((item["layer"].as_str().unwrap(), &item["state"]["active"]), ("transit-2", &json!(true)));
-    editor.request("layer.activate", json!({ "layer": "transit-2", "active": false })).await.unwrap();
-    assert_eq!(table.event("state.layer").await["state"]["active"], false);
-    editor.request("layer.activate", json!({ "layer": "sunlight", "active": false })).await.unwrap();
-    table.event("state.layer").await;
-    // An item set not to come on stays off when its layer opens.
-    editor.request("scene.set", json!({ "layer": "transit-2", "active": false })).await.unwrap();
-    assert_eq!(saved("sunlight")["items"][0]["active"], false);
-    editor.request("layer.activate", json!({ "layer": "sunlight", "active": true })).await.unwrap();
-    table.event("state.layer").await;
-    assert!(host.state.hub.welcome(0)["state"]["layers"]["transit-2"]["active"] == false);
-    // Items have no buttons and hold no items.
-    assert!(editor.request("scene.set", json!({ "layer": "transit-2", "button": { "name": "Buses" } })).await.is_err());
-    assert!(editor.request("scene.add", json!({ "use": "trees", "parent": "transit-2" })).await.is_err());
-    assert!(editor.request("scene.add", json!({ "use": "trees", "parent": "ghost" })).await.is_err());
-
-    // Moving: a layer of the scene into another as an item, and back out.
-    editor.request("scene.move", json!({ "layer": "cars", "parent": "sunlight", "index": 0 })).await.unwrap();
+    // A layer set: the sun study with public transport under it live, where the sun study was.
+    let made = editor.request("group.make", json!({ "kind": "set", "members": ["sunlight", "transit"] })).await.unwrap();
+    assert_eq!(made["id"], "sunlight-set");
+    let file = saved(&site);
+    assert_eq!(file["groups"]["sunlight-set"]["members"], json!([{ "ref": "sunlight" }, { "ref": "transit" }]));
+    assert!(file["top"].as_array().unwrap().iter().any(|t| t["ref"] == "sunlight-set"));
+    assert!(file["at_rest"].as_array().unwrap().iter().all(|m| m["ref"] != "transit"), "it moved out of At rest");
     table.event("state.scene").await;
+
+    // Opening the set opens its members; the table follows the group.
+    assert!(editor.request("layer.activate", json!({ "layer": "transit", "active": true })).await.is_ok(), "a member opens alone too");
+    editor.request("layer.activate", json!({ "layer": "transit", "active": false })).await.unwrap();
+    editor.request("group.activate", json!({ "group": "sunlight-set", "active": true })).await.unwrap();
+    let s = state();
+    assert_eq!(s["groups"]["sunlight-set"]["active"], true);
     assert_eq!(
-        saved("sunlight")["items"].as_array().unwrap().iter().map(|i| i["id"].clone()).collect::<Vec<_>>(),
-        [json!("cars"), json!("transit-2")]
+        (s["layers"]["sunlight"]["by"].as_str(), s["layers"]["transit"]["by"].as_str()),
+        (Some("sunlight-set"), Some("sunlight-set"))
     );
-    editor.request("scene.move", json!({ "layer": "cars", "parent": null, "index": 0 })).await.unwrap();
-    table.event("state.scene").await;
-    assert_eq!(saved_layers(&site)[0]["id"], "cars");
-    // A layer moves with its items.
-    editor.request("scene.move", json!({ "layer": "sunlight", "index": 0 })).await.unwrap();
-    let event = table.event("state.scene").await;
-    assert_eq!(event["scene"].as_array().unwrap()[0..2], [json!("sunlight"), json!("transit-2")]);
-    assert!(editor.request("scene.move", json!({ "layer": "sunlight", "parent": "trees", "index": 0 })).await.is_err(), "it has items");
+    editor.request("group.activate", json!({ "group": "sunlight-set", "active": false })).await.unwrap();
+    assert_eq!(state()["layers"]["transit"]["active"], false);
 
-    // A sequence: the slideshow shows the sun study, then the trees at another size.
-    let steps = json!({ "mode": "manual", "loop": true, "sequence": [
-        { "layer": "sunlight", "params": { "hour": 9 }, "title": "Morning", "transition": "fade" },
-        { "layer": "trees", "params": { "size": 2 }, "duration_s": 8 }
-    ] });
-    editor.request("scene.set", json!({ "layer": "slideshow", "steps": steps })).await.unwrap();
-    let event = table.event("state.layer").await;
-    assert_eq!(event["state"]["steps"]["sequence"][0]["params"]["hour"], 9.0);
-    assert_eq!(saved("slideshow")["steps"]["sequence"][1], json!({ "layer": "trees", "params": { "size": 2.0 }, "duration_s": 8.0 }));
+    // Alt-drag trees into the set: one layer in two places, drawn once.
+    editor
+        .request("group.move", json!({ "ref": "trees", "from": { "in": "at_rest" }, "to": { "in": "sunlight-set" }, "reuse": true }))
+        .await
+        .unwrap();
+    let s = state();
+    assert_eq!(s["scene"].as_array().unwrap().iter().filter(|x| *x == "trees").count(), 1);
+    // Make separate: the set's trees become their own layer, changed apart from the original.
+    let copy = editor.request("group.separate", json!({ "ref": "trees", "at": { "in": "sunlight-set" } })).await.unwrap();
+    assert_eq!(copy["id"], "trees-2");
+    editor.request("layer.update", json!({ "layer": "trees-2", "patch": { "settings": { "size": 2 } } })).await.unwrap();
+    assert!(saved(&site)["layers"]["trees"].get("settings").is_none());
+
+    // Change to a slideshow: the same members are its slides; Next walks them.
+    editor.request("group.convert", json!({ "group": "sunlight-set", "kind": "slideshow" })).await.unwrap();
+    editor
+        .request(
+            "place.set",
+            json!({ "at": { "in": "sunlight-set", "index": 0 }, "patch": { "time": { "hour": 9 }, "transition": "fade" } }),
+        )
+        .await
+        .unwrap();
+    editor.request("group.activate", json!({ "group": "sunlight-set", "active": true })).await.unwrap();
+    let s = state();
+    assert_eq!(s["layers"]["sunlight"]["params"]["hour"], 9.0);
+    assert_eq!(s["layers"]["transit"]["active"], false, "one slide at a time");
+    editor.request("group.step", json!({ "group": "sunlight-set", "to": "next" })).await.unwrap();
+    let s = state();
+    assert_eq!((s["layers"]["sunlight"]["active"].clone(), s["layers"]["transit"]["active"].clone()), (json!(false), json!(true)));
     for bad in [
-        json!({ "sequence": [{ "layer": "ghost" }] }),
-        json!({ "sequence": [{ "layer": "slideshow" }] }),
-        json!({ "sequence": [{ "layer": "sunlight", "params": { "hour": "noon" } }] }),
-        json!({ "mode": "sometimes" }),
+        json!({ "at": { "in": "sunlight-set", "index": 0 }, "patch": { "time": { "hour": 30 } } }),
+        json!({ "at": { "in": "sunlight-set", "index": 0 }, "patch": { "volume": 2 } }),
+        json!({ "at": { "in": "sunlight-set", "index": 9 }, "patch": { "on": false } }),
     ] {
-        assert!(editor.request("scene.set", json!({ "layer": "slideshow", "steps": bad })).await.is_err(), "{bad} should be refused");
+        assert!(editor.request("place.set", bad.clone()).await.is_err(), "{bad} should be refused");
     }
-    assert!(
-        editor.request("scene.set", json!({ "layer": "trees", "steps": { "sequence": [{ "layer": "sunlight" }] } })).await.is_err(),
-        "only a sequence layer shows other layers"
-    );
-    editor.request("scene.set", json!({ "layer": "trees", "steps": { "reveal": "then-next" } })).await.unwrap();
-    table.event("state.layer").await;
-    // Removing a layer drops the steps that showed it.
-    let removed = editor.request("scene.remove", json!({ "layer": "sunlight" })).await.unwrap();
-    assert_eq!(removed["dropped_steps"], 1);
-    let event = table.event("state.scene").await;
-    assert!(event["layers"].get("transit-2").is_none(), "its items go with it");
-    assert_eq!(saved("slideshow")["steps"]["sequence"].as_array().unwrap().len(), 1);
+    // A group cannot go inside itself, and a set holds layers only.
+    assert!(editor
+        .request("group.move", json!({ "ref": "sunlight-set", "from": { "in": "top" }, "to": { "in": "sunlight-set" } }))
+        .await
+        .is_err());
 
-    // Groups and order for the controller's rails.
-    editor.request("scene.set", json!({ "layer": "trees", "button": { "group": "Nature", "order": 2 } })).await.unwrap();
-    assert_eq!(table.event("state.layer").await["state"]["button"], json!({ "group": "Nature", "order": 2.0 }));
-    assert!(editor.request("scene.set", json!({ "layer": "trees", "button": { "order": "first" } })).await.is_err());
-    // A button kept off the controller (#58), and back.
-    editor.request("scene.set", json!({ "layer": "trees", "button": { "hidden": true } })).await.unwrap();
-    assert_eq!(table.event("state.layer").await["state"]["button"]["hidden"], true);
-    assert_eq!(saved("trees")["button"]["hidden"], true);
-    editor.request("scene.set", json!({ "layer": "trees", "button": { "hidden": null } })).await.unwrap();
-    assert!(table.event("state.layer").await["state"]["button"].get("hidden").is_none());
-    assert!(editor.request("scene.set", json!({ "layer": "trees", "button": { "hidden": "yes" } })).await.is_err());
-    // Dragging buttons between the rails is one change.
-    editor.request("scene.arrange", json!({ "rails": { "right": ["trees"] } })).await.unwrap();
-    let event = table.event("state.scene").await;
-    assert_eq!(event["layers"]["trees"]["button"]["side"], "right");
-    assert_eq!(event["layers"]["trees"]["button"]["order"], 1.0);
-    assert_eq!(saved("trees")["button"]["side"], "right");
-    assert!(editor.request("scene.arrange", json!({ "rails": { "middle": ["trees"] } })).await.is_err());
+    // Ungroup: the members take the group's place.
+    editor.request("group.ungroup", json!({ "group": "sunlight-set" })).await.unwrap();
+    let file = saved(&site);
+    assert!(file["groups"].get("sunlight-set").is_none());
+    let top: Vec<&str> = file["top"].as_array().unwrap().iter().map(|t| t["ref"].as_str().unwrap()).collect();
+    assert!(top.contains(&"sunlight") && top.contains(&"transit"), "{top:?}");
     host.shutdown().await;
 
     // What was saved starts the next session the same way.
     let host = host_for(site.clone()).await;
     let tv = Surface::join(&host, "tv", None).await.unwrap();
-    assert_eq!(tv.welcome["state"]["layers"]["slideshow"]["steps"]["mode"], "manual");
+    assert_eq!(tv.welcome["state"]["library"]["layers"]["trees-2"]["settings"]["size"], 2);
     host.shutdown().await;
     let _ = std::fs::remove_dir_all(&site);
 }
@@ -812,28 +780,23 @@ async fn layers_hold_items_and_sequences_show_layers() {
 async fn a_custom_layer_is_offered_and_used_like_any_layer() {
     let site = scratch_site("custom");
     let mut manifest: Value = serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap();
-    manifest["custom"] = json!({ "heat-walk": {
-        "name": "Heat walk", "icon": "route",
-        "data": [{ "id": "paths", "dataset": "walkways" }],
-        "look": [{ "id": "lines", "block": "lines", "data": "paths", "props": { "width": 3 } }],
+    // A layer drawn by blocks that nothing places yet: the editor offers it like a package.
+    manifest["layers"]["heat-walk"] = json!({
+        "card": { "name": "Heat walk", "icon": "route" },
+        "draws": ["walkways"],
+        "look": [{ "id": "lines", "block": "lines", "data": "walkways", "props": { "width": 3 } }],
         "controls": [{ "id": "width", "type": "range", "label": "Width", "min": 1, "max": 8, "step": 1, "default": 3, "bind": "look.lines.width" }]
-    } });
+    });
     std::fs::write(site.join("site.json"), manifest.to_string()).unwrap();
     let host = host_for(site.clone()).await;
     let mut editor = Surface::join(&host, "dev", None).await.unwrap();
     let offered = editor.welcome["manifests"].as_array().unwrap().iter().find(|m| m["id"] == "heat-walk").cloned().unwrap();
     assert_eq!((offered["name"].as_str(), offered["category"].as_str()), (Some("Heat walk"), Some("analysis")));
-    assert_eq!(offered["custom"]["look"][0]["block"], "lines");
-    let added = editor.request("scene.add", json!({ "use": "custom:heat-walk", "params": { "width": 5 } })).await.unwrap();
-    assert_eq!(added["id"], "heat-walk");
-    assert_eq!(
-        saved_layers(&site).last().unwrap(),
-        &json!({ "use": "custom:heat-walk", "id": "heat-walk", "active": true, "params": { "width": 5.0 } })
-    );
-    assert!(
-        editor.request("scene.add", json!({ "use": "custom:heat-walk", "params": { "width": 50 } })).await.is_ok(),
-        "clamped like any control"
-    );
+    assert_eq!(offered["recipe"]["look"][0]["block"], "lines");
+    editor.request("group.move", json!({ "ref": "heat-walk", "to": { "in": "top" } })).await.unwrap();
+    editor.request("layer.update", json!({ "layer": "heat-walk", "patch": { "settings": { "width": 5 } } })).await.unwrap();
+    assert_eq!(saved(&site)["layers"]["heat-walk"]["settings"], json!({ "width": 5 }));
+    assert_eq!(host.state.hub.welcome(0)["state"]["layers"]["heat-walk"]["params"]["width"], 5.0);
     host.shutdown().await;
     let _ = std::fs::remove_dir_all(&site);
 }
@@ -957,8 +920,14 @@ async fn a_new_table_takes_its_buildings_without_a_restart() {
     let mut dev = Surface::join(&host, "dev", None).await.unwrap();
     let mut table = Surface::join(&host, "table", None).await.unwrap();
     let twin_before = http_get(&host, "/api/model").await.len();
-    let refused = dev.request("scene.add", json!({ "use": "building-lights" })).await.unwrap_err();
-    assert!(refused.contains("no 'buildings' dataset"), "{refused}");
+    let refused =
+        dev.request("layer.create", json!({ "layer": { "package": "building-lights" }, "at": { "in": "top" } })).await.unwrap_err();
+    assert!(refused.contains("needs building footprints"), "{refused}");
+    // Sunlight is not ready: it needs building footprints with heights.
+    let analyses: Value = serde_json::from_slice(&http_get(&host, "/api/analyses").await).unwrap();
+    let sunlight = analyses["analyses"].as_array().unwrap().iter().find(|a| a["kind"] == "sunlight").unwrap().clone();
+    assert_eq!(sunlight["ready"], false);
+    assert_eq!(sunlight["unmet"][0]["words"], "Needs building footprints");
 
     // Two footprints in SWEREF99 TM, as a municipal export would have them, one with storeys only.
     let square = |e: f64, n: f64| json!([[[e, n], [e + 20.0, n], [e + 20.0, n + 20.0], [e, n + 20.0], [e, n]]]);
@@ -979,10 +948,19 @@ async fn a_new_table_takes_its_buildings_without_a_restart() {
     let (status, report) = http_post(&host, "/api/data/import?target=buildings", "buildings.geojson", &file).await;
     assert_eq!(status, 200, "{report}");
     assert_eq!(report["path"], "data/buildings.geojson");
+    assert!(report["reruns"].as_array().unwrap().iter().any(|r| r == "Sunlight"), "{report}");
     let changed = table.event("site.changed").await;
     assert_eq!(changed["site"]["data"]["buildings"], "data/buildings.geojson");
     assert!(http_get(&host, "/api/model").await.len() > twin_before, "the twin has the new buildings");
-    dev.request("scene.add", json!({ "use": "building-lights" })).await.unwrap();
+    dev.request("layer.create", json!({ "layer": { "package": "building-lights" }, "at": { "in": "top" } })).await.unwrap();
+    // An analysis layer makes computed data: the library the import just wrote stays (the Chalmers re-walk lost it).
+    dev.request("layer.create", json!({ "layer": { "package": "wind" }, "at": { "in": "top" } })).await.unwrap();
+    assert_eq!(saved(&dir)["data"]["buildings"]["path"], "data/buildings.geojson", "{}", saved(&dir)["data"]);
+    // Both footprints now have a height (storeys count three metres each): Sunlight is ready, Stormwater still needs terrain.
+    let analyses: Value = serde_json::from_slice(&http_get(&host, "/api/analyses").await).unwrap();
+    let ready = |kind: &str| analyses["analyses"].as_array().unwrap().iter().find(|a| a["kind"] == kind).unwrap()["ready"].clone();
+    assert_eq!(ready("sunlight"), true, "{analyses}");
+    assert_eq!(ready("stormwater"), false);
     let info: Value = serde_json::from_slice(&http_get(&host, "/api/info").await).unwrap();
     assert_eq!(info["site"]["data"]["buildings"], "data/buildings.geojson");
 
@@ -1098,13 +1076,13 @@ async fn buildings_come_from_openstreetmap_when_asked() {
     assert_eq!(asked.lock().unwrap().len(), 2, "the import brings in what the preview fetched, without asking again");
 
     // Everything at once (#310): one query for trees, streets and walkways, each kept for its import.
-    let (status, answer) = http_post(&host, "/api/data/osm?targets=trees,data:roads,walkways,trips", "", b"").await;
+    let (status, answer) = http_post(&host, "/api/data/osm?targets=trees,streets,walkways,trips", "", b"").await;
     assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.lock().unwrap().len(), 3, "one query for every dataset");
     let query = asked.lock().unwrap()[2].clone();
     assert!(query.contains("tree") && query.contains("highway"), "{query}");
     let datasets = answer["datasets"].as_array().unwrap();
-    assert_eq!(datasets.iter().map(|d| d["dataset"].as_str().unwrap()).collect::<Vec<_>>(), ["trees", "roads", "walkways", "trips"]);
+    assert_eq!(datasets.iter().map(|d| d["dataset"].as_str().unwrap()).collect::<Vec<_>>(), ["trees", "streets", "walkways", "trips"]);
     assert_eq!((datasets[0]["ok"].as_bool(), datasets[0]["count"].as_u64()), (Some(true), Some(1)));
     assert_eq!((datasets[1]["ok"].as_bool(), datasets[1]["count"].as_u64()), (Some(true), Some(1)));
     assert_eq!(datasets[2]["report"]["issues"][0]["code"], "osm.empty", "{answer}");
@@ -1112,7 +1090,7 @@ async fn buildings_come_from_openstreetmap_when_asked() {
     let (status, report) = http_post(&host, "/api/data/import?target=trees&source=osm", "", b"").await;
     assert_eq!(status, 200, "{report}");
     table.event("site.changed").await;
-    let (status, report) = http_post(&host, "/api/data/import?target=data:roads&source=osm", "", b"").await;
+    let (status, report) = http_post(&host, "/api/data/import?target=streets&source=osm", "", b"").await;
     assert_eq!(status, 200, "{report}");
     table.event("site.changed").await;
     assert_eq!(asked.lock().unwrap().len(), 3, "the imports bring in what the fetch got");
@@ -1204,7 +1182,7 @@ async fn the_ground_comes_from_free_elevation_when_asked() {
     assert!(report["issues"].as_array().unwrap().iter().any(|i| i["code"] == "source.elevation"), "{report}");
     table.event("site.changed").await;
     let site = mrs_site::Site::load(&dir).unwrap();
-    assert!(site.manifest.scene.terrain.as_ref().is_some_and(|t| t.path.ends_with(".tif")), "the ground is a GeoTIFF");
+    assert!(site.known_path(mrs_site::model::KnownKind::Terrain).is_some_and(|p| p.ends_with(".tif")), "the ground is a GeoTIFF");
     // Every tile was busy once and asked again.
     let asked = asked.lock().unwrap().clone();
     assert!(!asked.is_empty() && asked.len() % 2 == 0, "{asked:?}");
@@ -1368,10 +1346,10 @@ async fn every_change_to_site_json_is_one_history_and_each_can_be_undone() {
     assert_eq!(start["can_undo"], false);
 
     // 1. The editor adds a layer.
-    editor.request("scene.add", json!({ "use": "cars", "id": "more-cars" })).await.unwrap();
+    editor.request("layer.create", json!({ "id": "more-cars", "layer": { "package": "cars" }, "at": { "in": "at_rest" } })).await.unwrap();
     let changed = editor.event("history.changed").await;
     assert_eq!(changed["revision"]["by"], "editor");
-    assert_eq!(changed["revision"]["keys"], json!(["layers"]));
+    assert_eq!(changed["revision"]["keys"], json!(["at_rest", "layers"]));
     assert!(changed["revision"]["summary"].as_str().unwrap().starts_with("Added "));
 
     // 2. The MCP server writes the file and leaves a note saying who it is.
@@ -1390,11 +1368,12 @@ async fn every_change_to_site_json_is_one_history_and_each_can_be_undone() {
 
     // 3. A hand edit removes the layer the editor added.
     let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap();
-    doc["layers"].as_array_mut().unwrap().retain(|l| l["id"] != "more-cars");
+    doc["layers"].as_object_mut().unwrap().remove("more-cars");
+    doc["at_rest"].as_array_mut().unwrap().retain(|m| m["ref"] != "more-cars");
     std::fs::write(site.join("site.json"), serde_json::to_string_pretty(&doc).unwrap()).unwrap();
     let changed = editor.event("history.changed").await;
     assert_eq!(changed["revision"]["by"], "outside");
-    assert_eq!(changed["revision"]["summary"], "Changed outside MR Studio: the layers");
+    assert_eq!(changed["revision"]["summary"], "Changed outside MR Studio: At rest and the layers");
     assert!(!ids(&table.event("state.scene").await).contains(&"more-cars".to_string()), "the table follows the file");
 
     let list = editor.request("history.list", json!({})).await.unwrap();
@@ -1405,12 +1384,12 @@ async fn every_change_to_site_json_is_one_history_and_each_can_be_undone() {
     let after = editor.request("history.undo", json!({})).await.unwrap();
     assert_eq!(after["can_redo"], true);
     assert!(ids(&table.event("state.scene").await).contains(&"more-cars".to_string()));
-    assert!(saved_layers(&site).iter().any(|l| l["id"] == "more-cars"));
+    assert!(saved(&site)["layers"].get("more-cars").is_some());
     // Undo the MCP server's palette, then the editor's layer.
     editor.request("history.undo", json!({})).await.unwrap();
     assert!(table.event("palette.changed").await["palette"].is_null());
     editor.request("history.undo", json!({})).await.unwrap();
-    assert!(!saved_layers(&site).iter().any(|l| l["id"] == "more-cars"));
+    assert!(saved(&site)["layers"].get("more-cars").is_none());
     assert!(editor.request("history.undo", json!({})).await.is_err(), "nothing older");
     // The host's own writes are never seen again as outside edits.
     tokio::time::sleep(Duration::from_millis(1600)).await;
@@ -1604,7 +1583,7 @@ async fn undo_after_an_import_brings_the_earlier_data_back() {
     let mut editor = Surface::join(&host, "dev", None).await.unwrap();
     let buildings_path = |site: &std::path::Path| {
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap();
-        saved["scene"]["buildings"]["path"].as_str().unwrap().to_string()
+        saved["data"]["buildings"]["path"].as_str().unwrap().to_string()
     };
 
     let one = json!({ "type": "FeatureCollection", "features": [{ "type": "Feature", "properties": { "height": 9 }, "geometry": {

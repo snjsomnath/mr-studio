@@ -24,7 +24,7 @@ An expression is either a literal (a number, text, `true`, `false` or `null`) or
   { "widget": "stat", "props": { "value": { "expr": ["round", ["/", ["bind", "shared.kwh"], ["bind", "site.area"]], 1] }, "unit": "kWh/m²" } }
   ```
 
-- **Custom layer looks.** These two go in the look's `props`:
+- **Layer drawn by blocks looks.** These two go in the look's `props`:
   - `columns` adds worked-out columns to every feature. The look can then paint, size, label and filter by them like any other column. They are worked out in order, so a later column may use an earlier one.
   - `where` keeps only the features it holds for. It applies before the controller's "show only" filters.
 
@@ -44,7 +44,7 @@ Later blocks build on this: conditional style (#672), text templates (#671), dat
 - **Mistakes never break the table.** A faulty expression is reported, and it evaluates to `null`, so its panel or column shows nothing. Reports go to:
   - the panel's `binding` issues
   - `lookExpressionProblems`
-  - for custom layers, the MCP server's checks
+  - for layers drawn by blocks, the MCP server's checks
 
   Maths on something that is not a number gives `null`, and so does dividing by zero.
 - **It stays small.** An expression can nest at most 24 deep and hold at most 500 parts (`EXPRESSION_LIMITS`).

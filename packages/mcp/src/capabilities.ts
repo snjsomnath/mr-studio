@@ -8,6 +8,8 @@
 // constraints below. Planned items come from docs/ROADMAP.md and are never `available`.
 
 import type { Catalog, LayerEntry, RoadmapRow } from './core.ts';
+import { KNOWN, layerNeeds } from './analyses.ts';
+import { knownNeeds } from '../../sdk/src/types.ts';
 
 export type CapabilityKind = 'layer' | 'block' | 'kernel' | 'site' | 'constraint';
 
@@ -57,7 +59,6 @@ export interface Capability {
 
 /** Things MR Studio deliberately does not do, so a model never promises them (docs/experience-design.md, Constraints). */
 /** Kernels that compute on the site's buildings, so a layer using one needs buildings (#853). */
-const KERNELS_ON_BUILDINGS = ['sunlight', 'wind', 'stormwater'];
 
 const CONSTRAINTS: Omit<Capability, 'questions' | 'interactions' | 'requires' | 'uses' | 'pairs_with' | 'examples' | 'issues' | 'surfaces'>[] = [
   {
@@ -71,6 +72,11 @@ const CONSTRAINTS: Omit<Capability, 'questions' | 'interactions' | 'requires' | 
     limitations: ['Put explanations in step titles, descriptions and notes, or controller panels'], evidence: ['docs/experience-design.md'],
   },
   {
+    id: 'constraint:unwarped-output', kind: 'constraint', name: 'Anything on the projector that skips the calibration', status: 'unsupported',
+    summary: 'Everything the projected table shows passes through the projector calibration (#1042): layers draw only through ctx.map and ctx.model, which are draped on the model; ribbons and the glow are carried onto the table top. A page element of a layer\'s own (an HTML or SVG overlay) never shows on the projected table.',
+    limitations: ['Draw with ctx.map (addDrawing, addSprites, addStrokes, addCanvas, addShapes, addField) or ctx.model'], evidence: ['docs/contracts/output.md'],
+  },
+  {
     id: 'constraint:hand-tracking', kind: 'constraint', name: 'Hand or gesture tracking over the table', status: 'unsupported',
     summary: 'MR Studio 2.0 has no hand tracking. People act through the controller, their phones, and the mouse or pointer on the table.',
     limitations: ['Use phone tools or the table pointer instead'], evidence: ['docs/ARCHITECTURE.md'],
@@ -79,15 +85,17 @@ const CONSTRAINTS: Omit<Capability, 'questions' | 'interactions' | 'requires' | 
 
 /** Site features a designer reaches for, each proven by a key in the site.json structs. */
 const SITE_FEATURES: { id: string; path: string; name: string; summary: string; surfaces: Capability['surfaces']; interactions?: string[] }[] = [
-  { id: 'site:steps-notes', path: 'layers[].steps.sequence[]', name: 'Presenter notes', summary: 'Notes for each step of a sequence, shown on the guide\'s phone and in the editor, never on the table.', surfaces: { phone: "the guide's phone (/guide) shows the notes" } },
+  { id: 'site:steps-notes', path: 'groups', name: 'Presenter notes', summary: 'Notes for each slide of a slideshow (the card.notes of the layer or group it shows), shown on the guide\'s phone and in the editor, never on the table.', surfaces: { phone: "the guide's phone (/guide) shows the notes" } },
   { id: 'site:languages', path: 'branding', name: 'Languages for visitors', summary: 'Visitors switch the controller and phones between languages; the site\'s own words are translated in branding.translations.', surfaces: { controller: 'a language switch', phone: 'the same language' } },
   { id: 'site:ribbons', path: 'table.ribbons', name: 'Table ribbons', summary: 'At-a-glance strips in the blank margins of the projection, on any side of the model, filled by the open layer\'s ribbon panels (Sunlight, Stormwater…).', surfaces: { table: 'strips beside the model', controller: 'a Ribbon button picks whose ribbon shows when more than one open layer has one' } },
   { id: 'site:glow', path: 'table.glow', name: 'Ambient glow', summary: 'The blank margins of the projection glow softly in the model\'s own colours, like the lights behind some televisions. On or off, strength 0 to 1, colours along each edge or one dominant colour; a layer can turn it off or fix its colour with ctx.map.setGlow.', surfaces: { table: 'a soft glow around the model, under the ribbons' } },
   { id: 'site:branding', path: 'branding', name: 'Title, welcome line and logo', summary: 'The table\'s title and welcome line on the controller\'s home screen, and a logo from the table\'s pictures above the title and beside it on phones.', surfaces: { controller: 'title, welcome line and logo on the home screen', phone: 'the logo beside the title' } },
-  { id: 'site:two-layers', path: 'layers[].button', name: 'Two layers at once', summary: 'Visitors hold a second layer button until its ring closes (or Shift-click it) to lay it over the open one, such as Wind over Sunlight. At most two; a third replaces the older (#473).', surfaces: { table: 'both layers together', controller: "the newest layer's controls, with a chip to swap to the other" }, interactions: ['hold a second layer button to add it'] },
-  { id: 'site:items', path: 'layers[].items[]', name: 'Layers inside a layer', summary: 'A layer shown only while another is open, such as trams inside a sun study.', surfaces: { table: 'both together while the outer layer is open' } },
-  { id: 'site:buttons', path: 'layers[].button', name: 'Controller buttons and groups', summary: 'Each layer\'s button: name, icon, side and group (Simulations, Stories…).', surfaces: { controller: 'buttons down the left and right' } },
-  { id: 'site:custom-layers', path: 'custom', name: 'Custom layers (recipes)', summary: 'Layers made from data, look and motion blocks without code, saved in the site.', surfaces: { table: 'the recipe\'s looks and motions; tap-info makes features pickable, filter controls show only matching ones', controller: 'its legend, bound controls, a palette theme, and a map of its places where visitors pick a feature to read its facts (the palette theme also colours the TV)' } },
+  { id: 'site:two-layers', path: 'top', name: 'Two layers at once', summary: 'Visitors hold a second layer button until its ring closes (or Shift-click it) to lay it over the open one, such as Wind over Sunlight. At most two; a third replaces the older (#473).', surfaces: { table: 'both layers together', controller: "the newest layer's controls, with a chip to swap to the other" }, interactions: ['hold a second layer button to add it'] },
+  { id: 'site:slideshow', path: 'groups', name: 'Slideshows', summary: 'A slideshow group: layers, sets or reveals shown one at a time with Next, on tap or a timer, with cut, fade or dip transitions. A layer\'s own steps (masterplan phases) play before Next moves on, and a slide can set the table time as it comes in.', surfaces: { table: 'one member at a time', controller: 'the slideshow\'s button, then each slide\'s title, caption and Next', phone: 'the guide\'s phone follows the slide that is showing' } },
+  { id: 'site:sound', path: 'layers', name: 'Layer sound and the table mix', summary: 'One sound per layer (a file loop, louder with its values such as wind speed), a place volume, At rest sounds that duck while something is open, and the table\'s mix: master volume, the opening\'s music, quiet when idle.', surfaces: { table: 'the table\'s speakers', controller: 'the sound switch mutes the table' } },
+  { id: 'site:sets', path: 'groups', name: 'Sets: layers under a layer', summary: 'A set: a main layer with others shown under it live while it is open, such as trees under the wind or trams in a sun study.', surfaces: { table: 'both together while the outer layer is open' } },
+  { id: 'site:buttons', path: 'labels', name: 'Controller buttons and labels', summary: 'The controller\'s list (top) in rail order: each item\'s card gives its button (name, icon), labels (Simulations, Stories…) group buttons and pick their side.', surfaces: { controller: 'buttons down the left and right' } },
+  { id: 'site:blocks-layers', path: 'layers', name: 'Layers drawn by blocks', summary: 'Layers made from data, look and motion blocks without code, saved in the site.', surfaces: { table: 'the blocks\' looks and motions; tap-info makes features pickable, filter controls show only matching ones', controller: 'its legend, bound controls, a palette theme, and a map of its places where visitors pick a feature to read its facts (the palette theme also colours the TV)' } },
   { id: 'site:services', path: 'services', name: 'Outside compute services', summary: 'A model or API (such as a Python optimiser) the app starts and keeps running beside the table, for site code layers.', surfaces: { controller: 'a progress bar while it works' } },
   { id: 'site:palette', path: 'palette', name: 'Table palette', summary: 'The colour set every layer draws with, tuned for projection.', surfaces: { table: 'colours' } },
 ];
@@ -111,12 +119,14 @@ function layerCapability(l: LayerEntry, catalog: Catalog, roadmap: RoadmapRow[])
   const tools = m.tools ?? [];
   const panels = m.panels ?? [];
   const requires: Requirement[] = [];
-  for (const d of m.requires?.data ?? []) requires.push({ kind: 'data', what: d, how: `a '${d}' dataset in the site (scene.${d} or data.${d}): bring the file in with add_files (target ${['buildings', 'trees', 'walkways', 'trips', 'terrain'].includes(d) ? d : `data:${d}`}), or the editor's Add data` });
-  for (const k of m.requires?.kernels ?? []) if (!catalog.kernels.includes(k)) requires.push({ kind: 'kernel', what: k, how: 'not in this core' });
-  // The sun, wind and rain kernels work on the site's buildings: without them sunlight casts no
-  // shadow, wind flows unbroken and rain has no roofs (#853). layer.json names only the kernel.
-  if ((m.requires?.kernels ?? []).some((k: string) => KERNELS_ON_BUILDINGS.includes(k)) && !requires.some((r) => r.kind === 'data' && r.what === 'buildings'))
-    requires.push({ kind: 'data', what: 'buildings', how: "the site's buildings (scene.buildings): fetch them for the place (start_table with a place, or the editor's Your place), or bring a file in with add_files (target buildings)" });
+  // The known data it needs: its own `needs` and its analysis's (crates/mrs-site/analyses.json).
+  const needs = layerNeeds(m, catalog.analyses);
+  for (const k of knownNeeds({ needs })) {
+    const columns = needs[k] ?? [];
+    requires.push({ kind: 'data', what: k, how: `${KNOWN[k].words}${columns.length ? ` with ${columns.join(', ')}` : ''}: ${KNOWN[k].how}, or the editor's Add data` });
+  }
+  const analysis = catalog.analyses.find((a) => a.kind === m.analysis);
+  if (analysis?.kernel && !catalog.kernels.includes(analysis.kernel)) requires.push({ kind: 'kernel', what: analysis.kernel, how: 'not in this core' });
   for (const s of m.requires?.services ?? []) requires.push({ kind: 'service', what: s, how: `a service '${s}' under "services" in site.json` });
   const keys = new Set<string>();
   for (const c of controls) if (c.type === 'text') for (const s of c.sources ?? []) keys.add(s);
@@ -130,7 +140,6 @@ function layerCapability(l: LayerEntry, catalog: Catalog, roadmap: RoadmapRow[])
     ...tools.map((t) => (t.type === 'point' ? `place a point: ${t.label}` : t.type === 'line' ? `draw a route: ${t.label}` : `draw an area: ${t.label}`)),
     ...(controls.some((c) => c.type === 'range' && /hour|time|progress|at\b/i.test(`${c.id} ${c.label}`)) ? ['scrub through time'] : []),
     ...(controls.some((c) => c.type === 'toggle' && /play|animate/i.test(`${c.id} ${c.label}`)) ? ['play an animation'] : []),
-    ...(m.sequence ? ['step through a sequence with Next'] : []),
     ...(m.reveals ? ['reveal the layers placed inside it'] : []),
   ];
   const surfaces: Capability['surfaces'] = { table: m.description };
@@ -144,7 +153,7 @@ function layerCapability(l: LayerEntry, catalog: Catalog, roadmap: RoadmapRow[])
 
   const built = roadmap.find((r) => r.package === l.id);
   const evidence = l.origin === 'core' ? [`packages/layers/${l.id}/layer.json`, `packages/layers/${l.id}/src/index.ts`] : [`${l.use}/layer.json`];
-  const uses = [...(m.requires?.kernels ?? []).map((k: string) => `kernel:${k}`), ...(tools.length ? ['block:phone-tools'] : [])];
+  const uses = [...(analysis ? [`analysis:${analysis.kind}`] : []), ...(analysis?.kernel ? [`kernel:${analysis.kernel}`] : []), ...(tools.length ? ['block:phone-tools'] : [])];
   const examples = (catalog.examples ?? []).filter((e) => e.layers.includes(l.use)).map((e) => e.path);
   const missingKernel = requires.some((r) => r.kind === 'kernel');
   const status: CapabilityStatus = missingKernel ? 'planned' : requires.some((r) => r.kind !== 'key') ? 'needs_setup' : 'available';
@@ -219,7 +228,7 @@ export function buildCapabilities(catalog: Catalog, extraLayers: LayerEntry[] = 
   // "Isovist and view sheds"), or every kernel it names is built and a core layer uses one.
   const norm = (t: string) => t.toLowerCase().replace(/[^a-z]/g, '');
   const builtNames = catalog.layers.map((l) => norm(String(l.manifest.name ?? ''))).filter(Boolean);
-  const usedKernels = new Set(catalog.layers.flatMap((l) => l.manifest.requires?.kernels ?? []));
+  const usedKernels = new Set(catalog.layers.flatMap((l) => catalog.analyses.find((a) => a.kind === l.manifest.analysis)?.kernel ?? []));
   const covered = (r: RoadmapRow) => {
     if (r.built || r.package) return true;
     if (builtNames.some((n) => norm(r.layer) === n || norm(r.layer).startsWith(`${n}and`))) return true;
@@ -242,7 +251,7 @@ export function buildCapabilities(catalog: Catalog, extraLayers: LayerEntry[] = 
 
   const schema = catalog.siteSchema;
   for (const f of SITE_FEATURES) {
-    const [parent, key] = f.id === 'site:steps-notes' ? [f.path, 'notes'] : f.id === 'site:languages' ? [f.path, 'languages'] : (() => {
+    const [parent, key] = f.id === 'site:languages' ? [f.path, 'languages'] : (() => {
       const at = f.path.lastIndexOf('.');
       return at < 0 ? ['', f.path] : [f.path.slice(0, at), f.path.slice(at + 1)];
     })();

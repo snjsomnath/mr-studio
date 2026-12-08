@@ -43,7 +43,7 @@ const L=(t)=>`<div class="big"><i></i>${t}</div>`, S=(t)=>`<div class="sm"><i></
 const G=(l,x,c='')=>`<div class="g ${c}"><div class="gt">${x}</div><div class="gl">${l}</div></div>`;
 const R = {
  Home: G('Layer',L('New layer ▾')+`<div class="col">${S('Duplicate')}${S('Remove')}</div>`)+G('Selection',`<div class="col">${S('Hide')}${S('Move up')}${S('Move down')}</div><div class="col">${S('Move to right side')}${S('Rename')}</div>`)+G('Editing',`<div class="col">${S('Find a command (⌘K)')}${S('Reset settings')}</div>`),
- Insert: G('Layers',L('Layer gallery ▾')+L('Custom layer'))+G('Your data',L('Data file')+L('Open data'))+G('Media',L('Picture')+L('Video')+L('Sound')+L('3D model')),
+ Insert: G('Layers',L('Layer gallery ▾')+L('New layer'))+G('Your data',L('Data file')+L('Open data'))+G('Media',L('Picture')+L('Video')+L('Sound')+L('3D model')),
  Design: G('Controller theme',`<div class="themes">${[1,2,3,4,5].map((_,i)=>`<div class="th ${i?'':'on'}"></div>`).join('')}</div>`)+G('Buttons',`<div class="col">${S('Icons')}${S('Icons and names')}</div>`)+G('Map',L('Base map ▾')+L('Palette'))+G('Table',L('Table size and place…')+L('Welcome and languages…')),
  Present: G('Check',L('Ready to present?'))+G('Start',L('Rehearse')+L('Present'))+G('Set up',L('Screens and calibration…')+`<div class="col">${S('Quality: Good')}${S('Phones can join')}</div>`)+G('Send',L('Share by email')+L('Export file'))
 };

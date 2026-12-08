@@ -14,7 +14,7 @@ import { browserLanguage, keepOwnLanguage, language, offered, ownLanguage, setLa
 import type { Language } from './i18n.ts';
 import { joinPanel, pausedBanner, recordingNotice, watchingBanner } from './join.ts';
 import { recordingDot } from './record.ts';
-import { LayerManager, stackOrder } from './layer-manager.ts';
+import { LayerManager } from './layer-manager.ts';
 import { followTableTime } from './table-time.ts';
 import { loadSiteModules } from './registry.ts';
 import { fieldCard } from './field-phone.ts';
@@ -225,7 +225,7 @@ async function main() {
       since = now;
     }, 2000);
     // The frame meter on screen: Ctrl+Shift+P, or the editor's Show frame meter for the session.
-    void import('./perf-overlay.ts').then(({ frameOverlay }) => frameOverlay(store, connection));
+    void import('./perf-overlay.ts').then(({ frameOverlay }) => frameOverlay(store, connection, () => planLane ?? document.body));
   }
   // The controller's title, logo and welcome line changed (Table settings, #73): it draws them once, so it starts again.
   if (role === 'tv' && !editing) connection.on('site.settings', () => location.reload());
@@ -312,7 +312,7 @@ async function main() {
     // The editor keeps a picture of the table for Home when it is left (#131).
     if (editor) editor.snapshot = () => view.snapshot();
     // A click on the map selects the layer that drew there (#425).
-    if (editor) editor.picker = { hits: (x, y) => view.hits(x, y), listens: (id) => view.listens(id) };
+    if (editor) editor.picker = { hits: (x, y) => view.hits(x, y), listens: (id) => view.listens(id), solo: (ids, rest) => view.solo(ids, rest) };
     const { installModel } = await import('./model/index.ts');
     await installModel(view, connection, role, { remoteCalibration: !editing });
     new LayerManager(store, connection, view);
@@ -348,7 +348,7 @@ async function main() {
         const table = store.state.site.table;
         const length = openingLength(table);
         const { layers, scene } = store.state;
-        const resting = stackOrder(store, scene).filter((id) => layers[id]?.active);
+        const resting = scene.filter((id) => layers[id]?.active);
         if (table?.intro === 'zoom') {
           sounds?.opened(length);
           return view.playIntro();
@@ -374,13 +374,21 @@ async function main() {
     const { Ribbons } = await import('./ribbon.ts');
     const { previewReserve } = await import('./ribbon-bands.ts');
     if (role === 'table') {
-      const ribbons = new Ribbons(surface, store, connection, () => ({ footprint: view.footprint(), surface: { width: surface.clientWidth, height: surface.clientHeight } }));
+      // Both live in the output stage's plan lane, laid out in plan pixels around the model, so
+      // the projector's calibration carries them onto the table top with everything else (#1042).
+      const inPlan = () => ({ footprint: view.footprint(), surface: view.planRoom() });
+      const ribbons = new Ribbons(view.plan, store, connection, inPlan);
       view.onViewChange(() => ribbons.layout());
       tableChanged = () => ribbons.layout();
       // The ambient glow in the same blank space (#476), under the ribbons. It reads the site's
       // setting every frame, so a change from the editor shows at once.
       const { AmbientGlow } = await import('./ambient-glow.ts');
-      new AmbientGlow(surface, view, () => ({ footprint: view.footprint(), surface: { width: surface.clientWidth, height: surface.clientHeight } }), () => store.state.site.table);
+      new AmbientGlow(view.plan, view, inPlan, () => store.state.site.table);
+      // Whatever else this window shows goes through the stage too: the notice that the host is
+      // away, the frame meter and Present's closing curtain.
+      view.plan.append(status);
+      planLane = view.plan;
+      projectedCurtain = (ms) => void view.closeCurtain(ms);
     } else if (site.table) {
       const reserve = (): void => {
         if (!store.state.site.table) return;
@@ -424,7 +432,7 @@ async function main() {
   if (role === 'tv' || role === 'dev') {
     const dash = el('main', 'dash');
     // On the controller screen the open layer's words and controls sit above its panels.
-    if (role === 'tv') stage.append(el('div', 'open-layers'));
+    if (role === 'tv') stage.append(fitHeroes(el('div', 'open-layers')));
     stage.append(dash);
     if (role === 'tv') app.append(stage);
     const view = mountDashboard(dash, store, connection, role === 'dev');
@@ -560,10 +568,52 @@ function firstOpening(): boolean {
  * closes them, so the projector goes out softly rather than cutting to the desktop.
  */
 (window as { __mrsCurtain?: (ms: number) => void }).__mrsCurtain = (ms: number) => {
+  // The projected table closes its own curtain, inside its output stage (#1042).
+  if (projectedCurtain) return projectedCurtain(ms);
   const curtain = document.createElement('div');
   Object.assign(curtain.style, { position: 'fixed', inset: '0', zIndex: '2147483647', pointerEvents: 'none', background: '#000' });
   document.body.append(curtain);
   curtain.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
 };
 
+/** On the projected table, once its view is up: its own curtain, and its output stage's plan lane (#1042). */
+let projectedCurtain: ((ms: number) => void) | null = null;
+let planLane: HTMLElement | null = null;
+
 void main();
+
+/**
+ * The controller never scrolls by default: while the open layer's card is taller than its room,
+ * its picture (the hero) is drawn smaller, down to 60 %, then How this works steps back behind its button, before a scroll is left.
+ */
+function fitHeroes(box: HTMLElement): HTMLElement {
+  let busy = false;
+  const fit = () => {
+    if (busy) return;
+    busy = true;
+    requestAnimationFrame(() => {
+      busy = false;
+      const over = () => box.scrollHeight > box.clientHeight + 1;
+      // Back to full size first when there is room, then down in steps until it fits.
+      box.classList.remove('is-tight');
+      let next = 1;
+      box.style.setProperty('--mrs-hero-scale', '1');
+      if (box.querySelector('.layer-open:not([hidden]) .layer-hero:not([hidden])')) {
+        while (over() && next > 0.6) {
+          next = Math.round((next - 0.05) * 100) / 100;
+          box.style.setProperty('--mrs-hero-scale', String(next));
+        }
+      }
+      box.dataset.heroScale = String(next);
+      // Still too tall: How this works steps back behind its button (#1089).
+      if (over()) box.classList.add('is-tight');
+    });
+  };
+  const sizes = new ResizeObserver(fit);
+  sizes.observe(box);
+  new MutationObserver(() => {
+    for (const card of box.children) sizes.observe(card);
+    fit();
+  }).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open'] });
+  return box;
+}

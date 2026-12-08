@@ -13,13 +13,16 @@ Re-run on 2026-11-25 on main 0.32 plus #390 and #393.
 | Time zone | 1 | 1 | Design › Table size and place… | |
 | Turn a piece of map life on or off | 4 | 1 | The eye on its At rest row | Home › Hide and right-click › Hide run the same toggle |
 | Base map style | 2 | 1 | Format pane of the Base map row | Design › Base map style ▾ selects that row |
-| Add a layer | 4 | 1 | Insert › layer gallery | Media library › Show on the table (adds a Map data layer for that file); the + in the list opens the same gallery. Home no longer repeats New layer (#460) |
+| Add a layer | 8 (journey of 2026-12-04) | 1 | Insert › New layer: Show your data, or Ask a question (#1031) | A Library row's right-click Show on the table and the empty map's Insert a layer open or run the same. Layer drawn by blocks, Bring in a file, Add a slide and the pickers' Add media no longer make layers. Map life stays open for several picks |
 | A button's name, words, icon | 4 | 1 | Format pane of the layer, Button section | F2 in the list renames (same field) |
 | A button's side and order | 4 | 1 field | Format pane of the layer (Side) | None. Order: Move up and Move down. See note 1 |
 | Controller title and welcome line | 1, wrong home | 1 | Design › Welcome and languages… | |
 | Controller theme and button style | 2 | 1 | Design ribbon | The wizard's Start from… picks a theme once, for a new table (rule 9) |
-| Bring in a GeoJSON | 4, two behaviours | 1 | Insert › Data file (file first) | The wizard's Data step uses the same importer; the Readiness list's "Bring in…" opens it |
-| Fetch open data (streets, trees, ground) | 2 | 1 | Insert › Open data | The wizard's Data step uses the same component |
+| Bring in a GeoJSON, pictures, video, sounds | 4, two behaviours | 1 | Data › Add data (many files, kind worked out from each name; never makes a layer) | The wizard's Data step uses the same importer; the Readiness list's "Bring in…" and a picker's Add to the library open it |
+| Bring in or replace one kind of known data | 2 (Media library row, Your place) | 1 | Data › Known data (Buildings, Ground, Trees, Streets, Walking paths; pressed when the table has it) | The Library tab's right-click Replace and New layer's "Add buildings" open the same row |
+| Sources and keys | 1 (File › Settings) | 1 | Data › Sources and keys… (the app's Sources window) | File › Settings › Sources and keys is the same window |
+| Refresh data feeds, clear what is kept offline | 0 (feeds), 1 (Media library) | 1 | Data › Refresh feeds, Data › Kept for offline… | |
+| Fetch open data (streets, trees, ground) | 2 | 1 | Data › Open data | The wizard's Data step uses the same component |
 | Try it as a visitor | 3 windows | 1 | Present › Rehearse (on the canvas) | View › Open in a window is for real displays |
 | Screens, calibration, colour | 3 | 1 | File › Settings › This computer (#393); in a browser, Present › Screens and calibration… | Present › Screens and calibration… opens Settings in the app. See note 2 |
 | Drawing quality | 1 | 1 | Present › Screens and calibration… | |

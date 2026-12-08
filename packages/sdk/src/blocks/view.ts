@@ -68,37 +68,10 @@ export interface CanvasSurface {
 }
 
 /**
- * Puts a canvas inside a table decoration (`ctx.map.addElement()`) and returns views
- * onto it. The canvas follows the element's size and the screen's pixel density.
- */
-export function canvasSurface(container: HTMLElement, frame: TableFrame): CanvasSurface {
-  const canvas = container.ownerDocument.createElement('canvas');
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
-  container.append(canvas);
-  const context = canvas.getContext('2d')!;
-  return {
-    canvas,
-    begin(time) {
-      const ratio = Math.min(2, globalThis.devicePixelRatio || 1);
-      const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
-      const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-      context.clearRect(0, 0, width, height);
-      const view = tableView(context, frame, width, time, height);
-      return { ...view, detail: ratio };
-    },
-  };
-}
-
-/**
  * Views onto a map canvas (`ctx.map.addCanvas(id)`), for layers that draw blocks on the table
  * (#414). The canvas follows the map, so drawings land on the base buildings wherever the map
  * puts the table: inside margins, calibrated or turned. Each `begin` clears the canvas and clips
- * to the table, so nothing spills past its edge. Prefer this to `canvasSurface(ctx.map.addElement())`,
- * which fits the table to the whole window and comes out too large when the map has margins.
+ * to the table, so nothing spills past its edge.
  */
 export function mapSurface(overlay: CanvasOverlay, frame: TableFrame): CanvasSurface {
   const context = overlay.context;

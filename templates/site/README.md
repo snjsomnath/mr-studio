@@ -11,7 +11,7 @@ Made from the MR Studio site template. Replace "Our table" in this file and in `
 1. Install MR Studio from the [releases page](https://github.com/snjsomnath/mr-studio/releases) (Windows or macOS).
 2. Clone or download this repository.
 3. In MR Studio, **File › Open…** and pick this folder (the one with `site.json`).
-4. Move the table to your place: **Design › Table size and place…**, or start again with the wizard
+4. Move the table to your place: select the table (the first row of the Table list) and use its **Place** tab, or start again with the wizard
    (**File › New table…**) and copy what it makes over this folder's `site.json` and `data/`.
 
 The [author's guide](https://github.com/snjsomnath/mr-studio/tree/main/docs/guide) goes from here to

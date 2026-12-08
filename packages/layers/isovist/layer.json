@@ -6,24 +6,24 @@
   "about": {"purpose": "Puts people in someone's shoes: what they see from a spot, how green that view is, and how it sounds.", "questions": ["What does a person see from here, and how enclosed does it feel?", "Does the proposal block a view or open one up?"], "pairs_with": ["sketch", "swipe", "sunlight"], "limits": ["Needs buildings", "One viewer at a time", "Street View needs its key in Sources and keys"], "seeing": "What a person standing at the red dot can see: the yellow area is in view, the buildings and trees it reaches are lit, and the line behind shows where they walked.", "method": "180 sight lines are cast from the viewer against the building footprints and tree crowns, within a 120° field of view or all round, up to 200 m. The visible area is the shape they enclose, an isovist.", "references": [{"authors": "Michael L. Benedikt", "year": 1979, "title": "To take hold of space: isovists and isovist fields", "venue": "Environment and Planning B 6 (1), 47-65", "doi": "10.1068/b060047"}]},
   "icon": "eye",
   "attract": { "effect": "sightlines" },
-  "requires": { "kernels": [], "data": ["buildings"] },
+  "analysis": "isovist",
   "controls": [
     {
-      "id": "fov", "type": "select", "label": "Field of view", "default": "120", "phone": true,
+      "id": "fov", "tab": "data", "type": "select", "label": "Field of view", "default": "120", "phone": true,
       "options": [
         { "value": "120", "label": "Human, 120°" },
         { "value": "360", "label": "All round" }
       ]
     },
-    { "id": "sound", "type": "toggle", "label": "Soundscape", "default": true },
-    { "id": "radius", "type": "range", "label": "How far the eye reaches", "min": 50, "max": 400, "step": 10, "unit": "m", "default": 200, "phone": true, "tier": "more" },
-    { "id": "trees", "type": "toggle", "label": "Trees block the view", "default": true, "tier": "more" },
-    { "id": "follow", "type": "toggle", "label": "The viewer walks after the pointer", "default": true, "tier": "more" },
-    { "id": "streetview", "type": "toggle", "label": "Street View on the controller", "default": true, "tier": "more" },
-    { "id": "source", "type": "text", "label": "Street View from", "default": "streetview", "sources": ["streetview"], "tier": "more" },
-    { "id": "volume", "type": "range", "label": "Soundscape volume", "min": 0, "max": 1, "step": 0.05, "default": 0.8, "visibleWhen": { "sound": true }, "tier": "more" },
-    { "id": "nature", "type": "text", "label": "Nature sound", "default": "", "none": "Built-in birdsong", "media": ["sound"], "mediaBy": "path", "visibleWhen": { "sound": true }, "tier": "more" },
-    { "id": "city", "type": "text", "label": "City sound", "default": "", "none": "Built-in traffic", "media": ["sound"], "mediaBy": "path", "visibleWhen": { "sound": true }, "tier": "more" }
+    { "id": "sound", "tab": "sound", "type": "toggle", "label": "Soundscape", "default": true, "help": "Visitors turn the soundscape on or off. It plays when the Sound tab picks its own built-in sound." },
+    { "id": "volume", "tab": "sound", "type": "range", "label": "Soundscape volume", "min": 0, "max": 1, "step": 0.05, "default": 1, "visibleWhen": { "sound": true }, "tier": "more", "help": "A visitor's volume, on top of the Sound tab's." },
+    { "id": "radius", "tab": "data", "type": "range", "label": "How far the eye reaches", "min": 50, "max": 400, "step": 10, "unit": "m", "default": 200, "phone": true, "tier": "more" },
+    { "id": "trees", "tab": "data", "type": "toggle", "label": "Trees block the view", "default": true, "tier": "more" },
+    { "id": "follow", "tab": "interaction", "type": "toggle", "label": "The viewer walks after the pointer", "default": true, "tier": "more" },
+    { "id": "streetview", "tab": "interaction", "type": "toggle", "label": "Street View on the controller", "default": true, "tier": "more" },
+    { "id": "source", "tab": "interaction", "type": "text", "label": "Street View from", "default": "streetview", "sources": ["streetview"], "tier": "more" },
+    { "id": "nature", "tab": "sound", "type": "text", "label": "Nature sound", "default": "", "none": "Built-in birdsong", "media": ["sound"], "mediaBy": "path", "tier": "more" },
+    { "id": "city", "tab": "sound", "type": "text", "label": "City sound", "default": "", "none": "Built-in traffic", "media": ["sound"], "mediaBy": "path", "tier": "more" }
   ],
   "panels": [
     { "id": "green", "widget": "stat", "size": "tile", "title": "Green view",

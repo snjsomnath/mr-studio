@@ -1,16 +1,20 @@
 import { setting } from './settings-list.ts';
 import { THEMES } from '@mrstudio/dashboard';
+import { knownNeeds } from '@mrstudio/sdk';
 import type { LayerManifest, LayerState } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import type { Store } from '../store.ts';
 import { icon } from './icons.ts';
 import { FetchAll } from './fetch-all.ts';
 import { Importer, TARGETS, targetFor } from './importer.ts';
-import { ModelImporter } from './model-import.ts';
+import { MODEL_ROW, ModelImporter } from './model-import.ts';
+import { DropAll } from './drop-all.ts';
 import { type Detail, detailOf, ScaleFields } from './place-scale.ts';
 import { PlaceMap } from './place-map.ts';
 import type { Placement } from './place-map.ts';
 import { parsePlace } from './place.ts';
+import { placeField } from './place-search.ts';
+import { tableSizes } from './table-sizes.ts';
 import { STARTERS } from './starters.ts';
 import type { Starter } from './starters.ts';
 
@@ -19,8 +23,8 @@ export interface WizardHost {
   store: Store;
   /** A request to the host; resolves to null when it is refused. */
   send(method: string, params: object): Promise<any>;
-  /** Adds a layer to the scene, in the place its kind belongs. */
-  add(manifest: LayerManifest): Promise<string | null>;
+  /** Adds a layer to the scene, in the place its kind belongs; `quiet` leaves it closed and unpicked. */
+  add(manifest: LayerManifest, quiet?: boolean): Promise<string | null>;
   /** Shows one layer on the map and closes the others; null shows the map at rest. */
   show(id: string | null): void;
   /** Puts the live controller in the middle of the window instead of the map. */
@@ -125,6 +129,8 @@ export class Wizard {
   /** One importer per row of "Your place", kept across redraws so a file being checked stays. */
   private importers = new Map<string, Importer>();
   private model: ModelImporter | null = null;
+  /** Every file in one drop (change 1 of the editor redesign), made once so a drop under way stays. */
+  private drop: DropAll | null = null;
   /** "Fetch everything from open data" (#310), made once so a fetch under way stays. */
   private fetchAll: FetchAll | null = null;
   private readonly host: WizardHost;
@@ -146,6 +152,7 @@ export class Wizard {
   private readonly panel: boolean;
   /** A panel only draws while its tab is open, so a closed one never moves the map. */
   private shown = true;
+  private readonly stops: (() => void)[] = [];
 
   constructor(host: WizardHost, options: { created?: boolean; step?: number; panel?: boolean } = {}) {
     this.host = host;
@@ -157,9 +164,20 @@ export class Wizard {
       this.element.classList.toggle('is-place', this.step === WHERE);
       this.shown = false;
     }
-    host.store.onScene(() => this.render());
-    host.store.onTv(() => this.shown && this.step === START && this.render());
+    this.stops.push(
+      host.store.onScene(() => this.render()),
+      host.store.onTv(() => this.shown && this.step === START && this.render()),
+    );
     this.render();
+  }
+
+  /**
+   * Stops listening. A closed guide that still redrew on each scene change sent the editor back
+   * to At rest (its Data and Name steps clear the open layer), right after Pulse or any edit (#1066).
+   */
+  dispose(): void {
+    for (const stop of this.stops.splice(0)) stop();
+    this.shown = false;
   }
 
   /** Opens or closes a panel. Opening shows the map the way its step does. */
@@ -220,8 +238,8 @@ export class Wizard {
     for (const id of [...store.state.scene].reverse()) {
       const state = store.state.layers[id];
       const manifest = state && store.manifest(state.layer);
-      // The guide works with the table's own layers; a layer's items are edited in the editor.
-      if (manifest && !state.parent) list.push({ id, manifest, state });
+      // The guide works with the layers on the table itself; groups are arranged in the editor.
+      if (manifest && !state.by) list.push({ id, manifest, state });
     }
     return list;
   }
@@ -241,10 +259,23 @@ export class Wizard {
       if (this.panel) body.append(this.moveNotes());
     } else if (this.step === PLACE) {
       host.show(null);
-      title('Data', 'What the table is made of. Fetch the open data for the whole place in one go, or bring in your own files: they are copied into the table and stay on this computer. Buildings matter most; the rest can come later.');
+      title('Data', 'What the table is made of. Fetch the open data for the whole place in one go, or drop all your own files at once: each is sorted into its row below, copied into the table, and stays on this computer. Buildings matter most; the rest can come later.');
       if (!this.fetchAll) this.fetchAll = new FetchAll({ site: () => this.host.store.state.site, hold: (on) => this.host.hold(on) });
       else this.fetchAll.render();
       body.append(this.fetchAll.element);
+      // Every file in one drop, sorted into the rows below (change 1 of the editor redesign).
+      if (!this.drop) {
+        this.drop = new DropAll({
+          site: () => this.host.store.state.site,
+          hold: (on) => this.host.hold(on),
+          model: (file) => {
+            this.modelRow().take(file);
+            this.bringIn(MODEL_ROW);
+          },
+          show: (target) => this.bringIn(target),
+        });
+      } else this.drop.render();
+      body.append(this.drop.element);
       for (const item of TARGETS) {
         body.append(this.importer(item.target).element);
         // The 3D model sits under the buildings: it gives them their heights.
@@ -433,10 +464,6 @@ export class Wizard {
       },
       (ground) => {
         this.where = { ...this.placeValues(), width: String(ground.width_m), height: String(ground.height_m), table: String(ground.table_cm), tile: ground.tile_cm ? String(ground.tile_cm) : '', detail: ground.detail ?? this.placeValues().detail };
-        for (const key of ['width', 'height'] as const) {
-          const field = this.element.querySelector<HTMLInputElement>(`.wz-form input[name="${key}"]`);
-          if (field) field.value = this.where[key];
-        }
         this.problem = '';
         this.placeMap?.set(this.placement());
         this.nextWords();
@@ -445,22 +472,21 @@ export class Wizard {
         this.tileM = tile_m;
         this.placeMap?.tiles(tile_m);
       },
+      { used: () => tableSizes() },
     );
     // The map comes right after the centre, so the place is seen before it is fine-tuned.
     const mapSlot = el('div', 'wz-map-slot');
-    const size = el('div', 'wz-pair');
-    size.append(
-      field('Width, metres', input('width', { type: 'number', min: '100', max: '20000', step: '50' })),
-      field('Height, metres', input('height', { type: 'number', min: '100', max: '20000', step: '50' })),
-    );
-    // The same form is the guide's first step and Design › Table size and place… (rule 9): one home for these settings.
+    // The same form is the guide's first step and the table's Place tab (rule 9): one home for
+    // these settings. The table first, then the place and the scale (change 1 of the editor
+    // redesign): the ground is said, not typed, so the table never changes as a side effect.
     form.append(
-      field('Name', setting('table.name', 'dialog:place', input('name', { type: 'text', maxLength: 60 }))),
-      field('Centre of the table', setting('table.place', 'dialog:place', input('centre', { type: 'text', placeholder: '57.6898, 11.9742' })), 'Paste coordinates, or a link copied from Google Maps or OpenStreetMap.'),
-      setting('table.place', 'dialog:place', mapSlot),
-      setting('table.size', 'dialog:place', this.scaleFields.element),
-      setting('table.place', 'dialog:place', size),
-      field('Turned', setting('table.place', 'dialog:place', input('rotation', { type: 'number', min: '-180', max: '360', step: '1' })), 'Turns the map under the table, in degrees clockwise from north. 0 puts north at the top. The table itself stays as it stands.'),
+      field('Name', setting('table.name', 'format:table', input('name', { type: 'text', maxLength: 60 }))),
+      setting('table.size', 'format:table', this.scaleFields.tablePart),
+      placeField('Place', setting('table.place', 'format:table', input('centre', { type: 'text', placeholder: 'Järntorget, Göteborg or 57.6898, 11.9742' })), 'An address or a place, or paste coordinates or a link copied from Google Maps or OpenStreetMap.'),
+      setting('table.place', 'format:table', mapSlot),
+      setting('table.size', 'format:table', this.scaleFields.scalePart),
+      setting('table.size', 'format:table', this.scaleFields.morePart),
+      field('Turned', setting('table.place', 'format:table', input('rotation', { type: 'number', min: '-180', max: '360', step: '1' })), 'Turns the map under the table, in degrees clockwise from north. 0 puts north at the top. The table itself stays as it stands.'),
     );
     // The table on a map: click or drag to move it, drag the corner to scale it, the top handle to turn it.
     if (!this.placeMap) {
@@ -475,7 +501,7 @@ export class Wizard {
           rotation: String(place.rotation_deg),
         };
         this.scaleFields?.refresh();
-        for (const key of ['centre', 'width', 'height', 'rotation'] as const) {
+        for (const key of ['centre', 'rotation'] as const) {
           const field = this.element.querySelector<HTMLInputElement>(`.wz-form input[name="${key}"]`);
           if (field) field.value = this.where[key];
         }
@@ -546,8 +572,8 @@ export class Wizard {
       this.render();
     };
     if (!values.name.trim()) return say('Give the table a name.');
-    if (!at) return say('Paste the coordinates of the centre of the table, for example 57.6898, 11.9742.');
-    if (!(width_m >= 100 && height_m >= 100 && width_m <= 20000 && height_m <= 20000)) return say('The width and the height must each be between 100 and 20 000 metres.');
+    if (!at) return say('Find the place by its name, or paste the coordinates of the centre of the table, for example 57.6898, 11.9742.');
+    if (!(width_m >= 100 && height_m >= 100 && width_m <= 20000 && height_m <= 20000)) return say('The table must show between 100 and 20 000 metres of ground each way. Pick another scale.');
     if (!Number.isFinite(rotation_deg)) return say('Turned is a number of degrees, such as 0 or 30.');
     const tiles = this.scaleFields?.problem();
     if (tiles) return say(tiles);
@@ -605,12 +631,13 @@ export class Wizard {
       const names = (ids: string[]) => ids.map((id) => host.store.manifest(id)?.name).filter((n): n is string => Boolean(n));
       const parts = el('ul', 'wz-starter-parts');
       const buttons = names(starter.layers);
+      if (starter.slideshow?.length) buttons.push(`a slideshow of ${starter.slideshow.length} slides`);
       const life = names(starter.rest);
       parts.append(el('li', undefined, buttons.length ? `Buttons: ${buttons.join(', ')}` : 'No buttons yet'));
       if (life.length) parts.append(el('li', undefined, `At rest: ${life.join(', ')}`));
       parts.append(el('li', undefined, `Theme: ${theme.name}`));
       // A layer without its data shows little or nothing; the card says so before it is picked.
-      const lacking = [...starter.rest, ...starter.layers].flatMap((id) => host.store.manifest(id)?.requires?.data ?? []).filter((d, i, all) => !(d in data) && all.indexOf(d) === i);
+      const lacking = [...starter.rest, ...starter.layers].flatMap((id) => knownNeeds(host.store.manifest(id) ?? {})).filter((d, i, all) => !(d in data) && all.indexOf(d) === i);
       if (lacking.length) parts.append(el('li', 'wz-starter-lacking', `Needs ${lacking.map(dataName).join(', ')} to show everything`));
       card.append(head, el('p', undefined, starter.about), parts, themeSwatch(theme));
       card.addEventListener('click', () => void this.start(starter));
@@ -642,7 +669,10 @@ export class Wizard {
     this.starting = true;
     this.render();
     try {
-      for (const id of this.addedByStarter) await host.send('scene.remove', { layer: id });
+      for (const id of this.addedByStarter) {
+        if (host.store.state.library?.groups?.[id]) await host.send('group.remove', { group: id, everywhere: true });
+        else if (host.store.state.library?.layers?.[id]) await host.send('layer.remove', { layer: id, everywhere: true });
+      }
       this.addedByStarter = [];
       const have = new Set(this.instances().map((i) => i.manifest.id));
       const data = host.store.state.site.data ?? {};
@@ -652,7 +682,19 @@ export class Wizard {
         if (!manifest || have.has(pkg)) continue;
         const id = await host.add(manifest);
         if (id) this.addedByStarter.push(id);
-        else this.leftOut.push({ name: manifest.name, needs: (manifest.requires?.data ?? []).filter((d) => !(d in data)) });
+        else this.leftOut.push({ name: manifest.name, needs: knownNeeds(manifest).filter((d) => !(d in data)) });
+      }
+      // A story's slides are made first, then put in one slideshow: one button on the controller.
+      const slides: string[] = [];
+      for (const pkg of starter.slideshow ?? []) {
+        const manifest = host.store.manifest(pkg);
+        // Added closed (#1065): a slide shows through its slideshow, never on its own.
+        const id = manifest ? await host.add(manifest, true) : null;
+        if (id) slides.push(id);
+      }
+      if (slides.length) {
+        const made = (await host.send('group.make', { kind: 'slideshow', members: slides, card: { name: starter.name }, settings: { advance: 'tap' } })) as { id?: string } | undefined;
+        this.addedByStarter.push(...(made?.id ? [made.id] : slides));
       }
       const index = THEMES.findIndex((t) => t.id === starter.theme);
       await host.send('site.tv', themeChoice(Math.max(0, index)));

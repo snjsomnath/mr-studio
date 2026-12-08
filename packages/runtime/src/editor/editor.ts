@@ -1,17 +1,17 @@
 // The editor (#540): one editor state, wired together around the parts that draw and act on it.
 // Each part is a module of functions that take this state: save-state.ts (Saved, Saving…),
-// layer-list.ts (the list's rules) and layer-rows.ts (the list as drawn), format-pane.ts (the
-// right-hand pane), canvas.ts (the map, controller and phone previews), dialogs.ts, chrome.ts (title
+// left-panel.ts (the Table tree and the Library), format/ (the right-hand Format pane, one per
+// thing picked), canvas.ts (the map, controller and phone previews), dialogs.ts, chrome.ts (title
 // and status bars), ribbon-commands.ts, file-keys.ts (File menu, keys, commands), adding.ts,
 // setup-guide.ts and ready-checks.ts. Fields the parts share are not private.
+import { newPlace, placed } from './placing.ts';
 import type { Connection, LayerManifest, LayerState, MediaKind } from '@mrstudio/sdk';
 
-import { el, isAmbient, isAtRest, layerButton } from '../controls.ts';
+import { el, layerButton } from '../controls.ts';
 import { uiVolume } from '../ui-sounds.ts';
 import type { Store } from '../store.ts';
-import './gallery.css';
+import './new-layer.css';
 import { DisplayTab } from './display-tab.ts';
-import { MediaTab } from './media-tab.ts';
 import { ModelImporter } from './model-import.ts';
 import { DrawingFrame } from './drawing-frame.ts';
 import type { MediaItem } from '../media.ts';
@@ -40,15 +40,18 @@ import { TimeBar } from './time-bar.ts';
 import { Rehearsal } from './rehearse.ts';
 import { Wizard } from './wizard.ts';
 import './editor.css';
-import { renderInspector } from './format-pane.ts';
-import { clickToSelect, drawPhone, follow, renderCanvas, show, shrinkControls } from './canvas.ts';
-import { listRails, renderTree } from './layer-rows.ts';
+import { renderInspector } from './format/pane.ts';
+import { TABLE_TABS, tableTab } from './format/table.ts';
+import type { TableTab } from './format/table.ts';
+import { clickToSelect, drawPhone, follow, renderCanvas, show, shrinkControls, soloOnCanvas } from './canvas.ts';
+import { LeftPanel } from './left-panel.ts';
+import type { Row } from './tree/model.ts';
 import { commandHandlers, renderRibbon } from './ribbon-commands.ts';
 import { inspectorResize, statusBar, titleBar } from './chrome.ts';
-import { closeDialog, drawMedia, openDialog } from './dialogs.ts';
-import { add, listenForFile, listenForKeys, menuAction, setDrawer } from './file-keys.ts';
+import { openDialog } from './dialogs.ts';
+import { listenForFile, listenForKeys, menuAction, setDrawer } from './file-keys.ts';
 import { fixCheck, readyChecks, showChecks } from './ready-checks.ts';
-import { addData, addMedia, addWith, gallery } from './adding.ts';
+import { addData, addMedia, newLayer, takeMedia, takesDrops } from './adding.ts';
 import { closeWizard, drawGuideButton, openWizard, startTour } from './setup-guide.ts';
 
 /**
@@ -57,7 +60,20 @@ import { closeWizard, drawGuideButton, openWizard, startTour } from './setup-gui
  * the table, which is visual and carries almost no text; the controller, the screen
  * beside it with the layer buttons, controls, legend and dashboard; and phones.
  */
-export type Context = { kind: 'home' } | { kind: 'layer'; id: string } | { kind: 'controller' } | { kind: 'phone' };
+/**
+ * What the inspector shows (docs/authoring-model.md, "Selection decides the inspector"): nothing
+ * picked (the map at rest), the table itself (its row at the top of the tree, at one of its tabs), a layer or a group picked in the Table tree (in the place `at` it was
+ * picked, when it sits in more than one), or one of the surfaces around the table.
+ */
+export type Context =
+  | { kind: 'home' }
+  | { kind: 'table'; tab?: TableTab }
+  | { kind: 'layer'; id: string; at?: { in: string; index: number } }
+  | { kind: 'group'; id: string; at?: { in: string; index: number } }
+  | { kind: 'data'; id: string }
+  | { kind: 'label'; name: string }
+  | { kind: 'controller' }
+  | { kind: 'phone' };
 
 type Invoke = (command: string, args?: object) => Promise<unknown>;
 
@@ -145,7 +161,7 @@ export function markTrouble(row: HTMLElement, state: LayerState | undefined): vo
 /** A tab of the ribbon, as layout.ts names it. Not part of what is being edited: opening one changes the ribbon only (#385). */
 type RibbonTab = string;
 /** The dialogs of whole-table and this-computer settings (docs/editor-ui.md, rule 5). */
-export type DialogId = 'place' | 'welcome' | 'pages' | 'screens' | 'media' | 'open-data' | 'model' | 'record' | 'phones' | 'guide';
+export type DialogId = 'welcome' | 'pages' | 'screens' | 'open-data' | 'model' | 'record' | 'phones' | 'guide';
 /** A window too narrow for the list, the map and the settings side by side (#66); the CSS uses the same width. */
 export const NARROW = matchMedia('(max-width: 1099px)');
 /** The ribbon tab to come back to after the page reloads, as after moving the table. */
@@ -179,19 +195,17 @@ export class Editor {
   /** Takes a picture of the table, once the table is up; kept for Home when the table is left (#131). */
   snapshot: (() => Promise<Blob | null>) | null = null;
   /** What drew under a point of the map, topmost first, and which layers read clicks themselves; set once the table is up (#425). */
-  picker: { hits(clientX: number, clientY: number): string[]; listens(id: string): boolean } | null = null;
+  picker: { hits(clientX: number, clientY: number): string[]; listens(id: string): boolean; solo(ids: ReadonlySet<string> | null, rest?: number): void } | null = null;
   /** The last File action and when, so one asked for twice at once (menu and keys) runs once. */
   lastFile: { action: string; at: number } | null = null;
 
   context: Context = { kind: 'home' };
-  /** The home screen item whose settings are open. */
-  homeItem: string | null = null;
-  /** The item of the open layer whose settings are open. */
-  layerItem: string | null = null;
-  /** Whether each item comes on with its layer, as last seen while its layer was open or as set here. */
-  itemOn = new Map<string, boolean>();
-  /** A layer this editor just added, to select once it is in the scene. */
+  /** A layer or group this editor just added, to pick once it is in the tree. */
   added: string | null = null;
+  /** Layers and groups the canvas does not pick (the lock in the Table tree). */
+  locked: ReadonlySet<string> = new Set();
+  /** The one item the map shows alone (Alt-click its eye, or editing inside a group). */
+  soloRef: string | null = null;
   sync = new Map<string, (state: LayerState) => void>();
 
   readonly store: Store;
@@ -207,7 +221,7 @@ export class Editor {
   readonly handlers: CommandHandlers;
   /** The open dialog of whole-table or this-computer settings, if any. */
   dialog: { id: DialogId; element: HTMLDialogElement } | null = null;
-  /** Table size and place (#382, was the Name and place tab): the guide's first step, made once so a half-typed place survives. */
+  /** The table's Place tab: the guide's first step, made once so a half-typed place survives (format/table.ts). */
   placePanel: Wizard | null = null;
   modelImporter: ModelImporter | null = null;
   /** Open data, made once so a fetch under way survives closing its dialog (#310). */
@@ -216,14 +230,12 @@ export class Editor {
   helpPages: { id: string; kind: string; title: string; summary: string }[] | null = null;
   /** Screens and calibration (#382, was the Display tab): this computer's displays, in a dialog. */
   readonly displayTab: DisplayTab;
-  /** The media library (#306, #382): everything the table has, in a dialog from View. */
-  readonly mediaTab: MediaTab;
   /** A Masterplan's frame on the map, to place its drawing by hand (#301). */
   readonly drawingFrame = new DrawingFrame({
     site: () => this.store.state.site,
     place: (corners) => {
       const id = this.framedDrawing;
-      if (id) void this.send('scene.set', { layer: id, params: { corners } });
+      if (id) void this.send('layer.update', { layer: id, patch: { settings: { corners } } });
     },
     drawing: () => {
       const params = this.framedDrawing ? this.store.state.layers[this.framedDrawing]?.params : undefined;
@@ -234,7 +246,8 @@ export class Editor {
   framedDrawing: string | null = null;
   /** Each Masterplan's turn when last seen, to keep its shape when it changes. */
   readonly drawingTurns = new Map<string, number>();
-  readonly tree = el('nav', 'ed-tree');
+  /** The Table and Library tabs on the left. */
+  panel!: LeftPanel;
   readonly canvasHead = el('header', 'ed-canvas-head');
   readonly surfaces = el('div', 'ed-surfaces');
   /** Map, controller or both in the middle, the map's zoom and its outline (#60). */
@@ -258,6 +271,8 @@ export class Editor {
   /** The live controller, shown in the middle in place of the map. */
   readonly preview = el('div', 'ed-preview');
   presentButton!: HTMLButtonElement;
+  /** Whether the desktop app is presenting, as the title bar's Present button last heard. */
+  presenting = false;
   /** Share by email (#372), in the app only; off while the table is being packed. */
   shareButton?: HTMLButtonElement;
   guideButton!: HTMLButtonElement;
@@ -291,11 +306,9 @@ export class Editor {
   readonly drawerToggle = el('button', 'ed-button ed-drawer-toggle');
 
   static readonly DIALOGS: Record<DialogId, { title: string; lead: string; modal: boolean }> = {
-    place: { title: 'Table size and place', lead: 'What the table is called, where it is, how much ground it covers and how it stands in the room.', modal: true },
     welcome: { title: 'Welcome and languages', lead: 'What the controller says when nobody is using the table, and the languages visitors read.', modal: true },
     pages: { title: 'Controller pages', lead: 'Pages of panels made by hand: numbers, charts, keys and maps that read what layers publish. Without pages, the controller shows the open layers’ own panels.', modal: true },
     screens: { title: 'Screens and calibration', lead: 'This computer’s screens, projector, colour and quality. They are the same for every table on this computer.', modal: true },
-    media: { title: 'Media library', lead: 'Every file and online source of this table, where each is used, and the files it still needs.', modal: true },
     model: { title: '3D model', lead: 'A model of the buildings, from Rhino, SketchUp or a scan. It is set on the ground and fitted to the buildings, and gives them their heights.', modal: true },
     record: { title: 'Record this session', lead: 'Keeps what happens at the table, the controller and the phones, to review afterwards. Only the controller shows that it is on.', modal: false },
     phones: { title: 'Phones', lead: 'The visitors’ phones at the table now. Pause them, let one go, end the round, or keep a log of what they did.', modal: false },
@@ -310,12 +323,6 @@ export class Editor {
 
   /** The empty table's card on the map (#399). */
   readonly emptyCanvas = el('div', 'ed-canvas-empty');
-
-  /** A change came in while a name was being typed in the list; the list is drawn once the name is done. */
-  treeWaiting = false;
-
-  /** Rows added to the selection with Ctrl, ⌘ or Shift (#399), besides the one being edited. */
-  readonly also = new Set<string>();
 
   constructor(root: HTMLElement, store: Store, connection: Connection) {
     this.store = store;
@@ -344,13 +351,13 @@ export class Editor {
     const { shell, body } = this;
     const left = el('aside', 'ed-left');
     const name = el('header', 'ed-left-head');
-    // The table's name opens Table size and place (#62, #382), as Design does.
+    // The table's name picks the table, as its row at the top of the tree does.
     const tableName = el('button', 'ed-table-name');
     tableName.type = 'button';
-    tableName.title = 'Table size and place: its name, where it is, its size and time zone';
+    tableName.title = 'The table’s settings: where it is, how it stands in the room, how it opens and its sound';
     const drawName = (): void => tableName.replaceChildren(el('strong', undefined, store.state.site.name), icon('settings', 14));
     drawName();
-    tableName.addEventListener('click', () => openDialog(this, 'place'));
+    tableName.addEventListener('click', () => this.openTable());
     store.onSettings(() => {
       drawName();
       this.titleName.textContent = store.state.site.name;
@@ -359,7 +366,8 @@ export class Editor {
     // The app's native menu (src-tauri/src/file_menu.rs) asks for these by name.
     window.addEventListener('mrs-edit', (event) => menuAction(this, (event as CustomEvent<{ action: string }>).detail.action, 'menu'));
     name.append(tableName);
-    left.append(name, this.tree);
+    this.panel = new LeftPanel(this);
+    left.append(name, this.panel.element);
 
     const centre = el('main', 'ed-centre');
     this.notice.hidden = true;
@@ -376,7 +384,7 @@ export class Editor {
     // An empty table (#399): the one hint the canvas carries, and the way to its first layer.
     const go = button('ed-button is-primary', 'Insert a layer', 'plus');
     go.dataset.command = 'layer.new';
-    go.addEventListener('click', () => gallery(this));
+    go.addEventListener('click', () => newLayer(this));
     this.emptyCanvas.append(el('strong', undefined, 'No layers yet'), el('span', undefined, 'Each layer becomes a button on the controller.'), go);
     mapBox.append(this.emptyCanvas);
     this.surfaces.append(mapBox, controllerBox);
@@ -390,46 +398,31 @@ export class Editor {
     this.timeBar = new TimeBar({
       site: () => store.state.site,
       connection,
-      save: (layer, params) => this.send('scene.set', { layer, params }),
+      save: (layer, params) => this.send('layer.update', { layer, patch: { settings: params } }),
     });
     centre.append(this.canvasHead, this.next, this.surfaces, this.timeBar.element, this.notice);
     this.canvasTools = new CanvasTools({
       site: () => store.state.site,
       surfaces: this.surfaces,
       canvas: this.canvas,
+      changed: () => {
+        if (!this.wizard && this.ribbon.isConnected) renderRibbon(this, this.instances());
+      },
     });
     clickToSelect(this);
-    this.mediaTab = new MediaTab({
-      store,
-      addMedia: (kinds) => addMedia(this, kinds),
-      addLayer: (use, params) => addWith(this, use, params),
-      openLayer: (id) => {
-        closeDialog(this);
-        const state = store.state.layers[id];
-        if (state?.parent) this.go({ kind: 'layer', id: state.parent }, id);
-        else if (state && isAtRest(store.manifest(state.layer)!, state)) this.go({ kind: 'home' });
-        else this.go({ kind: 'layer', id });
-      },
-      openSources: desktop() ? () => void desktop()?.('open_sources') : undefined,
-      hold: (on) => this.hold(on),
-      changed: () => {
-        if (this.dialog?.id === 'media') drawMedia(this);
-      },
-    });
-    centre.append(this.mediaTab.view);
     this.rehearsal = new Rehearsal({
       store,
       connection,
       shell: this.shell,
       centre,
-      buttons: () => {
-        const top = this.instances().filter((i) => !i.state.parent && !isAmbient(i.manifest));
-        const rails = listRails(this, top);
-        return [...rails.left, ...rails.right].flatMap((id) => {
-          const i = top.find((t) => t.id === id);
-          return i ? [{ id, name: layerButton(id, i.manifest, i.state).name, manifest: i.manifest }] : [];
-        });
-      },
+      buttons: () =>
+        // The controller's buttons in rail order: left, then right.
+        this.panel.tree.railRefs().flatMap((id) => {
+          // A set, reveal or slideshow is a button too (#1082: the summary left the slideshow out).
+          const state = store.item(id);
+          const manifest = state && store.manifest(state.layer);
+          return state && manifest ? [{ id, name: layerButton(id, manifest, state).name, manifest }] : [];
+        }),
       checks: () => readyChecks(this),
       showChecks: () => showChecks(this),
       changed: (on) => {
@@ -458,8 +451,11 @@ export class Editor {
     shell.append(titleBar(this), this.tabs, this.ribbon, body, statusBar(this));
     this.drawTabs();
     root.append(shell);
+    // Files from the desktop dropped anywhere else in the editor go to the library (#1079): data
+    // through Add data, pictures and sounds straight in, a 3D model to its dialog.
+    takesDrops(shell, (files) => void takeMedia(this, files).catch((error: Error) => this.setSaved(error.message)));
     listenForFile(this);
-    // A list of media in a layer's settings asks for Add media (#306).
+    // A picker of files in a layer's settings adds to the library (#306, #1031); it never makes a layer.
     (window as { mrsAddsMedia?: boolean }).mrsAddsMedia = true;
     window.addEventListener('mrs-media-add', (event) => {
       const { kinds, done } = (event as CustomEvent<{ kinds: MediaKind[]; done: (item: MediaItem | null) => void }>).detail;
@@ -476,16 +472,20 @@ export class Editor {
     // Present › Record shows whether a recording runs (#839).
     let recording = Boolean(store.state.session.recording);
     let phonesPaused = store.state.session.phones_paused === true;
+    let meter = store.state.session.performance === true;
     store.onParticipants(() => {
       const paused = store.state.session.phones_paused === true;
-      if (Boolean(store.state.session.recording) === recording && paused === phonesPaused) return;
+      const meterNow = store.state.session.performance === true;
+      if (Boolean(store.state.session.recording) === recording && paused === phonesPaused && meterNow === meter) return;
       recording = Boolean(store.state.session.recording);
       phonesPaused = paused;
+      meter = meterNow;
       if (!this.wizard) renderRibbon(this, this.instances());
     });
-    // A custom layer was saved or removed: it is offered on the ribbon (the builder in the inspector keeps its own copy).
+    // A layer drawn by blocks was saved or removed: it is offered on the ribbon (the builder in the inspector keeps its own copy).
     store.onCatalog(() => {
-      if (!this.wizard) renderRibbon(this, this.instances());
+      // A look or a style tried on hover changes the map only; the ribbon under the pointer stays.
+      if (!this.wizard && !store.previewing) renderRibbon(this, this.instances());
     });
     // A button that moved, was renamed or hidden can come after the scene event: the list follows it.
     const buttons = new Map(Object.entries(store.state.layers).map(([id, state]) => [id, JSON.stringify(state.button ?? {})]));
@@ -505,7 +505,7 @@ export class Editor {
     // Back and Forward move between what was being edited (#47).
     window.addEventListener('popstate', () => {
       if (this.wizard) closeWizard(this);
-      if (!this.goTo(location.hash)) this.go({ kind: 'home' }, null, false);
+      if (!this.goTo(location.hash)) this.go({ kind: 'home' }, false);
     });
     listenForKeys(this);
     tooltips(this.shell);
@@ -546,7 +546,7 @@ export class Editor {
       if (tab && RIBBON.some((t) => t.id === tab)) this.setRibbonTab(tab);
       // A reload comes back to what was being edited.
       if (location.hash) this.goTo(location.hash);
-      if (dialog === 'place' || dialog === 'media' || dialog === 'model') openDialog(this, dialog);
+      if (dialog === 'model') openDialog(this, dialog);
     }
     // The 2.0 calibration lives under `projector` in calibration.json, kept by the host (#657):
     // asked once and followed on every save, so the readiness warning clears without a reload.
@@ -662,12 +662,11 @@ export class Editor {
       send: (method, params) => this.send(method, params),
       addData: () => addData(this),
       hold: (on) => this.hold(on),
-      addLayer: async (use) => {
-        const id = use.replace(/^custom:/, '');
-        // The new layer reaches this surface with the host's catalogue event; wait for it briefly.
-        for (let i = 0; i < 40 && !this.store.manifest(id); i++) await new Promise((r) => setTimeout(r, 50));
-        const manifest = this.store.manifest(id);
-        if (manifest) await add(this, manifest);
+      place: () => newPlace(this),
+      placed: (place) => placed(place),
+      added: (id) => {
+        this.added = id;
+        this.render();
       },
     };
   }
@@ -686,27 +685,41 @@ export class Editor {
     return list;
   }
 
-  /** The ids in one list of the scene, bottom first: the table's own layers (`null`), or one layer's items. */
-  siblings(parent: string | null): string[] {
-    const { scene, layers } = this.store.state;
-    return scene.filter((id) => (layers[id]?.parent ?? null) === parent);
-  }
-
-  /** The instance the ribbon's tools act on. */
+  /** The layer whose settings show, when a layer is picked. */
   target(): string | null {
-    if (this.context.kind === 'layer') return this.layerItem ?? this.context.id;
-    if (this.context.kind === 'home') return this.homeItem;
-    return null;
+    return this.context.kind === 'layer' ? this.context.id : null;
   }
 
-  go(context: Context, item: string | null = null, remember = true): void {
-    if (context.kind !== 'layer' || this.context.kind !== 'layer' || this.context.id !== context.id || item !== null) this.layerItem = item;
+  /** The Table tree's picking changed: the first picked opens its settings, its own level's (a layer's, a slideshow's…). */
+  picked(rows: Row[]): void {
+    const first = rows[0];
+    if (!first) this.go({ kind: 'home' });
+    else this.go({ kind: first.kind === 'layer' ? 'layer' : 'group', id: first.ref, at: first.at });
+  }
+
+  /** The map shows one item alone, or everything again. */
+  solo(ref: string | null): void {
+    this.soloRef = ref;
+    soloOnCanvas(this);
+  }
+
+  /** Picks the table itself, its row at the top of the Table tree, at `tab` or the tab it was last on. */
+  openTable(tab?: TableTab): void {
+    if (this.wizard) closeWizard(this);
+    this.panel.show('table');
+    this.go({ kind: 'table', tab: tableTab(tab) });
+  }
+
+  go(context: Context, remember = true): void {
+    if (context.kind !== 'layer' && context.kind !== 'group') this.panel.tree.clear();
+    // The place form keeps what was typed, but draws only while the Place tab is open.
+    if (context.kind !== 'table') this.placePanel?.setShown(false);
     this.context = context;
     if (remember) this.remember();
     // Choosing something in a narrow window brings its settings out; At rest and the surfaces open the same way.
     if (remember && NARROW.matches) setDrawer(this, true);
     // Choosing a layer shows it on the map, the way pressing its button does; the home screen is the map at rest.
-    if (context.kind === 'layer') show(this, context.id);
+    if (context.kind === 'layer' || context.kind === 'group') show(this, context.id, context.at);
     if (context.kind === 'home') show(this, null);
     this.render();
   }
@@ -724,63 +737,65 @@ export class Editor {
     history.pushState({ editor: where }, '', url);
   }
 
-  /** The address of what is being edited: #layer=wind, #item=trees-2, #controller... */
+  /** The address of what is being edited: #layer=wind, #group=tour, #controller... */
   private where(): string {
     const c = this.context;
-    if (c.kind === 'layer') return this.layerItem ? `#item=${this.layerItem}` : `#layer=${c.id}`;
-    if (c.kind === 'home') return this.homeItem ? `#rest=${this.homeItem}` : '#rest';
+    if (c.kind === 'layer' || c.kind === 'group' || c.kind === 'data') return `#${c.kind}=${c.id}`;
+    if (c.kind === 'label') return `#label=${encodeURIComponent(c.name)}`;
+    if (c.kind === 'table') return `#table=${c.tab ?? tableTab()}`;
+    if (c.kind === 'home') return '#rest';
     return `#${c.kind}`;
   }
 
   /** Goes to an address made by `where`, as Back and a reload do. False when it names nothing on the table. */
   private goTo(hash: string): boolean {
     const [kind, id] = hash.replace(/^#/, '').split('=');
-    const layers = this.store.state.layers;
-    if (kind === 'layer' && id && layers[id]) this.go({ kind: 'layer', id }, null, false);
-    else if (kind === 'item' && id && layers[id]?.parent) this.go({ kind: 'layer', id: layers[id].parent! }, id, false);
-    else if (kind === 'rest') {
-      this.homeItem = id && layers[id] ? id : null;
-      this.go({ kind: 'home' }, null, false);
-    } else if (kind === 'controller' || kind === 'phone') this.go({ kind }, null, false);
-    else if (kind === 'table') openDialog(this, 'place');
+    const library = this.store.state.library;
+    if ((kind === 'layer' && id && library?.layers?.[id]) || (kind === 'group' && id && library?.groups?.[id])) this.panel.tree.pick(id);
+    else if (kind === 'data' && id && library?.data?.[id]) this.pickData(id, false);
+    else if (kind === 'label' && id) this.go({ kind: 'label', name: decodeURIComponent(id) }, false);
+    else if (kind === 'rest') this.go({ kind: 'home' }, false);
+    else if (kind === 'controller' || kind === 'phone') this.go({ kind }, false);
+    else if (kind === 'table') this.go({ kind: 'table', tab: tableTab(TABLE_TABS.some(([t]) => t === id) ? (id as TableTab) : undefined) }, false);
     else return false;
     return true;
+  }
+
+  /** Picks a dataset or an analysis: the Library tab comes up with its row, and the Format pane shows it. */
+  pickData(id: string, remember = true): void {
+    this.panel.show('library');
+    this.go({ kind: 'data', id }, remember);
+  }
+
+  /** Draws the Format pane again (a tab picked), leaving the rest of the window as it is. */
+  renderPane(): void {
+    const instances = this.instances();
+    this.sync.clear();
+    renderInspector(this, instances);
+    for (const { id, state } of instances) this.sync.get(id)?.(state);
   }
 
   // ---- Render ---------------------------------------------------------------
 
   render(): void {
     const instances = this.instances();
-    const added = instances.find((i) => i.id === this.added);
-    if (added) {
-      this.added = null;
-      if (added.state.parent) {
-        // A new item opens with its layer, selected.
-        this.context = { kind: 'layer', id: added.state.parent };
-        this.layerItem = added.id;
-        show(this, added.state.parent);
-      } else {
-        this.context = isAmbient(added.manifest) ? { kind: 'home' } : { kind: 'layer', id: added.id };
-        if (isAmbient(added.manifest)) this.homeItem = added.id;
-        // A new layer opens on the map too, as if its button had been pressed.
-        else show(this, added.id);
-      }
-    }
-    // The edited layer may have been removed, here or by someone else.
-    if (this.context.kind === 'layer' && !instances.some((i) => i.id === (this.context as { id: string }).id)) this.context = { kind: 'home' };
-    if (this.homeItem && !instances.some((i) => i.id === this.homeItem)) this.homeItem = null;
-    const open = this.context.kind === 'layer' ? this.context.id : null;
-    if (this.layerItem && !instances.some((i) => i.id === this.layerItem && i.state.parent === open)) this.layerItem = null;
+    const library = this.store.state.library;
+    // The picked item may have been removed, here or by someone else.
+    const c = this.context;
+    if ((c.kind === 'layer' && !library?.layers?.[c.id]) || (c.kind === 'group' && !library?.groups?.[c.id]) || (c.kind === 'data' && !library?.data?.[c.id])) this.context = { kind: 'home' };
     this.sync.clear();
+    // The list first: the ribbon's words (Turn on or Turn off) read its rows (#1094).
+    this.panel.draw();
     renderRibbon(this, instances);
-    renderTree(this, instances);
-    for (const id of [...this.also]) {
-      const row = this.tree.querySelector<HTMLElement>(`.ed-row[data-layer="${id}"]`);
-      if (row) row.classList.add('is-also');
-      else this.also.delete(id);
+    // A layer or group just added is picked, and opens on the map as if its button had been pressed.
+    if (this.added && (library?.layers?.[this.added] || library?.groups?.[this.added])) {
+      const added = this.added;
+      this.added = null;
+      this.panel.tree.pick(added);
+      return;
     }
     renderCanvas(this, instances);
-    this.emptyCanvas.hidden = this.wizard !== null || instances.some((i) => !isAmbient(i.manifest) && !i.state.parent);
+    this.emptyCanvas.hidden = this.wizard !== null || (this.store.state.top ?? []).length > 0;
     drawPhone(this);
     renderInspector(this, instances);
     this.renderNext();

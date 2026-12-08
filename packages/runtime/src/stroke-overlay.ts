@@ -160,7 +160,7 @@ export class MapStrokeOverlay implements StrokeOverlay, CustomLayerInterface {
   }
 
   /** Whether a line passes within `radius` of the point (table metres), for a click on the map (#425). */
-  /** Where it shows, set by the runtime for the items of a Magnifier or a Reveal line (#619). Not part of the layer API. */
+  /** Where it shows, set by the runtime for the members of a Magnifier's or a Reveal line's reveal (#619). Not part of the layer API. */
   setClip(shape: RevealShape | null): void {
     this.clip = shape;
     this.map.triggerRepaint();

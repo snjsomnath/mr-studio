@@ -13,6 +13,6 @@
 5. **Layer strength** dims or brightens a single layer on the projector only.
 6. **Quality**: Draft keeps a slow computer smooth, Best gives a strong one finer detail.
 
-![Screens and calibration](docs/screenshots/382-screens-and-calibration.png)
+![The Present tab in the app, with Quality and sounds open](docs/screenshots/382-screens-and-calibration.png)
 
 ![The calibration panel on the controller](docs/screenshots/594-controller-calibration.png)

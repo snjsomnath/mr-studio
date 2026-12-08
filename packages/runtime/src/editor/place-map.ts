@@ -54,7 +54,7 @@ export async function keyedBasemap(): Promise<{ tiles: string[]; attribution: st
 export const START = { lat: 57.7089, lon: 11.9746, zoom: 11 };
 
 /** Model scales a table is often built at, offered as one click. */
-export const COMMON_SCALES = [500, 1000, 2000, 5000];
+export const COMMON_SCALES = [500, 1000, 1250, 2000, 5000];
 
 /** The model scale, 1 : N, of a table `table_cm` wide showing `width_m` of ground. */
 export const scaleOf = (width_m: number, table_cm: number) => (width_m * 100) / table_cm;
@@ -298,7 +298,7 @@ export class PlaceMap {
   private change(patch: Partial<Placement>, redraw = true): void {
     if (!this.place) {
       if (patch.lat === undefined || patch.lon === undefined) return;
-      this.place = { lat: patch.lat, lon: patch.lon, width_m: 1000, height_m: 600, rotation_deg: bearingOf(this.map.getBearing()) };
+      this.place = { lat: patch.lat, lon: patch.lon, width_m: 1250, height_m: 750, rotation_deg: bearingOf(this.map.getBearing()) };
       this.frame();
     } else this.place = { ...this.place, ...patch };
     if (redraw) this.draw();

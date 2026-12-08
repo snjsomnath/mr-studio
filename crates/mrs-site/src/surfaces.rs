@@ -14,7 +14,7 @@ use crate::geotiff::GeoRaster;
 use crate::{Crs, Site, SiteError, SurfaceClasses, SurfaceSource};
 
 /// The datasets read when `scene.surfaces` is left out.
-pub const DEFAULT_DATASETS: [&str; 3] = ["roads", "streets", "walkways"];
+pub const DEFAULT_DATASETS: [&str; 2] = ["streets", "walkways"];
 
 /// What was read, for the bake's stats.
 #[derive(Debug, Default)]

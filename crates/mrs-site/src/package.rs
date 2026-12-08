@@ -1,6 +1,6 @@
 //! A table as one file (#85): `<name>.mrstable`, a zip of the table's folder.
 //!
-//! It holds site.json, the data, the pictures, the calibration and the custom layers, so a
+//! It holds site.json, the data, the pictures, the calibration and the layers drawn by blocks, so a
 //! table made on one computer opens on another with nothing else copied. It never holds a
 //! secret: keys live in the computer's keychain and the list of outside services in the app's
 //! own settings (#41). The revision history (#72), a git repository and other hidden files stay
@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::{migrate, Site};
+use crate::{convert, Site};
 
 /// The file extension, without the dot.
 pub const EXTENSION: &str = "mrstable";
@@ -76,6 +76,8 @@ pub struct Exported {
     pub bytes: u64,
     /// Files that were left out because they look like secrets, relative to the table folder.
     pub left_out: Vec<String>,
+    /// Files of data marked to stay on this computer, which did not go.
+    pub stayed: Vec<String>,
     pub sources: Vec<SourceNeed>,
 }
 
@@ -86,8 +88,6 @@ pub struct Imported {
     pub dir: PathBuf,
     pub name: String,
     pub files: usize,
-    /// "Brought up to date from site format 2 to 3", when site.json was older than this build.
-    pub upgraded: Option<String>,
     /// What the package says the table needs from this computer.
     pub sources: Vec<SourceNeed>,
     /// What is wrong with the table as it arrived (a file a layer names that is not there...).
@@ -206,6 +206,15 @@ pub fn export_stamped(
     };
     let current: std::collections::BTreeSet<(String, String)> = files.iter().filter(|(r, _)| named(r)).map(|(r, _)| family(r)).collect();
     files.retain(|(relative, _)| named(relative) || !current.contains(&family(relative)));
+    // Data marked to stay on this computer does not go.
+    let mut stayed: Vec<String> = Vec::new();
+    files.retain(|(relative, _)| {
+        let stays = crate::stays_here(&site, relative);
+        if stays {
+            stayed.push(relative.clone());
+        }
+        !stays
+    });
     let about = About {
         format: FORMAT,
         name: site.manifest.name.clone(),
@@ -237,7 +246,7 @@ pub fn export_stamped(
         return Err(e);
     }
     std::fs::rename(&partial, out)?;
-    Ok(Exported { path: out.to_path_buf(), files: files.len(), bytes: std::fs::metadata(out)?.len(), left_out, sources })
+    Ok(Exported { path: out.to_path_buf(), files: files.len(), bytes: std::fs::metadata(out)?.len(), left_out, stayed, sources })
 }
 
 /// Reads what a package says about itself without unpacking it. A zip made by hand from a
@@ -323,15 +332,11 @@ pub fn import(file: &Path, into: &Path) -> Result<Imported, PackageError> {
     // A second copy of a table that is already here is its own table: its own id and a name
     // that tells the two apart on Home.
     let renamed = folder != folder_name(&about.name);
-    let finish = (|| -> Result<Option<String>, PackageError> {
+    let finish = (|| -> Result<(), PackageError> {
         // The table says which MR Studio it came from (#509), and an older one says so
         // rather than what it could not read.
         crate::version::stamp_with(&partial, &about.app);
-        let upgraded = migrate::upgrade_site(&partial)
-            .map_err(|e| {
-                refused(crate::version::needs_newer(&partial).map(|v| crate::version::update_message(&v)).unwrap_or(e.to_string()))
-            })?
-            .map(|u| format!("Brought up to date from site format {} to {}: {}", u.from, u.to, u.changes.join("; ")));
+        format_4_only(&partial)?;
         if renamed {
             let path = partial.join("site.json");
             let mut site: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?).map_err(|e| refused(e.to_string()))?;
@@ -339,10 +344,10 @@ pub fn import(file: &Path, into: &Path) -> Result<Imported, PackageError> {
             site["id"] = crate::create::id_from(&folder).into();
             std::fs::write(&path, serde_json::to_string_pretty(&site).map_err(|e| refused(e.to_string()))? + "\n")?;
         }
-        Ok(upgraded)
+        Ok(())
     })();
-    let upgraded = match finish {
-        Ok(upgraded) => upgraded,
+    match finish {
+        Ok(()) => {}
         Err(e) => {
             let _ = std::fs::remove_dir_all(&partial);
             return Err(e);
@@ -354,7 +359,16 @@ pub fn import(file: &Path, into: &Path) -> Result<Imported, PackageError> {
         Err(e) => vec![e.to_string()],
     };
     let name = if renamed { folder } else { about.name.clone() };
-    Ok(Imported { dir: target, name, files, upgraded, sources: about.sources, problems, replaced: None })
+    Ok(Imported { dir: target, name, files, sources: about.sources, problems, replaced: None })
+}
+
+/// Refuses a table in another site format than this build's, saying what to do (convert it,
+/// or update MR Studio).
+fn format_4_only(dir: &Path) -> Result<(), PackageError> {
+    let text = std::fs::read_to_string(dir.join("site.json"))?;
+    let document: serde_json::Value = serde_json::from_str(&text).map_err(|e| refused(e.to_string()))?;
+    convert::check_format(&document)
+        .map_err(|e| refused(crate::version::needs_newer(dir).map(|v| crate::version::update_message(&v)).unwrap_or(e)))
 }
 
 /// What stays with a table on this computer when a newer version of it arrives (#372): the
@@ -382,7 +396,7 @@ pub fn update(file: &Path, existing: &Path) -> Result<Imported, PackageError> {
     let folder = existing.file_name().ok_or_else(|| refused("the table has no folder name"))?.to_string_lossy().to_string();
     let partial = into.join(format!(".{folder}.unpacking"));
     let _ = std::fs::remove_dir_all(&partial);
-    let prepared = (|| -> Result<(usize, Option<String>), PackageError> {
+    let prepared = (|| -> Result<usize, PackageError> {
         let files = unpack(&mut zip, &partial)?;
         if !partial.join("site.json").is_file() {
             return Err(refused("there is no site.json in it, so it is not a table"));
@@ -390,14 +404,10 @@ pub fn update(file: &Path, existing: &Path) -> Result<Imported, PackageError> {
         // The table says which MR Studio it came from (#509), and an older one says so
         // rather than what it could not read.
         crate::version::stamp_with(&partial, &about.app);
-        let upgraded = migrate::upgrade_site(&partial)
-            .map_err(|e| {
-                refused(crate::version::needs_newer(&partial).map(|v| crate::version::update_message(&v)).unwrap_or(e.to_string()))
-            })?
-            .map(|u| format!("Brought up to date from site format {} to {}: {}", u.from, u.to, u.changes.join("; ")));
-        Ok((files, upgraded))
+        format_4_only(&partial)?;
+        Ok(files)
     })();
-    let (files, upgraded) = match prepared {
+    let files = match prepared {
         Ok(done) => done,
         Err(e) => {
             let _ = std::fs::remove_dir_all(&partial);
@@ -436,7 +446,7 @@ pub fn update(file: &Path, existing: &Path) -> Result<Imported, PackageError> {
         Ok(site) => site.problems(),
         Err(e) => vec![e.to_string()],
     };
-    Ok(Imported { dir: existing.to_path_buf(), name: about.name, files, upgraded, sources: about.sources, problems, replaced: Some(old) })
+    Ok(Imported { dir: existing.to_path_buf(), name: about.name, files, sources: about.sources, problems, replaced: Some(old) })
 }
 
 /// Copies a file, or a folder and everything in it. Links are skipped.
@@ -579,7 +589,7 @@ mod tests {
             std::fs::write(site.join("data").join(name), r#"{"type":"FeatureCollection","features":[]}"#).unwrap();
         }
         let mut manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(site.join("site.json")).unwrap()).unwrap();
-        manifest["data"]["roads"] = serde_json::json!("data/roads.v3.geojson");
+        manifest["data"]["roads"] = serde_json::json!({ "source": "file", "path": "data/roads.v3.geojson" });
         std::fs::write(site.join("site.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
         let out = dir.join("Lindholmen.mrstable");
         export(&site, &out, Vec::new(), "2.0.0").unwrap();
@@ -596,7 +606,7 @@ mod tests {
         let file = dir.join("bad.mrstable");
         let mut zip = ZipWriter::new(File::create(&file).unwrap());
         zip.start_file("site.json", SimpleFileOptions::default()).unwrap();
-        zip.write_all(b"{\"format\":3,\"name\":\"Bad\"}").unwrap();
+        zip.write_all(b"{\"format\":4,\"name\":\"Bad\"}").unwrap();
         zip.start_file("../outside.txt", SimpleFileOptions::default()).unwrap();
         zip.write_all(b"no").unwrap();
         zip.finish().unwrap();

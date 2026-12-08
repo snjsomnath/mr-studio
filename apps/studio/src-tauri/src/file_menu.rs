@@ -50,8 +50,8 @@ fn file_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         .item(&item("starter-pack", "Export starter pack…", None)?)
         .item(&item("reveal", reveal, None)?)
         .separator()
-        // The same command as Design › Table size and place… (#382), by the same name; app settings are Settings… (#393).
-        .item(&item("table-settings", "Table size and place…", None)?)
+        // Selects the table's own row at its Place tab, as Design › Place does; app settings are Settings… (#393).
+        .item(&item("table-settings", "Table settings", None)?)
         .separator()
         .item(&item("close", "Close table", Some("CmdOrCtrl+W"))?);
     if cfg!(target_os = "macos") {
@@ -70,6 +70,19 @@ fn file_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
 
 /// The whole menu bar for macOS: the app menu, File, Edit (without it copy and paste do not
 /// work in a webview there), View and Window.
+/// The Window menu's id, so it can be named the app's Windows menu once it is in the menu bar.
+pub const WINDOW_MENU: &str = "window-menu";
+
+/// macOS lists the app's open windows in the Window menu (the table, the controller, Settings,
+/// Help…) and adds Bring All to Front, so a window on the other screen is one click away (#1082).
+/// AppKit only takes the menu once the menu bar holds it: call after `set_menu`.
+#[cfg(target_os = "macos")]
+pub fn name_windows_menu<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(tauri::menu::MenuItemKind::Submenu(window)) = app.menu().and_then(|menu| menu.get(WINDOW_MENU)) {
+        let _ = window.set_as_windows_menu_for_nsapp();
+    }
+}
+
 pub fn app_menu(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
     let name = app.package_info().name.clone();
     // App settings (this computer, every table, #73) are File › Settings… only (#593), so the
@@ -100,11 +113,13 @@ pub fn app_menu(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
     let view = view_submenu(app)?;
     view.append(&PredefinedMenuItem::separator(app)?)?;
     view.append(&PredefinedMenuItem::fullscreen(app, None)?)?;
-    let window = SubmenuBuilder::new(app, "Window")
+    let window = SubmenuBuilder::with_id(app, WINDOW_MENU, "Window")
         .minimize()
         .maximize()
         .separator()
         .item(&PredefinedMenuItem::close_window(app, Some("Close window"))?)
+        .separator()
+        .item(&PredefinedMenuItem::bring_all_to_front(app, None)?)
         .build()?;
     MenuBuilder::new(app).items(&[&app_menu, &file_submenu(app)?, &edit, &view, &window, &help_submenu(app)?]).build()
 }
@@ -126,9 +141,19 @@ fn view_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         .item(&item("view-controller", "Controller")?)
         .item(&item("view-both", "Map and controller")?)
         .separator()
+        // A visitor's phone beside the map, a toggle of its own (#1082).
+        .item(&item("view-phone", "Phone")?)
+        .separator()
         .item(&item("zoom-fit", "Fit the map")?)
         .item(&item("zoom-100", "Map at 100 %")?)
         .item(&item("outline", "Table outline")?)
+        .separator()
+        // What the ribbon's View tab has, so the two match (#1082).
+        .item(&item("window-table", "Map window")?)
+        .item(&item("window-tv", "Controller window")?)
+        .separator()
+        .item(&item("window-dev", "Developer")?)
+        .item(&item("frame-meter", "Frame meter")?)
         .build()
 }
 
@@ -139,6 +164,8 @@ fn help_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     let mut help = SubmenuBuilder::new(app, "Help")
         .item(&MenuItemBuilder::with_id("help", "MR Studio Help").build(app)?)
         .item(&MenuItemBuilder::with_id("shortcuts", "Keyboard shortcuts").accelerator("CmdOrCtrl+/").build(app)?)
+        // Build tables by talking to Claude (#1082): the guide, with the command line tool it uses.
+        .item(&MenuItemBuilder::with_id("help-claude", "Build with Claude").build(app)?)
         .separator()
         .item(&MenuItemBuilder::with_id("report", "Report a problem…").build(app)?)
         .item(&MenuItemBuilder::with_id("copy-diagnostics", "Copy diagnostics").build(app)?)
@@ -154,7 +181,7 @@ fn help_submenu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
 
 /// The menu items the editor page carries out: Edit (#57), "Table settings…", "Export
 /// starter pack…" (#450), "Version history…" (#395) and "Discard unsaved changes…" (#931) from the File menu, and View and Help (#65, #88).
-pub const EDIT_ACTIONS: [&str; 16] = [
+pub const EDIT_ACTIONS: [&str; 22] = [
     "undo",
     "discard-changes",
     "redo",
@@ -168,7 +195,13 @@ pub const EDIT_ACTIONS: [&str; 16] = [
     "zoom-fit",
     "zoom-100",
     "outline",
+    "view-phone",
+    "window-table",
+    "window-tv",
+    "window-dev",
+    "frame-meter",
     "help",
+    "help-claude",
     "shortcuts",
     "report",
 ];
@@ -313,7 +346,7 @@ mod tests {
         let from = dir.join("harbour");
         std::fs::create_dir_all(from.join("data")).unwrap();
         std::fs::create_dir_all(from.join(".mrstudio/history")).unwrap();
-        std::fs::write(from.join("site.json"), r#"{"format":3,"id":"harbour","name":"Harbour","scene":[]}"#).unwrap();
+        std::fs::write(from.join("site.json"), r#"{"format":4,"id":"harbour","name":"Harbour","scene":[]}"#).unwrap();
         std::fs::write(from.join("data/trees.geojson"), "{}").unwrap();
         let to = dir.join("Harbour after");
         copy_table(&from, &to, "Harbour after").unwrap();

@@ -57,4 +57,83 @@ test.describe('controller pages', () => {
     await inspector.locator('[data-setting="controller.panel.link"]').selectOption('');
     await until(() => !('tone' in panel()) && !('showIf' in panel()) && !('hideWhenEmpty' in panel()) && !('link' in panel()), 'the rules cleared');
   });
+
+  test('a page’s Layer buttons open a layer on the table, and Control is offered (#1087)', async ({ studio }) => {
+    const page = await studio.open('/edit', { width: 1440, height: 1240 });
+    await page.locator('.ed-tab[data-tab="design"]').click();
+    await page.locator('.ed-ribbon [data-command="dialog.pages"]').click();
+    const dialog = page.locator('dialog.ed-dialog.is-pages');
+    await dialog.locator('[data-command="pages.add"]').click();
+    // A layer's own controls can go on a page too.
+    assert.ok((await dialog.locator('.pe-add select option').allTextContents()).includes('Control'), 'Control is offered');
+    await dialog.locator('.pe-add select').selectOption('buttons');
+    await dialog.locator('[data-command="pages.panel"]').click();
+    const panel = () => studio.saved().tv?.pages?.[0]?.panels?.find((p) => p.widget === 'buttons') ?? {};
+    await until(() => panel().widget === 'buttons', 'the panel saved');
+    const rows = dialog.locator('.pe-buttons .pe-button-row');
+    // Its example's two rows, each to be given a layer by name.
+    await rows.nth(0).locator('select').selectOption('wind');
+    await rows.nth(0).locator('input').fill('Wind now');
+    await rows.nth(0).locator('input').press('Tab');
+    await rows.nth(1).locator('select').selectOption('building-uses');
+    await until(() => JSON.stringify(panel().props?.items) === JSON.stringify([{ layer: 'wind', label: 'Wind now' }, { layer: 'building-uses', label: '2050' }]), 'the buttons saved');
+    assert.equal(await dialog.locator('.pe-problems li').count(), 0, 'the page passes the rules');
+    await studio.shot(dialog, 'editor/1087-layer-buttons');
+
+    // On the controller the page's button opens the layer, lit while it is open; again, it closes.
+    const tv = await studio.open('/tv', { width: 1920, height: 1080 });
+    const wind = tv.locator('.mrs-layer-button', { hasText: 'Wind now' });
+    await wind.waitFor();
+    await wind.click();
+    await until(async () => (await wind.getAttribute('aria-pressed')) === 'true', 'the button is lit');
+    await tv.locator('.layer-open[data-layer="wind"]').waitFor({ state: 'attached' });
+    await wind.click();
+    await until(async () => (await wind.getAttribute('aria-pressed')) === 'false', 'pressed again, it closes');
+  });
+
+  test('the Controller pages guide, a picture for each step (#1087)', async ({ studio }) => {
+    const page = await studio.open('/edit', { width: 1440, height: 1000 });
+    await page.locator('.ed-tab[data-tab="design"]').click();
+    await page.locator('.ed-ribbon [data-command="dialog.pages"]').click();
+    const dialog = page.locator('dialog.ed-dialog.is-pages');
+    await dialog.waitFor();
+    await studio.shot(dialog, 'docs/pages-1-empty');
+    // 1. A page, named, that comes up while its layer is on.
+    await dialog.locator('[data-command="pages.add"]').click();
+    const title = dialog.locator('.pe-pages').getByLabel('Page title');
+    await title.fill('Homes planned');
+    await title.press('Tab');
+    const follows = dialog.locator('[data-setting="controller.follows"]');
+    const choice = (await follows.locator('option').allTextContents()).find((t) => /building/i.test(t));
+    if (choice) await follows.selectOption({ label: choice });
+    await studio.shot(dialog, 'docs/pages-2-page');
+    // 2. Add panel: the widgets.
+    await dialog.locator('.pe-add select').selectOption('stat');
+    await studio.shot(dialog.locator('.pe-add'), 'docs/pages-3-add-panel');
+    await dialog.locator('[data-command="pages.panel"]').click();
+    // 3. The panel's layer, and a value from it.
+    const inspector = dialog.locator('.pe-inspector');
+    await inspector.getByLabel('Title').fill('Homes');
+    await inspector.getByLabel('Title').press('Tab');
+    await inspector.locator('select').filter({ has: page.locator('option[value="building-uses"]') }).selectOption('building-uses');
+    const value = inspector.locator('.pe-prop[data-prop="value"]');
+    await value.locator('.pe-bind input').check();
+    await page.waitForTimeout(400);
+    await studio.shot(dialog, 'docs/pages-4-from-layer');
+    // 4. Its rules: colour by rule.
+    await inspector.locator('[data-setting="controller.panel.tone"]').selectOption('steps');
+    await page.waitForTimeout(300);
+    await studio.shot(inspector.locator('.pe-rule-group'), 'docs/pages-5-rules');
+    // 5. Layer buttons: one button per scenario.
+    await dialog.locator('.pe-add select').selectOption('buttons');
+    await dialog.locator('[data-command="pages.panel"]').click();
+    await dialog.locator('.pe-buttons .pe-button-row').first().waitFor();
+    await page.waitForTimeout(300);
+    await studio.shot(dialog, 'docs/pages-6-buttons');
+    // 6. The page on the controller.
+    const tv = await studio.open('/tv', { width: 1920, height: 1080 });
+    await tv.locator('.mrs-layer-button').first().waitFor();
+    await tv.waitForTimeout(800);
+    await studio.shot(tv, 'docs/pages-7-controller');
+  });
 });

@@ -51,3 +51,24 @@ body[data-role='help'] {
 .hp-next:hover { border-color: #b9c2d3; box-shadow: 0 2px 8px rgba(16, 24, 40, 0.08); }
 .hp-next span { color: var(--muted); font-size: 12px; }
 .hp-next b { color: var(--accent); }
+
+/* Tables in a guide, such as what a starter pack holds per program. */
+.hp-table {
+  overflow-x: auto;
+  margin: 0 0 1.25rem;
+}
+.hp-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95em;
+}
+.hp-table th,
+.hp-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid rgb(0 0 0 / 0.1);
+  text-align: left;
+  vertical-align: top;
+}
+.hp-table th {
+  font-weight: 600;
+}

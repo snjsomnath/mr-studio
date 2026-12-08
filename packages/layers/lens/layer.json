@@ -18,7 +18,7 @@
     },
     { "id": "zoom", "type": "range", "label": "Magnification", "min": 1.5, "max": 6, "step": 0.25, "default": 3, "unit": "×", "phone": true, "tier": "primary", "visibleWhen": { "show": "zoom" } },
     { "id": "size", "type": "range", "label": "Size of the glass", "min": 8, "max": 70, "step": 1, "default": 26, "unit": "%", "phone": true },
-    { "id": "pinned", "type": "toggle", "label": "Keep the glass where it is", "default": false, "phone": true },
+    { "id": "pinned", "tab": "interaction", "type": "toggle", "label": "Keep the glass where it is", "default": false, "phone": true },
     { "id": "dim", "type": "range", "label": "Darken the table around the glass", "min": 0, "max": 0.9, "step": 0.05, "default": 0.8, "tier": "more" },
     { "id": "cover", "type": "toggle", "label": "Hide the map inside the glass", "default": true, "tier": "more", "visibleWhen": { "show": "under" } },
     {
@@ -29,7 +29,7 @@
       ]
     },
     { "id": "caustic", "type": "toggle", "label": "Slow light over the lines in the glass", "default": true, "tier": "more", "visibleWhen": { "show": "zoom" } },
-    { "id": "follow", "type": "toggle", "label": "The glass follows the mouse on the table", "default": true, "tier": "more" },
+    { "id": "follow", "tab": "interaction", "type": "toggle", "label": "The glass follows the mouse on the table", "default": true, "tier": "more" },
     { "id": "x", "type": "range", "label": "Across", "min": 0, "max": 1, "step": 0.001, "default": 0.5, "tier": "state" },
     { "id": "y", "type": "range", "label": "Down", "min": 0, "max": 1, "step": 0.001, "default": 0.5, "tier": "state" }
   ],

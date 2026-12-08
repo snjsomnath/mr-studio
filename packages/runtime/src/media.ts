@@ -1,4 +1,4 @@
-import type { MediaKind } from '@mrstudio/sdk';
+import type { KnownKind, MediaKind } from '@mrstudio/sdk';
 
 /**
  * A table's media (#306): everything in its folder a layer can show, as `GET /api/media` lists
@@ -14,6 +14,14 @@ export interface MediaItem {
   bytes?: number;
   /** Named in site.json but not in the folder. */
   missing?: boolean;
+  /** The kind of known data it is (buildings, terrain…). */
+  known?: KnownKind;
+  /** Which version of its known data it is (`2035`). */
+  variant?: string;
+  /** Known data that is the version the table uses now. */
+  in_use?: boolean;
+  /** It stays on this computer. */
+  local?: boolean;
 }
 
 /** An online source as `/api/sources` lists it: never its key. */
@@ -51,7 +59,7 @@ export const SOURCE_KINDS: Record<string, string> = {
   streetview: 'Street View',
 };
 
-/** The file types Add media takes, and where each goes. */
+/** The file types Add data takes, and where each goes. */
 export const ACCEPT = {
   /** Through the shared importer, as a dataset (#71); zipped shapefiles and GeoPackages pick a layer there (#600, #620). */
   dataset: ['.geojson', '.json', '.csv', '.svg', '.tif', '.tiff', '.zip', '.gpkg'],
@@ -63,7 +71,7 @@ export const ACCEPT = {
   model: ['.glb', '.obj', '.stl'],
 };
 
-/** Where Add media sends a file, by its name. */
+/** Where Add data sends a file, by its name. */
 export function routeOf(file: string): keyof typeof ACCEPT | null {
   const extension = /\.[^.]+$/.exec(file.toLowerCase())?.[0] ?? '';
   for (const [route, list] of Object.entries(ACCEPT) as [keyof typeof ACCEPT, string[]][]) if (list.includes(extension)) return route;
@@ -92,6 +100,17 @@ export function valueOf(item: MediaItem, by: 'name' | 'path' = 'name'): string {
 /** What an item is called in lists: its dataset name, or its file name. */
 export function titleOf(item: MediaItem): string {
   return item.name ?? item.path.split('/').pop() ?? item.path;
+}
+
+/** A layer's first name from its file: words, not the file name (satellite_current.png → Satellite current). */
+export function fileTitle(path: string): string {
+  const words = (path.split('/').pop() ?? path).replace(/\.[a-z0-9]+$/i, '').replace(/[-_\s]+/g, ' ').trim();
+  return words.replace(/^./, (c) => c.toUpperCase());
+}
+
+/** An id in plain letters from a name: letters with marks keep their letter (Göteborg & Co → goteborg-co). */
+export function idFromName(name: string): string {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
 export function sizeOf(bytes: number | undefined): string {
@@ -139,7 +158,7 @@ export function onMediaChanged(listener: () => void): () => void {
 if (typeof window !== 'undefined') window.addEventListener('focus', () => mediaChanged());
 
 /**
- * Asks the window around a list to add media of these kinds (the editor's Add media), and
+ * Asks the window around a list to add media of these kinds (the editor's Add to the library), and
  * answers what was added, or null. A page without the editor has no way to add, and answers null.
  */
 export function requestAddMedia(kinds: readonly MediaKind[]): Promise<MediaItem | null> {

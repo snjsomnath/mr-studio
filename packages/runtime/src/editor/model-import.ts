@@ -2,8 +2,12 @@ import { okCancel } from './platform.ts';
 import type { SiteInfo, SiteMesh } from '@mrstudio/sdk';
 
 import { el } from '../controls.ts';
+import { ACCEPT } from '../media.ts';
+import { takesDrops } from './drops.ts';
 import { icon } from './icons.ts';
 import './model-import.css';
+import { BUILDING_M, fitToFootprints, normalise } from './model-fit.ts';
+import type { Rings } from './model-fit.ts';
 
 /**
  * The "3D model" row of Your place (#56): a model of the physical table (STL, OBJ or GLB)
@@ -287,7 +291,6 @@ export async function readModel(name: string, bytes: ArrayBuffer): Promise<Float
 }
 
 /** Building footprints as rings of local metres (east, north). */
-type Rings = [number, number][][];
 
 async function loadFootprints(site: SiteInfo, projection: Projection): Promise<Rings> {
   const path = site.data?.buildings;
@@ -325,7 +328,6 @@ interface Loaded {
   map?: string;
 }
 
-const BUILDING_M = 2.5;
 
 export class ModelImporter {
   readonly element = el('div', 'wz-place im mi');
@@ -346,7 +348,21 @@ export class ModelImporter {
 
   constructor(host: ModelHost) {
     this.host = host;
+    // A model dropped straight on its row (#1079).
+    takesDrops(this.element, (files) => {
+      const model = files.find((f) => ACCEPT.model.some((e) => f.name.toLowerCase().endsWith(e)));
+      if (model) this.take(model);
+      else {
+        this.failed = 'That is not a 3D model. Drop an STL, OBJ or GLB file here.';
+        this.render();
+      }
+    });
     this.render();
+  }
+
+  /** Starts placing a file chosen elsewhere, such as dropped with the data in the setup guide. */
+  take(file: File): void {
+    void this.open(file);
   }
 
   /** Whether a model is being placed, which a redraw of the page around must keep. */
@@ -984,140 +1000,6 @@ export class ModelImporter {
   }
 }
 
-export interface Fit {
-  placement: ModelPlacement;
-  before: number;
-  after: number;
-  moved: number;
-  turned: number;
-}
-
-/**
- * Fits a model to building footprints. Both are sampled: points on the model's buildings
- * (cells standing `BUILDING_M` above their ground) should fall in a footprint, and points in
- * the footprints should fall on a model building. The score is the mean of the two shares,
- * so neither shrinking the model into one building nor growing it over everything pays.
- * A coarse search over place and turn, then a finer one over place, turn and scale.
- */
-export function fitToFootprints(field: Heightfield, rings: Rings, site: SiteInfo, start: ModelPlacement, projection: Projection): Fit {
-  // Footprints as a mask in local metres around the table.
-  const half = Math.hypot(site.extent.width_m, site.extent.height_m) * 0.75;
-  const cell = Math.max(0.5, (2 * half) / 1200);
-  const size = Math.ceil((2 * half) / cell);
-  const mask = rasterise(rings, size, cell, half);
-  const inMask = (e: number, n: number) => {
-    const c = Math.floor((e + half) / cell);
-    const r = Math.floor((half - n) / cell);
-    return c >= 0 && r >= 0 && c < size && r < size && mask[r * size + c] === 1;
-  };
-
-  // Points on the model's buildings, in model units.
-  const tall = BUILDING_M / start.unit_m;
-  const modelPoints: [number, number][] = [];
-  const building = new Uint8Array(field.width * field.height);
-  for (let i = 0; i < building.length; i++) if (field.above[i]! > tall) building[i] = 1;
-  const cells: number[] = [];
-  for (let i = 0; i < building.length; i++) if (building[i]) cells.push(i);
-  const pick = (list: number[], n: number) => (list.length <= n ? list : Array.from({ length: n }, (_, k) => list[Math.floor(((k + 0.5) * list.length) / n)]!));
-  for (const i of pick(cells, 3000)) modelPoints.push([field.minX + ((i % field.width) + 0.5) * field.cell, field.maxY - (Math.floor(i / field.width) + 0.5) * field.cell]);
-  if (modelPoints.length < 20) throw new Error('the model has too few buildings standing above the ground to fit; check its units and axes');
-
-  // Points in the footprints that lie on the table, in local metres.
-  const r = (site.extent.rotation_deg * Math.PI) / 180;
-  const [w, h] = [site.extent.width_m / 2, site.extent.height_m / 2];
-  const footCells: number[] = [];
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue;
-    const e = -half + ((i % size) + 0.5) * cell;
-    const n = half - (Math.floor(i / size) + 0.5) * cell;
-    const x = e * Math.cos(r) - n * Math.sin(r);
-    const y = e * Math.sin(r) + n * Math.cos(r);
-    if (Math.abs(x) <= w && Math.abs(y) <= h) footCells.push(i);
-  }
-  const footPoints: [number, number][] = pick(footCells, 3000).map((i) => [-half + ((i % size) + 0.5) * cell, half - (Math.floor(i / size) + 0.5) * cell]);
-
-  type State = { e: number; n: number; b: number; u: number };
-  const score = ({ e, n, b, u }: State): number => {
-    const [s, c] = [Math.sin((b * Math.PI) / 180), Math.cos((b * Math.PI) / 180)];
-    let hits = 0;
-    for (const [x, y] of modelPoints) if (inMask(e + u * (x * c + y * s), n + u * (-x * s + y * c))) hits++;
-    // The model covers only part of the table: footprints it does not reach are not counted against it.
-    let found = 0;
-    let reached = 0;
-    for (const [fe, fn] of footPoints) {
-      const [de, dn] = [(fe - e) / u, (fn - n) / u];
-      const x = de * c - dn * s;
-      const y = de * s + dn * c;
-      const col = Math.floor((x - field.minX) / field.cell);
-      const row = Math.floor((field.maxY - y) / field.cell);
-      if (col < 0 || row < 0 || col >= field.width || row >= field.height) continue;
-      reached++;
-      if (building[row * field.width + col]) found++;
-    }
-    return (hits / modelPoints.length + (reached ? found / reached : 0)) / 2;
-  };
-
-  const [e0, n0] = projection.toLocal(start.lon, start.lat);
-  let best: State = { e: e0, n: n0, b: start.bearing_deg, u: start.unit_m };
-  const before = score(best);
-  let bestScore = before;
-  // Coarse: place on a grid, a few turns.
-  const reach = Math.max(30, 0.06 * Math.max(site.extent.width_m, site.extent.height_m));
-  const step = reach / 10;
-  const origin = { ...best };
-  for (const db of [-3, -1.5, 0, 1.5, 3])
-    for (let i = -10; i <= 10; i++)
-      for (let j = -10; j <= 10; j++) {
-        const trial = { ...origin, e: origin.e + i * step, n: origin.n + j * step, b: origin.b + db };
-        const value = score(trial);
-        if (value > bestScore) [best, bestScore] = [trial, value];
-      }
-  // Fine: one parameter at a time, steps halving when nothing helps.
-  let [dt, db, du] = [step / 2, 0.75, 0.02];
-  for (let round = 0; round < 200 && (dt > 0.1 || db > 0.01 || du > 0.0005); round++) {
-    let improved = false;
-    const trials: State[] = [
-      { ...best, e: best.e + dt },
-      { ...best, e: best.e - dt },
-      { ...best, n: best.n + dt },
-      { ...best, n: best.n - dt },
-      { ...best, b: best.b + db },
-      { ...best, b: best.b - db },
-      { ...best, u: best.u * (1 + du) },
-      { ...best, u: best.u / (1 + du) },
-    ];
-    for (const trial of trials) {
-      if (Math.abs(Math.log(trial.u / start.unit_m)) > 0.15) continue;
-      const value = score(trial);
-      if (value > bestScore + 1e-6) [best, bestScore, improved] = [trial, value, true];
-    }
-    if (!improved) [dt, db, du] = [dt / 2, db / 2, du / 2];
-  }
-  const placement = { ...start, ...projection.toLonLat(best.e, best.n), bearing_deg: normalise(best.b), unit_m: best.u };
-  return { placement, before, after: bestScore, moved: Math.hypot(best.e - e0, best.n - n0), turned: best.b - start.bearing_deg };
-}
-
-/** Footprints filled into a square mask `size` cells across, centred on the site origin. */
-function rasterise(rings: Rings, size: number, cell: number, half: number): Uint8Array {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.beginPath();
-  for (const ring of rings)
-    ring.forEach(([e, n], i) => {
-      const [x, y] = [(e + half) / cell, (half - n) / cell];
-      if (i) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
-    });
-  ctx.fillStyle = '#fff';
-  ctx.fill('evenodd');
-  const pixels = ctx.getImageData(0, 0, size, size).data;
-  const mask = new Uint8Array(size * size);
-  for (let i = 0; i < mask.length; i++) mask[i] = pixels[i * 4 + 3]! > 127 ? 1 : 0;
-  return mask;
-}
-
-/** The heightfield as a picture: ground dark, buildings lighter the taller they stand, shaded from the north-west. */
 function picture(field: Heightfield, unit_m: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = field.width;
@@ -1170,10 +1052,6 @@ function rotate(x: number, y: number, bearing: number): [number, number] {
   return [x * Math.cos(b) + y * Math.sin(b), -x * Math.sin(b) + y * Math.cos(b)];
 }
 
-function normalise(degrees: number): number {
-  const d = ((((degrees + 180) % 360) + 360) % 360) - 180;
-  return Math.round(d * 10000) / 10000;
-}
 
 const count = (n: number) => n.toLocaleString('en-GB').replace(/,/g, ' ');
 const metres = (n: number) => (Math.abs(n) >= 100 ? count(Math.round(n)) : (Math.round(n * 10) / 10).toString());
