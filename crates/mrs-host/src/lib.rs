@@ -1518,9 +1518,14 @@ struct ImportQuery {
     #[serde(default)]
     variant: Option<String>,
     /// `osm`: fetch the data from OpenStreetMap instead of reading the body; `elevation`: free
-    /// elevation for the ground.
+    /// elevation for the ground; `wfs`: features from a web feature service (#1097).
     #[serde(default)]
     source: Option<String>,
+    /// With `source=wfs`: the service address and the feature type to fetch.
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    feature: Option<String>,
 }
 
 fn flag(value: &Option<String>) -> bool {
@@ -1938,8 +1943,19 @@ async fn data_request(
                 Err(report) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(json!(report))).into_response(),
             }
         }
+        Some("wfs") => {
+            let target = match Target::parse(&query.target) {
+                Ok(target) => target,
+                Err(error) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response(),
+            };
+            let (url, feature) = (query.url.as_deref().unwrap_or(""), query.feature.as_deref().unwrap_or(""));
+            match data::wfs_for(&state.site.dir, &target, url, feature).await {
+                Ok(bytes) => (body, filename) = (bytes, format!("{}.geojson", feature.rsplit(':').next().unwrap_or("features"))),
+                Err(report) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(json!(report))).into_response(),
+            }
+        }
         Some(other) => {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("source must be osm or elevation, not '{other}'") })))
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("source must be osm, elevation or wfs, not '{other}'") })))
                 .into_response()
         }
     }

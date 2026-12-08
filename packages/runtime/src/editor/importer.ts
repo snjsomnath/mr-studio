@@ -1,7 +1,7 @@
 import { okCancel } from './platform.ts';
 import { takesDrops } from './drops.ts';
-import { packInWorker, unpackGeometry, siteDataUrl, STRAY_REACH, tableReach, tableSpace } from '@mrstudio/sdk';
-import type { SiteInfo } from '@mrstudio/sdk';
+import { WEB_MAPS, WEB_MAP_THEMES, packInWorker, unpackGeometry, siteDataUrl, STRAY_REACH, tableReach, tableSpace } from '@mrstudio/sdk';
+import type { SiteInfo, WebMap } from '@mrstudio/sdk';
 
 import { el } from '../controls.ts';
 import { ROLE_WORDS, columnRoles } from './column-roles.ts';
@@ -209,7 +209,7 @@ export interface ImporterHost {
   media?(files: File[]): void;
 }
 
-type Source = { kind: 'file'; file: File } | { kind: 'osm' } | { kind: 'elevation' };
+type Source = { kind: 'file'; file: File } | { kind: 'osm' } | { kind: 'elevation' } | { kind: 'wfs'; map: WebMap };
 
 /** Turns lon/lat into metres on the table: x to the right, y up, from its centre. */
 export function tableMetres(site: SiteInfo): (lon: number, lat: number) => [number, number] {
@@ -594,6 +594,7 @@ export class Importer {
       fetchOsm.addEventListener('click', () => this.start({ kind: 'osm' }));
       buttons.push(fetchOsm);
     }
+    if (!item && this.chosen === 'own') buttons.push(this.webMapPicker());
     if (item?.elevation) {
       const fetchHeights = el('button', 'ed-button', 'Download free elevation');
       fetchHeights.type = 'button';
@@ -603,6 +604,34 @@ export class Importer {
       buttons.push(fetchHeights);
     }
     return buttons;
+  }
+
+  /**
+   * Features from a built-in map service (#1097): the web maps catalogue's WFS entries, grouped
+   * by theme and searchable. Picking one names the dataset after it (unless named already) and
+   * fetches its features around the table.
+   */
+  private webMapPicker(): HTMLElement {
+    const themes = Object.keys(WEB_MAP_THEMES);
+    const maps = WEB_MAPS.filter((m) => m.kind === 'wfs').sort((a, b) => themes.indexOf(a.theme) - themes.indexOf(b.theme));
+    const box = el('div', 'im-webmaps');
+    if (!maps.length) return box;
+    const picker = new Picker({
+      id: 'im-webmap',
+      label: 'From a map service',
+      eager: true,
+      empty: 'No built-in map services.',
+      load: async () => maps.map((m) => ({ value: m.id, label: m.title, detail: m.provider, group: WEB_MAP_THEMES[m.theme].title })),
+      pick: (value) => {
+        const map = maps.find((m) => m.id === value);
+        if (!map) return;
+        if (!this.ownName.trim()) this.ownName = map.id;
+        this.start({ kind: 'wfs', map });
+      },
+    });
+    box.title = 'Fetch features around the table from an open map service. Needs the internet.';
+    box.append(el('span', 'im-webmaps-label', 'or from a map service'), picker.element);
+    return box;
   }
 
   private say(text: string): void {
@@ -661,7 +690,11 @@ export class Importer {
 
   private reportBox(): HTMLElement {
     const report = el('div', 'wz-report');
-    const what = this.source?.kind === 'file' ? this.source.file.name : this.source?.kind === 'elevation' ? 'free elevation' : 'OpenStreetMap';
+    const what =
+      this.source?.kind === 'file' ? this.source.file.name
+      : this.source?.kind === 'elevation' ? 'free elevation'
+      : this.source?.kind === 'wfs' ? `${this.source.map.title.toLowerCase()} from ${this.source.map.provider}`
+      : 'OpenStreetMap';
     const total = this.brought.length + this.queue.length + 1;
     if (total > 1) report.append(el('p', 'im-count', `File ${this.brought.length + 1} of ${total}: ${what}`));
     if (this.busy) report.append(this.progress(what));
@@ -756,6 +789,7 @@ export class Importer {
     actions.append(...okCancel(add, cancel));
     report.append(actions);
     if (this.report?.issues.some((i) => i.code === 'source.osm')) report.append(el('p', 'im-credit', '© OpenStreetMap contributors. The credit is kept with the data and shown with the table.'));
+    if (this.report && this.source?.kind === 'wfs') report.append(el('p', 'im-credit', `${this.source.map.credit} (${this.source.map.licence}). Name it as the source where the table shows this data.`));
     return report;
   }
 
@@ -792,6 +826,11 @@ export class Importer {
     if (this.source?.kind === 'osm') query.set('source', 'osm');
     if (this.source?.kind === 'elevation') query.set('source', 'elevation');
     if (this.variant?.trim()) query.set('variant', this.variant.trim());
+    if (this.source?.kind === 'wfs') {
+      query.set('source', 'wfs');
+      query.set('url', this.source.map.url);
+      query.set('feature', this.source.map.layers);
+    }
     return query;
   }
 
