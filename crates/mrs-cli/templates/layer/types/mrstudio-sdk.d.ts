@@ -1930,6 +1930,11 @@ declare module "@mrstudio/sdk/types" {
             service?: string;
             source?: string;
         };
+        /**
+         * The value is the id of a built-in web map (#1097): a list of the catalogue's maps of these
+         * kinds, grouped by theme and searchable by name, provider or theme.
+         */
+        webMaps?: ('wms' | 'wfs')[];
         /** What an empty value means, shown as the first choice of a list (`media`, `columnsOf`), such as "Built-in birdsong". Default "None". */
         none?: string;
     }
@@ -8398,6 +8403,67 @@ declare module "@mrstudio/sdk/readiness" {
     }
     export function readiness(table: ReadyTable): ReadyCheck[];
 }
+declare module "@mrstudio/sdk/web-maps" {
+    /**
+     * The web maps catalogue (#1097): open map services that need no key or login, built in so an
+     * author picks a map by name instead of pasting an address and layer names. A `wms` entry is a
+     * picture the Web map layer lays over the table; a `wfs` entry is features the editor brings into
+     * the table as data (GeoJSON around the table), styled like any other data.
+     *
+     * Every entry was tested with a real request (scripts/web-maps/discover.mjs) and is checked again
+     * every week (scripts/web-maps/check.mjs, the "Web maps" workflow); a dead one shows there.
+     * Ids are kept forever: a table names its map by id.
+     */
+    export type WebMapTheme = 'aerial' | 'maps' | 'terrain' | 'property' | 'water' | 'geology' | 'nature' | 'forest' | 'heritage' | 'population' | 'streets';
+    export interface WebMap {
+        id: string;
+        kind: 'wms' | 'wfs';
+        /** What it shows, in English; `sv` in Swedish. */
+        title: string;
+        sv: string;
+        theme: WebMapTheme;
+        /** Who publishes it, as they name themselves. */
+        provider: string;
+        /** The service address, without a query. */
+        url: string;
+        /** WMS: layer names, comma separated. WFS: the one feature type. */
+        layers: string;
+        styles?: string;
+        /** `image/png` unless set: photos come smaller as JPEG. */
+        format?: string;
+        /** The credit shown with the map or kept with the data. */
+        credit: string;
+        /** The licence, as the provider states it, e.g. `CC0`, `CC BY 4.0`. */
+        licence: string;
+        /** Where it has anything: `sweden`, or the city it covers alone. */
+        area: string;
+        /** Why it is worth a table and how it reads there, in a line (shown when picking). */
+        why: string;
+        /** The service refuses cloud servers (SLU's copy of Lantmäteriet): the weekly check cannot ask it, the app can. */
+        appOnly?: boolean;
+    }
+    export const WEB_MAP_THEMES: Record<WebMapTheme, {
+        title: string;
+        sv: string;
+    }>;
+    /**
+     * Picked from about 1,500 layers that answered (#1097) for two things: is it worth having on a
+     * table (it says something about a place a few hundred metres to a few kilometres across), and
+     * does it read there (top-down, filled areas or clear lines and points, not a page of labels or a
+     * national overview). Left out on purpose: metadata and coverage maps, label layers, 1:1 000 000
+     * overviews, single chemical elements, species ranges, parking rules by weekday. Looked at as
+     * table-sized pictures too: dropped bedrock (a flat fill with unit numbers), urban areas (one
+     * fill over a whole table), energy wells (the same dots as Wells) and Stockholm's street lights
+     * as a picture (a carpet of dots; kept as data, to glow).
+     */
+    export const WEB_MAPS: WebMap[];
+    /** Rough boxes of the cities that have maps of their own, [west, south, east, north]. */
+    export const WEB_MAP_AREAS: Record<string, [number, number, number, number]>;
+    /** Whether a map has anything at this spot: Sweden-wide maps anywhere in Sweden, city maps in their city. */
+    export function webMapCovers(map: WebMap, lon: number, lat: number): boolean;
+    /** A catalogue entry by id. */
+    export function webMap(id: string | undefined): WebMap | undefined;
+}
 declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/types";
     export type * as SiteModel from "@mrstudio/sdk/site-types";
@@ -8472,4 +8538,5 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/spread";
     export * from "@mrstudio/sdk/event-time";
     export * from "@mrstudio/sdk/sound";
+    export * from "@mrstudio/sdk/web-maps";
 }

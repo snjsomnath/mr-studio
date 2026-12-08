@@ -84,7 +84,10 @@ const FLOW = ['_70ha41670', '_20ha-70ha48822', '_10ha-20ha19752', '_4ha-10ha3267
  * table (it says something about a place a few hundred metres to a few kilometres across), and
  * does it read there (top-down, filled areas or clear lines and points, not a page of labels or a
  * national overview). Left out on purpose: metadata and coverage maps, label layers, 1:1 000 000
- * overviews, single chemical elements, species ranges, parking rules by weekday.
+ * overviews, single chemical elements, species ranges, parking rules by weekday. Looked at as
+ * table-sized pictures too: dropped bedrock (a flat fill with unit numbers), urban areas (one
+ * fill over a whole table), energy wells (the same dots as Wells) and Stockholm's street lights
+ * as a picture (a carpet of dots; kept as data, to glow).
  */
 export const WEB_MAPS: WebMap[] = [
   // ---- Aerial photos
@@ -114,12 +117,10 @@ export const WEB_MAPS: WebMap[] = [
   { id: 'sgu-soil', kind: 'wms', title: 'Soil types', sv: 'Jordarter', theme: 'geology', layers: 'jord:SE.GOV.SGU.JORD.GRUNDLAGER.25K', why: 'Clay, till, sand, rock, fill: what the ground is made of', ...SGU },
   { id: 'sgu-permeability', kind: 'wms', title: 'How fast the ground lets water through', sv: 'Genomsläpplighet', theme: 'geology', layers: 'jord:SE.GOV.SGU.JORD.GRUNDLAGER.GENOMSLAPPLIGHET.25K', why: 'High, medium or low: where rain can soak in, beside a stormwater layer', ...SGU },
   { id: 'sgu-soil-depth', kind: 'wms', title: 'Soil depth', sv: 'Jorddjup', theme: 'geology', layers: 'SE.GOV.SGU.MISC.JORDDJUPSMODELL.RASTER_INTERVALL', why: 'How deep to bedrock: thin soil floods first, deep clay settles', ...SGU },
-  { id: 'sgu-bedrock', kind: 'wms', title: 'Bedrock', sv: 'Berggrund', theme: 'geology', layers: 'berg:SE.GOV.SGU.BERG.GEOLOGISK_ENHET.YTA.50K', why: 'The rock under the soil, by kind', ...SGU },
   { id: 'sgu-landslide', kind: 'wms', title: 'Landslide caution areas (fine soil)', sv: 'Aktsamhetsområden skred', theme: 'geology', layers: 'misc:SE.GOV.SGU.FORUTSATTNING_SKRED_FINKORNING_JORDART', why: 'Slopes of clay and silt where a landslide could start', ...SGU },
   { id: 'sgu-groundwater', kind: 'wms', title: 'Groundwater aquifers', sv: 'Grundvattenmagasin', theme: 'geology', layers: AQUIFERS, why: 'Where water is stored underground (outlines)', ...SGU },
   { id: 'sgu-groundwater-vulnerability', kind: 'wms', title: 'Groundwater vulnerability', sv: 'Grundvattnets sårbarhet', theme: 'geology', layers: 'grundvatten:SE.GOV.SGU.GRUNDVATTEN.SARBARHET_7KL', why: 'How easily a spill reaches the groundwater, in seven classes', ...SGU },
   { id: 'sgu-wells', kind: 'wms', title: 'Wells', sv: 'Brunnar', theme: 'geology', layers: 'SE.GOV.SGU.BRUNNAR.250K', why: 'Drilled wells, water and energy', ...SGU },
-  { id: 'sgu-energy-wells', kind: 'wms', title: 'Energy wells', sv: 'Geoenergibrunnar', theme: 'geology', layers: 'grundvatten:SE.GOV.SGU.BRUNNAR_ENERGI', why: 'Ground-source heat under the neighbourhood, one dot a borehole', ...SGU },
   // ---- Nature and environment
   { id: 'nv-land-cover', kind: 'wms', title: 'Land cover', sv: 'Marktäcke (NMD)', theme: 'nature', layers: 'lc-nmd:LC.LandCoverRaster.Bas.2023.v2.x', why: 'Forest, open land, sealed ground, buildings and water in 10 m squares', ...NV },
   { id: 'nv-road-noise', kind: 'wms', title: 'Road noise (day–evening–night)', sv: 'Vägbuller', theme: 'nature', layers: 'hh:HH.HealthDeterminantMeasure.RoadsInAgglomeration.Lden,hh:HH.HealthDeterminantMeasure.MajorRoads.Lden', why: 'Noise bands from streets and main roads: where it is quiet', ...NV },
@@ -135,8 +136,6 @@ export const WEB_MAPS: WebMap[] = [
   // ---- Cultural heritage
   { id: 'raa-ancient-remains', kind: 'wms', title: 'Ancient and historic remains', sv: 'Fornlämningar och kulturhistoriska lämningar', theme: 'heritage', layers: 'fornlamning,mojligfornlamning,ovrkulthistlamning', why: 'Graves, settlements, old roads: what earlier people left', ...RAA },
   // ---- Population and places
-  { id: 'scb-urban-areas', kind: 'wms', title: 'Urban areas (tätorter)', sv: 'Tätorter', theme: 'population', layers: 'Tatorter_2025', why: 'Where the built-up town ends', ...SCB_WMS },
-  { id: 'scb-urban-areas-1980', kind: 'wms', title: 'Urban areas, 1980', sv: 'Tätorter 1980', theme: 'population', layers: 'Tatorter_1980', why: 'How far the town reached 45 years ago', ...SCB_WMS },
   { id: 'scb-green-areas', kind: 'wms', title: 'Green areas in towns', sv: 'Grönområden i tätort', theme: 'population', layers: 'Gronomraden_2020_tatort', why: 'Parks and green space inside the town', ...SCB_WMS },
   { id: 'scb-deso', kind: 'wms', title: 'Statistical areas (DeSO)', sv: 'Demografiska statistikområden (DeSO)', theme: 'population', layers: 'DeSO_2025', why: 'The neighbourhoods Sweden counts people in', ...SCB_WMS },
   { id: 'scb-retail', kind: 'wms', title: 'Retail areas', sv: 'Handelsområden', theme: 'population', layers: 'Handelsomraden_2020', why: 'Shopping streets and malls', ...SCB_WMS },
@@ -145,14 +144,12 @@ export const WEB_MAPS: WebMap[] = [
   { id: 'sthlm-traffic-flow', kind: 'wms', title: 'Traffic flows', sv: 'Trafikflödeskarta', theme: 'streets', layers: 'od_gis:trafikflodeskarta', why: 'Vehicles a day on each street, as line widths (Stockholm)', ...STHLM_WMS },
   { id: 'sthlm-cycle-network', kind: 'wms', title: 'Cycle network', sv: 'Cykelnät', theme: 'streets', layers: 'od_gis:cykelnat', why: 'Where you can cycle (Stockholm)', ...STHLM_WMS },
   { id: 'sthlm-walking-network', kind: 'wms', title: 'Priority walking network', sv: 'Prioriterat gångnät', theme: 'streets', layers: 'od_gis:prioriterat_gangnat', why: 'The streets the city puts walking first on (Stockholm)', ...STHLM_WMS },
-  { id: 'sthlm-street-lights', kind: 'wms', title: 'Street lights', sv: 'Belysning', theme: 'streets', layers: 'od_gis:belysningsmontage', why: 'Every light: a night-time table (Stockholm)', ...STHLM_WMS },
   { id: 'sthlm-structural-soil', kind: 'wms', title: 'Structural soil for street trees', sv: 'Skelettjord', theme: 'streets', layers: 'od_gis:skelettjord', why: 'Where street trees get root space and rain soaks in (Stockholm)', ...STHLM_WMS },
 
   // ---- Data (WFS): features brought into the table, coloured by their own values
   { id: 'scb-population-1km', kind: 'wfs', title: 'Population per square kilometre', sv: 'Befolkning per km-ruta', theme: 'population', layers: 'stat:befolkning_1km_2025', why: 'People living in each 1 km square: colour by the count', ...SCB_WFS },
   { id: 'scb-deso-areas', kind: 'wfs', title: 'Statistical areas (DeSO), as data', sv: 'DeSO-områden', theme: 'population', layers: 'stat:DeSO_2025', why: 'Neighbourhood shapes with their codes, to join your own statistics to', ...SCB_WFS },
   { id: 'scb-regso-areas', kind: 'wfs', title: 'Regional statistical areas (RegSO), as data', sv: 'RegSO-områden', theme: 'population', layers: 'stat:RegSO_2025', why: 'Larger neighbourhoods with names', ...SCB_WFS },
-  { id: 'scb-urban-areas-data', kind: 'wfs', title: 'Urban areas, as data', sv: 'Tätorter', theme: 'population', layers: 'stat:Tatorter_2025', why: 'Town outlines with name and population', ...SCB_WFS },
   { id: 'scb-green-areas-data', kind: 'wfs', title: 'Green areas in towns, as data', sv: 'Grönområden i tätort', theme: 'population', layers: 'stat:Gronomraden_2020_tatort', why: 'Parks and green space as shapes', ...SCB_WFS },
   { id: 'sthlm-traffic-yearly', kind: 'wfs', title: 'Yearly traffic counts', sv: 'Årstrafik', theme: 'streets', layers: 'od_gis:arstrafik', why: 'Measured vehicles per day, per street: line width by count (Stockholm)', ...STHLM_WFS },
   { id: 'sthlm-cycle-routes', kind: 'wfs', title: 'Cycle routes (Cykelplan 2022)', sv: 'Cykelstråk', theme: 'streets', layers: 'od_gis:cykelstrak', why: 'Main and local cycle routes as lines (Stockholm)', ...STHLM_WFS },
@@ -162,6 +159,18 @@ export const WEB_MAPS: WebMap[] = [
   { id: 'sthlm-structural-soil-data', kind: 'wfs', title: 'Structural soil, as data', sv: 'Skelettjord', theme: 'streets', layers: 'od_gis:skelettjord', why: 'Tree pits that take rain, as shapes for a stormwater table (Stockholm)', ...STHLM_WFS },
   { id: 'sthlm-toilets', kind: 'wfs', title: 'Public toilets', sv: 'Toaletter', theme: 'streets', layers: 'od_gis:Toalett', why: 'For a visitor or accessibility table (Stockholm)', ...STHLM_WFS },
 ];
+
+/** Rough boxes of the cities that have maps of their own, [west, south, east, north]. */
+export const WEB_MAP_AREAS: Record<string, [number, number, number, number]> = {
+  stockholm: [17.75, 59.2, 18.25, 59.45],
+  göteborg: [11.65, 57.55, 12.2, 57.85],
+};
+
+/** Whether a map has anything at this spot: Sweden-wide maps anywhere in Sweden, city maps in their city. */
+export function webMapCovers(map: WebMap, lon: number, lat: number): boolean {
+  const box = map.area === 'sweden' ? ([10.5, 55.0, 24.5, 69.5] as const) : WEB_MAP_AREAS[map.area];
+  return !box || (lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3]);
+}
 
 /** A catalogue entry by id. */
 export function webMap(id: string | undefined): WebMap | undefined {

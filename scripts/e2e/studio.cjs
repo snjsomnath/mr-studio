@@ -241,7 +241,7 @@ const test = base.test.extend({
       async open(address, viewport, { goto = true, init } = {}) {
         const page = await browser.newPage({ viewport });
         pages.push({ page, address });
-        await page.route(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org|api\.mapbox\.com|\/api\/basemap\//, (route) =>
+        await page.route(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org|api\.mapbox\.com|\/api\/basemap\/|\/api\/wms\b/, (route) =>
           route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: TILE }),
         );
         page.on('pageerror', (e) => errors.push(`${address}: ${e.message}`));

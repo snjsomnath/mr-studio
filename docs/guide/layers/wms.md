@@ -12,10 +12,17 @@ Then-and-now comparisons, official maps and plans, and data you do not want to d
 
 ## Set it up
 
-1. Add **Web map (WMS)** from **Insert › New layer**, under **Show your data**. A WMS or ArcGIS source set up in **Data › Sources and keys…** is listed there by its name, ready to use.
-2. Under **Map**, choose one of the built-in Swedish maps. They need no key.
+1. Open **Insert › New layer** and go to **Web maps**. Each card is one built-in map, with a small picture of it over your table; pick one and it is added, named for its map. A WMS or ArcGIS source set up in **Data › Sources and keys…** is listed under **Show your data** by its name, ready to use.
+2. To change the map later, choose another under **Map** in the layer's Data settings. The built-in maps need no key.
 3. For another service, choose **Your own service**, paste its **Service address**, and type the names of its **Layers** (comma separated). Its owner can tell you them.
 4. If the service needs a login, add it once under **Settings, Sources and keys** and choose it under **Sign-in**.
+
+## The built-in maps
+
+- 45 open maps, grouped by theme: aerial photos (today, infrared, 1960s, 1970s, and Göteborg's own), maps, terrain, property, water (flood and cloudburst maps, water bodies), soil and geology, nature (land cover, noise, protected areas), forest, heritage, population and streets.
+- They come from Lantmäteriet (via SLU), SGU, Naturvårdsverket, Skogsstyrelsen, Riksantikvarieämbetet, SCB, Havs- och vattenmyndigheten, Göteborgs Stad and Stockholms stad. Each was tested with a real request and chosen because it tells something about a place and reads well from above.
+- A city's own maps are offered only for a table in that city.
+- 11 more are feature services (population grid, statistical areas, traffic counts, cycle routes, street lights, EV charging and others). They are not pictures: find them in **Add data**, where picking one brings its features around the table in as data for any layer.
 
 ## Lantmäteriet maps
 
