@@ -12,6 +12,7 @@ import { mountStage } from './dashboard.ts';
 import { layerModule } from './registry.ts';
 import { customHero, hasCustomHero } from './custom-hero.ts';
 import { PHONE_SEND_INTERVAL, toolSection } from './phone-tools.ts';
+import { phonePanel } from './phone-panel.ts';
 import { whatsOnSection } from './whats-on.ts';
 import { hasHow, howItWorks } from './layer-how.ts';
 import type { Store } from './store.ts';
@@ -934,6 +935,8 @@ export class Controller {
     const send = paramSender(connection, id, { minInterval: phone ? PHONE_SEND_INTERVAL : 0, store });
     // On a phone, the layer's tools: a map of the table to tap and draw on, with the buttons that act on it.
     const tools = phone && manifest.tools?.length ? toolSection(id, manifest, store, connection) : null;
+    // A plugin's own part of the phone page (#947), above the generated controls and map.
+    const own = phone ? phonePanel(store, connection, id, manifest) : null;
     const widgets = visibleControls(manifest.controls)
       .filter((control) => !phone || phoneControl(control))
       .filter((control) => !tools?.presses.includes(control.id))
@@ -970,6 +973,7 @@ export class Controller {
     };
     const off = el('p', 'phone-off', t('Turn it on to see it on the table and use it here.'));
     off.hidden = true;
+    if (own) body.append(own.element);
     if (phone && tools && widgets.length > 0) body.append(tabs);
     if (tools) body.append(tools.element);
     if (widgets.length > 0) body.append(controls);
@@ -984,7 +988,7 @@ export class Controller {
     showTab();
     card.append(body);
     // A layer with nothing a phone can use, not even its switch, is left off the phone.
-    const nothingElse = phone && !tools && widgets.length === 0;
+    const nothingElse = phone && !tools && !own && widgets.length === 0;
     const allowSwitch = () => {
       const may = !phone || phoneMaySwitch(store, manifest);
       power.hidden = !may;
@@ -1005,6 +1009,7 @@ export class Controller {
       element: card,
       dispose: () => {
         tools?.sync(false);
+        own?.dispose();
         stopTv();
         stopLayers();
         stopClock();
@@ -1039,6 +1044,7 @@ export class Controller {
         }
         whatsOn.sync(state.active ? state.shared : undefined);
         tools?.sync(state.active && (!phone || this.phoneOpen === id));
+        own?.sync(state.active);
       },
     };
   }

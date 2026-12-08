@@ -267,6 +267,11 @@ export interface LayerManifest {
   hidesAtRest?: boolean;
   /** Phones may turn the layer on and off (#335). Default true; false for a layer only the controller should open. */
   phone_switch?: boolean;
+  /**
+   * The layer's code draws its own part of the phone page with `phone(ctx, el)` (#947), above the
+   * generated controls and map. Phones load the code of these layers only. Default false.
+   */
+  phone_panel?: boolean;
   /** The layer may share the table with a second open layer (#473). Default true; false for one that fills the table, such as the slideshow. */
   combine?: boolean;
   /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. */
