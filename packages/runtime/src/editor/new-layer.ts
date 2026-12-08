@@ -145,6 +145,24 @@ export function shapesThumbnail(shapes: Shapes, extent: { width: number; height:
 }
 
 /** The picture on a card: a drawing of the data, a picture of the file, the layer's preview, or its icon on a soft tile. */
+/** True when a map picture is (almost) all see-through: the map has nothing at this place. */
+function drawsNothing(img: HTMLImageElement): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 48;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    if (!g) return false;
+    g.drawImage(img, 0, 0, 48, 48);
+    const { data } = g.getImageData(0, 0, 48, 48);
+    let drawn = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > 24) drawn++;
+    return drawn < 6;
+  } catch {
+    return false;
+  }
+}
+
 function picture(options: { preview?: string | null; image?: string; iconName?: string; tone: NewLayerSection; drawing?: Promise<SVGSVGElement | null> }): HTMLElement {
   const box = el('span', `lg-picture is-${options.tone}`);
   void options.drawing?.then((svg) => {
@@ -477,8 +495,7 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
     const themes = Object.keys(WEB_MAP_THEMES);
     const maps = WEB_MAPS.filter((m) => m.kind === 'wms' && (!origin || webMapCovers(m, origin.lon, origin.lat))).sort((a, b) => themes.indexOf(a.theme) - themes.indexOf(b.theme));
     for (const map of maps) {
-      mapsList.append(
-        card({
+      const node = card({
           section: 'maps',
           small: true,
           data: `map:${map.id}`,
@@ -488,8 +505,15 @@ export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void 
           image: thumbnail(map),
           tag: WEB_MAP_THEMES[map.theme].title,
           onPick: () => host.add(wms, undefined, { map: map.id }, map.title),
-        }),
-      );
+        });
+      mapsList.append(node);
+      node.querySelector('.lg-picture img')?.addEventListener('load', (event) => {
+        if (!drawsNothing(event.target as HTMLImageElement)) return;
+        // A map with nothing at this table (a nature reserve far off): said so, and listed last.
+        node.classList.add('is-empty-map');
+        node.querySelector('.lg-about')?.append(el('span', 'lg-empty', ' Nothing of it lies on this table.'));
+        mapsList.append(node);
+      });
     }
   }
   fillLater();

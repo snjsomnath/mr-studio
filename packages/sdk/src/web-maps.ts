@@ -139,7 +139,6 @@ export const WEB_MAPS: WebMap[] = [
   { id: 'scb-green-areas', kind: 'wms', title: 'Green areas in towns', sv: 'Grönområden i tätort', theme: 'population', layers: 'Gronomraden_2020_tatort', why: 'Parks and green space inside the town', ...SCB_WMS },
   { id: 'scb-deso', kind: 'wms', title: 'Statistical areas (DeSO)', sv: 'Demografiska statistikområden (DeSO)', theme: 'population', layers: 'DeSO_2025', why: 'The neighbourhoods Sweden counts people in', ...SCB_WMS },
   { id: 'scb-retail', kind: 'wms', title: 'Retail areas', sv: 'Handelsområden', theme: 'population', layers: 'Handelsomraden_2020', why: 'Shopping streets and malls', ...SCB_WMS },
-  { id: 'scb-workplaces', kind: 'wms', title: 'Workplace areas', sv: 'Arbetsplatsområden', theme: 'population', layers: 'Arbetsplatsomraden', why: 'Where many people work', ...SCB_WMS },
   // ---- Streets and traffic (Stockholm)
   { id: 'sthlm-traffic-flow', kind: 'wms', title: 'Traffic flows', sv: 'Trafikflödeskarta', theme: 'streets', layers: 'od_gis:trafikflodeskarta', why: 'Vehicles a day on each street, as line widths (Stockholm)', ...STHLM_WMS },
   { id: 'sthlm-cycle-network', kind: 'wms', title: 'Cycle network', sv: 'Cykelnät', theme: 'streets', layers: 'od_gis:cykelnat', why: 'Where you can cycle (Stockholm)', ...STHLM_WMS },

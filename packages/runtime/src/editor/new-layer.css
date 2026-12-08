@@ -181,6 +181,20 @@
   color: #94dca6;
 }
 
+.lg-picture.is-maps {
+  /* Paper under a map picture, so a see-through map reads as it will over the base map. */
+  background: #eceee9;
+  color: #8a94a3;
+}
+
+.lg-card.is-empty-map .lg-picture {
+  opacity: 0.55;
+}
+
+.lg-empty {
+  color: var(--ed-text-3, #8a8f99);
+}
+
 .lg-picture img {
   position: absolute;
   inset: 0;

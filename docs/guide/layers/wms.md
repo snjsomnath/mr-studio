@@ -19,7 +19,7 @@ Then-and-now comparisons, official maps and plans, and data you do not want to d
 
 ## The built-in maps
 
-- 45 open maps, grouped by theme: aerial photos (today, infrared, 1960s, 1970s, and Göteborg's own), maps, terrain, property, water (flood and cloudburst maps, water bodies), soil and geology, nature (land cover, noise, protected areas), forest, heritage, population and streets.
+- 44 open maps, grouped by theme: aerial photos (today, infrared, 1960s, 1970s, and Göteborg's own), maps, terrain, property, water (flood and cloudburst maps, water bodies), soil and geology, nature (land cover, noise, protected areas), forest, heritage, population and streets. A map with nothing at your table, such as a nature reserve far away, says so on its card and is listed last.
 - They come from Lantmäteriet (via SLU), SGU, Naturvårdsverket, Skogsstyrelsen, Riksantikvarieämbetet, SCB, Havs- och vattenmyndigheten, Göteborgs Stad and Stockholms stad. Each was tested with a real request and chosen because it tells something about a place and reads well from above.
 - A city's own maps are offered only for a table in that city.
 - 11 more are feature services (population grid, statistical areas, traffic counts, cycle routes, street lights, EV charging and others). They are not pictures: find them in **Add data**, where picking one brings its features around the table in as data for any layer.
