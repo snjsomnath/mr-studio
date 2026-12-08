@@ -474,3 +474,16 @@ body[data-role='tv'][data-density='minimal'] .layer-welcome.attract {
 .layer-open.is-alongside:not(.is-lead) .layer-how-inline {
   display: none;
 }
+
+/* A card that still does not fit with its picture at its smallest: How this works waits behind its button (#1089). */
+.open-layers.is-tight .layer-how-inline {
+  display: none;
+}
+
+.open-layers.is-tight .layer-open:not(.is-alongside, .in-reveal):has(> .layer-how-inline:not([hidden])) > .layer-open-head > .layer-how-button[hidden] {
+  display: inline-flex;
+}
+
+.open-layers.is-tight .layer-open:has(> .layer-how-inline:not([hidden])) > .layer-open-head > .layer-how-button[hidden] + .layer-close {
+  margin-left: 0;
+}

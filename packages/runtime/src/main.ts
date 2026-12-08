@@ -584,7 +584,7 @@ void main();
 
 /**
  * The controller never scrolls by default: while the open layer's card is taller than its room,
- * its picture (the hero) is drawn smaller, down to 60 %, before a scroll is left.
+ * its picture (the hero) is drawn smaller, down to 60 %, then How this works steps back behind its button, before a scroll is left.
  */
 function fitHeroes(box: HTMLElement): HTMLElement {
   let busy = false;
@@ -593,16 +593,20 @@ function fitHeroes(box: HTMLElement): HTMLElement {
     busy = true;
     requestAnimationFrame(() => {
       busy = false;
-      const hero = box.querySelector('.layer-open:not([hidden]) .layer-hero:not([hidden])');
-      if (!hero) return;
+      const over = () => box.scrollHeight > box.clientHeight + 1;
       // Back to full size first when there is room, then down in steps until it fits.
+      box.classList.remove('is-tight');
       let next = 1;
       box.style.setProperty('--mrs-hero-scale', '1');
-      while (box.scrollHeight > box.clientHeight + 1 && next > 0.6) {
-        next = Math.round((next - 0.05) * 100) / 100;
-        box.style.setProperty('--mrs-hero-scale', String(next));
+      if (box.querySelector('.layer-open:not([hidden]) .layer-hero:not([hidden])')) {
+        while (over() && next > 0.6) {
+          next = Math.round((next - 0.05) * 100) / 100;
+          box.style.setProperty('--mrs-hero-scale', String(next));
+        }
       }
       box.dataset.heroScale = String(next);
+      // Still too tall: How this works steps back behind its button (#1089).
+      if (over()) box.classList.add('is-tight');
     });
   };
   const sizes = new ResizeObserver(fit);
