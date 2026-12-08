@@ -1,6 +1,8 @@
 // The editor's Table tree (#182, #183, #368, #382, #385, #1029): Base and At rest, the rails with
 // their buttons, sets, reveals and slideshows, and the live controller beside the map.
-const { test, assert, controller, layerCard } = require('./studio.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const { test, assert, controller, layerCard, until } = require('./studio.cjs');
 
 /** A row of the Table tree, by the item it shows; `where` narrows it to one list (top, base, at_rest or a group id). */
 const rowOf = (page, ref, where) => page.locator(`.tt-row[data-ref="${ref}"]${where ? `[data-in="${where}"]` : ''}`);
@@ -95,6 +97,18 @@ test.describe('editor scene', () => {
     await dialog.dispatchEvent('drop', { dataTransfer: drop });
     // The file's name becomes the dataset's name. ("Reading dropped-spots.geojson…" is too brief to wait for.)
     await editor.waitForFunction(() => [...document.querySelectorAll('dialog.is-add-data input')].some((i) => i.value === 'dropped-spots'));
+    await editor.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    // A picture dropped anywhere else in the editor goes into the library, no dialog needed (#1079).
+    const picture = await editor.evaluateHandle(() => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'dropped-picture.png', { type: 'image/png' }));
+      return data;
+    });
+    const body = editor.locator('.ed-canvas, .ed-body').first();
+    await body.dispatchEvent('dragover', { dataTransfer: picture });
+    await body.dispatchEvent('drop', { dataTransfer: picture });
+    await until(() => fs.existsSync(path.join(studio.site, 'data', 'media', 'dropped-picture.png')), 'the dropped picture is in the library');
   });
 
   test('opening a tab changes the ribbon only, not the selection (#385)', async ({ studio }) => {

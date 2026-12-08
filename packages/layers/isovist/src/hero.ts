@@ -53,6 +53,9 @@ const STYLE = `
 /** Where Street View stands, in words for the note over the drawing. */
 function note(state: Shared['streetview'], enabled: boolean, source: string, say: PanelContext['say']): string | null {
   if (!enabled) return null;
+  // Keys and sources are the author's business: visitors at the table never see setup words (#1079).
+  // The controller inside the editor (an iframe) still says what is missing.
+  if (window.parent === window && state !== 'no-coverage') return null;
   switch (state) {
     case 'needs-key':
       return say('Add a Google Street View key in Sources to see the street from here.');
@@ -158,7 +161,12 @@ export function isovistHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHa
         : ctx.say('{word} green view, looking {direction}', { word: ctx.say(s.gvfWord ?? ''), direction: ctx.say(compassWord(s.bearing)) });
 
     const list: [string, string][] = [];
-    if (s.seenBuildings !== undefined) list.push([ctx.say('In view'), ctx.say('{buildings} buildings, {trees} trees', { buildings: s.seenBuildings, trees: s.seenTrees ?? 0 })]);
+    if (s.seenBuildings !== undefined) {
+      // "1 building", not "1 buildings" (#1079).
+      const buildings = ctx.say(s.seenBuildings === 1 ? '{n} building' : '{n} buildings', { n: s.seenBuildings });
+      const trees = ctx.say((s.seenTrees ?? 0) === 1 ? '{n} tree' : '{n} trees', { n: s.seenTrees ?? 0 });
+      list.push([ctx.say('In view'), `${buildings}, ${trees}`]);
+    }
     if (s.mix) list.push([ctx.say('Sounds like'), ctx.say(mixWord(s.mix))]);
     facts.replaceChildren(
       ...list.map(([label, value]) => {

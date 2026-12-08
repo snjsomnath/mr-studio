@@ -1,4 +1,5 @@
 import { okCancel } from './platform.ts';
+import { takesDrops } from './drops.ts';
 import { packInWorker, unpackGeometry, siteDataUrl, STRAY_REACH, tableReach, tableSpace } from '@mrstudio/sdk';
 import type { SiteInfo } from '@mrstudio/sdk';
 
@@ -400,6 +401,13 @@ export class Importer {
     // Add data works out what each file holds from its name (P8 of the 2026-12-04 journey: a
     // default of Buildings replaced the footprints by mistake).
     this.chosen = target ?? 'auto';
+    // A row of the setup guide (Buildings, Trees…) takes a file dropped straight on it (#1079).
+    if (this.fixed)
+      takesDrops(this.element, (files) => {
+        if (this.busy) return;
+        if (files.length > 1) this.takeFiles(files);
+        else if (files[0]) this.start({ kind: 'file', file: files[0] });
+      });
     this.render();
   }
 

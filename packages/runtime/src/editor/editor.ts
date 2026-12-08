@@ -51,7 +51,7 @@ import { inspectorResize, statusBar, titleBar } from './chrome.ts';
 import { openDialog } from './dialogs.ts';
 import { listenForFile, listenForKeys, menuAction, setDrawer } from './file-keys.ts';
 import { fixCheck, readyChecks, showChecks } from './ready-checks.ts';
-import { addData, addMedia, newLayer } from './adding.ts';
+import { addData, addMedia, newLayer, takeMedia, takesDrops } from './adding.ts';
 import { closeWizard, drawGuideButton, openWizard, startTour } from './setup-guide.ts';
 
 /**
@@ -445,6 +445,9 @@ export class Editor {
     shell.append(titleBar(this), this.tabs, this.ribbon, body, statusBar(this));
     this.drawTabs();
     root.append(shell);
+    // Files from the desktop dropped anywhere else in the editor go to the library (#1079): data
+    // through Add data, pictures and sounds straight in, a 3D model to its dialog.
+    takesDrops(shell, (files) => void takeMedia(this, files).catch((error: Error) => this.setSaved(error.message)));
     listenForFile(this);
     // A picker of files in a layer's settings adds to the library (#306, #1031); it never makes a layer.
     (window as { mrsAddsMedia?: boolean }).mrsAddsMedia = true;

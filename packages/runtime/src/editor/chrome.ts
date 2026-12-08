@@ -356,7 +356,7 @@ export function checkRails(ed: Editor): void {
     // A legend that does not fit (#660): the fix is the layer's Legend setting, under its button.
     const [layer, mode] = legends[0]!;
     const name = ed.store.state.layers[layer]?.button?.name ?? layer;
-    ed.railNote.replaceChildren(icon('alert', 12), el('span', undefined, `${name}'s legend does not fit on the controller`));
+    ed.railNote.replaceChildren(icon('alert', 12), el('span', undefined, `${name}: the legend does not fit on the controller`));
     ed.railNote.title =
       mode === 'full'
         ? 'Visitors have to scroll to see all of it. Set its Legend to Auto or Compact under the layer button, or turn it off.'

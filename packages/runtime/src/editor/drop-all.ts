@@ -1,3 +1,4 @@
+import { takesDrops } from './drops.ts';
 import type { SiteInfo } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { ACCEPT } from '../media.ts';
@@ -25,6 +26,10 @@ interface Row {
   report: ImportReport | null;
   state: 'reading' | 'ready' | 'done' | 'failed';
   words: string;
+  /** What the file holds, for sorting it among the others. */
+  look?: ReturnType<typeof lookOf> | null;
+  /** The author picked the kind; a later drop does not change it. */
+  picked?: boolean;
 }
 
 /** Kept across the page's reload after the last file, so the author sees what came in. */
@@ -105,45 +110,43 @@ export class DropAll {
       if (files.length) void this.take(files);
     });
     // The whole box takes a drop, not only its button.
-    this.element.addEventListener('dragover', (event) => {
-      if (!event.dataTransfer?.types.includes('Files')) return;
-      event.preventDefault();
-      this.element.classList.add('is-over');
-    });
-    this.element.addEventListener('dragleave', () => this.element.classList.remove('is-over'));
-    this.element.addEventListener('drop', (event) => {
-      event.preventDefault();
-      this.element.classList.remove('is-over');
-      const files = [...(event.dataTransfer?.files ?? [])];
-      if (files.length) void this.take(files);
-    });
+    takesDrops(this.element, (files) => void this.take(files));
     this.render();
   }
 
-  /** Reads every file once and sorts it. A model alone goes straight to the 3D model row. */
+  /**
+   * Reads every file once and sorts it. A model alone goes straight to the 3D model row, unless a
+   * list is waiting: a later drop joins the list, so nothing dropped is lost when it comes in (#1079).
+   */
   async take(dropped: File[]): Promise<void> {
     if (this.busy) return;
     // A file from a drop can stop being readable once the drop is over (WebKit: "The object can not
     // be found here", seen after changing kinds before Bring in, #1074). Keep its bytes now.
     const files = await Promise.all(dropped.map((file) => held(file)));
-    if (files.length === 1 && ACCEPT.model.some((e) => files[0]!.name.toLowerCase().endsWith(e))) {
+    const waiting = this.rows.length > 0 && this.rows.every((r) => r.state === 'ready' || r.state === 'reading');
+    if (!waiting && files.length === 1 && ACCEPT.model.some((e) => files[0]!.name.toLowerCase().endsWith(e))) {
       this.host.model(files[0]!);
       return;
     }
-    this.rows = files.map((file) => ({ file, guess: { kind: 'own', why: '' }, kind: 'own', report: null, state: 'reading', words: 'Reading…' }));
+    // The same file dropped again replaces its row.
+    const kept = waiting ? this.rows.filter((r) => !files.some((f) => f.name === r.file.name)) : [];
+    const added: Row[] = files.map((file) => ({ file, guess: { kind: 'own', why: '' }, kind: 'own', report: null, state: 'reading', words: 'Reading…' }));
+    this.rows = [...kept, ...added];
     this.render();
-    const looks = await Promise.all(
-      this.rows.map(async (row) => {
-        if (!/\.(geojson|json|csv|zip|gpkg|tiff?)$/i.test(row.file.name)) return null;
+    await Promise.all(
+      added.map(async (row) => {
+        if (!/\.(geojson|json|csv|zip|gpkg|tiff?)$/i.test(row.file.name)) return (row.look = null);
         const report = await this.inspect(row.file);
         row.report = report;
-        return report?.ok || report?.preview ? lookOf(report, row.file.name) : /\.tiff?$/i.test(row.file.name) ? lookOf({}, row.file.name) : null;
+        row.look = report?.ok || report?.preview ? lookOf(report, row.file.name) : /\.tiff?$/i.test(row.file.name) ? lookOf({}, row.file.name) : null;
       }),
     );
-    const guesses = sortFiles(this.rows.map((row, i) => ({ name: row.file.name, look: looks[i] ?? null })));
+    if (!this.rows.includes(added[0]!) && added.length) return; // a newer drop took over
+    const guesses = sortFiles(this.rows.map((row) => ({ name: row.file.name, look: row.look ?? null })));
     this.rows.forEach((row, i) => {
+      if (row.state === 'reading' && !added.includes(row)) return; // still read by an earlier drop
       row.guess = guesses[i]!;
-      row.kind = row.guess.kind;
+      if (!row.picked) row.kind = row.guess.kind;
       row.state = 'ready';
       const blocker = row.report && !row.report.ok ? row.report.issues.find((issue) => issue.severity === 'blocker') : undefined;
       row.words = [row.report?.summary, row.guess.why].filter(Boolean).join(' · ') + (blocker ? `. ${blocker.message}` : '');
@@ -252,6 +255,7 @@ export class DropAll {
               row.kind,
               (value) => {
                 row.kind = value as SlotKind;
+                row.picked = true;
                 this.render();
               },
             ),

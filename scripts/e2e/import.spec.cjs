@@ -79,7 +79,7 @@ test.describe('import and new tables', () => {
     await fresh.getByRole('alert').getByText(/find the place by its name/i).waitFor();
     await fresh.getByLabel('Place').fill('https://www.openstreetmap.org/#map=16/57.7069/11.9386');
     await fresh.locator('.pm-handle.is-corner').waitFor();
-    assert.match(await words(), /^Shows 1 000 × 600 m of ground at 1 : 1 000/);
+    assert.match(await words(), /^Shows 1 250 × 750 m of ground at 1 : 1 250/);
     await studio.shot(fresh, 'new-table-first');
     // A scale picked keeps the table: only the ground changes, never the table as a side effect (P3).
     await fresh.getByRole('button', { name: '1 : 2 000' }).click();

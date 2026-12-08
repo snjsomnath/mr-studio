@@ -82,6 +82,21 @@ test.describe('setup guide', () => {
     assert.ok(fs.existsSync(path.join(studio.site, 'data', 'sounds', 'robin.wav')), 'the sound is in the library');
   });
 
+  test('a model dropped after the others joins the list instead of leaving it (#1079)', async ({ studio }) => {
+    const guide = await guidePage(studio);
+    const kit = path.join(root, 'samples', 'kit');
+    await guide.getByLabel('Files for the table').setInputFiles(['trees.csv', 'overlay.png'].map((f) => path.join(kit, f)));
+    await guide.getByRole('button', { name: 'Bring in 2 files' }).waitFor();
+    // A second drop, of the model alone: it waits in the list, so Bring in keeps it for after the reload.
+    const stl = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'mrs-stl-')), 'mesh.stl');
+    fs.writeFileSync(stl, 'solid m\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid m\n');
+    await guide.getByLabel('Files for the table').setInputFiles(stl);
+    await guide.getByRole('button', { name: 'Bring in 3 files' }).waitFor();
+    assert.equal(await guide.locator('.wz-sort tr[data-file="mesh.stl"]').getByRole('combobox').inputValue(), '3D model');
+    assert.equal(await guide.locator('.wz-sort tr[data-file="trees.csv"]').getByRole('combobox').inputValue(), 'Trees');
+    await studio.shot(guide.locator('.wz-drop'), '1079-drop-adds-model');
+  });
+
   test('Data adds a file beside the earlier one, so Undo can bring it back (#512)', async ({ studio }) => {
     const guide = await guidePage(studio);
     assert.equal(await guide.locator('.wz-place[data-target="buildings"] .wz-state').textContent(), 'On the table');
