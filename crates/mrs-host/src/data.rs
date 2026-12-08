@@ -95,8 +95,11 @@ pub fn wfs_url(service: &str, type_name: &str, bounds: [f64; 4]) -> Result<reqwe
         return Err("say which feature type to fetch".into());
     }
     const OURS: [&str; 8] = ["service", "version", "request", "typenames", "typename", "outputformat", "srsname", "bbox"];
-    let kept: Vec<(String, String)> =
-        url.query_pairs().filter(|(k, _)| !OURS.contains(&k.to_ascii_lowercase().as_str()) && k.to_ascii_lowercase() != "count").map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(k, _)| !OURS.contains(&k.to_ascii_lowercase().as_str()) && k.to_ascii_lowercase() != "count")
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
     let [w, s, e, n] = bounds;
     url.query_pairs_mut()
         .clear()
@@ -118,7 +121,9 @@ pub fn wfs_url(service: &str, type_name: &str, bounds: [f64; 4]) -> Result<reqwe
 fn lon_lat_first(collection: &mut Value, bounds: [f64; 4]) {
     fn first(v: &Value) -> Option<(f64, f64)> {
         match v {
-            Value::Array(items) if items.len() >= 2 && items[0].is_number() && items[1].is_number() => Some((items[0].as_f64()?, items[1].as_f64()?)),
+            Value::Array(items) if items.len() >= 2 && items[0].is_number() && items[1].is_number() => {
+                Some((items[0].as_f64()?, items[1].as_f64()?))
+            }
             Value::Array(items) => items.iter().find_map(first),
             _ => None,
         }
@@ -156,7 +161,9 @@ pub async fn wfs_for(site_dir: &Path, target: &Target, service: &str, type_name:
         .timeout(std::time::Duration::from_secs(90))
         .build()
         .map_err(|e| refuse("wfs.offline", e.to_string()))?;
-    let answer = client.get(url.clone()).send().await.map_err(|e| refuse("wfs.offline", format!("The map service did not answer ({e}). Check the internet connection and try again.")))?;
+    let answer = client.get(url.clone()).send().await.map_err(|e| {
+        refuse("wfs.offline", format!("The map service did not answer ({e}). Check the internet connection and try again."))
+    })?;
     let status = answer.status();
     let bytes = answer.bytes().await.map_err(|e| refuse("wfs.offline", format!("The map service stopped answering ({e}).")))?;
     if !status.is_success() {
@@ -529,7 +536,8 @@ mod tests {
 
     #[test]
     fn a_wfs_request_keeps_the_service_query_and_asks_around_the_table() {
-        let url = wfs_url("https://geodata.scb.se/geoserver/stat/wfs?version=1.1.0&map=x", "stat:Tatorter_2023", [11.9, 57.6, 12.0, 57.7]).unwrap();
+        let url = wfs_url("https://geodata.scb.se/geoserver/stat/wfs?version=1.1.0&map=x", "stat:Tatorter_2023", [11.9, 57.6, 12.0, 57.7])
+            .unwrap();
         let q: std::collections::HashMap<String, String> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
         assert_eq!(q["map"], "x");
         assert!(!q.contains_key("version"));
@@ -546,7 +554,8 @@ mod tests {
         let mut swapped = serde_json::json!({"features": [{"geometry": {"type": "Point", "coordinates": [57.65, 11.95]}}]});
         lon_lat_first(&mut swapped, bounds);
         assert_eq!(swapped["features"][0]["geometry"]["coordinates"], serde_json::json!([11.95, 57.65]));
-        let mut right = serde_json::json!({"features": [{"geometry": {"type": "LineString", "coordinates": [[11.95, 57.65], [11.96, 57.66]]}}]});
+        let mut right =
+            serde_json::json!({"features": [{"geometry": {"type": "LineString", "coordinates": [[11.95, 57.65], [11.96, 57.66]]}}]});
         lon_lat_first(&mut right, bounds);
         assert_eq!(right["features"][0]["geometry"]["coordinates"][0], serde_json::json!([11.95, 57.65]));
     }
