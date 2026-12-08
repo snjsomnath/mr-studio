@@ -10,12 +10,15 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:pa
 
 import { readLayerDir, type Catalog, type LayerEntry } from './core.ts';
 import { checkSiteShape } from './schema.ts';
-import type { LayerItem, LayerRef, SiteJson } from './site-types.ts';
-import { checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
+import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
+import type { Group, Layer, SiteJson } from './site-types.ts';
+import { asRecipe, checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
+import { contains, freeId, groupsOf, ID, layersOf, MEMBERS } from './model.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
-import type { Control, CustomLayer as SdkCustomLayer, LayerCategory } from '../../sdk/src/types.ts';
+import { WEB_MAPS } from '../../sdk/src/web-maps.ts';
+import type { Control, Recipe as SdkRecipe, LayerCategory } from '../../sdk/src/types.ts';
 
-export const SITE_FORMAT = 3;
+export const SITE_FORMAT = 4;
 
 export interface Issue {
   level: 'error' | 'warning' | 'note';
@@ -24,23 +27,24 @@ export interface Issue {
 }
 
 export type SiteManifest = SiteJson;
-/** A layer or an item of the scene: what moves between the two levels. */
-export type SceneEntry = LayerRef & Pick<LayerItem, 'stack'>;
 
-/** What `use` starts with for a custom layer saved in the site. */
-export const CUSTOM_PREFIX = 'custom:';
-
-/** A site's custom layers as layer entries, so they are offered and checked like any layer. */
-export function customLayers(manifest: SiteManifest | null | undefined): LayerEntry[] {
-  const custom = manifest?.custom;
-  if (!custom || typeof custom !== 'object') return [];
-  return Object.entries(custom).map(([id, recipe]) => ({
+/** A layer drawn by blocks (no package) as a layer entry, offered and checked like any layer. */
+export function blocksEntry(id: string, layer: Layer): LayerEntry {
+  const recipe = asRecipe(layer, id);
+  return {
     id,
     origin: 'custom' as const,
-    use: `${CUSTOM_PREFIX}${id}`,
-    // The SDK's CustomLayer is site.json's with undefined where site.json allows null.
-    manifest: { api: 1, id, name: recipe?.name ?? id, description: recipe?.description ?? '', icon: recipe?.icon ?? undefined, category: (recipe?.category ?? 'analysis') as LayerCategory, controls: (recipe?.controls ?? []) as Control[], custom: recipe as unknown as SdkCustomLayer },
-  }));
+    use: id,
+    manifest: { api: 1, id, name: layer.card?.name ?? id, description: layer.card?.description ?? '', icon: layer.card?.icon ?? undefined, category: 'analysis' as LayerCategory, controls: (layer.controls ?? []) as Control[], recipe: recipe as unknown as SdkRecipe },
+  };
+}
+
+/** The site's layers drawn by blocks, as layer entries. */
+export function blocksLayers(manifest: SiteManifest | null | undefined): LayerEntry[] {
+  if (!manifest) return [];
+  return Object.entries(layersOf(manifest))
+    .filter(([, layer]) => layer && typeof layer === 'object' && !layer.package)
+    .map(([id, layer]) => blocksEntry(id, layer));
 }
 
 function siteOrNull(dir: string | null): SiteManifest | null {
@@ -50,20 +54,6 @@ function siteOrNull(dir: string | null): SiteManifest | null {
   } catch {
     return null;
   }
-}
-
-/** The id an entry gets when none is given: the layer's own, then `-2`, `-3`… past ids already used. */
-export function freeId(manifest: SiteManifest, use: string): string {
-  const base = (use.startsWith(CUSTOM_PREFIX) ? use.slice(CUSTOM_PREFIX.length) : use).replace(/\/+$/, '').split('/').pop() || 'layer';
-  const used = new Set(instanceIds(manifest));
-  if (!used.has(base)) return base;
-  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
-}
-
-/** Every instance id in the scene, layers and their items. */
-export function instanceIds(manifest: SiteManifest): string[] {
-  const layers: SceneEntry[] = Array.isArray(manifest.layers) ? manifest.layers : [];
-  return layers.flatMap((l) => [l?.id, ...(Array.isArray(l?.items) ? l.items.map((i) => i?.id) : [])]).filter((id): id is string => typeof id === 'string');
 }
 
 export function sitePath(dir: string): string {
@@ -198,15 +188,21 @@ export function inside(dir: string, path: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
-/** The layers a site can use: the core's and its own `layers/` packages. */
+/** The layers a site can use: the core's, its own `layers/` packages, and its layers drawn by blocks. */
 export function availableLayers(catalog: Catalog, dir: string | null): LayerEntry[] {
   const site = dir ? readLayerDir(join(dir, 'layers'), 'site') : [];
-  return [...catalog.layers, ...site, ...customLayers(siteOrNull(dir))];
+  return [...catalog.layers, ...site, ...blocksLayers(siteOrNull(dir))];
 }
 
-/** The layer a `use` names. A custom layer is read from `manifest` when given, else from the site's file. */
+/**
+ * The package a name means: a core layer id or `./layers/<name>`, or the id of a layer of the
+ * site drawn by blocks (read from `manifest` when given, else from the site's file).
+ */
 export function findLayer(catalog: Catalog, dir: string | null, use: string, manifest?: SiteManifest): LayerEntry | undefined {
-  if (use.startsWith(CUSTOM_PREFIX)) return customLayers(manifest ?? siteOrNull(dir)).find((l) => l.use === use);
+  if (!use.startsWith('.') && !catalog.layers.some((l) => l.id === use)) {
+    const own = layersOf(manifest ?? siteOrNull(dir) ?? ({} as SiteManifest))[use];
+    if (own && !own.package) return blocksEntry(use, own);
+  }
   if (use.startsWith('.')) {
     if (!dir) return undefined;
     const path = join(dir, use, 'layer.json');
@@ -219,6 +215,13 @@ export function findLayer(catalog: Catalog, dir: string | null, use: string, man
     }
   }
   return catalog.layers.find((l) => l.id === use);
+}
+
+/** What draws the site's layer `id`: its package, or its blocks. */
+export function layerFor(catalog: Catalog, dir: string | null, manifest: SiteManifest, id: string): LayerEntry | undefined {
+  const layer = layersOf(manifest)[id];
+  if (!layer) return undefined;
+  return layer.package ? findLayer(catalog, dir, layer.package, manifest) : blocksEntry(id, layer);
 }
 
 // ---- Controls: the same rules as the host (crates/mrs-host/src/layers.rs) ----
@@ -267,8 +270,15 @@ export function checkControlValue(control: Control, value: unknown): ValueCheck 
     }
     case 'color':
       return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? { ok: true, value } : { ok: false, message: 'must be a #rrggbb colour' };
-    case 'text':
+    case 'text': {
+      // A map from the built-in catalogue (#1097): its id, '' or 'custom' for your own service.
+      const kinds = (control as { webMaps?: string[] }).webMaps;
+      if (kinds && typeof value === 'string' && value && value !== 'custom' && !WEB_MAPS.some((m) => m.id === value && kinds.includes(m.kind))) {
+        const ids = WEB_MAPS.filter((m) => kinds.includes(m.kind)).map((m) => m.id);
+        return { ok: false, message: `is not a built-in map; use '' (your own service) or one of: ${ids.join(', ')}` };
+      }
       return typeof value === 'string' && [...value].length <= 500 ? { ok: true, value } : { ok: false, message: 'must be text of at most 500 characters' };
+    }
     case 'action':
       return { ok: false, message: 'is an action button, it has no value' };
     default:
@@ -345,7 +355,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
   // The shape (every key, every type) comes from the app's own types (#537).
   const shape = catalog.siteJsonSchema ? checkSiteShape(manifest, catalog.siteJsonSchema) : [];
 
-  if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) err('format', `this site is in the older site format ${manifest.format}; run \`mrstudio migrate <site folder>\` (or open it once in the MR Studio app) to bring it to format ${SITE_FORMAT}, then try again`);
+  if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) err('format', `this site is in the older site format ${manifest.format}; run \`mrstudio convert <table folder>\` once to bring it to format ${SITE_FORMAT}, then try again`);
   else if (manifest.format !== SITE_FORMAT) err('format', `must be ${SITE_FORMAT}; this core reads site format ${SITE_FORMAT}`);
   if (typeof manifest.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(manifest.id)) err('id', 'must be lower-case letters, digits and dashes');
   if (typeof manifest.name !== 'string' || !manifest.name.trim()) err('name', 'is required');
@@ -389,16 +399,11 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
       if (cells > 64e6) err('scene.cell_m', `gives ${Math.round(cells / 1e6)} million cells, more than the app can hold; use a larger cell or show less ground`);
       else if (cells > 4_000_000) warn('scene.cell_m', `gives ${cells.toLocaleString('en')} cells; above about 4 million, kernels slow down. Use a larger cell`);
     }
-    for (const key of ['buildings', 'terrain', 'trees'] as const) {
-      const src = s[key];
-      if (!src) continue;
-      if (typeof src.path !== 'string') err(`scene.${key}.path`, 'is required');
-      else if (dir) {
-        if (!inside(dir, src.path)) err(`scene.${key}.path`, 'must stay inside the site folder');
-        else if (!existsSync(join(dir, src.path))) err(`scene.${key}.path`, `${src.path} does not exist yet`);
-      }
+    for (const key of ['buildings', 'terrain', 'trees', 'water'] as const) {
+      if (typeof (s as unknown as Record<string, { path?: unknown } | undefined>)[key]?.path === 'string')
+        err(`scene.${key}.path`, `the file is known data in the library now: data.${key} { "source": "file", "path", "known": "${key}" }; run \`mrstudio convert\``);
     }
-    if (!s.buildings) note('scene.buildings', 'no buildings yet: kernels such as sunlight and wind will see a flat, empty site. Add GeoJSON footprints with a height property.');
+    if (!knownOfSite(manifest).has('buildings')) note('data', 'no known buildings yet: kernels such as sunlight and wind will see a flat, empty site. Add GeoJSON footprints with heights (add_files, target buildings).');
   }
 
   const bg = manifest.basemap?.background;
@@ -410,12 +415,38 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     else if (!existsSync(join(dir, logo))) err('branding.logo', `${logo} does not exist`);
   }
 
-  // Layers: the scene, bottom to top. Each may hold items, and a sequence holds steps.
-  const layers = manifest.layers;
-  if (layers !== undefined && !Array.isArray(layers)) err('layers', 'must be a list');
-  const list: LayerRef[] = Array.isArray(layers) ? layers : [];
-  const seen = new Map<string, string>();
-  const siteData = new Set([...Object.keys(manifest.data ?? {}), ...(['buildings', 'trees', 'terrain', 'mesh'] as const).filter((k) => manifest.scene?.[k])]);
+  // The library: data, then layers and groups, each defined once. Then where they sit:
+  // Base, At rest, the controller's list (top) and inside groups (docs/authoring-model.md).
+  for (const old of ['custom', 'feeds'] as const) {
+    if ((manifest as unknown as Record<string, unknown>)[old] !== undefined) err(old, `'${old}' is from site format 3; run \`mrstudio convert <table folder>\``);
+  }
+  const data = manifest.data && typeof manifest.data === 'object' && !Array.isArray(manifest.data) ? manifest.data : {};
+  const siteData = new Set([...Object.keys(data), ...knownOfSite(manifest), ...(manifest.scene?.mesh ? ['mesh'] : [])]);
+  for (const [id, d] of Object.entries(data)) {
+    const at = `data.${id}`;
+    if (!ID.test(id) && !/^[a-z0-9_-]{1,40}$/.test(id)) err(at, 'a data id is lowercase letters, digits, dashes and underscores');
+    if (!d || typeof d !== 'object') {
+      err(at, 'must be an object: { "source": "file", "path": "data/…" }');
+      continue;
+    }
+    if (d.source === 'file') {
+      if (typeof d.path !== 'string') err(`${at}.path`, 'a file needs its path inside the site folder');
+      else if (dir && !/^https?:\/\//.test(d.path)) {
+        if (!inside(dir, d.path)) err(`${at}.path`, 'must stay inside the site folder');
+        else if (!existsSync(join(dir, d.path))) warn(`${at}.path`, `${d.path} does not exist yet`);
+      }
+    }
+    if (d.source === 'feed' && !d.feed) err(`${at}.feed`, 'a feed needs its source and mapping (add_feed writes them)');
+    if (d.source === 'service' && !d.wms && !d.tiles) err(at, 'a map service needs wms { url, layers } or tiles');
+    if (d.wms !== undefined && d.wms !== null && !(typeof d.wms.url === 'string' && /^https?:\/\//.test(d.wms.url) && typeof d.wms.layers === 'string')) err(`${at}.wms`, 'needs an http(s) url and the names of its layers');
+    if (d.variant != null && !d.known) err(`${at}.variant`, 'a variant is a version of known data; say which kind with "known"');
+    if (d.height != null && d.known !== 'buildings' && d.known !== 'trees') err(`${at}.height`, 'is for known buildings and trees: { "column" } or { "storeys" } or { "metres" }');
+    if (d.keep != null && d.source !== 'visitors') err(`${at}.keep`, 'is for data visitors make ("visit" or "always")');
+  }
+  for (const [kind, id] of Object.entries(manifest.known ?? {})) {
+    if (!data[id as string]) err(`known.${kind}`, `'${id}' is not in the library`);
+    else if (data[id as string]!.known !== kind) err(`known.${kind}`, `'${id}' is not known ${kind}`);
+  }
   // Params that name a file or dataset (controls with "media"): the file must be there (#321).
   const checkMediaParams = (layer: LayerEntry, params: Record<string, unknown>, at: string) => {
     for (const control of layer.manifest.controls ?? []) {
@@ -430,151 +461,153 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
       } else if (!siteData.has(value)) warn(`${at}.${control.id}`, `'${value}' is not one of the site's datasets (${[...siteData].join(', ') || 'none yet'})`);
     }
   };
-  const checkInstance = (ref: SceneEntry, at: string, item: boolean): LayerEntry | undefined => {
-    if (!ref || typeof ref.use !== 'string') {
-      err(at, "needs 'use': a core layer id, ./layers/<name> or custom:<id>");
-      return undefined;
+  const checkCard = (card: Group['card'], at: string) => {
+    if (card === undefined || card === null) return;
+    if (card.name != null && (!String(card.name).trim() || String(card.name).length > 80)) err(`${at}.card.name`, 'is 1 to 80 characters');
+    if (card.credit != null && String(card.credit).length > 200) err(`${at}.card.credit`, 'is at most 200 characters');
+    if (card.icon != null) {
+      const why = checkIcon(card.icon);
+      if (why) warn(`${at}.card.icon`, why);
     }
-    if (typeof ref.id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(ref.id)) err(`${at}.id`, 'every layer and item needs an id: lowercase letters, digits and dashes');
-    else if (seen.has(ref.id)) err(`${at}.id`, `'${ref.id}' is also ${seen.get(ref.id)}; every layer and item needs its own id`);
-    else seen.set(ref.id, at);
-    const layer = findLayer(catalog, dir, ref.use, manifest);
-    if (!layer) {
-      const ids = catalog.layers.map((l) => l.id).join(', ');
-      const why = ref.use.startsWith(CUSTOM_PREFIX)
-        ? `there is no custom layer '${ref.use.slice(CUSTOM_PREFIX.length)}' under "custom"`
-        : ref.use.startsWith('.')
-          ? `no layer.json at ${ref.use} inside the site`
-          : `'${ref.use}' is not a core layer in MR Studio ${catalog.version}. Core layers: ${ids}`;
-      err(`${at}.use`, why);
-      return undefined;
-    }
-    if (ref.active !== undefined && typeof ref.active !== 'boolean') err(`${at}.active`, 'must be true or false');
-    if (item && ref.active === false) note(at, `item '${ref.id}' is set not to come on with its layer`);
-    if (ref.params !== undefined) {
-      if (!ref.params || typeof ref.params !== 'object' || Array.isArray(ref.params)) err(`${at}.params`, 'must be an object');
-      else issues.push(...checkParams(layer, ref.params, `${at}.params`).issues);
-    }
-    const req = layer.manifest.requires ?? {};
-    for (const k of req.kernels ?? []) if (!catalog.kernels.includes(k)) err(at, `layer '${layer.id}' needs kernel '${k}', which this core does not have`);
-    // Only data the site does not have is worth saying (#321): a note on every layer hid the real ones.
-    for (const d of req.data ?? []) {
-      if (!siteData.has(d)) warn(at, `layer '${layer.id}' reads site data '${d}', which this site does not have yet; it draws little or nothing until '${d}' is added (scene.${d} or data.${d})`);
-    }
-    const services = new Set((Array.isArray(manifest.services) ? manifest.services : []).map((s) => s?.id));
-    for (const svc of req.services ?? []) if (!services.has(svc)) warn(at, `layer '${layer.id}' calls service '${svc}', which the site's "services" does not declare`);
-    if (layer.origin === 'site' && dir && !existsSync(join(dir, ref.use, 'dist', 'index.js'))) {
-      warn(at, `'${ref.use}' is a site layer whose code is not built yet; run \`mrstudio layer build --site <site folder>\` so the app can load it (#277)`);
-    }
-    if (ref.params && typeof ref.params === 'object') checkMediaParams(layer, ref.params, `${at}.params`);
-    if (!item && ref.button?.icon !== undefined) {
-      const why = checkIcon(ref.button.icon);
-      if (why) warn(`${at}.button.icon`, why);
-    }
-    return layer;
   };
-  const found = list.map((ref, i) => {
-    const layer = checkInstance(ref, `layers[${i}]`, false);
-    if (ref?.items !== undefined && !Array.isArray(ref.items)) err(`layers[${i}].items`, 'must be a list');
-    (Array.isArray(ref?.items) ? ref.items : []).forEach((child, j) => checkInstance(child, `layers[${i}].items[${j}]`, true));
-    return layer;
-  });
-  const TRANSITIONS = ['cut', 'fade', 'dip'];
-  const sequences = new Set(list.filter((l) => Array.isArray(l?.steps?.sequence) && l.steps.sequence.length).map((l) => l.id));
-  list.forEach((ref, i) => {
-    const steps = ref?.steps;
-    if (steps === undefined) return;
-    const at = `layers[${i}].steps`;
-    if (!steps || typeof steps !== 'object' || Array.isArray(steps)) return err(at, 'must be an object');
-    if (steps.mode != null && !['manual', 'timed'].includes(steps.mode)) err(`${at}.mode`, "is 'manual' or 'timed'");
-    if (steps.reveal != null && !['stop', 'then-next'].includes(steps.reveal)) err(`${at}.reveal`, "is 'stop' or 'then-next'");
-    if (steps.transition != null && !TRANSITIONS.includes(steps.transition)) err(`${at}.transition`, "is 'cut', 'fade' or 'dip'");
-    if (steps.transition_s !== undefined && !(isNum(steps.transition_s) && steps.transition_s >= 0 && steps.transition_s <= 10)) err(`${at}.transition_s`, 'must be 0 to 10 seconds');
-    if (steps.sequence === undefined) return;
-    if (!Array.isArray(steps.sequence)) return err(`${at}.sequence`, 'must be a list of steps');
-    if (steps.sequence.length && found[i] && found[i]!.manifest.sequence !== true) err(`${at}.sequence`, `only a sequence layer, such as the slideshow, shows other layers; '${ref.use}' is not one`);
-    steps.sequence.forEach((step, n) => {
-      const here = `${at}.sequence[${n}]`;
-      const own = Array.isArray(ref.items) && ref.items.some((item) => item?.id === step?.layer);
-      const top = list.find((l) => l?.id === step?.layer);
-      if (typeof step?.layer !== 'string') return err(here, "needs 'layer': the id of the layer the step shows");
-      if (step.layer === ref.id) return err(here, 'a sequence cannot show itself');
-      if (sequences.has(step.layer)) return err(here, `'${step.layer}' is a sequence too; a step shows one layer`);
-      if (!own && !top) return err(here, `shows '${step.layer}', which is neither a layer of the scene nor an item of this one`);
-      if (step.duration_s !== undefined && !(isNum(step.duration_s) && step.duration_s > 0)) err(`${here}.duration_s`, 'must be a positive number of seconds');
-      if (step.transition != null && !TRANSITIONS.includes(step.transition)) err(`${here}.transition`, "is 'cut', 'fade' or 'dip'");
-      if (step.transition_s !== undefined && !(isNum(step.transition_s) && step.transition_s >= 0 && step.transition_s <= 10)) err(`${here}.transition_s`, 'must be 0 to 10 seconds');
-      if (step.notes !== undefined && typeof step.notes !== 'string') err(`${here}.notes`, "is the presenter's notes for this step, as text");
-      const shown = own ? ref.items!.find((item) => item?.id === step.layer) : top;
-      const layer = shown && findLayer(catalog, dir, shown.use, manifest);
-      if (layer && step.params !== undefined) {
-        issues.push(...checkParams(layer, step.params, `${here}.params`).issues);
-        if (step.params && typeof step.params === 'object') checkMediaParams(layer, step.params, `${here}.params`);
-      }
-    });
-  });
-
-  // Custom layers: recipes the layer editor saves.
-  // A web feed (#820) is a dataset too, read by its name.
-  const datasets = new Set([...Object.keys(manifest.data ?? {}), ...Object.keys((manifest as { feeds?: Record<string, unknown> }).feeds ?? {}), ...(['buildings', 'trees', 'terrain'] as const).filter((k) => manifest.scene?.[k])]);
-  for (const [id, recipe] of Object.entries(manifest.custom ?? {})) {
-    const at = `custom.${id}`;
-    if (!/^[a-z0-9-]{1,40}$/.test(id)) err(at, 'a custom layer id is lowercase letters, digits and dashes');
-    if (catalog.layers.some((l) => l.id === id)) err(at, `'${id}' is a core layer's id; give the custom layer another`);
-    if (!recipe || typeof recipe !== 'object') {
-      err(at, 'must be an object with at least a name');
+  const layers = layersOf(manifest);
+  const groups = groupsOf(manifest);
+  if (manifest.layers !== undefined && (typeof manifest.layers !== 'object' || Array.isArray(manifest.layers))) err('layers', 'is the library of layers by id: { "sun": { "package": "sunlight" } }');
+  const entries = new Map<string, LayerEntry>();
+  const services = new Set((Array.isArray(manifest.services) ? manifest.services : []).map((s) => s?.id));
+  for (const [id, layer] of Object.entries(layers)) {
+    const at = `layers.${id}`;
+    if (!ID.test(id)) err(at, 'a layer id is lowercase letters, digits and dashes, up to 40');
+    if (groups[id]) err(at, 'a group has this id too; every layer and group needs its own');
+    if (!layer || typeof layer !== 'object') {
+      err(at, 'must be an object: { "package": "<core layer id>" } or a layer drawn by blocks');
       continue;
     }
-    if (typeof recipe.name !== 'string' || !recipe.name.trim() || recipe.name.length > 40) err(`${at}.name`, 'is 1 to 40 characters');
-    const sources = new Set<string>();
-    (Array.isArray(recipe.data) ? recipe.data : []).forEach((d, n) => {
-      const here = `${at}.data[${n}]`;
-      if (typeof d?.id !== 'string') return err(here, "needs an 'id'");
-      sources.add(d.id);
-      const kinds = (['dataset', 'path', 'wms', 'tiles'] as const).filter((k) => d[k] != null);
-      if (kinds.length !== 1) err(here, 'give exactly one of dataset, path, wms and tiles');
-      if (typeof d.dataset === 'string' && !datasets.has(d.dataset)) err(`${here}.dataset`, `the site has no dataset '${d.dataset}'`);
-      if (typeof d.path === 'string' && dir) {
-        if (!inside(dir, d.path)) err(`${here}.path`, 'must stay inside the site folder');
-        else if (!existsSync(join(dir, d.path))) err(`${here}.path`, `${d.path} does not exist`);
+    checkCard(layer.card, at);
+    const blocks = Boolean(layer.look?.length || layer.motion?.length || layer.interaction?.length);
+    if (layer.package && blocks) err(at, 'a layer is drawn by its package or by blocks, never both');
+    if (!layer.package) {
+      for (const d of [...(layer.draws ?? []), ...(layer.inputs ?? [])]) if (!siteData.has(d)) err(at, `draws '${d}', which is not in the library`);
+      const recipe = asRecipe(layer, id);
+      const sources = new Set((recipe.data ?? []).map((d: { id: string }) => d.id));
+      const look = new Set((layer.look ?? []).map((b) => b?.id));
+      for (const stage of ['look', 'motion', 'interaction'] as const) {
+        (layer[stage] ?? []).forEach((block, n) => {
+          const here = `${at}.${stage}[${n}]`;
+          if (typeof block?.id !== 'string' || typeof block?.block !== 'string') return err(here, "needs an 'id' and a 'block' name");
+          if (block.data != null && !sources.has(block.data)) err(`${here}.data`, `'${block.data}' is not in the layer's draws or inputs`);
+          if (block.on != null && !look.has(block.on)) err(`${here}.on`, `'${block.on}' is not one of its look blocks`);
+        });
       }
-      if (d.wms !== undefined && !(typeof d.wms?.url === 'string' && /^https?:\/\//.test(d.wms.url) && typeof d.wms?.layers === 'string')) err(`${here}.wms`, 'needs an http(s) url and the names of its layers');
-    });
-    const look = new Set((Array.isArray(recipe.look) ? recipe.look : []).map((b) => b?.id));
-    for (const stage of ['look', 'motion', 'interaction'] as const) {
-      (Array.isArray(recipe[stage]) ? recipe[stage] : []).forEach((block, n) => {
-        const here = `${at}.${stage}[${n}]`;
-        if (typeof block?.id !== 'string' || typeof block?.block !== 'string') return err(here, "needs an 'id' and a 'block' name");
-        if (block.data != null && !sources.has(block.data)) err(`${here}.data`, `the layer has no data '${block.data}'`);
-        if (block.on != null && !look.has(block.on)) err(`${here}.on`, `'${block.on}' is not one of its look blocks`);
-      });
+      for (const issue of checkRecipe(recipe, at)) issues.push(issue);
+      if (dir) for (const issue of checkRecipeData(recipe, at, dir, data)) issues.push(issue);
+      entries.set(id, blocksEntry(id, layer));
+      continue;
     }
-    for (const issue of checkRecipe(recipe, at)) issues.push(issue);
-    if (dir) for (const issue of checkRecipeData(recipe, at, dir, manifest.data ?? {})) issues.push(issue);
+    const entry = findLayer(catalog, dir, layer.package, manifest);
+    if (!entry) {
+      const ids = catalog.layers.map((l) => l.id).join(', ');
+      err(`${at}.package`, layer.package.startsWith('.') ? `no layer.json at ${layer.package} inside the site` : `'${layer.package}' is not a core layer in MR Studio ${catalog.version}. Core layers: ${ids}`);
+      continue;
+    }
+    entries.set(id, entry);
+    if (layer.settings !== undefined) {
+      if (!layer.settings || typeof layer.settings !== 'object' || Array.isArray(layer.settings)) err(`${at}.settings`, 'must be an object');
+      else {
+        issues.push(...checkParams(entry, layer.settings, `${at}.settings`).issues);
+        checkMediaParams(entry, layer.settings, `${at}.settings`);
+      }
+    }
+    const req = entry.manifest.requires ?? {};
+    // Only known data the site does not have is worth saying (#321): a note on every layer hid the real ones.
+    for (const k of missingKnown(layerNeeds(entry.manifest, catalog.analyses), knownOfSite(manifest))) {
+      warn(at, `layer '${entry.id}' needs ${KNOWN[k].words}, which this site does not have yet; it draws little or nothing until they are added: ${KNOWN[k].how}`);
+    }
+    for (const svc of req.services ?? []) if (!services.has(svc)) warn(at, `layer '${entry.id}' calls service '${svc}', which the site's "services" does not declare`);
+    if (entry.origin === 'site' && dir && !existsSync(join(dir, layer.package, 'dist', 'index.js'))) {
+      warn(at, `'${layer.package}' is a site layer whose code is not built yet; run \`mrstudio layer build --site <site folder>\` so the app can load it (#277)`);
+    }
+    for (const hidden of layer.hide_controls ?? []) if (!(entry.manifest.controls ?? []).some((c) => c.id === hidden)) err(`${at}.hide_controls`, `'${hidden}' is not one of its controls`);
   }
+  const known = (ref: string) => Boolean(layers[ref] || groups[ref]);
+  const TRANSITIONS = ['cut', 'fade', 'dip'];
+  for (const [id, group] of Object.entries(groups)) {
+    const at = `groups.${id}`;
+    if (!ID.test(id)) err(at, 'a group id is lowercase letters, digits and dashes, up to 40');
+    if (!group || typeof group !== 'object' || !MEMBERS[group.kind]) {
+      err(`${at}.kind`, "is 'set', 'reveal' or 'slideshow'");
+      continue;
+    }
+    checkCard(group.card, at);
+    const members = Array.isArray(group.members) ? group.members : [];
+    const [least, most] = MEMBERS[group.kind];
+    if (members.length < least || members.length > most) err(`${at}.members`, group.kind === 'reveal' ? 'a reveal holds 1 or 2 (the lens or line over the live table, or over a second layer)' : `a ${group.kind} holds at least ${least}`);
+    members.forEach((member, n) => {
+      const here = `${at}.members[${n}]`;
+      if (!member || typeof member.ref !== 'string' || !known(member.ref)) return err(here, `'${member?.ref}' is neither a layer nor a group`);
+      if (group.kind === 'set' && groups[member.ref]) err(here, 'a set holds layers only');
+      if (group.kind === 'slideshow' && groups[member.ref]?.kind === 'slideshow') err(here, 'a slideshow cannot show another slideshow');
+      if (contains(manifest, member.ref, id)) err(here, `'${member.ref}' holds '${id}', so it cannot be inside it`);
+      const p = member.place;
+      if (!p) return;
+      if (p.opacity != null && !(isNum(p.opacity) && p.opacity >= 0 && p.opacity <= 1)) err(`${here}.place.opacity`, 'is 0 to 1');
+      if (p.seconds != null && !(isNum(p.seconds) && p.seconds > 0)) err(`${here}.place.seconds`, 'must be a positive number of seconds');
+      if (p.transition != null && !TRANSITIONS.includes(p.transition)) err(`${here}.place.transition`, "is 'cut', 'fade' or 'dip'");
+      if (p.transition_s != null && !(isNum(p.transition_s) && p.transition_s >= 0 && p.transition_s <= 10)) err(`${here}.place.transition_s`, 'must be 0 to 10 seconds');
+      if (p.volume != null && !(isNum(p.volume) && p.volume >= 0 && p.volume <= 1)) err(`${here}.place.volume`, 'is 0 to 1');
+      if (p.time?.hour != null && !(isNum(p.time.hour) && p.time.hour >= 0 && p.time.hour < 24)) err(`${here}.place.time.hour`, 'is 0 to 24');
+      if (p.time?.date != null && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.time.date))) err(`${here}.place.time.date`, 'is a date like 2026-06-21');
+      if (p.time && group.kind !== 'slideshow') err(`${here}.place.time`, 'only a slideshow sets the table time as a member comes in');
+      if (p.switchable && group.kind !== 'set') err(`${here}.place.switchable`, 'only a member of a set can be switched from the phones');
+    });
+    const settings = group.settings ?? {};
+    if (group.kind === 'reveal' && settings.top != null && !members.some((m) => m.ref === settings.top)) err(`${at}.settings.top`, `'${String(settings.top)}' is not one of its members`);
+    if (group.kind === 'slideshow' && settings.advance != null && !['tap', 'timer'].includes(String(settings.advance))) err(`${at}.settings.advance`, "is 'tap' or 'timer'");
+  }
+  for (const key of ['base', 'at_rest'] as const) {
+    (manifest[key] ?? []).forEach((member, n) => {
+      const here = `${key}[${n}]`;
+      if (!member || !layers[member.ref]) err(here, groups[member?.ref] ? `'${member.ref}' is a group; ${key === 'base' ? 'Base' : 'At rest'} holds layers` : `'${member?.ref}' is not a layer`);
+    });
+  }
+  const labels = new Set((manifest.labels ?? []).map((l) => l?.name));
+  (manifest.labels ?? []).forEach((label, n) => {
+    if (!label || typeof label.name !== 'string' || !label.name.trim() || label.name.length > 40) err(`labels[${n}].name`, 'a label is a name of 1 to 40 characters');
+  });
+  const onTop = new Set<string>();
+  (manifest.top ?? []).forEach((item, n) => {
+    const here = `top[${n}]`;
+    if (!item || !known(item.ref)) return err(here, `'${item?.ref}' is neither a layer nor a group`);
+    if (onTop.has(item.ref)) err(here, `'${item.ref}' is in the controller's list twice`);
+    onTop.add(item.ref);
+    for (const label of item.labels ?? []) if (!labels.has(label)) err(`${here}.labels`, `there is no label '${label}' in "labels"`);
+  });
   // Ready to present? (#63): the same checks the editor's Checks button shows. Missing data is said above.
   {
-    const refs: LayerRef[] = Array.isArray(layers) ? layers : [];
+    const ambient = new Set([...(manifest.base ?? []), ...(manifest.at_rest ?? [])].map((m) => m.ref));
+    const words = (ref: string) => (layers[ref] ?? groups[ref])?.card;
     const ready = readiness({
       data: [...siteData],
       size: Boolean(manifest.table?.width_cm),
       timezone: manifest.timezone,
       calibrated: null,
       welcome: manifest.branding?.welcome,
-      layers: refs.flatMap((ref) => {
-        const entry = typeof ref?.use === 'string' ? findLayer(catalog, dir, ref.use, manifest) : undefined;
-        const category = entry?.manifest?.category;
-        const top = { id: String(ref?.id ?? ref?.use), name: ref?.button?.name ?? entry?.manifest?.name ?? String(ref?.use), ambient: category === 'base' || category === 'ambient', hidden: Boolean(ref?.button?.hidden), side: ref?.button?.side ?? undefined, needs: [], noWords: !ref?.button?.description && (KIND_LAYERS.has(String(entry?.manifest?.id)) || !entry?.manifest?.description), icon: ref?.button?.icon ?? entry?.manifest?.icon };
-        return [top, ...(Array.isArray(ref?.items) ? ref.items : []).map((item) => ({ id: String(item?.id ?? item?.use), name: String(item?.use), ambient: true, parent: top.id }))];
-      }),
+      layers: [
+        ...[...ambient].map((ref) => ({ id: ref, name: ref, ambient: true, hidden: false, needs: [], noWords: false })),
+        ...(manifest.top ?? []).map((item) => {
+          const entry = entries.get(item.ref);
+          const card = words(item.ref);
+          return { id: item.ref, name: card?.name ?? entry?.manifest?.name ?? item.ref, ambient: false, hidden: Boolean(item.hidden), side: item.side ?? (manifest.labels ?? []).find((l) => l.name === item.labels?.[0])?.side ?? undefined, needs: [], noWords: !card?.description && (KIND_LAYERS.has(String(entry?.manifest?.id)) || !entry?.manifest?.description), icon: card?.icon ?? entry?.manifest?.icon };
+        }),
+      ],
     });
     for (const check of ready) {
       if (check.id.startsWith('data:') && check.id !== 'data:buildings') continue;
       (check.level === 'must' ? warn : note)(`ready.${check.id}`, `${check.text} Fix: ${toolFix(check)}.`);
     }
   }
-  if (Array.isArray(layers) && layers.length === 0) note('layers', 'the scene is empty; add a layer');
-  if (Array.isArray(layers) && !layers.some((l) => l?.active)) note('layers', 'no layer starts active; the table will show only the base map until someone turns one on');
+  if (!Object.keys(layers).length) note('layers', 'the library has no layers yet; add one');
+  else if (!(manifest.top ?? []).length) note('top', "the controller's list is empty; visitors have nothing to press");
 
   // A check above that says more about the same key stands in for the bare shape error.
   issues.unshift(...shape.filter((i) => !issues.some((j) => j.level === 'error' && j.path === i.path)));
@@ -818,7 +851,7 @@ export function slug(text: string): string {
   return text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'site';
 }
 
-export function newSiteManifest(spec: NewSite): SiteManifest {
+export function newSiteManifest(spec: NewSite, catalog?: Catalog): SiteManifest {
   const tableW = spec.table_width_cm ?? 100;
   const tableH = Math.round((tableW * spec.height_m) / spec.width_m * 100) / 100;
   // One metre cells up to about two million cells, coarser for larger areas.
@@ -834,13 +867,17 @@ export function newSiteManifest(spec: NewSite): SiteManifest {
     table: { width_cm: tableW, height_cm: tableH },
     scene: { cell_m: cell },
     basemap: { background: spec.background ?? '#0b0e14', style: null },
-    layers: [] as LayerRef[],
+    layers: {},
     branding: { title: spec.title ?? spec.name },
   };
-  // Every entry gets its id, as the host writes them.
-  for (const layer of spec.layers ?? [{ use: 'basemap', active: true }, { use: 'sunlight', active: true }]) {
-    const { use, ...rest } = layer;
-    (manifest.layers ??= []).push({ use, id: freeId(manifest, use), ...rest });
+  // Each layer once in the library, placed by its kind: a base map in Base, map life At rest,
+  // the rest on the controller.
+  for (const { use, active, params } of spec.layers ?? [{ use: 'basemap' }, { use: 'sunlight' }]) {
+    const id = freeId(manifest, use);
+    manifest.layers![id] = { package: use, ...(params && Object.keys(params).length ? { settings: params } : {}) };
+    const category = catalog?.layers.find((l) => l.id === use)?.manifest.category ?? (use === 'basemap' ? 'base' : undefined);
+    const where = category === 'base' ? 'base' : category === 'ambient' ? 'at_rest' : 'top';
+    (manifest[where] ??= []).push(where === 'top' ? { ref: id } : { ref: id, ...(active === false ? { place: { on: false } } : {}) });
   }
   return manifest;
 }
@@ -875,7 +912,7 @@ https://github.com/snjsomnath/mr-studio so it can be built once for every team.
 export function createSite(spec: NewSite, catalog: Catalog): { manifest: SiteManifest; issues: Issue[]; files: string[] } {
   const dir = resolve(spec.dir);
   if (existsSync(sitePath(dir))) throw new Error(`${dir} already has a site.json; use the editing tools instead`);
-  const manifest = newSiteManifest(spec);
+  const manifest = newSiteManifest(spec, catalog);
   const issues = validateManifest(manifest, null, catalog).filter((i) => i.level === 'error');
   if (issues.length) return { manifest, issues, files: [] };
   mkdirSync(join(dir, 'data'), { recursive: true });

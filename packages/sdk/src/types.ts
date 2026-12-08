@@ -2,6 +2,9 @@
 
 import type { EntityGlyph } from './glyphs.ts';
 import type { PeriodUnit } from './period.ts';
+import type { Paint } from './recipe-scales.ts';
+
+import type * as SiteModel from './site-types.ts';
 
 export const PROTOCOL = 1;
 export const LAYER_API = 1;
@@ -32,7 +35,15 @@ interface ControlBase {
    * shares it, such as where a video is (#194).
    */
   tier?: 'primary' | 'secondary' | 'more' | 'state';
+  /**
+   * Which tab of the layer's Format pane it sits in (docs/authoring-model.md, "Format pane"):
+   * `data` what it draws or reads, `look` (the default) how it is drawn, `motion` what moves,
+   * `sound` what it plays, `interaction` what a visitor or the guide does with it. A setting an
+   * analysis lists (crates/mrs-site/analyses.json `settings`) belongs to the computed data instead.
+   */
+  tab?: ControlTab;
 }
+export type ControlTab = 'data' | 'look' | 'motion' | 'sound' | 'interaction';
 export interface RangeControl extends ControlBase {
   type: 'range';
   min: number;
@@ -105,6 +116,11 @@ export interface TextControl extends ControlBase {
    * controls name, by id: its address, its kind (`wms` or `arcgis`) and its sign-in (#306).
    */
   serviceLayers?: { url: string; service?: string; source?: string };
+  /**
+   * The value is the id of a built-in web map (#1097): a list of the catalogue's maps of these
+   * kinds, grouped by theme and searchable by name, provider or theme.
+   */
+  webMaps?: ('wms' | 'wfs')[];
   /** What an empty value means, shown as the first choice of a list (`media`, `columnsOf`), such as "Built-in birdsong". Default "None". */
   none?: string;
 }
@@ -142,7 +158,7 @@ export interface ToolSpec {
 export interface EntitySet {
   /** The set's id, unique in the layer: `params.entities[id]`. */
   id: string;
-  /** A dataset from site.json `data` (also `buildings`, the scene's footprints). Name it in `requires.data`. */
+  /** A dataset from site.json `data`, or known data by its kind (`buildings`, `streets`…). Name known data the layer cannot do without in `needs`. */
   dataset: string;
   /** The feature property that names each entity: unique, a string or a number. `#` is the feature's place in the dataset. */
   key: string;
@@ -159,6 +175,11 @@ export interface EntitySet {
    * layer's "tap to read"). A set may have facts and no controls.
    */
   facts?: (string | EntityFact)[];
+  /**
+   * One fact read big at the top of the picked one's card (#1045), such as an energy class: a
+   * badge in the colour the entity has on the table (`colour`, the look's paint), beside its name.
+   */
+  headline?: EntityFact & { colour?: Paint };
   /**
    * A log of layers read from another dataset (#602): a well's or a borehole's soil and rock from
    * the top down, drawn as a column on the controller for the picked entity.
@@ -184,6 +205,16 @@ export interface EntityFact {
   scale?: number;
   /** Decimals for a number. Default: none for whole numbers, else up to two. */
   decimals?: number;
+  /**
+   * A number compared with every other entity of the set (#1045): the card draws a strip with
+   * the range, the middle value and this one, and says how many are lower.
+   */
+  compare?: boolean;
+  /**
+   * Yes/no columns read as one fact (#1045): the words of each column that is set (true, 1, yes,
+   * ja), joined, such as a building's kinds of ventilation. `column` is then only its name.
+   */
+  flags?: Record<string, string>;
 }
 
 /**
@@ -192,7 +223,7 @@ export interface EntityFact {
  * "BRUNNS_ID", from: "FRANDJUP", to: "TILLDJUP", material: "JORD_BERG" }`.
  */
 export interface EntityLog {
-  /** A dataset from site.json `data`. Name it in `requires.data`. */
+  /** A dataset from site.json `data`, or known data by its kind. Name known data the layer cannot do without in `needs`. */
   dataset: string;
   /** The column of the log that holds the entity's key. */
   key: string;
@@ -239,6 +270,45 @@ export interface LayerDialog {
   preview?: 'phone-spot';
 }
 
+/** A kind of known data (docs/authoring-model.md): data that describes the place itself, one slot each. */
+export type KnownKind = 'buildings' | 'terrain' | 'trees' | 'streets' | 'walkways' | 'water' | 'table';
+
+/** What an analysis or a layer needs: each kind of known data, with the columns it must have, such as `{ buildings: ['height'] }`. */
+export type Needs = Partial<Record<KnownKind, string[]>>;
+
+/** The kinds of known data a layer needs, the table's outline left out (every table has it). */
+export function knownNeeds(manifest: { needs?: Needs }): KnownKind[] {
+  return (Object.keys(manifest.needs ?? {}) as KnownKind[]).filter((k) => k !== 'table');
+}
+
+/** The analyses the app runs (crates/mrs-site/src/analysis.rs). */
+export type AnalysisKind = 'sunlight' | 'wind' | 'stormwater' | 'coolpaths' | 'isovist';
+
+/** One need a table does not meet yet, as `GET /api/analyses` names it. */
+export interface Unmet {
+  known: KnownKind;
+  /** The missing column, when the data itself is there. */
+  column?: string;
+  /** "Needs building footprints". */
+  words: string;
+  /** Ways to meet it, in the editor's words. */
+  fixes: string[];
+}
+
+/** An analysis as one table sees it (`GET /api/analyses`). */
+export interface AnalysisReadiness {
+  kind: AnalysisKind;
+  name: string;
+  /** The question it answers, for New layer's "from a question". */
+  question: string;
+  needs: Needs;
+  /** Known data it reads when the table has it. */
+  uses: KnownKind[];
+  kernel?: string;
+  ready: boolean;
+  unmet: Unmet[];
+}
+
 /** A publication or project a layer is built on (#1021). */
 export interface LayerReference {
   /** As they are cited: "Deepank Verma, Olaf Mumm and Vanessa Miriam Carlow". */
@@ -269,8 +339,12 @@ export interface LayerManifest {
   phone_switch?: boolean;
   /** The layer may share the table with a second open layer (#473). Default true; false for one that fills the table, such as the slideshow. */
   combine?: boolean;
-  /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. */
-  requires?: { kernels?: string[]; data?: string[]; services?: string[]; app?: string };
+  /** `app` (#509): for a site layer, the oldest MR Studio it runs in, such as `">=0.50"`; `mrstudio layer build` writes it. `services`: outside services it calls with `ctx.service(id)`. */
+  requires?: { services?: string[]; app?: string };
+  /** The known data the layer needs, each kind with the columns it must have: `{ "streets": [] }`. The host refuses to add the layer to a table that lacks one. */
+  needs?: Needs;
+  /** The analysis the layer draws (`sunlight`, `wind`, `stormwater`, `coolpaths`, `isovist`): the layer needs what the analysis needs. */
+  analysis?: AnalysisKind;
   /** For people choosing layers, read by the MCP server's find_capabilities: what it is for, the questions it answers, what it goes well with and its limits. */
   about?: {
     purpose?: string;
@@ -303,15 +377,13 @@ export interface LayerManifest {
   sound?: import('./voices.ts').VoiceSpec[];
   /** TV panels the layer contributes while it is on. Rules in docs/contracts/dashboard.md. */
   panels?: PanelSpec[];
-  /** The layer is a sequence: its instances may have `steps.sequence` that show other layers (the slideshow). */
-  sequence?: boolean;
   /**
    * Larger panels for the editor (#644): a button in the layer's settings opens a dialog with these
    * controls and actions, so settings that need room (a walk's design) get it. In the editor they live
    * only there; the controller lists them as usual.
    */
   dialogs?: LayerDialog[];
-  /** The layer reveals its items through a shape it sets with `ctx.reveal` (the Magnifier, the Reveal line, #287). Default false. */
+  /** The layer draws a reveal: the reveal's members show through a shape it sets with `ctx.reveal` (the Magnifier, the Reveal line, #287). Default false. */
   reveals?: boolean;
   /**
    * For a site's own code layer (#277): the address its built module is imported from, set by the
@@ -327,8 +399,8 @@ export interface LayerManifest {
   needs_app?: string;
   /** With `needs_app`: this computer's version. */
   this_app?: string;
-  /** For a custom layer saved in the site: the recipe the runtime draws. Absent for a code layer. */
-  custom?: CustomLayer;
+  /** For a layer drawn by blocks (no package): the recipe the runtime draws, which the host makes from the layer. Absent for a code layer. */
+  recipe?: Recipe;
   /** Rows of the layer's legend on the controller (docs/contracts/present.md). */
   legend?: LegendItem[];
   /** The effect behind the layer on the controller's attract loop (docs/contracts/present.md). */
@@ -375,36 +447,11 @@ export interface LegendItem {
   group?: string;
 }
 
-/** How Next moves through a layer, and a sequence's steps. */
-export interface Steps {
-  mode?: 'manual' | 'timed';
-  loop?: boolean;
-  /** What Next does once a step's sub-steps are done. */
-  reveal?: 'stop' | 'then-next';
-  /** How a sequence goes from one step to the next, unless a step says otherwise (#43). Default a 0.7 s fade. */
-  transition?: 'cut' | 'fade' | 'dip';
-  transition_s?: number;
-  sequence?: SequenceStep[];
-}
-
-/** One step of a sequence: another instance, a layer of the scene or one of the sequence's items. */
-export interface SequenceStep {
-  layer: string;
-  params?: Params;
-  duration_s?: number;
-  /** `fade` cross-fades; `dip` fades out to the empty map, then in. */
-  transition?: 'cut' | 'fade' | 'dip';
-  transition_s?: number;
-  next?: 'stop' | 'then-next';
-  title?: string;
-  description?: string;
-  source?: string;
-  /** What the guide says at this step (#98): on the guide's phone and in the editor, never for visitors. */
-  notes?: string;
-}
-
-/** A custom layer: a recipe of blocks, saved under `custom` in site.json and used as `custom:<id>`. */
-export interface CustomLayer {
+/**
+ * What the recipe player draws for a layer drawn by blocks: the host makes it from the layer (its
+ * card, the data it draws, its blocks), and the SDK's ready-made layers (Events) start as one.
+ */
+export interface Recipe {
   name: string;
   description?: string;
   icon?: string;
@@ -419,7 +466,7 @@ export interface CustomLayer {
   attract?: { effect: string };
 }
 
-/** One source of a custom layer: exactly one of dataset, path, wms and tiles. */
+/** One source of a recipe: exactly one of dataset, path, wms and tiles. */
 export interface RecipeData {
   id: string;
   dataset?: string;
@@ -613,8 +660,8 @@ export interface SiteInfo {
     glow?: { on?: boolean; strength?: number; colours?: 'edges' | 'one' };
     /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
     intro?: 'build' | 'fade' | 'zoom';
-    /** The opening's music on the table's speakers (#784): the grand reveal (the default), a startup-style bloom, or a sunrise of two chords. */
-    intro_sound?: 'reveal' | 'bloom' | 'sunrise';
+    /** The table's mix (Design › Table sound): master volume, the opening's music (#784), At rest ducking. */
+    sound?: import('./sound.ts').TableSound;
     /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
     intro_length?: 'short' | 'normal' | 'long';
   } | null;
@@ -644,8 +691,8 @@ export interface SiteInfo {
   /** How the table's surfaces render (#134). Without it, `good`. */
   /** How the table renders (#134) and its interface sounds' volume, 0 to 1 (#703). */
   display?: { quality?: DisplayQuality; sounds?: number } | null;
-  /** The table's palette (#93): a built-in set and the slots it changes. Resolve with `resolvePalette`. */
-  palette?: { set?: string; slots?: Record<string, string> } | null;
+  /** The table style (#93, Design › Table styles): a built-in set, the slots it changes and its variants. Resolve with `resolvePalette`. */
+  palette?: { set?: string; slots?: Record<string, string>; lines?: number; glow?: number; backdrop?: number; pace?: number } | null;
   /** The 3D model of the site (`scene.mesh`, docs/contracts/site.md), and whether footprints are raised beside it. */
   mesh?: SiteMesh;
   /** The credit lines the table's data asks for (#731), each once, for the Credits page. */
@@ -715,25 +762,20 @@ export interface LayerState {
   button: LayerButton;
   /** Ids of the controls the controller and phones leave out. The editor still shows them. */
   hide?: string[];
-  /** For an item: the layer it belongs to. It has no button and comes on with that layer. */
-  parent?: string;
-  /**
-   * For an item of a revealing layer (#606): 1 puts it in the surface stack, shown outside the
-   * glass or on the far side of the line; absent, it is in the stack underneath, shown through it.
-   */
-  stack?: 1;
-  /** How Next moves through the layer, and a sequence's steps, as site.json has them. */
-  steps?: Steps;
-  /** Where Next is while the layer is on: a sequence's current step, or the sub-steps the layer reported. */
+  /** The group showing it now (a set, a reveal or a slideshow). Absent while it shows on its own. */
+  by?: string;
+  /** The settings of the place it shows in now (opacity, volume, the table time). */
+  place?: SiteModel.Place;
+  /** Where it sits at rest: in Base, always under, or At rest, which steps aside when anything opens. It has no button there. */
+  rest?: 'base' | 'at_rest';
+  /** It is in the controller's list (`top`). */
+  top?: true;
+  /** The drawing of a reveal (its lens or line): that reveal's id. */
+  shape_of?: string;
+  /** It covers the whole table: Base hides under it. */
+  covers_map?: true;
+  /** Where Next is in the layer's own steps (a masterplan's phases), while it is on. */
   step?: StepState;
-  /** For the layer a sequence is showing as its current step: that sequence. */
-  shown_by?: string;
-  /**
-   * Part of the map at rest although its package is not a base or ambient layer: a layer of
-   * the scene that site.json starts on and gives no button (#204). It has no button on the
-   * controller and stays on while button layers open and close.
-   */
-  rest?: boolean;
   /** The entity picked on the table or the controller (#279), shared by every surface. */
   selection?: EntitySelection | null;
   /**
@@ -743,6 +785,8 @@ export interface LayerState {
   health?: LayerHealth;
   /** The layer's play head (#373), kept by the host: read it with `ctx.clock.now()`. Absent until the table sets one. */
   clock?: LayerClock;
+  /** What the layer plays (its Sound tab). The table plays a file sound itself; see `LayerModule.loudness`. */
+  sound?: import('./sound.ts').LayerSound;
 }
 
 /**
@@ -765,24 +809,57 @@ export interface LayerHealth {
 }
 
 /**
- * Where Next is in a layer (docs/contracts/present.md, Steps). Moved with the host request
- * `layer.step { layer, to: 'next' | 'previous' | 'first' | 'skip' | 'all' | number }`, and
- * played or paused with `layer.play { layer, playing }`.
- *
- * For a sequence, `index` and `count` count its steps, and `sub` is the shown layer's
- * sub-steps. For any other layer they count its sub-steps, and `index` is how many are
- * revealed, from 0 to `count`.
+ * Where Next is in a layer's own steps (docs/contracts/present.md, Steps): a masterplan's
+ * phases, reported by the table with `layer.steps { layer, count, titles? }`. Moved with
+ * `layer.step { layer, to: 'next' | 'previous' | 'first' | 'skip' | 'all' | number }`;
+ * `index` is how many are revealed, from 0 to `count`.
  */
 export interface StepState {
   index: number;
   count: number;
-  sub?: { index: number; count: number };
-  /** Moving on by itself: timed mode, or sub-steps played one after another. */
+  /** Played one after another by themselves. */
   playing: boolean;
-  title?: string;
-  description?: string;
-  source?: string;
-  /** What each sub-step is called, for the controller's legend. */
+  /** What each step is called, for the controller's legend. */
+  titles?: string[];
+}
+
+/**
+ * A group as it plays (docs/authoring-model.md): a set, a reveal or a slideshow. Opened with
+ * `group.activate { group, active }`; a slideshow moves with `group.step { group, to }` and
+ * plays with `group.play { group, playing }`; a set's supporting member switches with
+ * `group.switch { group, ref, on }`; a reveal's live settings change with `group.set { group, settings }`.
+ */
+export interface GroupState {
+  kind: SiteModel.GroupKind;
+  active: boolean;
+  /** Its members, by layer or group id, in order. */
+  members: string[];
+  /** The settings of each member's place, in the same order. */
+  places: SiteModel.Place[];
+  /** Its own settings, as site.json has them (`advance`, `loop`, `shape`, `top`…). */
+  settings?: Record<string, unknown>;
+  /** How the controller offers it, from its card and its place in the controller's list. */
+  button: LayerButton;
+  /** The guide's notes about it (#98). */
+  notes?: string;
+  /** The slideshow showing it, for a group inside one. */
+  by?: string;
+  /** It is in the controller's list. */
+  top?: true;
+  /** A slideshow's place: which member shows, and how far Next has gone in that member's own steps. */
+  step?: GroupStep;
+  /** A set's supporting members switched on or off live, by id. */
+  on?: Record<string, boolean>;
+}
+
+/** Where a slideshow is: member `index` of `count` shows; `own` is that member's own steps. */
+export interface GroupStep {
+  index: number;
+  count: number;
+  own?: { index: number; count: number };
+  /** Moving on by itself on its timer. */
+  playing: boolean;
+  /** The showing member's own steps' names, for the controller's legend. */
   titles?: string[];
 }
 
@@ -847,10 +924,22 @@ export interface SessionState {
   /** `join_url` is what the TV's QR code points at; null when phones cannot reach the host. */
   session: { id: string; code: string; port: number; join_url: string | null; /** The seed of every layer's `ctx.random` this session (#523); a recording keeps it. */ seed?: number; /** The visitors' language now (#80). */ language?: string; /** False while the controller's sound switch mutes the table (#282). */ sound?: boolean; /** The layer whose ribbon the controller chose (#231); absent or null is Auto. */ ribbon?: string | null; /** The frame meter shows on the table and controller (#262). */ performance?: boolean; /** The operator paused the phones (#335): they look but change nothing. */ phones_paused?: boolean; /** The controller page a guide pinned (#677), by its id in `tv.pages`; absent or null lets the pages follow the table. */ page?: string | null; /** How many views draw the table and run its layers (#412); 0 means no live values. */ tables?: number; /** The session being recorded (#522): the controller shows a red dot and its time. Start is Unix milliseconds; chapter times are milliseconds since the start. */ recording?: { id: string; name: string; started: number; chapters: { t: number; title?: string }[]; /** Phones are asked first (#530): they see a notice and pick Join or Just watch. */ consent: boolean; /** The organiser's own words for that notice. */ notice?: string; /** Who is responsible and how to reach them (#530). */ contact?: string; /** Kept until this day, YYYY-MM-DD. */ keep_until?: string; /** The version of the notice's standard words. */ consent_version?: number; /** Whether the names people type are kept. */ keep_names?: boolean } | null; /** The recording this host plays back (#526): read only, and phones cannot join. Length in milliseconds. */ playback?: { id: string; name: string; date: string; length: number } };
   site: SiteInfo;
-  /** Layer instance ids in draw order, bottom first. */
+  /** Layer ids in draw order, bottom first: Base, At rest, then the controller's list with each group's members (a reveal's drawing over them). */
   scene: string[];
-  /** By instance id, which is the layer id unless site.json names the entry. */
+  /** The layers that play, by id. */
   layers: Record<string, LayerState>;
+  /** The groups, by id. */
+  groups: Record<string, GroupState>;
+  /** The controller's list, in rail order. */
+  top: SiteModel.TopItem[];
+  /** Base: always under everything. */
+  base: SiteModel.Member[];
+  /** At rest: plays while the table is idle and steps aside when anything opens. */
+  at_rest: SiteModel.Member[];
+  /** The labels that put the controller's buttons on rails. */
+  labels: SiteModel.Label[];
+  /** Everything site.json holds, placed or not, as it has them: what the editor edits. */
+  library: { data: Record<string, SiteModel.Data>; layers: Record<string, SiteModel.Layer>; groups: Record<string, SiteModel.Group> };
   participants: Participant[];
 }
 

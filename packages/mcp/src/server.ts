@@ -10,23 +10,23 @@ import { buildCapabilities, closestIds, didYouMeanLine, parsePatterns, rank, wit
 import { assessExperience, buildExperience, type BuildResult, type ExperiencePlan } from './experience.ts';
 import { DEV_KINDS, DUPLICATE_AT, KIND_ALIASES, searchIssues, submitDevDraft, writeDevDraft, type DevKind, type DevRequest, type SubmitOutcome } from './devrequests.ts';
 import { checkLayerPackage, searchSdk } from './devlayer.ts';
+import { KNOWN, knownOfSite, layerNeeds, missingKnown, settingsToData } from './analyses.ts';
+import { knownNeeds } from '../../sdk/src/types.ts';
 import { describeDataFile, listSiteFiles } from './files.ts';
 import { FEATURE_CARDS, layerCards, readSignals, suggest } from './suggest.ts';
-import { RECIPE_VOCABULARY, legendFor } from './recipe.ts';
+import { RECIPE_VOCABULARY, asRecipe, expandLooks, legendFor } from './recipe.ts';
 import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, buildFromDataPrompt, compareScenariosPrompt, designExperiencePrompt, planWorkshopPrompt, dashboardPrompt, newProjectPrompt, requestPrompt, serverInstructions } from './prompts.ts';
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../runtime/src/data-formats.ts';
+import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../runtime/src/editor/sort-files.ts';
 import {
   availableLayers,
   checkParams,
   createSite,
-  CUSTOM_PREFIX,
   findCli,
   installedAppVersion,
   olderThan,
   findLayer,
-  freeId,
-  instanceIds,
   listVersions,
   previewPlan,
   readSite,
@@ -40,16 +40,18 @@ import {
   autosaveNote,
   autosaveOff,
   type Issue,
-  type SceneEntry,
+  layerFor,
   type SiteManifest,
 } from './site.ts';
-import type { CustomLayer, LayerRef, Service } from './site-types.ts';
+import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from './site-types.ts';
+import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
 import { readRows } from '../../sdk/src/readers.ts';
 import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/venues.ts';
 import { categoryCounts } from '../../sdk/src/feed-groups.ts';
 import { FEED_PRESETS, eventsLayer, feedPreset } from '../../sdk/src/feed-presets.ts';
+import { layerOf } from '../../sdk/src/recipe-layer.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // The package version (the core release it was built with), stamped in by scripts/build.mjs.
@@ -95,11 +97,11 @@ const ISSUE = z.object({ level: z.enum(['error', 'warning', 'note']), path: z.st
  * optional because a tool answers differently per action or part; the description says when.
  */
 const OUTPUT: Record<string, z.ZodTypeAny> = {
-  // get_table: by part. summary: name, data, custom, scene, issues; files: files; full: scene, issues, manifest.
+  // get_table: by part. summary: name, data, library, scene, issues; files: files; full: library, scene, issues, manifest.
   get_table: RESULT.extend({
     name: z.string().optional(),
-    custom: z.array(z.string()).optional(),
-    scene: z.union([z.array(z.looseObject({ index: z.number(), id: z.string(), use: z.string(), name: z.string() })), z.record(z.string(), z.unknown())]).optional(),
+    library: z.array(z.looseObject({ id: z.string(), use: z.string(), name: z.string() })).optional(),
+    scene: z.record(z.string(), z.unknown()).optional(),
     issues: z.array(ISSUE).optional(),
     files: z.array(z.looseObject({ path: z.string(), kind: z.string(), used_by: z.array(z.string()) })).optional(),
   }),
@@ -177,10 +179,12 @@ const ANNOTATIONS: Record<string, ToolAnnotations> = {
   restore_version: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   add_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   set_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  set_data: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   move_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   remove_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-  set_steps: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-  save_custom_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  copy_layer: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  set_group: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  save_blocks_layer: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   validate_site: { readOnlyHint: true, openWorldHint: false },
   preview_site: { readOnlyHint: true, openWorldHint: false },
 };
@@ -200,7 +204,7 @@ export const TASK_ANNOTATIONS: Record<string, ToolAnnotations> = {
   request_feature: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
 };
 /** Older tools still listed as they are: their task needs nothing more. */
-const LISTED = new Set(['read_doc', 'set_steps']);
+const LISTED = new Set(['read_doc']);
 /** Code layers, services, feeds and the designers' pack: listed with --developer (#863). */
 const DEVELOPER_TOOLS = new Set(['sdk_reference', 'create_layer', 'check_layer', 'build_layer', 'preview_layer', 'add_service', 'add_feed', 'export_starter_pack']);
 /** What a client lists by default. */
@@ -222,7 +226,7 @@ interface ImportReport {
   [key: string]: unknown;
 }
 
-function layerSummary(l: LayerEntry) {
+function layerSummary(l: LayerEntry, catalog: Catalog) {
   const m = l.manifest;
   return {
     use: l.use,
@@ -230,8 +234,8 @@ function layerSummary(l: LayerEntry) {
     description: m.description,
     origin: l.origin,
     category: m.category,
-    kernels: m.requires?.kernels ?? [],
-    data: m.requires?.data ?? [],
+    analysis: m.analysis,
+    needs: layerNeeds(m, catalog.analyses),
     controls: (m.controls ?? []).map((c) => c.id),
     tools: (m.tools ?? []).map((t) => t.id ?? t.type),
     panels: (m.panels ?? []).map((p) => p.id),
@@ -250,7 +254,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   // cannot name one. These are the only loose types left in the server (#543).
   /* eslint-disable @typescript-eslint/no-explicit-any */
   // Every implementation is kept in `impl`; the task tools (#863) call them. Only the task tools,
-  // read_doc and set_steps are listed by default, and the developer set with --developer.
+  // read_doc are listed by default, and the developer set with --developer.
   const developer = options.developer ?? process.env.MRSTUDIO_DEVELOPER === '1';
   const impl = new Map<string, { schema: z.ZodTypeAny; run: (args: any, extra: any) => Promise<Content> | Content }>();
   const tool = <S extends z.ZodRawShape>(name: string, config: { title: string; description: string; inputSchema: S; outputSchema?: unknown }, cb: (args: z.infer<z.ZodObject<S>>, extra: any) => any) => {
@@ -272,7 +276,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const m = readSite(dir);
       return readSignals(m, (use) => {
         const l = findLayer(catalog, dir, use, m)?.manifest;
-        return { data: l?.requires?.data ?? [], category: l?.category };
+        return { data: l ? knownNeeds({ needs: layerNeeds(l, catalog.analyses) }) : [], category: l?.category };
       });
     } catch {
       return null;
@@ -394,16 +398,18 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'list_layers',
     {
       title: 'List layers',
-      description: 'Layers that can go into a scene: the core layers of this MR Studio version (plus a site\'s own, if a site is given), and the planned layers on the roadmap with what each reuses.',
+      description: 'Layers that can go into a scene: the core layers of this MR Studio version (plus a site\'s own, if a site is given), each with the known data it needs; the analyses the app runs (sunlight, wind, stormwater, cool paths, isovist) with the known data each needs and, with a site, what that site still lacks (an analysis is offered only once its needs are met); and the planned layers on the roadmap with what each reuses.',
       inputSchema: {
         site: z.string().optional().describe('Site folder, to include its own layers'),
         include_roadmap: z.boolean().optional().describe('Include planned roadmap layers (default true)'),
       },
     },
     async ({ site, include_roadmap }) => {
-      const layers = availableLayers(catalog, site ? at(site) : null).map(layerSummary);
+      const layers = availableLayers(catalog, site ? at(site) : null).map((l) => layerSummary(l, catalog));
+      const has = site ? knownOfSite(readSite(at(site))) : null;
+      const analyses = catalog.analyses.map((a) => ({ ...a, ...(has ? { missing: missingKnown(a.needs, has).map((k) => ({ known: k, words: KNOWN[k].words, how: KNOWN[k].how })) } : {}) }));
       const roadmap = include_roadmap === false ? undefined : catalog.roadmap.filter((r) => !r.built).map((r) => ({ section: r.section, layer: r.layer, kernel: r.kernel, blocks: r.blocks }));
-      return reply(`${layers.length} layer${layers.length === 1 ? '' : 's'} available now${roadmap ? `, ${roadmap.length} planned` : ''}. Use edit_layer (action describe) for controls before setting params.`, { available: layers, planned: roadmap });
+      return reply(`${layers.length} layer${layers.length === 1 ? '' : 's'} available now${roadmap ? `, ${roadmap.length} planned` : ''}. Use edit_layer (action describe) for controls before setting params.`, { available: layers, analyses, planned: roadmap });
     },
   );
 
@@ -411,7 +417,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'describe_layer',
     {
       title: 'Describe a layer',
-      description: 'The full manifest of a layer: controls (with types, ranges, options and defaults), tools, required kernels and data, TV panels. Use it before choosing params.',
+      description: 'The full manifest of a layer: controls (with types, ranges, options and defaults), tools, the known data it needs (needs, and the analysis it draws), TV panels. Use it before choosing params.',
       inputSchema: {
         layer: z.string().describe('Core layer id, or ./layers/<name> for a site layer'),
         site: z.string().optional().describe('Site folder, needed for site layers'),
@@ -558,7 +564,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   const STEP = z.object({
     title: z.string().describe('Short, in the person\'s words; becomes the step title on the controller'),
     want: z.string().optional().describe('What the table shows and people do in this step, in plain words'),
-    use: z.string().optional().describe('The layer, if chosen with explore: "sunlight", "layer:sunlight", "custom:zones"'),
+    use: z.string().optional().describe('The layer, if chosen with explore: "sunlight" or "layer:sunlight" for a package, or the id of a layer of the table drawn by blocks'),
     params: z.record(z.string(), z.unknown()).optional().describe('Settings for this step by control id (edit_layer (action describe))'),
     with: z.array(z.string()).optional().describe('Layers shown inside this one while it is open, e.g. ["transit"]'),
     controller: z.string().optional().describe('What the controller says for this step'),
@@ -666,31 +672,25 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'get_site',
     {
       title: 'Read a site',
-      description: "Read a site's site.json, its scene (layers bottom to top with effective params) and its current problems.",
+      description: "Read a site's site.json: its library of layers (with effective settings and where each sits), its groups, Base, At rest, the controller's list and labels, and its current problems.",
       inputSchema: { site: SITE },
     },
     async ({ site }) => {
       const dir = at(site);
       const { manifest, issues } = validateSiteDir(dir, catalog);
       if (!manifest) return fail(issues[0]!.message, undefined, { code: 'no_site', next: ['Check the folder, or create the site with start_table.'] });
-      const describe = (ref: SceneEntry) => {
-        const layer = findLayer(catalog, dir, ref.use, manifest);
+      const library = Object.entries(layersOf(manifest)).map(([id, l]) => {
+        const layer = layerFor(catalog, dir, manifest, id);
         const defaults = Object.fromEntries((layer?.manifest.controls ?? []).filter((c) => c.type !== 'action').map((c) => [c.id, c.default]));
-        return { id: ref.id, use: ref.use, name: layer?.manifest.name ?? '(unknown layer)', active: ref.active !== false && (ref.active === true || ref.items === undefined), params: { ...defaults, ...(ref.params ?? {}) }, overrides: ref.params ?? {} };
-      };
-      const scene = (manifest.layers ?? []).map((ref, index) => ({
-        index,
-        ...describe(ref),
-        active: Boolean(ref.active),
-        ...(ref.items?.length ? { items: ref.items.map((item) => ({ ...describe(item), active: item.active !== false })) } : {}),
-        ...(ref.steps ? { steps: ref.steps } : {}),
-      }));
-      return reply(`${manifest.name}: ${scene.length} layer${scene.length === 1 ? '' : 's'}, ${counts(issues)}.`, { scene, issues, manifest });
+        return { id, use: l.package ?? id, name: l.card?.name ?? layer?.manifest.name ?? '(unknown layer)', settings: { ...defaults, ...(l.settings ?? {}) }, overrides: l.settings ?? {}, places: placesText(manifest, id) };
+      });
+      const scene = { base: manifest.base ?? [], at_rest: manifest.at_rest ?? [], top: manifest.top ?? [], groups: groupsOf(manifest), labels: manifest.labels ?? [] };
+      return reply(`${manifest.name}: ${library.length} layer${library.length === 1 ? '' : 's'}, ${Object.keys(scene.groups).length} group${Object.keys(scene.groups).length === 1 ? '' : 's'}, ${counts(issues)}.`, { library, scene, issues, manifest });
     },
   );
 
   const editable = (catalog.siteSchema?.['']?.fields ?? ['name', 'origin', 'extent', 'timezone', 'table', 'scene', 'basemap', 'branding', 'tv']).filter(
-    (k) => !['format', 'id', 'layers', 'custom'].includes(k),
+    (k) => !['format', 'id', 'layers', 'groups', 'base', 'at_rest', 'top'].includes(k),
   );
 
   tool(
@@ -698,7 +698,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Update site settings',
       description:
-        `Change site settings other than the scene. Settable in this core: ${editable.join(', ')}. Among them: table (size, tile_cm, front, ribbons, glow: the ambient glow around the model, intro: build (the default), fade or zoom, how the table opens, intro_sound: reveal (the default), bloom or sunrise, the opening's music, intro_length: short, normal (the default) or long, how long the opening lasts), scene sources (buildings, terrain, trees, cell_m), basemap (style, black and white, brightness), branding (title, logo, welcome line, languages, translations), palette, display (quality, sounds: the interface sounds' volume 0 to 1) and tv (including about: the table's Credits page, { title, text, credits: [{ role, name, note }] }, the people who made this table; a layer's own credit is its button.credit, set with the layer tools). Objects are merged one level deep; null removes a key. The change is refused if it makes the site invalid. Use the layer tools for the scene.`,
+        `Change site settings other than the scene. Settable in this core: ${editable.join(', ')}. Among them: table (size, tile_cm, front, ribbons, glow: the ambient glow around the model, intro: build (the default), fade or zoom, how the table opens, sound: the table's mix { volume: master 0 to 1, intro: the opening's music, reveal (the default), bloom, sunrise or none, quiet_when_idle: At rest sounds go silent while nobody uses the table, duck: how loud At rest sounds stay while something is open, 0.25 by default }, intro_length: short, normal (the default) or long, how long the opening lasts), scene sources (buildings, terrain, trees, cell_m), basemap (style, black and white, brightness), branding (title, logo, welcome line, languages, translations), palette, display (quality, sounds: the interface sounds' volume 0 to 1) and tv (including about: the table's Credits page, { title, text, credits: [{ role, name, note }] }, the people who made this table; a layer's own credit is its card.credit, set with the layer tools). Objects are merged one level deep; null removes a key. The change is refused if it makes the site invalid. Use the layer tools for the scene. In the editor, an author finds the table settings on the table's own row, the first of the Table list: Place (name, where, size, time zone), Room (front, ribbons, glow), Opening (intro, sound.intro, intro_length) and Sound (sound.volume, duck, quiet_when_idle).`,
       inputSchema: {
         site: SITE,
         set: z.record(z.string(), z.unknown()).describe('e.g. { "branding": { "title": "Harbour 2040" }, "basemap": { "background": "#101418" } }'),
@@ -714,8 +714,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       }
       const next: SiteManifest = structuredClone(manifest);
       for (const [key, value] of Object.entries(set)) {
-        if (key === 'layers') return fail('Use edit_layer (action add), edit_layer (action set), edit_layer (action move), edit_layer (action remove) and set_steps to change the scene.');
-        if (key === 'custom') return fail('Use design_look to save or remove a custom layer.');
+        if (['layers', 'groups', 'base', 'at_rest', 'top'].includes(key)) return fail('Use edit_layer (actions add, set, move, remove and group) and design_look to change the layers and where they sit.');
         if (key === 'format' || key === 'id') return fail(`'${key}' cannot be changed here.`);
         if (!editable.includes(key)) {
           return fail(`'${key}' is not a site.json setting in format ${SITE_FORMAT}. Settable: ${editable.join(', ')}.`, undefined, { code: 'unknown_setting', next: ['If the site really needs it, it is a core change: request_feature (action search), then request_feature (action draft) (kind "site-setting").'] });
@@ -774,28 +773,26 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     },
   );
 
-  const target = {
-    id: z.string().optional().describe('Instance id of a layer or item (from get_table); the surest way to name one'),
-    index: z.number().int().optional().describe('Position in the scene (0 is the bottom)'),
-    use: z.string().optional().describe('Layer id, if it appears once in the scene'),
+  /** `to` and `from` of the placing tools: Base, At rest, the controller's list, or a group by id. */
+  const WHERE = z.string().describe('"top" (the controller\'s list), "at_rest", "base", or a group id');
+  /** A place by name, or `{ error }` naming the places there are. */
+  const whereOf = (m: SiteManifest, text: string): Where | { error: string } => {
+    if (text === 'top' || text === 'at_rest' || text === 'base') return text;
+    return groupsOf(m)[text] ? { group: text } : { error: `'${text}' is not top, at_rest, base or a group. Groups: ${Object.keys(groupsOf(m)).join(', ') || 'none'}.` };
   };
-  /** Where an entry is: the list that holds it (the scene, or a layer's items), its index there, and its layer for an item. */
-  type Place = { list: SceneEntry[]; i: number; parent?: LayerRef };
-  function locate(manifest: SiteManifest, id?: string, index?: number, use?: string): Place | string {
-    const layers: SceneEntry[] = (manifest.layers ??= []);
-    if (id !== undefined) {
-      for (const [i, layer] of layers.entries()) {
-        if (layer?.id === id) return { list: layers, i };
-        const j = Array.isArray(layer?.items) ? layer.items.findIndex((item) => item?.id === id) : -1;
-        if (j >= 0) return { list: layer.items!, i: j, parent: layer };
-      }
-      return `No layer or item '${id}'.${didYouMeanLine(instanceIds(manifest), id)} Ids: ${instanceIds(manifest).join(', ') || 'none'}.`;
-    }
-    if (index !== undefined) return index >= 0 && index < layers.length ? { list: layers, i: index } : `No layer at index ${index}; the scene has ${layers.length}.`;
-    if (!use) return 'Give id, index or use.';
-    const hits = layers.map((l, i) => (l.use === use ? i : -1)).filter((i) => i >= 0);
-    if (hits.length === 1) return { list: layers, i: hits[0]! };
-    return hits.length ? `'${use}' appears ${hits.length} times; give its id (${hits.map((i) => layers[i]!.id).join(', ')}).` : `'${use}' is not in the scene.${didYouMeanLine([...layers.map((l) => l.use), ...instanceIds(manifest)], use)} The scene: ${layers.map((l) => l.id).join(', ') || 'empty'}.`;
+  const noPlace = (w: Where | { error: string } | undefined): w is { error: string } => typeof w === 'object' && 'error' in w;
+  const notFound = (m: SiteManifest, id: string) => `No layer or group '${id}'.${didYouMeanLine(itemIds(m), id)} Library: ${itemIds(m).join(', ') || 'empty'}.`;
+
+  /** The library and where each item sits, in a few lines (bottom first: Base, At rest, then the controller's list). */
+  function sceneLines(m: SiteManifest): string[] {
+    const line = (label: string, refs: { ref: string; place?: { on?: boolean | null } | null }[] | undefined) => (refs?.length ? [`${label}: ${refs.map((r) => `${r.ref}${r.place?.on === false ? ' (off)' : ''}`).join(', ')}`] : []);
+    return [
+      ...line('base', m.base),
+      ...line('at_rest', m.at_rest),
+      ...line('top', m.top),
+      ...Object.entries(groupsOf(m)).map(([id, g]) => `group ${id} (${g.kind}): ${g.members.map((x) => x.ref).join(', ') || 'empty'}`),
+      `library: ${Object.entries(layersOf(m)).map(([id, l]) => `${id} (${l.package ?? 'blocks'})`).join(', ') || 'empty'}`,
+    ];
   }
 
   function editScene(site: string, edit: (manifest: SiteManifest) => string | { message: string; issues?: Issue[] }): Content {
@@ -807,11 +804,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       return fail((error as Error).message);
     }
     if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) {
-      return fail(`This site is in the older site format ${manifest.format}.`, undefined, { code: 'old_site_format', next: [`Run \`mrstudio migrate <site folder>\` (or open it once in the MR Studio app) to bring it to format ${SITE_FORMAT}, then try again.`] });
+      return fail(`This site is in the older site format ${manifest.format}.`, undefined, { code: 'old_site_format', next: [`Run \`mrstudio convert <table folder>\` once to bring it to format ${SITE_FORMAT}, then try again.`] });
     }
-    manifest.layers = Array.isArray(manifest.layers) ? manifest.layers : [];
+    manifest.layers = layersOf(manifest);
     const result = edit(manifest);
-    if (typeof result === 'string') return fail(result, undefined, { code: 'not_found', next: ['Call get_table for the scene and its ids, or explore (action layers) for layers to add.'] });
+    if (typeof result === 'string') return fail(result, undefined, { code: 'not_found', next: ['Call get_table for the library and where each item sits, or explore (action layers) for layers to add.'] });
     // A refusal never repeats the success line it would have had (#321): say what was refused and why.
     const next = ['Fix the issues listed and call the tool again; nothing was written.'];
     // Name the errors themselves, never the success line or notes the change would have had (#858).
@@ -819,233 +816,416 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     const bad = result.issues?.filter((i) => i.level === 'error') ?? [];
     if (bad.length) return fail(`Not saved, nothing was written. ${why(bad)}.`, { saved: false, issues: bad }, { code: 'invalid_params', next });
     const issues = validateManifest(manifest, dir, catalog);
-    const errors = issues.filter((i) => i.level === 'error' && /^(layers|custom)/.test(i.path));
-    if (errors.length) return fail(`Not saved, nothing was written: the change would leave the scene invalid. ${why(errors)}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next });
+    const errors = issues.filter((i) => i.level === 'error' && /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path));
+    if (errors.length) return fail(`Not saved, nothing was written: the change would leave the table invalid. ${why(errors)}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next });
     writeSite(dir, manifest, result.message.replace(/\.$/, ''));
-    const scene = manifest.layers.map(
-      (l, i) => `${i}: ${l.id} (${l.use})${l.active ? ' active' : ''}${l.items?.length ? `, items ${l.items.map((item) => item.id).join(', ')}` : ''}${l.steps?.sequence?.length ? `, ${l.steps.sequence.length} steps` : ''}`,
-    );
-    return reply(`${result.message} Site is ${counts(issues)}.${autosaveNote(dir)}`, { scene_bottom_to_top: scene, issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note')] });
+    return reply(`${result.message} Site is ${counts(issues)}.${autosaveNote(dir)}`, { scene: sceneLines(manifest), issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note')] });
   }
+
+  /** Card fields, merged: null removes one. A string says what is wrong. */
+  const SOUND = z
+  .object({
+    play: z.union([z.object({ file: z.string() }), z.object({ column: z.string() }), z.object({ builtin: z.string() })]),
+    when: z.enum(['showing', 'value', 'motion', 'tap']).optional(),
+    volume: z.number().min(0).max(1).optional(),
+    reach_m: z.number().positive().optional(),
+  })
+  .describe("A layer's sound: play { file: 'data/sounds/wind.mp3' } | { column } | { builtin }, when showing (loops while it shows) | value (as loud as its values say) | motion | tap, volume 0 to 1 (default 0.6). null removes it");
+const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', 'legend', 'info'];
+  function mergeCard(old: Card | undefined, change: Record<string, unknown>): Card | string {
+    const next: Record<string, unknown> = { ...(old ?? {}) };
+    for (const [k, v] of Object.entries(change)) {
+      if (!CARD_KEYS.includes(k)) return `A card has no '${k}' (${CARD_KEYS.join(', ')}).`;
+      if (k === 'legend' && v !== null && !['auto', 'full', 'compact', 'off'].includes(String(v))) return `card.legend is 'auto', 'full', 'compact' or 'off'.`;
+      if (v === null) delete next[k];
+      else next[k] = typeof v === 'string' ? v.trim() : v;
+    }
+    return next as Card;
+  }
+  const CARD = z.record(z.string(), z.unknown()).describe('What people read: { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }. At the top level it is the controller button; in a slideshow, the slide\'s title, caption, source and the guide\'s notes; in a set or reveal, the name on the visitor\'s switch. Fields merge; null removes one.');
 
   tool(
     'add_layer',
     {
-      title: 'Add a layer to the scene',
+      title: 'Add a layer',
       description:
-        "Add a core layer, a site layer (./layers/<name>) or a custom layer (custom:<id>) to the scene with optional params and start state. Params are checked against the layer's controls. Layers are drawn bottom to top; position defaults to the top. With parent, the layer becomes an item of that layer instead: it shows only while that layer is open (for example public transport inside a sun study) and has no button of its own.",
+        "Add a layer to the table's library and place it. use: a core layer id or ./layers/<name> (a layer drawn by blocks is made with design_look). where: top (the controller's list), at_rest or base; the default comes from the layer's kind (a base map in Base, map life At rest, the rest on the controller). parent: a group id to put it in instead (a set, reveal or slideshow). settings are checked against the layer's controls. A layer exists once: to show the same layer in a second place, use move_layer with also: true.",
       inputSchema: {
         site: SITE,
-        use: z.string().describe('Core layer id, ./layers/<name> or custom:<id>'),
-        id: z.string().optional().describe('Instance id; default the layer id, then -2, -3…'),
-        parent: z.string().optional().describe('Id of the layer this becomes an item of'),
-        active: z.boolean().optional().describe('Turn on at start; for an item, whether it comes on with its layer (default true)'),
-        params: z.record(z.string(), z.unknown()).optional().describe('Control id to value, overriding defaults'),
-        position: z.number().int().optional().describe('Index to insert at in the scene, or in the parent\'s items (0 is the bottom); default top'),
-        stack: z.union([z.literal(1), z.literal(2)]).optional().describe('Inside an X-ray glass (lens) or a Reveal line (swipe): 1 the surface, shown around the glass or on the far side of the line; 2 (default) underneath, shown through it (#606)'),
+        use: z.string().describe('Core layer id or ./layers/<name>'),
+        id: z.string().optional().describe('Its id in the library; default the layer id, then -2, -3…'),
+        where: z.enum(['top', 'at_rest', 'base']).optional(),
+        parent: z.string().optional().describe('A group to put it in'),
+        position: z.number().int().optional().describe('Index in that list; default the end'),
+        settings: z.record(z.string(), z.unknown()).optional().describe('Control id to value, overriding defaults'),
+        card: CARD.optional(),
+        labels: z.array(z.string()).optional().describe("On the controller's list: its labels (from table_settings labels)"),
+        on: z.boolean().optional().describe('In Base, At rest or a set: whether it starts on (default true)'),
+        after: z.string().optional().describe("An item's id: put it right after that item, on the controller's list with its labels and side, or in the slideshow it is in; after a set's member, after the set. Replaces where, parent, position and labels"),
       },
     },
-    async ({ site, use, id, parent, active, params, position, stack }) =>
+    async ({ site, use, id, where, parent, position, settings, card, labels, on, after }) =>
       editScene(site, (m) => {
         const layer = findLayer(catalog, at(site), use, m);
-        if (!layer) return `No layer '${use}'.${didYouMeanLine([...catalog.layers.map((l) => l.id), ...Object.keys(m.custom ?? {}).map((c) => `custom:${c}`)], use)} Core layers: ${catalog.layers.map((l) => l.id).join(', ')}. For something new, use explore and plan_experience.`;
-        const checked = params ? checkParams(layer, params, 'params') : { issues: [], cleaned: undefined };
+        if (!layer || layer.origin === 'custom') return `No layer '${use}'.${didYouMeanLine(catalog.layers.map((l) => l.id), use)} Core layers: ${catalog.layers.map((l) => l.id).join(', ')}. A layer drawn by blocks is made with design_look. For something new, use explore and plan_experience.`;
+        const checked = settings ? checkParams(layer, settings, 'settings') : { issues: [], cleaned: undefined };
         const name = id ?? freeId(m, use);
-        if (instanceIds(m).includes(name)) return `'${name}' is already the id of a layer or item; give another id.`;
-        const entry: SceneEntry = { use, id: name };
-        if (active !== undefined && !(parent && active)) entry.active = active;
-        if (checked.cleaned && Object.keys(checked.cleaned).length) entry.params = checked.cleaned;
-        if (stack === 1) {
-          if (!parent) return 'Only an item inside a layer has a stack: give parent too.';
-          entry.stack = 1;
+        if (itemIds(m).includes(name)) return `'${name}' is already the id of a layer or group; give another id.`;
+        const entry: Layer = { package: use };
+        if (checked.cleaned && Object.keys(checked.cleaned).length) entry.settings = checked.cleaned;
+        if (card) {
+          const merged = mergeCard(undefined, card);
+          if (typeof merged === 'string') return merged;
+          entry.card = merged;
         }
-        let list: SceneEntry[] = (m.layers ??= []);
-        if (parent) {
-          const owner = list.find((l) => l.id === parent);
-          if (!owner) return `No layer '${parent}' in the scene to hold it (items cannot hold items).`;
-          owner.items = Array.isArray(owner.items) ? owner.items : [];
-          list = owner.items;
+        // An analysis's own settings (Sunlight's date) go on the data it works out, never the layer.
+        const drawn = settingsToData((m.data ??= {}) as Record<string, Data>, entry, catalog.analyses);
+        m.layers![name] = entry;
+        const category = layer.manifest.category;
+        // After an item (as the editor's New layer does after the row picked): its list, the next
+        // position, and on the controller's list its labels and side, so it needs no labelling.
+        // A set's member puts it after the set: a set's members are context, added on purpose.
+        const set = after !== undefined && !(m.top ?? []).some((t) => t.ref === after) ? Object.entries(m.groups ?? {}).find(([, g]) => g.kind === 'set' && g.members.some((x) => x.ref === after))?.[0] : undefined;
+        const beside = set ?? after;
+        if (beside !== undefined) {
+          const i = (m.top ?? []).findIndex((t) => t.ref === beside);
+          const inGroup = Object.entries(m.groups ?? {}).find(([, g]) => g.kind === 'slideshow' && g.members.some((x) => x.ref === beside));
+          if (i >= 0) {
+            const near = m.top![i]!;
+            where = 'top';
+            parent = undefined;
+            position = i + 1;
+            labels = near.labels?.length ? [...near.labels] : undefined;
+          } else if (inGroup) {
+            parent = inGroup[0];
+            position = inGroup[1].members.findIndex((x) => x.ref === beside) + 1;
+          } else return `No item '${after}' on the controller's list or in a set or slideshow to put it after.`;
         }
-        const pos = position === undefined ? list.length : Math.max(0, Math.min(list.length, position));
-        list.splice(pos, 0, entry);
-        return { message: `Added ${layer.manifest.name} as '${name}'${parent ? ` inside '${parent}'` : ''} at index ${pos}.`, issues: checked.issues };
+        const spot: Where = parent !== undefined ? { group: parent } : (where ?? (category === 'base' ? 'base' : category === 'ambient' ? 'at_rest' : 'top'));
+        const near = beside !== undefined ? m.top?.find((t) => t.ref === beside) : undefined;
+        const extra = spot === 'top' ? { ...(labels?.length ? { labels } : {}), ...(near?.side && !labels?.length ? { side: near.side } : {}) } : on === false ? { place: { on: false } } : {};
+        const refused = place(m, name, spot, position, extra);
+        if (refused) return refused;
+        const draws = drawn ? ` It draws the data '${drawn}', which holds its ${layer.manifest.name} settings (change them with edit_layer action data).` : '';
+        return { message: `Added ${layer.manifest.name} as '${name}' in ${whereText(spot)}.${draws}`, issues: checked.issues };
       }),
   );
 
   tool(
     'set_layer',
     {
-      title: 'Change a layer in the scene',
+      title: 'Change a layer or a group',
       description:
-        "Set params, the start state and the controller button of a layer or item already in the scene. Params merge into the existing overrides (null removes one) unless replace_params is true. The button's fields (name, description, icon, side, group, order, credit: a credit line under its name, legend: auto, full, compact or off, info: the How this works boxes, [{ title, text }] up to 6, text in Markdown, e.g. titles What you are seeing, How it is worked out, Built on; they replace the layer's own about text, null goes back to it) merge the same way; items have no button.",
+        "Change a layer or group of the library by id. settings merge into its own (null removes one) unless replace_settings; they are checked against its controls. card fields merge (null removes one): name, description, icon, credit, source, notes (the guide's words), legend (auto, full, compact or off), info (How this works boxes [{ title, text }] up to 6, in Markdown). hide_controls: controls the controller and phones leave out. On the controller's list: labels, side (for an item with no label), hidden. In Base, At rest or a set: on (whether it starts on), and in a set opacity. An edit changes the item everywhere it is used.",
       inputSchema: {
         site: SITE,
-        ...target,
-        active: z.boolean().optional(),
-        params: z.record(z.string(), z.unknown()).optional(),
-        replace_params: z.boolean().optional(),
-        button: z.record(z.string(), z.unknown()).optional().describe('e.g. { "name": "Sun study", "group": "Simulations", "order": 1, "side": "left" }'),
+        id: z.string().describe('Layer or group id, from get_table'),
+        settings: z.record(z.string(), z.unknown()).optional(),
+        replace_settings: z.boolean().optional(),
+        card: CARD.optional(),
+        hide_controls: z.array(z.string()).optional(),
+        labels: z.array(z.string()).nullable().optional(),
+        side: z.enum(['left', 'right']).nullable().optional(),
+        hidden: z.boolean().optional(),
+        on: z.boolean().optional(),
+        opacity: z.number().min(0).max(1).nullable().optional(),
+        sound: SOUND.nullable().optional(),
       },
     },
-    async ({ site, id, index, use, active, params, replace_params, button }) =>
+    async ({ site, id, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }) =>
       editScene(site, (m) => {
-        const place = locate(m, id, index, use);
-        if (typeof place === 'string') return place;
-        const entry = place.list[place.i]!;
-        const layer = findLayer(catalog, at(site), entry.use, m);
-        if (!layer) return `Layer '${entry.use}' ('${entry.id}') is unknown; remove it or fix its use.`;
+        const layer = layersOf(m)[id];
+        const group = groupsOf(m)[id];
+        if (!layer && !group) return notFound(m, id);
+        const item: Layer | Group = (layer ?? group)!;
         let issues: Issue[] = [];
-        if (params) {
-          const merged: Record<string, unknown> = replace_params ? {} : { ...(entry.params ?? {}) };
-          for (const [k, v] of Object.entries(params)) if (v === null) delete merged[k];
-          const toCheck = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== null));
-          const checked = checkParams(layer, toCheck, `${entry.id}.params`);
-          issues = checked.issues;
-          Object.assign(merged, checked.cleaned);
-          if (Object.keys(merged).length) entry.params = merged;
-          else delete entry.params;
+        if (settings) {
+          const merged: Record<string, unknown> = replace_settings ? {} : { ...(item.settings ?? {}) };
+          for (const [k, v] of Object.entries(settings)) if (v === null) delete merged[k];
+          const given = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== null));
+          const entry = layer ? layerFor(catalog, at(site), m, id) : undefined;
+          if (layer && !entry) return `Layer '${id}' draws '${layer.package}', which this core does not have; remove it or fix its package.`;
+          if (entry && layer?.package) {
+            const checked = checkParams(entry, given, `layers.${id}.settings`);
+            issues = checked.issues;
+            Object.assign(merged, checked.cleaned);
+          } else Object.assign(merged, given);
+          if (Object.keys(merged).length) item.settings = merged;
+          else delete item.settings;
+          // Settings of the analysis it draws go to that data, shared by every layer drawing it.
+          if (layer) settingsToData((m.data ??= {}) as Record<string, Data>, layer, catalog.analyses);
         }
-        if (active !== undefined) {
-          if (place.parent && active) delete entry.active;
-          else entry.active = active;
+        if (card) {
+          const merged = mergeCard(item.card, card);
+          if (typeof merged === 'string') return merged;
+          if (Object.keys(merged).length) item.card = merged;
+          else delete item.card;
         }
-        if (button) {
-          if (place.parent) return `'${entry.id}' is an item of '${place.parent.id}': it has no button and comes on with its layer.`;
-          const next: Record<string, unknown> = { ...(entry.button ?? {}) };
-          for (const [k, v] of Object.entries(button)) {
-            if (!['name', 'description', 'icon', 'side', 'group', 'order', 'credit', 'legend', 'info'].includes(k)) return `A button has no '${k}' (name, description, icon, side, group, order, credit, legend, info).`;
-            if (k === 'legend' && v !== null && !['auto', 'full', 'compact', 'off'].includes(String(v))) return `button.legend is 'auto', 'full', 'compact' or 'off'.`;
-            if (v === null) delete next[k];
-            else next[k] = v;
+        if (hide_controls !== undefined) {
+          if (!layer) return 'Only a layer has controls to hide.';
+          if (hide_controls.length) layer.hide_controls = [...new Set(hide_controls)];
+          else delete layer.hide_controls;
+        }
+        if (sound !== undefined) {
+          if (!layer) return 'Only a layer has a sound; a group plays its members\' sounds.';
+          if (sound === null) delete layer.sound;
+          else layer.sound = sound as Layer['sound'];
+        }
+        const top = (m.top ?? []).find((t) => t.ref === id);
+        if (labels !== undefined || side !== undefined || hidden !== undefined) {
+          if (!top) return `'${id}' is not on the controller's list; move_layer it to "top" first.`;
+          if (labels === null || (labels && !labels.length)) delete top.labels;
+          else if (labels) top.labels = labels;
+          if (side === null) delete top.side;
+          else if (side) top.side = side;
+          if (hidden === false) delete top.hidden;
+          else if (hidden) top.hidden = true;
+        }
+        if (on !== undefined || opacity !== undefined) {
+          const spots = spotsOf(m, id).filter((s) => s.where !== 'top');
+          if (!spots.length) return `'${id}' is not in Base, At rest or a group, where a place starts on or off.`;
+          for (const spot of spots) {
+            const member = spot.list[spot.i] as Member;
+            const p: Place = { ...(member.place ?? {}) };
+            if (on === true) delete p.on;
+            else if (on === false) p.on = false;
+            if (opacity === null) delete p.opacity;
+            else if (opacity !== undefined) p.opacity = opacity;
+            if (Object.keys(p).length) member.place = p;
+            else delete member.place;
           }
-          if (Object.keys(next).length) entry.button = next;
-          else delete entry.button;
         }
-        return { message: `Updated ${layer.manifest.name} ('${entry.id}').`, issues };
+        return { message: `Updated '${id}'${spotsOf(m, id).length > 1 ? ` (used in ${placesText(m, id)})` : ''}.`, issues };
+      }),
+  );
+
+  tool(
+    'set_data',
+    {
+      title: 'Change a dataset',
+      description:
+        "Change a dataset of the library by id: its name, credit and licence, and for data an analysis works out (Sunlight, Wind, Stormwater, Cool paths, Isovist) its settings, which every layer drawing it shares (Sunlight's date and hour, Wind's speed). settings merge (null removes one) and are checked against the analysis's controls. Where data comes from is changed by bringing it in again (add_files).",
+      inputSchema: {
+        site: SITE,
+        id: z.string().describe('Data id, from get_table'),
+        name: z.string().nullable().optional(),
+        credit: z.string().nullable().optional(),
+        licence: z.string().nullable().optional(),
+        settings: z.record(z.string(), z.unknown()).optional(),
+      },
+    },
+    async ({ site, id, name, credit, licence, settings }) =>
+      editScene(site, (m) => {
+        const data = (m.data ?? {})[id];
+        if (!data) return `No data '${id}'.${didYouMeanLine(Object.keys(m.data ?? {}), id)}`;
+        for (const [k, v] of [['name', name], ['credit', credit], ['licence', licence]] as const) {
+          if (v === null || v === '') delete data[k];
+          else if (v !== undefined) data[k] = v.trim();
+        }
+        let issues: Issue[] = [];
+        if (settings) {
+          const analysis = data.analysis;
+          if (!analysis) return `'${id}' is not worked out by an analysis, so it has no settings.`;
+          const def = catalog.analyses.find((a) => a.kind === analysis.kind);
+          const own = new Set(def?.settings ?? []);
+          const other = Object.keys(settings).find((k) => !own.has(k));
+          if (other) return `'${other}' is not a setting of ${def?.name ?? analysis.kind} (${[...own].join(', ')}); a layer's own settings are changed with edit_layer action set.`;
+          const merged: Record<string, unknown> = { ...(analysis.settings ?? {}) };
+          for (const [k, v] of Object.entries(settings)) if (v === null) delete merged[k];
+          const given = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== null));
+          const entry = catalog.layers.find((l) => l.id === analysis.kind);
+          if (entry) {
+            const checked = checkParams(entry, given, `data.${id}.analysis.settings`);
+            issues = checked.issues;
+            Object.assign(merged, checked.cleaned);
+          } else Object.assign(merged, given);
+          if (Object.keys(merged).length) analysis.settings = merged;
+          else delete analysis.settings;
+        }
+        const users = dataUsers(m, id);
+        return { message: `Updated the data '${id}'${users.length ? `, drawn by ${users.join(', ')}` : ''}.`, issues };
       }),
   );
 
   tool(
     'move_layer',
     {
-      title: 'Reorder the scene',
+      title: 'Place a layer or group',
       description:
-        "Move a layer or item to another position. Index 0 is drawn at the bottom, the last on top; a layer's items move with it. With parent, the entry becomes an item of that layer; with parent null, an item becomes a layer of the scene.",
+        "Move a layer or group to another place: to top (the controller's list), at_rest, base or a group id, at position (default the end). from says which place it leaves when it sits in more than one. also: true keeps it where it is and shows the same item in the new place too (one layer, reused: an edit changes both). Order means one thing per place: drawing order in a set, slide order in a slideshow, top and bottom in a reveal, button order on the controller.",
       inputSchema: {
         site: SITE,
-        ...target,
-        to: z.number().int().describe('New index in the target list'),
-        parent: z.string().nullable().optional().describe('Layer to move it into; null for the scene itself; left out keeps it where it is'),
+        id: z.string(),
+        to: WHERE,
+        from: WHERE.optional(),
+        position: z.number().int().optional(),
+        also: z.boolean().optional(),
       },
     },
-    async ({ site, id, index, use, to, parent }) =>
+    async ({ site, id, to, from, position, also }) =>
       editScene(site, (m) => {
-        const place = locate(m, id, index, use);
-        if (typeof place === 'string') return place;
-        const entry = place.list[place.i]!;
-        let list: SceneEntry[] = place.list;
-        if (parent === null) list = m.layers ??= [];
-        else if (parent !== undefined) {
-          const owner = (m.layers ?? []).find((l) => l.id === parent);
-          if (!owner || owner === entry) return `No other layer '${parent}' in the scene to hold it.`;
-          if (entry.items?.length || entry.steps || entry.button) return `'${entry.id}' has items, steps or a button, so it cannot become an item.`;
-          owner.items = Array.isArray(owner.items) ? owner.items : [];
-          list = owner.items;
+        if (!itemIds(m).includes(id)) return notFound(m, id);
+        const dest = whereOf(m, to);
+        if (noPlace(dest)) return dest.error;
+        const spots = spotsOf(m, id);
+        let entry: Partial<Member & TopItem> = {};
+        if (!also && spots.length) {
+          const source = from === undefined ? undefined : whereOf(m, from);
+          if (noPlace(source)) return source.error;
+          const leaving = source === undefined ? spots : spots.filter((s) => whereText(s.where) === whereText(source));
+          if (source === undefined && spots.length > 1) return `'${id}' sits in ${placesText(m, id)}; say which with from.`;
+          if (!leaving.length) return `'${id}' is not in ${whereText(source!)}.`;
+          const old = leaving[0]!.list[leaving[0]!.i]!;
+          // Moving within one list keeps its place settings and labels.
+          if (whereText(leaving[0]!.where) === whereText(dest)) entry = { ...old };
+          unplace(m, id, leaving[0]!.where);
         }
-        place.list.splice(place.i, 1);
-        if (place.parent && !place.parent.items?.length) delete place.parent.items;
-        const dest = Math.max(0, Math.min(list.length, to));
-        list.splice(dest, 0, entry);
-        return { message: `Moved '${entry.id}' to ${dest}${parent ? ` inside '${parent}'` : parent === null ? ' in the scene' : ''}.` };
+        delete (entry as { ref?: string }).ref;
+        const refused = place(m, id, dest, position, entry);
+        if (refused) return refused;
+        return { message: `${also ? 'Also showed' : 'Moved'} '${id}' in ${whereText(dest)}.` };
+      }),
+  );
+
+  tool(
+    'copy_layer',
+    {
+      title: 'Duplicate a layer or group, or make it separate',
+      description:
+        "copy: duplicate makes a deep copy under new ids, named \"<name> copy\", just after the original (in from, or its first place); a group's copy holds copies of its members, so editing it never changes the original. separate makes the item in from (top, at_rest, base or a group id) a copy of its own, so it can be changed there alone; its other places keep the original, and a group's copy shares its members. Same as the editor's Duplicate and Make separate.",
+      inputSchema: { site: SITE, id: z.string(), copy: z.enum(['duplicate', 'separate']), from: WHERE.optional() },
+    },
+    async ({ site, id, copy, from }) =>
+      editScene(site, (m) => {
+        if (!itemIds(m).includes(id)) return notFound(m, id);
+        const source = from === undefined ? undefined : whereOf(m, from);
+        if (noPlace(source)) return source.error;
+        const spots = spotsOf(m, id);
+        const spot = source === undefined ? undefined : spots.find((s) => whereText(s.where) === whereText(source));
+        if (source !== undefined && !spot) return `'${id}' is not in ${whereText(source)}.`;
+        const name = itemName(m, id);
+        if (copy === 'duplicate') {
+          const made = duplicateItem(m, id, spot);
+          return { message: `Duplicated ${name} as '${made}'.`, id: made };
+        }
+        if (!spot) return spots.length > 1 ? `'${id}' sits in ${placesText(m, id)}; say which with from.` : `'${id}' is used in one place only; there is nothing to make separate.`;
+        if (spots.length < 2) return `'${id}' is used in one place only; there is nothing to make separate.`;
+        const made = separateItem(m, id, spot);
+        return { message: `Made ${name} in ${whereText(spot.where)} separate, as '${made}'.`, id: made };
       }),
   );
 
   tool(
     'remove_layer',
     {
-      title: 'Remove a layer from the scene',
-      description: "Remove one layer (with its items) or one item. Sequence steps that showed it are removed too.",
-      inputSchema: { site: SITE, ...target },
+      title: 'Remove a layer or group',
+      description: "Remove a layer or group from the table: from the library and every place it sits. With from (top, at_rest, base or a group id), only take it out of that place; it stays in the library and anywhere else it is used. Removing a group leaves its members in the library.",
+      inputSchema: { site: SITE, id: z.string(), from: WHERE.optional() },
     },
-    async ({ site, id, index, use }) =>
+    async ({ site, id, from }) =>
       editScene(site, (m) => {
-        const place = locate(m, id, index, use);
-        if (typeof place === 'string') return place;
-        const entry = place.list.splice(place.i, 1)[0]!;
-        if (place.parent && !place.parent.items?.length) delete place.parent.items;
-        const gone = new Set([entry.id, ...(entry.items ?? []).map((item) => item.id)]);
-        let dropped = 0;
-        for (const layer of m.layers ?? []) {
-          const steps = layer.steps;
-          if (!steps || !Array.isArray(steps.sequence)) continue;
-          const before = steps.sequence.length;
-          steps.sequence = steps.sequence.filter((step) => !gone.has(step?.layer));
-          dropped += before - steps.sequence.length;
+        if (!itemIds(m).includes(id)) return notFound(m, id);
+        if (from !== undefined) {
+          const where = whereOf(m, from);
+          if (noPlace(where)) return where.error;
+          if (!unplace(m, id, where)) return `'${id}' is not in ${whereText(where)}.`;
+          return { message: `Took '${id}' out of ${whereText(where)}; it stays in the library.` };
         }
-        return { message: `Removed '${entry.id}' (${entry.use})${dropped ? ` and ${dropped} step${dropped === 1 ? '' : 's'} that showed it` : ''}.` };
+        const { places } = removeItem(m, id);
+        return { message: `Removed '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
       }),
   );
 
   tool(
-    'set_steps',
+    'set_group',
     {
-      title: 'Set how Next moves through a layer',
+      title: 'Make or change a group',
       description:
-        'Set or clear a layer\'s steps: mode (manual or timed), loop, reveal (what Next does after a step\'s sub-steps: stop or then-next), the sequence\'s default transition and transition_s and, for a sequence such as the slideshow, the sequence of steps. Each step shows another layer of the scene or one of the sequence\'s own items, by id, with optional params for that step only, duration_s, transition (cut, fade or dip: through the empty map) and transition_s, next, title, description, source and notes. notes are the presenter\'s words for that step: they show on the guide\'s phone (/guide) and in the editor, never on the table or the controller. Replaces the whole steps object; null clears it.',
+        "Make, change or (group null) remove a group: a set (a main layer with others shown under it live, such as trees under the wind; layers only), a reveal (1 or 2 members shown through a lens or across a line: settings shape lens or line, top the member on top) or a slideshow (members shown one at a time with Next; settings advance tap or timer, loop, transition cut, fade or dip, transition_s, then stop or then-next). members are [{ ref, place }] in order; a slideshow place has seconds, transition, transition_s, then and time { date, hour } (the table time it sets as it comes in); a set place on, opacity and switchable (visitors may switch it from their phones); any place volume (0 to 1, how loud its sound plays there). A layer's own steps (a masterplan's phases) play before the slideshow's Next moves on. Each slide's title, caption, source and the guide's notes are its member's card (set_layer). where puts a new group on top (default), at_rest or base (a set only) or nowhere. Removing a group keeps its members in the library.",
       inputSchema: {
         site: SITE,
-        ...target,
-        steps: z.record(z.string(), z.unknown()).nullable().describe('e.g. { "mode": "manual", "loop": true, "sequence": [{ "layer": "sunlight", "params": { "hour": 9 }, "title": "Morning", "notes": "Ask who walks here before work." }] }'),
+        id: z.string(),
+        group: z
+          .object({
+            kind: z.enum(['set', 'reveal', 'slideshow']).optional(),
+            members: z.array(z.object({ ref: z.string(), place: z.record(z.string(), z.unknown()).optional() })).optional(),
+            settings: z.record(z.string(), z.unknown()).optional(),
+            card: CARD.optional(),
+          })
+          .nullable(),
+        where: z.enum(['top', 'at_rest', 'base', 'none']).optional(),
       },
     },
-    async ({ site, id, index, use, steps }) =>
+    async ({ site, id, group, where }) =>
       editScene(site, (m) => {
-        const place = locate(m, id, index, use);
-        if (typeof place === 'string') return place;
-        if (place.parent) return `'${place.list[place.i]!.id}' is an item; items have no steps.`;
-        const entry = place.list[place.i]!;
-        if (steps === null) delete entry.steps;
-        else entry.steps = steps;
-        return { message: steps === null ? `Cleared the steps of '${entry.id}'.` : `Set the steps of '${entry.id}'.` };
+        const old = groupsOf(m)[id];
+        if (group === null) {
+          if (!old) return notFound(m, id);
+          removeItem(m, id);
+          return { message: `Removed the group '${id}'; its members stay in the library.` };
+        }
+        if (!old && layersOf(m)[id]) return `'${id}' is a layer; a group needs its own id.`;
+        if (!old && !ID.test(id)) return 'A group id is lowercase letters, digits and dashes, up to 40.';
+        const kind = group.kind ?? old?.kind;
+        if (!kind) return 'Give kind: set, reveal or slideshow.';
+        const next: Group = { ...(old ?? { members: [] }), kind };
+        if (group.members) next.members = group.members.map((x) => ({ ref: x.ref, ...(x.place && Object.keys(x.place).length ? { place: x.place as Place } : {}) }));
+        if (group.settings) next.settings = { ...(old?.settings ?? {}), ...group.settings };
+        if (group.card) {
+          const merged = mergeCard(old?.card, group.card);
+          if (typeof merged === 'string') return merged;
+          next.card = merged;
+        }
+        for (const x of next.members) if (!itemIds(m).includes(x.ref) || x.ref === id) return `Member '${x.ref}' is not a layer or another group in the library.`;
+        (m.groups ??= {})[id] = next;
+        if (!old && where !== 'none') {
+          const refused = place(m, id, where ?? 'top');
+          if (refused) return refused;
+        }
+        return { message: `${old ? 'Changed' : 'Made'} the ${kind} '${id}' (${next.members.length} member${next.members.length === 1 ? '' : 's'}).` };
       }),
   );
 
   tool(
-    'save_custom_layer',
+    'save_blocks_layer',
     {
-      title: 'Save a custom layer',
+      title: 'Save a layer drawn by blocks',
       description:
-        'Save (or with recipe null, remove) a custom layer in the site: a recipe of blocks the runtime draws without code. A recipe has name, description, icon, category, data (each { id, and one of dataset | path | wms { url, layers, styles, format, source } | tiles }), look, motion and interaction (each a list of { id, block, data?, on?, props }), enter (cut or fade), controls (as in layer.json, with bind: "look.<block id>.<prop>", or "filter.<look id>.<column>" to show only matching features), interaction tap-info (props label, name, facts: the features become pickable, their facts on the controller), timeline motion series (columns in time order, coloured in turn, with time_play/time_at controls), legend and attract. Leave legend out and it is worked out from the looks and their data, as the editor does. The table is 2D only. Then add it to the scene with edit_layer (action add) use "custom:<id>". The block names are in docs/blocks.md.',
+        'Save (or with layer null, remove) a layer drawn by blocks, with no code. A layer has draws (the data ids it draws; they move and are controlled together), inputs (data it only reads, such as lookups behind tap info), look, motion and interaction (each a list of { id, block, data?: <data id>, on?: <look id>, props }), enter (cut or fade), controls (as in layer.json, with bind: "look.<block id>.<prop>", or "filter.<look id>.<column>" to show only matching features), legend, attract and card { name, description, icon }. interaction tap-info (props label, name, facts, headline) makes the features pickable and opens a card on the controller for the picked one: headline { column, label?, unit? } is read big as a badge in the colour the feature has on the table (an energy class), and a fact { column, label?, unit?, compare: true } on a number draws a strip of where it sits among all of them, and a fact { column: <its name>, label, flags: { <yes/no column>: <words> } } reads several yes/no columns as one (ventilation kinds); motion timeline (series: columns in time order, with time_play/time_at controls). Leave legend out and it is worked out from the looks and their data, as the editor does. The table is 2D only. Then place it with move_layer to top. The block names are in docs/blocks.md.',
       inputSchema: {
         site: SITE,
-        id: z.string().describe('Custom layer id: lowercase letters, digits and dashes'),
-        recipe: z.record(z.string(), z.unknown()).nullable(),
+        id: z.string().describe('Layer id: lowercase letters, digits and dashes'),
+        layer: z.record(z.string(), z.unknown()).nullable(),
       },
     },
-    async ({ site, id, recipe }) =>
+    async ({ site, id, layer }) =>
       editScene(site, (m) => {
-        const use = `${CUSTOM_PREFIX}${id}`;
-        if (recipe === null) {
-          const users = (m.layers ?? []).flatMap((l): SceneEntry[] => [l, ...(l.items ?? [])]).filter((e) => e?.use === use).map((e) => e.id);
-          if (users.length) return `The custom layer '${id}' is used by ${users.join(', ')}; remove those first.`;
-          if (!m.custom?.[id]) return `There is no custom layer '${id}'.`;
-          delete m.custom[id];
-          if (!Object.keys(m.custom).length) delete m.custom;
-          return { message: `Removed the custom layer '${id}'.` };
+        const old = layersOf(m)[id];
+        if (old?.package) return `'${id}' is drawn by its package ('${old.package}'), not by blocks; give another id.`;
+        if (layer === null) {
+          if (!old) return `There is no layer '${id}' drawn by blocks.`;
+          const { places } = removeItem(m, id);
+          return { message: `Removed the layer '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
         }
-        // As the caller gave it; editScene checks the whole site before it is written.
-        const saved = { ...recipe } as unknown as CustomLayer;
-        let legendNote = '';
+        if (!old && groupsOf(m)[id]) return `'${id}' is a group; give the layer another id.`;
+        if ('package' in layer) return 'A layer drawn by blocks has no package; use add_layer for a core layer.';
+        // As the caller gave it, with looks named by preset made into blocks as the editor's Look gallery makes them;
+        // editScene checks the whole site before it is written.
+        const expanded = expandLooks({ ...layer } as unknown as Layer, at(site), m.data ?? {});
+        if (expanded.unknown.length) return `There is no look '${expanded.unknown[0]}'${didYouMeanLine(RECIPE_VOCABULARY.looks.map((l) => l.id), expanded.unknown[0]!)} (or it draws another geometry). The looks are in read_doc "schema/recipe" under looks; "auto" picks one for the kind of data.`;
+        const saved = expanded.layer;
+        let legendNote = expanded.used.length ? ` Looks: ${expanded.used.join(', ')}; they follow the table style (table_settings palette).` : '';
         if (saved.legend === undefined) {
-          const legend = legendFor(saved, at(site), m.data ?? {}, m.palette);
+          const legend = legendFor(asRecipe(saved, id), at(site), m.data ?? {}, m.palette);
           if (legend?.length) {
             saved.legend = legend;
-            legendNote = ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'}, worked out from the looks and their data.`;
-          } else if ((saved.look ?? []).some((block) => block?.block === 'raster')) legendNote = ' The table works out the legend from the looks while it shows the layer.';
-          else if ((saved.look ?? []).length) legendNote = ' No legend yet: the looks\' data could not be read; save again once the data is in the site, or give legend yourself.';
+            legendNote += ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'}, worked out from the looks and their data.`;
+          } else if ((saved.look ?? []).some((block) => block?.block === 'raster')) legendNote += ' The table works out the legend from the looks while it shows the layer.';
+          else if ((saved.look ?? []).length) legendNote += ' No legend yet: the looks\' data could not be read; save again once the data is in the site, or give legend yourself.';
         }
-        m.custom = { ...(m.custom ?? {}), [id]: saved };
-        return { message: `Saved the custom layer '${id}'. Add it with edit_layer (action add) use "${use}".${legendNote}` };
+        m.layers![id] = saved;
+        const placed = spotsOf(m, id).length;
+        return { message: `Saved the layer '${id}'.${placed ? ` It shows in ${placesText(m, id)}.` : ' Place it with move_layer (to "top").'}${legendNote}` };
       }),
   );
 
@@ -1054,15 +1234,15 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   const noCli = () =>
     fail('The mrstudio command line is not on this computer, so data cannot be brought in from here.', undefined, {
       code: 'no_cli',
-      next: ['Install or update the MR Studio app (it ships the command line inside it), then in the app use Displays and settings, Command line, Install command line tool so terminals find mrstudio; or set MRSTUDIO_CLI to an mrstudio program.', "Or add the data in the editor's Your place or Add data, then call get_table (part files)."],
+      next: ['Install or update the MR Studio app (it ships the command line inside it), then in the app use Settings, Command line, Install command line tool so terminals find mrstudio; or set MRSTUDIO_CLI to an mrstudio program.', "Or add the data in the editor's Data step or Data › Add data, then call get_table (part files)."],
     });
-  const TARGETS = 'buildings, trees, water, context (buildings around the table, felt only by the wind), walkways, trips, terrain, or data:<name> for any other dataset (data:roads, data:zones)';
+  const TARGETS = 'buildings, trees, water, context (buildings around the table, felt only by the wind), streets, walkways, trips, terrain, or data:<name> for any other dataset (data:zones)';
 
   tool(
     'import_data',
     {
       title: 'Bring data into a site',
-      description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, walkways, data:roads), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, the columns and their values, issues, blockers), so a file can be looked at before anything changes; with write it saves the file into data/ and points site.json at it (scene.* or data.<name>). Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
+      description: `Bring a dataset into the site exactly as the editor's Add data does, with the same checks: from a file (GeoJSON, CSV with lon and lat, a zipped shapefile or a GeoPackage as agencies like SGU and Lantmäteriet hand them out (one layer at a time: the report lists the layers, pass layer to choose), GeoTIFF for terrain or for a raster of values such as data:soil-depth), from OpenStreetMap for the table's area (source osm: buildings, trees, streets, walkways), or free elevation for the ground (source elevation, target terrain). The coordinate system is detected and reprojected, and what lies off the table is reported. Without write it only checks and reports (count, how many are on the table, the columns and their values, issues, blockers), so a file can be looked at before anything changes; with write it saves the file into data/ as a dataset of the library (data.<id>; known data such as buildings goes to the dataset in use for its kind, or with variant to another version of it, such as variant "2035" for buildings-2035). It never makes a layer: add_layer does. Targets: ${TARGETS}. Needs the MR Studio app or the mrstudio command line.`,
       inputSchema: {
         site: SITE,
         target: z.string().describe(TARGETS),
@@ -1073,9 +1253,10 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         swap: z.boolean().optional().describe('The file has latitude first'),
         crs: z.string().optional().describe('For a terrain GeoTIFF that does not say: "EPSG:3006"'),
         layer: z.string().optional().describe('For a zip of shapefiles or a GeoPackage with several layers: the layer name the report lists'),
+        variant: z.string().optional().describe('For known data (buildings, trees, terrain, water, streets, walkways) the table has already: bring it in as another version beside the one in use, such as "2035". site.json "known" picks the version in use'),
       },
     },
-    async ({ site, target, file, source, write, crop, swap, crs, layer }) => {
+    async ({ site, target, file, source, write, crop, swap, crs, layer, variant }) => {
       const cli = findCli(catalog);
       if (!cli) return noCli();
       const from = source ?? 'file';
@@ -1088,6 +1269,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (swap) args.push('--swap');
       if (crs) args.push('--crs', crs);
       if (layer) args.push('--layer', layer);
+      if (variant) args.push('--variant', variant);
       const run = await runCliJson<ImportReport>(cli, args);
       const report = run.json;
       if (!report || report.error) return fail(report?.error ?? `The command line failed: ${run.output.slice(-400)}`, undefined, { code: 'import_failed', next: [] });
@@ -1105,7 +1287,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (!report.ok) {
         return fail(`Not brought in: ${report.summary}`, { report: rest }, { code: 'import_refused', next: blockers.map((b) => (b.fix ? `${b.message} Try again with ${b.fix}: true.` : b.message)).concat(['Nothing was written.']) });
       }
-      return reply(write ? `Brought in ${target}: ${report.summary}. site.json now points at it.` : `Checked ${target}: ${report.summary}. Nothing written; call again with write true to save it.`, { written: Boolean(write), report: rest });
+      return reply(write ? `Brought in ${target}: ${report.summary}. It is in the library as ${report.path ?? 'a dataset'}; make a layer that draws it to show it.` : `Checked ${target}: ${report.summary}. Nothing written; call again with write true to save it.`, { written: Boolean(write), report: rest });
     },
   );
 
@@ -1176,7 +1358,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'List the files in a site',
       description:
-        'What is in the site\'s data/ folder: datasets (GeoJSON, CSV) with feature counts, geometry types, columns (numbers with their range, text with its values when there are few) and bounds; pictures, video and sounds; 3D models. Each file says which site.json keys use it, so unused files and the right column for a custom layer\'s "by" are plain. Use the paths as they are in params, scene, data and recipes.',
+        'What is in the site\'s data/ folder: datasets (GeoJSON, CSV) with feature counts, geometry types, columns (numbers with their range, text with its values when there are few) and bounds; pictures, video and sounds; 3D models. Each file says which site.json keys use it, so unused files and the right column for a layer drawn by blocks\'s "by" are plain. Use the paths as they are in params, scene, data and recipes.',
       inputSchema: {
         site: SITE,
         kind: z.enum(['geojson', 'csv', 'picture', 'video', 'sound', 'model', 'raster', 'other']).optional().describe('Only this kind'),
@@ -1245,8 +1427,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   // ---- For layer developers (#284): site code layers (#277) and services (#278) ----
 
   const layerDir = (site: string, id: string) => join(at(site), 'layers', id);
-  const sceneUses = (manifest: SiteManifest | null, id: string) =>
-    (Array.isArray(manifest?.layers) ? manifest.layers : []).some((l) => l?.use === `./layers/${id}` || (Array.isArray(l?.items) && l.items.some((i) => i?.use === `./layers/${id}`)));
+  const sceneUses = (manifest: SiteManifest | null, id: string) => Object.values(manifest ? layersOf(manifest) : {}).some((l) => l?.package === `./layers/${id}`);
   const checkFor = (site: string, id: string) => {
     let manifest: SiteManifest | null = null;
     try {
@@ -1254,7 +1435,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     } catch {
       manifest = null;
     }
-    return { site: manifest, ...checkLayerPackage(layerDir(site, id), { manifest, kernels: catalog.kernels }) };
+    return { site: manifest, ...checkLayerPackage(layerDir(site, id), { manifest, kernels: catalog.kernels, analyses: catalog.analyses }) };
   };
 
   tool(
@@ -1431,11 +1612,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Add a data feed to a site',
       description:
-        "A dataset from a web feed (site.json \"feeds\", #820): the host fetches it through a connection in the app's Sources and keys (source: its id; the person adds it there as a Data feed, with any key), page by page, every every_min minutes, and keeps the last good copy so the table works offline. Layers read it by name like any dataset (a custom layer's data { dataset: name }). The mapping says which field fills each role of an item (" + FEED_ROLES.join(', ') + "), as dotted paths in the rows, plus keep (other fields to carry; pictures never are). Give sample (an open https address of the feed, or a file of one of its answers) to see its fields and a guessed mapping; leave mapping out to save the guess, then call again with corrections. Reads JSON, GeoJSON, CSV, iCal and schema.org Event JSON-LD. Items with no coordinates take their spot from the feed's venue list (#825, data/<name>-venues.csv): the sample lists unknown_places, and venues adds positions for them (never guess one: ask the person or use a position they give). Replaces a feed of the same name, keeping its venue list.",
+        "A dataset from a web feed (site.json data.<name> with source feed, #820): the host fetches it through a connection in the app's Sources and keys (source: its id; the person adds it there as a Data feed, with any key), page by page, every every_min minutes, and keeps the last good copy so the table works offline. Layers read it by its data id like any dataset (a layer drawn by blocks lists it in draws). The mapping says which field fills each role of an item (" + FEED_ROLES.join(', ') + "), as dotted paths in the rows, plus keep (other fields to carry; pictures never are). Give sample (an open https address of the feed, or a file of one of its answers) to see its fields and a guessed mapping; leave mapping out to save the guess, then call again with corrections. Reads JSON, GeoJSON, CSV, iCal and schema.org Event JSON-LD. Items with no coordinates take their spot from the feed's venue list (#825, data/<name>-venues.csv): the sample lists unknown_places, and venues adds positions for them (never guess one: ask the person or use a position they give). Replaces a feed of the same name, keeping its venue list.",
       inputSchema: {
         site: SITE,
         name: z.string().describe('The dataset name layers use: events'),
-        preset: z.enum(FEED_PRESETS.map((p) => p.id) as [string, ...string[]]).optional().describe('A ready-made feed (#833): goteborg-co fills in the source, address, pages, groups and credit for Göteborg & Co events (open, no key; the person adds "Göteborg & Co events" in Sources and keys). The answer carries layer_recipe, its Events layer, for save_custom_layer'),
+        preset: z.enum(FEED_PRESETS.map((p) => p.id) as [string, ...string[]]).optional().describe('A ready-made feed (#833): goteborg-co fills in the source, address, pages, groups and credit for Göteborg & Co events (open, no key; the person adds "Göteborg & Co events" in Sources and keys). The answer carries layer_recipe, its Events layer, for design_look'),
         source: z.string().optional().describe("The Sources connection's id, such as goteborg-co. Required without preset"),
         path: z.string().optional().describe('Where the feed is on that server: /v1/events?lang=en'),
         list: z.string().optional().describe('Where the items are in a JSON answer: events, data.items'),
@@ -1531,10 +1712,10 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       }
       let said = '';
       const out = editScene(site, (m) => {
-        const bag = m as unknown as { feeds?: Record<string, SiteFeed> };
         const feed: SiteFeed = { source: source!, ...(preset ? { preset: preset.id } : {}), ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}), ...(groups?.length ? { groups } : {}), ...(other_group ? { other_group } : {}), ...(other_colour ? { other_colour } : {}), ...(credit ? { credit } : {}), ...(licence ? { licence } : {}) };
-        const had = Boolean(bag.feeds?.[name]);
-        bag.feeds = { ...(bag.feeds ?? {}), [name]: feed };
+        const had = m.data?.[name]?.source === 'feed';
+        if (m.data?.[name] && !had) return `'${name}' is already in the library as ${m.data[name]!.source} data; give the feed another name.`;
+        m.data = { ...(m.data ?? {}), [name]: { source: 'feed', feed: feed as NonNullable<Data['feed']> } };
         const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';
         const needs = preset ? ` '${source}' is ready-made, so it works on any computer without adding it in Sources.` : ` The person needs '${source}' in Sources and keys (a Data feed) on the computer that runs the table.`;
         said = `${had ? 'Replaced' : 'Added'} the feed '${name}' through the source '${source}'.${words}${needs} Layers read it as dataset "${name}".`;
@@ -1542,10 +1723,10 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       });
       if (out.isError) return out;
       // Things at times get the Events layer (#842); any other feed is styled like a file of points.
-      const layerRecipe = preset || mappingHasTimes(used) ? eventsLayer(name, display_name ?? name, preset?.effects ?? {}) : undefined;
-      if (!fields) return layerRecipe ? reply(said, { layer_recipe: layerRecipe, next: [`Save layer_recipe with design_look to show it on the table.`] }) : out;
+      const layerRecipe = preset || mappingHasTimes(used) ? layerOf(eventsLayer(name, display_name ?? name, preset?.effects ?? {})) : undefined;
+      if (!fields) return layerRecipe ? reply(said, { layer_recipe: layerRecipe, next: [`Save layer_recipe with design_look (as its layer) to show it on the table.`] }) : out;
       const placesNext = unknownPlaces?.length ? [`${unknownPlaces.length} places have no position (unknown_places). Ask the person where they are, or for a map link, then call add_feed again with venues. Never guess a position.`] : [];
-      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, ...(layerRecipe ? { layer_recipe: layerRecipe } : {}), next: [...(layerRecipe ? ['Save layer_recipe with design_look to show it on the table.'] : []), ...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
+      return reply(said, { fields, lists, mapping: used, preview, unknown_places: unknownPlaces, categories, ...(layerRecipe ? { layer_recipe: layerRecipe } : {}), next: [...(layerRecipe ? ['Save layer_recipe with design_look (as its layer) to show it on the table.'] : []), ...(categories?.length && !groups?.length ? ['Fold categories into a few groups with groups (ask the person which, and their colours).'] : []), 'Check the preview; to correct a role, call add_feed again with mapping (roles: ' + FEED_ROLES.join(', ') + ', keep).', ...placesNext] });
     },
   );
 
@@ -1675,16 +1856,6 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   };
   const sc = (out: Content) => (out.structuredContent ?? {}) as Record<string, any>;
   const firstText = (out: Content) => out.content[0]?.text ?? '';
-  /** Turns "#3", an instance id or a layer id into what locate() takes. */
-  const which = (site: string, layer: string) => {
-    if (/^#\d+$/.test(layer)) return { index: Number(layer.slice(1)) };
-    try {
-      if (instanceIds(readSite(at(site))).includes(layer)) return { id: layer };
-    } catch {
-      /* the implementation says what is wrong with the site */
-    }
-    return { use: layer };
-  };
 
   task(
     'explore',
@@ -1732,27 +1903,35 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Start a new table',
       description:
-        'Make a new table: a folder with a valid site.json for a place, a width_m by height_m area centred on lat/lon (match the physical table\'s proportions, often 5:3), rotated by rotation_deg, in a time zone. fetch brings OpenStreetMap buildings, trees, walking paths or streets and free elevation for the area in the same call (each reported on its own; one that fails leaves the table as it is). Without buildings, sun, wind and rain studies show nothing: fetch them or bring a file in with add_files.',
+        'Make a new table: a folder with site.json for a place centred on lat/lon, in a time zone. Give table_width_cm, table_height_cm and scale (or width_m, height_m). fetch brings OpenStreetMap buildings, trees, walking paths or streets and free elevation for the area in the same call (each reported on its own; one that fails leaves the table as it is). Without buildings, sun, wind and rain studies show nothing: fetch them or bring a file in with add_files.',
       inputSchema: {
         dir: z.string().describe('Folder to make the table in, e.g. "haga"'),
         name: z.string().describe('Name, e.g. "Haga courtyards"'),
         lat: z.number().describe('Centre latitude, WGS84'),
         lon: z.number().describe('Centre longitude, WGS84'),
-        width_m: z.number().positive(),
-        height_m: z.number().positive(),
+        table_width_cm: z.number().positive().optional(),
+        table_height_cm: z.number().positive().optional(),
+        scale: z.number().positive().optional(),
+        width_m: z.number().positive().optional(),
+        height_m: z.number().positive().optional(),
         rotation_deg: z.number().optional().describe("Bearing of the table's top edge, clockwise from north"),
         timezone: z.string().describe('IANA time zone, e.g. Europe/Stockholm'),
-        table_width_cm: z.number().positive().optional().describe('Physical table width; height follows the aspect ratio'),
         layers: z.array(z.object({ use: z.string(), active: z.boolean().optional(), params: z.record(z.string(), z.unknown()).optional() })).optional().describe('First layers, bottom to top. Default: a sun study'),
-        fetch: z.array(z.enum(['buildings', 'trees', 'walkways', 'roads', 'terrain'])).optional().describe('Bring these in for the area: OpenStreetMap, or free elevation for terrain'),
+        fetch: z.array(z.enum(['buildings', 'trees', 'streets', 'walkways', 'terrain'])).optional().describe('Bring these in for the area: OpenStreetMap, or free elevation for terrain'),
       },
     },
-    async ({ fetch, ...args }, extra) => {
+    async ({ fetch, table_height_cm, scale, ...given }, extra) => {
+      // The table first, then the scale; the ground follows (change 1 of the editor redesign).
+      const table = { width: given.table_width_cm ?? 100, height: table_height_cm ?? 60 };
+      const ground = given.width_m && given.height_m && !scale
+        ? { width_m: given.width_m, height_m: given.height_m, table_width_cm: given.table_width_cm ?? 100 }
+        : { width_m: Math.round((table.width * (scale ?? 1250)) / 100), height_m: Math.round((table.height * (scale ?? 1250)) / 100), table_width_cm: table.width };
+      const args = { ...given, ...ground };
       const made = await inner('create_site', args, extra);
       if (made.isError || !fetch?.length) return made;
       const fetched: { what: string; ok: boolean; summary: string }[] = [];
       for (const what of fetch) {
-        const out = await inner('import_data', { site: args.dir, target: what === 'roads' ? 'data:roads' : what, source: what === 'terrain' ? 'elevation' : 'osm', write: true, crop: true }, extra);
+        const out = await inner('import_data', { site: args.dir, target: what, source: what === 'terrain' ? 'elevation' : 'osm', write: true, crop: true }, extra);
         fetched.push({ what, ok: !out.isError, summary: sc(out).summary ?? firstText(out) });
       }
       const failed = fetched.filter((f) => !f.ok);
@@ -1768,7 +1947,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Read a table',
       description:
-        'Read a table. part: summary (default: name, place, the scene bottom to top with ids, what each overrides, and problems; autosave: false when AutoSave is off in the editor, so changes wait for its Save), settings (everything in site.json but the scene), files (what is in data/: each dataset\'s features, geometry and columns with their values, pictures and sounds, and what uses each), layer:<id> (one layer with its effective params, or a custom layer\'s recipe), full (all of it, long).',
+        "Read a table. part: summary (default: name, place, data, the library of layers with what each overrides and where it sits, the groups, Base, At rest, the controller's list and labels, and problems; autosave: false when AutoSave is off in the editor, so changes wait for its Save), settings (everything in site.json but the layers and where they sit), files (what is in data/: each dataset's features, geometry and columns with their values, pictures and sounds, and what uses each), layer:<id> (one layer or group with its effective settings, its blocks when blocks draw it, and where it sits), full (all of it, long).",
       inputSchema: { site: SITE, part: z.string().optional().describe('summary, settings, files, layer:<id> or full') },
     },
     async ({ site, part }, extra) => {
@@ -1776,29 +1955,26 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       if (p === 'files') return inner('list_site_files', { site }, extra);
       const out = await inner('get_site', { site }, extra);
       if (out.isError || p === 'full') return out;
-      const { scene, issues, manifest } = sc(out) as { scene: any[]; issues: Issue[]; manifest: SiteManifest };
+      const { library, scene, issues, manifest } = sc(out) as { library: any[]; scene: Record<string, unknown>; issues: Issue[]; manifest: SiteManifest };
       if (p === 'settings') {
-        const { layers: _l, custom: _c, ...settings } = manifest as any;
-        return reply(`${manifest.name}: settings (the scene is in part summary).`, settings);
+        const { layers: _l, groups: _g, base: _b, at_rest: _a, top: _t, ...settings } = manifest as any;
+        return reply(`${manifest.name}: settings (the layers are in part summary).`, settings);
       }
       if (p.startsWith('layer:')) {
         const id = p.slice(6);
-        const all = scene.flatMap((l: any) => [l, ...(l.items ?? [])]);
-        const hit = all.find((l: any) => l.id === id) ?? all.find((l: any) => l.use === id);
-        if (!hit) return fail(`No layer '${id}'.${didYouMeanLine(all.flatMap((l: any) => [l.id, l.use]), id)} Ids: ${all.map((l: any) => l.id).join(', ')}.`, undefined, { code: 'not_found', next: ['Use one of the ids listed.'] });
-        const recipe = String(hit.use).startsWith('custom:') ? manifest.custom?.[String(hit.use).slice(7)] : undefined;
-        return reply(`${hit.name} (${hit.id}).`, { ...hit, ...(recipe ? { recipe } : {}) });
+        const hit = library.find((l: any) => l.id === id);
+        const group = groupsOf(manifest)[id];
+        if (group) return reply(`${group.card?.name ?? id} (a ${group.kind}).`, { id, ...group, places: placesText(manifest, id) });
+        if (!hit) return fail(`No layer or group '${id}'.${didYouMeanLine(itemIds(manifest), id)} Ids: ${itemIds(manifest).join(', ')}.`, undefined, { code: 'not_found', next: ['Use one of the ids listed.'] });
+        const own = layersOf(manifest)[id]!;
+        return reply(`${hit.name} (${hit.id}).`, { ...hit, ...(own.package ? {} : { blocks: own }), ...(own.card ? { card: own.card } : {}) });
       }
-      const brief = scene.map((l: any) => ({
-        index: l.index,
+      const brief = library.map((l: any) => ({
         id: l.id,
         use: l.use,
         name: l.name,
-        ...(l.active ? { active: true } : {}),
-        ...(Object.keys(l.overrides ?? {}).length ? { params: l.overrides } : {}),
-        ...((manifest.layers?.[l.index] as any)?.button ? { button: (manifest.layers![l.index] as any).button } : {}),
-        ...(l.items ? { items: l.items.map((i: any) => i.id) } : {}),
-        ...(l.steps?.sequence ? { steps: l.steps.sequence.length } : {}),
+        ...(Object.keys(l.overrides ?? {}).length ? { settings: l.overrides } : {}),
+        places: l.places,
       }));
       const data = Object.keys(manifest.scene ?? {}).filter((k) => k !== 'cell_m').concat(Object.keys(manifest.data ?? {}).map((k) => `data:${k}`));
       return reply(firstText(out), {
@@ -1807,8 +1983,8 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         extent: manifest.extent,
         languages: manifest.branding?.languages,
         data,
-        custom: Object.keys(manifest.custom ?? {}),
-        scene: brief,
+        library: brief,
+        scene,
         issues: issues.filter((i) => i.level !== 'note'),
         // AutoSave off in the editor (#931): changes stay Not saved until someone presses Save there.
         ...(autosaveOff(at(site)) ? { autosave: false } : {}),
@@ -1819,38 +1995,54 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   task(
     'edit_layer',
     {
-      title: 'Add, change, move or remove a layer',
+      title: 'Add, change, place or remove a layer or group',
       description:
-        'Change the scene (drawn bottom to top). layer names the layer: for add and describe, what to add ("sunlight", "./layers/<name>", "custom:<id>"); otherwise one in the scene by its id, "#<index>", or its layer id when it appears once. action add: params (checked against its controls), active, button, parent (becomes an item shown only while that layer is open, e.g. transit inside a sun study, or the two states inside a swipe), position, stack (1 or 2, inside a lens or swipe). set: params merge (null removes one; replace_params to replace), active, button { name, description, icon, side, group, order, credit, legend, info: How this works boxes [{ title, text (Markdown) }] }. move: position (new index), parent (null for the scene). remove: takes its items and steps with it. describe: the layer\'s controls, ranges, options and defaults; read it before setting params. A layer with no button that starts active plays at rest.',
+        "Edit the table's layers and where they sit (docs/authoring-model.md). A layer or group exists once in the library and is placed by id: in Base (always under), At rest (map life), on the controller's list (top) and inside groups. action add: layer is what to add (\"sunlight\", \"./layers/<name>\"), with id, where (top, at_rest, base; default from its kind), parent (a group), position, after (an id: just after it, with its labels), settings (checked against its controls), card, labels, on. set: layer is an id (layers: more ids, same change); settings merge (null removes one; replace_settings), card { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }, hide_controls, sound (its Sound: play a file, column or builtin, when showing or value, volume), and on the controller's list labels, side, hidden; in Base, At rest or a set on and opacity. An edit changes it everywhere it is used. move: to (top, at_rest, base or a group id), from, position, also (true: show the same item in a second place). remove: from the library and every place, or with from only that place. group: make or change a group (layer is its id) with group { kind: set | reveal | slideshow, members [{ ref, place }], settings, card }, or group null to remove it; a slide's title, caption, source and notes are its member's card. duplicate: a deep copy named \"<name> copy\" just after it (in from, or its first place). separate: the item in from becomes a copy of its own, so it can change there alone. describe: a layer's controls, ranges, options and defaults; read it before setting settings. data: layer is a data id; settings change what an analysis works out, shared by every layer drawing it (Sunlight's date and hour, Wind's speed; set on a layer they move there too), and card { name, credit, licence } its words.",
       inputSchema: {
         site: z.string().optional().describe('Table folder; needed for every action but describe'),
-        action: z.enum(['add', 'set', 'move', 'remove', 'describe']),
+        action: z.enum(['add', 'set', 'move', 'remove', 'group', 'duplicate', 'separate', 'describe', 'data']),
         layer: z.string(),
-        id: z.string().optional().describe('For add: the new instance id'),
-        params: z.record(z.string(), z.unknown()).optional(),
-        replace_params: z.boolean().optional(),
-        active: z.boolean().optional(),
-        button: z.record(z.string(), z.unknown()).optional().describe('e.g. { "name": "Sun study", "group": "Simulations", "side": "left" }'),
-        parent: z.string().nullable().optional(),
+        id: z.string().optional().describe('For add: its id in the library'),
+        settings: z.record(z.string(), z.unknown()).optional(),
+        replace_settings: z.boolean().optional(),
+        card: z.record(z.string(), z.unknown()).optional(),
+        hide_controls: z.array(z.string()).optional(),
+        where: z.enum(['top', 'at_rest', 'base']).optional(),
+        parent: z.string().optional(),
+        to: z.string().optional(),
+        from: z.string().optional(),
         position: z.number().int().optional(),
-        stack: z.union([z.literal(1), z.literal(2)]).optional(),
+        also: z.boolean().optional(),
+        labels: z.array(z.string()).nullable().optional(),
+        side: z.enum(['left', 'right']).nullable().optional(),
+        hidden: z.boolean().optional(),
+        on: z.boolean().optional(),
+        opacity: z.number().min(0).max(1).nullable().optional(),
+        group: z.record(z.string(), z.unknown()).nullable().optional(),
+        sound: SOUND.nullable().optional(),
+        after: z.string().optional(),
+        layers: z.array(z.string()).optional(),
       },
     },
-    async ({ site, action, layer, id, params, replace_params, active, button, parent, position, stack }, extra) => {
+    async ({ site, action, layer, id, settings, replace_settings, card, hide_controls, where, parent, to, from, position, also, labels, side, hidden, on, opacity, group, sound, after, layers }, extra) => {
       if (action === 'describe') return inner('describe_layer', { layer, site }, extra);
       if (!site) return fail('Give site: the table folder.', undefined, { code: 'invalid_params', next: [] });
-      if (action === 'add') {
-        const out = await inner('add_layer', { site, use: layer, id, parent: parent ?? undefined, active, params, position, stack }, extra);
-        if (out.isError || !button) return out;
-        const added = (sc(out).scene_bottom_to_top as string[] | undefined) ?? [];
-        const newId = id ?? (added.map((l) => l.split(' ')[1]).filter((x) => x === layer || x?.startsWith(`${layer}-`)).pop() ?? layer);
-        const named = await inner('set_layer', { site, id: newId, button }, extra);
-        return named.isError ? named : out;
+      if (action === 'add') return inner('add_layer', { site, use: layer, id, where, parent, position, settings, card, labels: labels ?? undefined, on, after }, extra);
+      if (action === 'set' && layers?.length) {
+        // Several layers, one change (as the editor's Format pane with several picked).
+        let last: Content | null = null;
+        for (const each of [layer, ...layers.filter((l) => l !== layer)]) {
+          last = await inner('set_layer', { site, id: each, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }, extra);
+          if (!(last.structuredContent as { ok?: boolean } | undefined)?.ok) return last;
+        }
+        return last!;
       }
-      const target = which(site, layer);
-      if (action === 'set') return inner('set_layer', { site, ...target, params, replace_params, active, button }, extra);
-      if (action === 'move') return position === undefined ? fail('Give position: the new index.', undefined, { code: 'invalid_params', next: [] }) : inner('move_layer', { site, ...target, to: position, parent }, extra);
-      return inner('remove_layer', { site, ...target }, extra);
+      if (action === 'set') return inner('set_layer', { site, id: layer, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }, extra);
+      if (action === 'data') return inner('set_data', { site, id: layer, settings, name: card?.name as string | null | undefined, credit: card?.credit as string | null | undefined, licence: card?.licence as string | null | undefined }, extra);
+      if (action === 'move') return to === undefined ? fail('Give to: top, at_rest, base or a group id.', undefined, { code: 'invalid_params', next: [] }) : inner('move_layer', { site, id: layer, to, from, position, also }, extra);
+      if (action === 'group') return group === undefined ? fail('Give group: { kind, members, settings, card }, or null to remove it.', undefined, { code: 'invalid_params', next: [] }) : inner('set_group', { site, id: layer, group, where }, extra);
+      if (action === 'duplicate' || action === 'separate') return inner('copy_layer', { site, id: layer, copy: action, from }, extra);
+      return inner('remove_layer', { site, id: layer, from }, extra);
     },
   );
 
@@ -1859,42 +2051,82 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     {
       title: 'Make a layer from data',
       description:
-        'Make a custom layer from the table\'s data with no code, check it and (add, default true) put it in the scene. A recipe: name, description, icon, data [{ id, dataset: "<data name>" | path: "data/x.geojson" }], look [{ id, block: points | lines | fill | raster, data: <data id>, props }], optional motion and interaction. A colour is "@accent", "#rrggbb", { by: <column>, kind: "category" } or { by: <column>, kind: "number", ramp, classes: continuous | equal | quantile, count }; a size { by: <column>, range: [2, 8] } (millimetres on the table; points radius_mm, lines width_mm). Example: { name: "Building use", data: [{ id: "b", dataset: "buildings" }], look: [{ id: "f", block: "fill", data: "b", props: { color: { by: "kind", kind: "category" } } }] }. Take columns from get_table part files. The legend is worked out for you. recipe null removes it. Full vocabulary: read_doc "schema/recipe".',
+        'Make a layer drawn by blocks from the table\'s data with no code, check it and (place, default true) put it on the controller. A layer: draws (data ids from the library, e.g. ["buildings"]), look [{ id, block: points | lines | fill | raster, data: <data id>, props }], optional motion, interaction, controls and card { name, description, icon }. A colour is "@accent", "#rrggbb", { by: <column>, kind: "category" } or { by: <column>, kind: "number", ramp, classes: continuous | equal | quantile, count }; a size { by: <column>, range: [2, 8] } (table mm; points radius_mm, lines width_mm). Example: { card: { name: "Building use" }, draws: ["buildings"], look: [{ id: "f", block: "fill", data: "buildings", props: { color: { by: "kind", kind: "category" } } }] }. Look preset: <id> or "auto". Take columns from get_table part files. The legend is worked out for you. layer null removes it. Full vocabulary: read_doc "schema/recipe".',
       inputSchema: {
         site: SITE,
         id: z.string().describe('Lowercase letters, digits and dashes'),
-        recipe: z.record(z.string(), z.unknown()).nullable(),
-        add: z.boolean().optional().describe('Put it in the scene when it is not there yet (default true)'),
-        active: z.boolean().optional(),
+        layer: z.record(z.string(), z.unknown()).nullable(),
+        place: z.boolean().optional().describe("Put it on the controller's list when it sits nowhere yet (default true)"),
       },
     },
-    async ({ site, id, recipe, add, active }, extra) => {
-      const saved = await inner('save_custom_layer', { site, id, recipe }, extra);
-      if (saved.isError || recipe === null || add === false) return saved;
-      let present = false;
+    async ({ site, id, layer, place: placeIt }, extra) => {
+      const saved = await inner('save_blocks_layer', { site, id, layer }, extra);
+      if (saved.isError || layer === null || placeIt === false) return saved;
+      let placed = true;
       try {
-        present = (readSite(at(site)).layers ?? []).some((l) => l.use === `custom:${id}` || (l.items ?? []).some((i) => i.use === `custom:${id}`));
+        placed = spotsOf(readSite(at(site)), id).length > 0;
       } catch {
-        present = false;
+        placed = true;
       }
-      if (present) return saved;
-      const added = await inner('add_layer', { site, use: `custom:${id}`, active }, extra);
-      if (added.isError) return added;
-      Object.assign(sc(saved), { added: true, scene_bottom_to_top: sc(added).scene_bottom_to_top });
-      saved.content[0]!.text = `${firstText(saved)}\nAdded to the scene as ${id}.`;
+      if (placed) return saved;
+      const moved = await inner('move_layer', { site, id, to: 'top' }, extra);
+      if (moved.isError) return moved;
+      Object.assign(sc(saved), { placed: true, scene: sc(moved).scene });
+      saved.content[0]!.text = `${firstText(saved)}\nPut on the controller as ${id}.`;
       return saved;
     },
   );
+
+  /**
+   * add_files with several files (change 1 of the editor redesign): each read once as data of its
+   * own and sorted by what it holds, the same guess as the setup guide's one drop. With write,
+   * each is brought in as sorted, one target per slot it fills.
+   */
+  const addSorted = async (site: string, files: string[], write: boolean, extra: unknown): Promise<Content> => {
+    const cli = findCli(catalog);
+    if (!cli) return noCli();
+    const name = (f: string) => f.split(/[\\/]/).pop() ?? f;
+    const looks = await Promise.all(
+      files.map(async (f) => {
+        if (!/\.(geojson|json|csv|zip|gpkg|tiff?)$/i.test(f)) return null;
+        const run = await runCliJson<ImportReport>(cli, ['data', 'add', at(site), '--target', targetsOf('own', name(f))[0]!, '--file', at(f)]);
+        return run.json && !run.json.error ? lookOf(run.json as Parameters<typeof lookOf>[0], name(f)) : null;
+      }),
+    );
+    const guesses = sortFiles(files.map((f, i) => ({ name: name(f), look: looks[i] ?? null })));
+    const sorted = files.map((f, i) => ({ file: f, kind: guesses[i]!.kind, why: guesses[i]!.why }));
+    if (!write) {
+      const lines = sorted.map((r) => `${name(r.file)}: ${SLOT_WORDS[r.kind]} (${r.why})`);
+      return reply(`Sorted ${files.length} files. Nothing written; call again with write true to bring them in. A guess that is wrong: bring that file in on its own with file and target.\n${lines.join('\n')}`, { written: false, files: sorted });
+    }
+    const results: { file: string; kind: string; ok: boolean; text: string }[] = [];
+    for (const r of sorted) {
+      if (r.kind === 'skip') continue;
+      if (r.kind === 'model') {
+        results.push({ file: r.file, kind: r.kind, ok: false, text: 'A 3D model is placed in the MR Studio editor (Data, 3D model), which sizes it and fits it to the buildings.' });
+        continue;
+      }
+      const outs = r.kind === 'media' || r.kind === 'sound'
+        ? [await inner(r.kind === 'media' ? 'add_media' : 'add_sound', { site, file: r.file }, extra)]
+        : await Promise.all(targetsOf(r.kind, name(r.file)).map((target) => inner('import_data', { site, file: r.file, target, write: true, crop: target !== 'context' }, extra)));
+      const failed = outs.find((o) => o.isError);
+      results.push({ file: r.file, kind: r.kind, ok: !failed, text: firstText(failed ?? outs[0]!) });
+    }
+    const bad = results.filter((r) => !r.ok);
+    const text = `Brought in ${results.length - bad.length} of ${results.length} files.${bad.length ? `\n${bad.map((b) => `${name(b.file)}: ${b.text}`).join('\n')}` : ''}`;
+    return reply(text, { written: true, files: results });
+  };
 
   task(
     'add_files',
     {
       title: 'Bring files into a table',
-      description: `Bring a file into a table, with the editor's own checks. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, walkways, data:roads) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ and points site.json at it. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
+      description: `Bring a file into a table, with the editor's own checks. files: several, sorted by kind. kind data (default): GeoJSON, CSV with lon and lat, zipped shapefiles, a GeoPackage, or a GeoTIFF, as target ${TARGETS}. Or source osm (buildings, trees, streets, walkways) or elevation (terrain) for the table's area. Without write it only checks: the count, how many land on the table, the columns and their values, and problems (kilometres away, lat and lon swapped, no heights), so a file can be looked at before anything changes. With write it saves into data/ as a dataset of the table's library; it never makes a layer (edit_layer does). variant brings known data in as another version (Buildings 2035) beside the one in use. Tell the person about a blocker instead of forcing it. kind picture or video goes into data/media/, sound into data/sounds/.`,
       inputSchema: {
         site: SITE,
         kind: z.enum(['data', 'picture', 'video', 'sound']).optional(),
         file: z.string().optional().describe('Path of the file on this computer'),
+        files: z.array(z.string()).optional(),
         target: z.string().optional().describe('For data: buildings, trees, walkways, trips, terrain or data:<name>'),
         source: z.enum(['file', 'osm', 'elevation']).optional(),
         write: z.boolean().optional(),
@@ -1902,9 +2134,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
         swap: z.boolean().optional().describe('The file has latitude first'),
         crs: z.string().optional().describe('For a GeoTIFF that does not say: "EPSG:3006"'),
         layer: z.string().optional().describe('For a zip or GeoPackage with several layers: which one'),
+        variant: z.string().optional().describe('Known data only: bring it in as another version, such as "2035"'),
       },
     },
-    async ({ site, kind, file, ...rest }, extra) => {
+    async ({ site, kind, file, files, ...rest }, extra) => {
+      if (files?.length) return addSorted(site, files, Boolean(rest.write), extra);
       if (kind === 'picture' || kind === 'video') return inner('add_media', { site, file }, extra);
       if (kind === 'sound') return inner('add_sound', { site, file }, extra);
       if (!rest.target) return fail('Give target: buildings, trees, walkways, trips, terrain or data:<name>.', undefined, { code: 'invalid_params', next: [] });
@@ -1916,7 +2150,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'table_settings',
     {
       title: 'Change table settings',
-      description: impl.get('update_site') ? `Change the table's settings other than the scene, in sections: ${editable.join(', ')}. branding: title, logo, welcome (the controller's line), languages (["sv", "en"]: the first is where visitors start), translations ({ "sv": { "<English words>": "<Swedish>" } } for the table's own words, button names included). table: size, front, ribbons (strips in the projector's margin), glow, intro, intro_sound, intro_length. basemap: style, black and white, brightness. palette, display, tv (with about.credits). Objects merge one level deep; null removes a key. Refused, with nothing written, if it would make the table invalid. Full list: read_doc "contracts/site".` : '',
+      description: impl.get('update_site') ? `Change the table's settings other than the scene, in sections: ${editable.join(', ')}. branding: title, logo, welcome (the controller's line), languages (["sv", "en"]: the first is where visitors start), translations ({ "sv": { "<English words>": "<Swedish>" } } for the table's own words, button names included). table: size, front, ribbons (strips in the projector's margin), glow, intro, sound (the mix: volume, intro music, quiet_when_idle, duck), intro_length. basemap: style, black and white, brightness. palette, display, tv (with about.credits). Objects merge one level deep; null removes a key. Refused, with nothing written, if it would make the table invalid. Full list: read_doc "contracts/site".` : '',
       inputSchema: { site: SITE, set: z.record(z.string(), z.unknown()).describe('e.g. { "branding": { "languages": ["sv", "en"] } }') },
     },
     async (args, extra) => inner('update_site', args, extra),
@@ -2010,7 +2244,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     'build_from_data',
     {
       title: 'Build from data',
-      description: 'Turn a dataset into a custom layer and a step of an experience, without code.',
+      description: 'Turn a dataset into a layer drawn by blocks and a step of an experience, without code.',
       argsSchema: { data: z.string().optional() },
     },
     ({ data }) => ({ messages: [{ role: 'user', content: { type: 'text', text: buildFromDataPrompt(data) } }] }),
@@ -2132,11 +2366,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       list: async () => ({
         resources: [
           { uri: 'mrstudio://schema/site', name: 'site.json keys', mimeType: 'application/json' },
-          { uri: 'mrstudio://schema/recipe', name: 'Custom layer recipe vocabulary', mimeType: 'application/json' },
+          { uri: 'mrstudio://schema/recipe', name: 'Recipe vocabulary for layers drawn by blocks', mimeType: 'application/json' },
         ],
       }),
     }),
-    { title: 'Schemas', description: 'The keys site.json accepts at each level (from manifest.rs), and the blocks, props, colours, ramps and icons a custom layer recipe may use (from the SDK)', mimeType: 'application/json' },
+    { title: 'Schemas', description: 'The keys site.json accepts at each level (from manifest.rs), and the blocks, props, colours, ramps and icons a layer drawn by blocks may use (from the SDK)', mimeType: 'application/json' },
     async (uri, { name }) => {
       const body = String(name) === 'site' ? (catalog.siteSchema ?? null) : String(name) === 'recipe' ? RECIPE_VOCABULARY : null;
       return { contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(body) }] };
@@ -2148,7 +2382,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     new ResourceTemplate('mrstudio://examples/{id}', {
       list: async () => ({ resources: (catalog.examples ?? []).map((e) => ({ uri: `mrstudio://examples/${e.id}`, name: e.name, mimeType: 'application/json', description: e.about.slice(0, 160) })) }),
     }),
-    { title: 'Example sites', description: 'Real sites and samples in the core repository: their layers, steps and custom layers', mimeType: 'application/json' },
+    { title: 'Example sites', description: 'Real sites and samples in the core repository: their layers, groups and layers drawn by blocks', mimeType: 'application/json' },
     async (uri, { id }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify((catalog.examples ?? []).find((e) => e.id === String(id)) ?? null) }] }),
   );
 

@@ -1,0 +1,162 @@
+/* ---- Ribbon tools that stay pressed, and the Design tab’s theme gallery ---- */
+
+.ed-tool.is-pressed {
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+  /* A pressed tool reads as on at a glance, not only as a faint tint (#1082). */
+  box-shadow: inset 0 0 0 1px var(--ed-accent);
+}
+
+/* The theme gallery on the Design tab, as PowerPoint's. */
+.ed-themes {
+  display: flex;
+  gap: 6px;
+  max-width: 640px;
+  overflow-x: auto;
+}
+
+/* Beside Table styles the controller's themes scroll sideways rather than push the ribbon wider. */
+.ed-themes:not(.ed-styles) {
+  max-width: 320px;
+}
+
+.ed-theme {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 88px;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--ed-text-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ed-theme:hover {
+  background: var(--ed-chrome);
+}
+
+.ed-theme[aria-checked="true"] {
+  border-color: var(--ed-accent);
+  color: var(--ed-accent);
+}
+
+.ed-theme .wz-theme-swatch {
+  box-sizing: border-box;
+  width: 68px;
+  padding: 5px;
+}
+
+.ed-theme .wz-theme-panel {
+  gap: 3px 4px;
+  padding: 3px;
+}
+
+.ed-theme > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.ed-tool.is-large.is-primary {
+  color: var(--ed-accent);
+}
+
+.ed .control-pick .control-label {
+  align-self: flex-start;
+  text-align: left;
+}
+
+/* Table settings: the logo, chosen from the table's pictures (#156). */
+.ed-logo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ed-logo-preview {
+  height: 2rem;
+  max-width: 5rem;
+  object-fit: contain;
+  border: 1px solid var(--ed-line, #e3e3e3);
+  border-radius: 4px;
+  background: #fff;
+  padding: 2px;
+}
+
+/* Design › Table styles (docs/editor-ui.md): the style gallery and its four variants. */
+.ed-styles .ed-theme {
+  width: 70px;
+}
+
+.ed-style svg {
+  display: block;
+  width: 58px;
+  height: auto;
+  border-radius: 4px;
+}
+
+.ed-variants {
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  align-content: start;
+  gap: 4px 6px;
+  flex: none;
+}
+
+.ed-variant-row {
+  display: contents;
+  font-size: 11px;
+  color: var(--ed-text-2);
+}
+
+.ed-variant-row select {
+  font-size: 11px;
+  min-width: 6.5em;
+}
+
+/* A narrower window: both galleries scroll sideways rather than push the ribbon off the edge (#66). */
+@media (max-width: 1500px) {
+  .ed-styles .ed-theme {
+    width: 54px;
+    font-size: 11px;
+  }
+
+  .ed-style svg {
+    width: 44px;
+  }
+
+  .ed-themes:not(.ed-styles) {
+    max-width: 182px;
+  }
+}
+
+@media (max-width: 1340px) {
+  .ed-themes:not(.ed-styles) {
+    max-width: 92px;
+  }
+}
+
+.ed-variant-row span {
+  align-self: center;
+}
+
+.ed-variant-row:nth-child(even) span {
+  margin-left: 8px;
+}
+
+/* Colours sits under the four variants, as the third row of the ribbon, rather than beside them. */
+.ed-group-tools:has(> .ed-variants) {
+  flex-direction: column;
+}
+
+.ed-group-tools:has(> .ed-variants) > :not(.ed-variants) {
+  align-self: flex-start;
+}

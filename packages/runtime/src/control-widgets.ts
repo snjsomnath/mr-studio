@@ -2,7 +2,8 @@
  * The controls a layer's manifest asks for, drawn the same on the controller, phones and the
  * editor (#542, from controls.ts): sliders, switches, choices, pickers for sources and media.
  */
-import { formatClock, formatUnit, parseNumber, profileColumns, unavailableReason } from '@mrstudio/sdk';
+import { WEB_MAPS, WEB_MAP_THEMES, formatClock, formatUnit, parseNumber, profileColumns, unavailableReason } from '@mrstudio/sdk';
+import type { WebMapTheme } from '@mrstudio/sdk';
 import type { Control, EventBars, TextControl } from '@mrstudio/sdk';
 import { t } from './i18n.ts';
 import { periodWidget } from './period-control.ts';
@@ -15,6 +16,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: st
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
+  // Names, searches and data words are not prose: macOS would "correct" epc to Etc (#1079).
+  if (node.tagName === 'INPUT') {
+    node.spellcheck = false;
+    node.setAttribute('autocorrect', 'off');
+    node.setAttribute('autocapitalize', 'off');
+  }
   return node;
 }
 
@@ -138,9 +145,12 @@ function sourcePicker(row: HTMLElement, label: HTMLLabelElement, id: string, con
 
 /**
  * A text control that names something the table has (#306): a dataset or file (`media`), a
- * column of another control's dataset (`columnsOf`), or layers of a map service (`serviceLayers`).
- * A list to pick from, with type-ahead, instead of a name to type; and Add media in the editor.
+ * column of another control's dataset (`columnsOf`), layers of a map service (`serviceLayers`), or a
+ * built-in web map (`webMaps`, #1097).
+ * A list to pick from, with type-ahead, instead of a name to type; and Add to the library in the editor.
  */
+const THEME_ORDER = Object.keys(WEB_MAP_THEMES) as WebMapTheme[];
+
 function namePicker(row: HTMLElement, label: HTMLLabelElement, id: string, control: TextControl, send: (value: unknown) => void): (value: unknown, params?: Record<string, unknown>) => void {
   let params: Record<string, unknown> = {};
   const text = (key: string | undefined) => (key && typeof params[key] === 'string' ? (params[key] as string) : '');
@@ -149,7 +159,7 @@ function namePicker(row: HTMLElement, label: HTMLLabelElement, id: string, contr
   const actions: PickerAction[] = [];
   if (kinds.length && canAddMedia()) {
     actions.push({
-      label: 'Add media…',
+      label: 'Add to the library…',
       icon: 'plus',
       run: async () => {
         const item = await requestAddMedia(kinds);
@@ -170,6 +180,16 @@ function namePicker(row: HTMLElement, label: HTMLLabelElement, id: string, contr
       if (!answer.ok) throw new Error(page.error ?? `the service answered ${answer.status}`);
       return (page.layers ?? []).map((l) => ({ value: l.name, label: l.title, detail: l.title === l.name ? undefined : l.name }));
     };
+  } else if (control.webMaps) {
+    const kinds = control.webMaps;
+    empty = 'No built-in maps.';
+    load = async () =>
+      WEB_MAPS.filter((m) => kinds.includes(m.kind)).sort((a, b) => THEME_ORDER.indexOf(a.theme) - THEME_ORDER.indexOf(b.theme)).map((m) => ({
+        value: m.id,
+        label: m.title,
+        detail: m.provider,
+        group: WEB_MAP_THEMES[m.theme].title,
+      }));
   } else if (control.columnsOf) {
     const of = control.columnsOf;
     empty = 'Choose the data first: its columns are listed here.';
@@ -182,7 +202,7 @@ function namePicker(row: HTMLElement, label: HTMLLabelElement, id: string, contr
     };
   } else {
     const kindsLabel = kinds.map((k) => MEDIA_KINDS[k].plural.toLowerCase()).join(' or ');
-    empty = `This table has no ${kindsLabel} yet.${actions.length ? ' Add some with Add media.' : ''}`;
+    empty = `This table has no ${kindsLabel} yet.${actions.length ? ' Add some with Add to the library.' : ''}`;
     load = async () =>
       (await mediaItems())
         .filter((item) => kinds.includes(item.kind))
@@ -450,7 +470,7 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
         sync = sourcePicker(row, label, id, control, send);
         break;
       }
-      if (control.type === 'text' && (control.media?.length || control.columnsOf || control.serviceLayers)) {
+      if (control.type === 'text' && (control.media?.length || control.columnsOf || control.serviceLayers || control.webMaps)) {
         row.classList.add('control-pick');
         sync = namePicker(row, label, id, control, send);
         break;

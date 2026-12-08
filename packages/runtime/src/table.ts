@@ -43,7 +43,7 @@ export class TableView {
   private calibrated: boolean;
   /** What each layer has drawn, so its intensity can be applied to all of it. */
   private drawn = new Map<string, Drawn>();
-  /** Layers whose drawing is clipped to a revealing layer's shape (#287): the items of a Magnifier or a Reveal line. */
+  /** Layers whose drawing is clipped to a revealing layer's shape (#287): the members of a Magnifier's or a Reveal line's reveal. */
   private clippable = new Set<string>();
   /** The shape each clipped layer shows through; absent shows everything. */
   private clips = new Map<string, RevealShape>();
@@ -63,6 +63,14 @@ export class TableView {
   private detailCanvas: HTMLCanvasElement | null = null;
   /** While the opening zoom plays: where the model will be when it lands, and the timer that starts it. */
   private intro: { footprint: [number, number][]; timer: number; resized: boolean } | null = null;
+
+  /**
+   * The plan lane of the table's output stage (#1042): page content in plan pixels, the flat map's
+   * own pixels with the table at rest, carried as a whole by the projector's homography onto the
+   * table top. The strips and the glow in the margins, the opening's border light and notices go
+   * here, never straight on the surface. See `placeOutput` and docs/contracts/output.md.
+   */
+  readonly plan: HTMLElement;
 
   /** `calibrated` applies the site's table calibration, when it has one. */
   constructor(container: HTMLElement, site: SiteInfo, calibrated = false) {
@@ -89,6 +97,10 @@ export class TableView {
       this.reclipElements();
     }).observe(container);
     this.map.on('move', this.reclipElements);
+    this.plan = document.createElement('div');
+    this.plan.className = 'table-plan';
+    this.plan.setAttribute('aria-hidden', 'true');
+    container.append(this.plan);
     this.ready = new Promise((resolve) => {
       void this.map.once('load', () => resolve());
     });
@@ -210,24 +222,6 @@ export class TableView {
           },
           remove,
         };
-      },
-      // Decorations are page elements above the map, so they are not part of the draw order.
-      addElement: (): HTMLElement => {
-        const element = document.createElement('div');
-        element.className = 'table-decoration';
-        element.dataset.layer = instance;
-        this.container.append(element);
-        styleElement(element, this.shown(instance, drawn));
-        drawn.elements.add(element);
-        drawn.clipped.add(element);
-        this.clipElement(instance, element);
-        if (this.model?.calibrated && !this.intro) this.placeOverlay(element);
-        track(() => {
-          drawn.elements.delete(element);
-          drawn.clipped.delete(element);
-          element.remove();
-        });
-        return element;
       },
       addCanvas: (id: string, style?: { opacity?: number; top?: boolean }): CanvasOverlay => {
         const overlay = new MapCanvasOverlay(this.map, this.container, `canvas:${instance}:${id}`, this.site, style);
@@ -398,7 +392,6 @@ export class TableView {
   /** A canvas above every layer, for what the runtime itself draws (the attention cue). */
   topCanvas(id: string): CanvasOverlay {
     const overlay = new MapCanvasOverlay(this.map, this.container, id, this.site);
-    if (this.model?.calibrated) this.placeOverlay(overlay.element);
     return overlay;
   }
 
@@ -426,7 +419,7 @@ export class TableView {
   /**
    * The layers that drew something under a point of the page (#425), topmost first: a mark on a
    * canvas or drawing, a shape, a map feature, or a field. Within `slop` CSS pixels, so a thin
-   * line is easy to hit. Decorations (`addElement`) and the 3D model are not counted.
+   * line is easy to hit. The 3D model is not counted.
    */
   hits(clientX: number, clientY: number, slop = 4): string[] {
     const rect = this.container.getBoundingClientRect();
@@ -470,6 +463,14 @@ export class TableView {
   }
 
   /** Applies a layer's intensity (0 to 2) to everything it has drawn and will draw. */
+  /** The editor's solo (#1029): only these instances show, the rest at `rest` of their strength; null shows everything. */
+  solo(instances: ReadonlySet<string> | null, rest = 0): void {
+    this.soloed = instances ? { instances, rest } : null;
+    for (const [id, drawn] of this.drawn) this.applyGains(id, drawn);
+  }
+
+  private soloed: { instances: ReadonlySet<string>; rest: number } | null = null;
+
   setIntensity(instance: string, intensity: number): void {
     const drawn = this.drawnBy(instance);
     drawn.intensity = intensity;
@@ -485,7 +486,6 @@ export class TableView {
     let part = 0;
     for (const overlay of drawn.overlays) overlay.setGain(this.shown(instance, drawn, part++));
     for (const [id, opacity] of drawn.canvases) this.map.setPaintProperty(id, 'raster-opacity', canvasOpacity(opacity, this.shown(instance, drawn, part++)));
-    for (const element of drawn.elements) styleElement(element, this.shown(instance, drawn, part++));
     this.model?.setIntensity(instance, this.shown(instance, drawn, 0));
   }
 
@@ -493,18 +493,19 @@ export class TableView {
    * A layer's intensity as its part number `part` shows it: lower while the opening fade brings
    * the layer in. Without `part`, the part the layer draws next.
    */
-  private shown(instance: string, drawn: Drawn, part = drawn.overlays.size + drawn.canvases.size + drawn.elements.size): number {
+  private shown(instance: string, drawn: Drawn, part = drawn.overlays.size + drawn.canvases.size): number {
+    const solo = this.soloed && !this.soloed.instances.has(instance) ? this.soloed.rest : 1;
     const fade = this.fading;
-    if (!fade) return drawn.intensity;
+    if (!fade) return drawn.intensity * solo;
     const rank = fade.ranks.get(instance);
-    if (rank === undefined) return drawn.intensity;
+    if (rank === undefined) return drawn.intensity * solo;
     const progress = (performance.now() - fade.start - fade.hold - rank * FADE_LAYER_GAP_MS) / FADE_LAYER_MS;
-    return drawn.intensity * partShare(progress, part);
+    return drawn.intensity * solo * partShare(progress, part);
   }
 
   private drawnBy(instance: string) {
     let drawn = this.drawn.get(instance);
-    if (!drawn) this.drawn.set(instance, (drawn = { overlays: new Set(), pictures: new Map(), surfaces: new Set(), elements: new Set(), canvases: new Map(), intensity: 1, clipped: new Set(), fields: new Set(), flows: new Set(), marks: new Set(), cut: new Set(), reclip: new Set(), compose: new Map() }));
+    if (!drawn) this.drawn.set(instance, (drawn = { overlays: new Set(), pictures: new Map(), surfaces: new Set(), canvases: new Map(), intensity: 1, clipped: new Set(), fields: new Set(), flows: new Set(), marks: new Set(), cut: new Set(), reclip: new Set(), compose: new Map() }));
     return drawn;
   }
 
@@ -548,7 +549,7 @@ export class TableView {
     this.map.redraw();
   }
 
-  /** Clips a page element over the table (a canvas, a decoration) to its layer's shape, as a CSS polygon in the view's pixels. */
+  /** Clips a layer canvas to its layer's shape, as a CSS polygon in the view's pixels. */
   private clipElement(instance: string, element: HTMLElement): void {
     const shape = this.clips.get(instance);
     if (!shape) {
@@ -622,6 +623,8 @@ export class TableView {
       const k = width / rect.width;
       try {
         for (const layer of container.querySelectorAll('canvas')) {
+          // The plan lane (the margins) is not part of the table's picture.
+          if (layer.closest('.table-plan')) continue;
           if (layer.dataset.overlay?.startsWith(`canvas:${instance}:`) || layer.closest(`[data-layer="${instance}"]`)) continue;
           const r = layer.getBoundingClientRect();
           if (r.width < 1 || r.height < 1 || layer.width < 1) continue;
@@ -707,11 +710,11 @@ export class TableView {
       this.model = await ModelView.create(this.container, this.site, this.map);
       this.model.setQuality(this.quality);
       for (const [layer, drawn] of this.drawn) this.model.setIntensity(layer, this.shown(layer, drawn, 0));
-      // 2D canvases and decorations follow the projector's camera, as the draped map does (#650).
-      this.model.onCalibrationChange(() => this.placeOverlays());
-      this.map.on('move', () => this.placeOverlays());
-      new ResizeObserver(() => this.placeOverlays()).observe(this.container);
-      this.placeOverlays();
+      // Layer canvases go inside the draped map and the plan lane follows the projector (#1042).
+      this.model.onCalibrationChange(() => this.placeOutput());
+      this.map.on('move', () => this.placeOutput());
+      new ResizeObserver(() => this.placeOutput()).observe(this.container);
+      this.placeOutput();
     } catch (error) {
       console.warn('model surface is off; the table stays flat:', (error as Error).message);
     }
@@ -719,21 +722,19 @@ export class TableView {
   }
 
   /**
-   * Puts every page element drawn in the map's pixels (layer canvases, decorations, the runtime's
-   * own canvases) where the projector shows that ground (#650). Without a calibration they stay as
-   * they are: then map pixels are the surface's pixels.
+   * The output stage's one placement (#1042). Through a calibration every layer canvas goes inside
+   * the map, so it is draped on the twin with everything else, and the plan lane takes the
+   * projector's homography onto the table top. Without one, plan pixels are the surface's pixels.
    */
-  placeOverlays(): void {
+  placeOutput(): void {
     if (this.intro) return;
     const calibrated = !!this.model?.calibrated;
     for (const [overlay, add] of this.drapeable) overlay.drape(calibrated, add);
-    const transform = this.model?.overlayTransform() ?? '';
-    for (const element of this.container.querySelectorAll<HTMLElement>(':scope > canvas[data-overlay], :scope > .table-decoration')) this.placeOverlay(element, transform);
-  }
-
-  private placeOverlay(element: HTMLElement, transform = this.model?.overlayTransform() ?? ''): void {
-    element.style.transformOrigin = transform ? '0 0' : '';
-    element.style.transform = transform;
+    const transform = this.model?.planTransform() ?? '';
+    this.plan.style.transformOrigin = transform ? '0 0' : '';
+    this.plan.style.transform = transform;
+    const room = this.planRoom();
+    for (const [key, value] of Object.entries(room)) this.plan.style.setProperty(`--room-${key}`, `${value}px`);
   }
 
   /** A layer's `ctx.model`. Without a twin, fields go to the flat map and the rest does nothing. */
@@ -752,17 +753,23 @@ export class TableView {
   }
 
   /**
-   * Where the site's extent (the physical model) is on this surface, as its four corners in CSS
-   * pixels from the top left: through the projector when the model is calibrated, otherwise where
-   * the flat map draws it. The table's ribbons go in the space around it (#78).
+   * Where the site's extent (the physical model) is in plan pixels, as its four corners from the
+   * top left: where the flat map draws it with the table at rest. What goes in the margins (the
+   * ribbons, #78; the glow, #476) is laid out around it in the plan lane, which the output stage
+   * carries onto the table through the projector (#1042).
    */
   footprint(): [number, number][] {
     // During the opening zoom the ribbons stay where the model lands, not where it is on the way.
     if (this.intro) return this.intro.footprint;
-    return this.model?.footprint() ?? this.site.corners.map((corner) => {
+    return this.site.corners.map((corner) => {
       const point = this.map.project(corner);
       return [point.x, point.y];
     });
+  }
+
+  /** The part of the plan the projector reaches, in plan pixels: the room the margins' content is laid out in. */
+  planRoom(): { left: number; top: number; width: number; height: number } {
+    return this.model?.planRoom() ?? { left: 0, top: 0, width: Math.max(1, this.container.clientWidth), height: Math.max(1, this.container.clientHeight) };
   }
 
   /** Runs when the footprint may have moved: the window resized, the view or the calibration changed. */
@@ -823,7 +830,7 @@ export class TableView {
           g.fillRect(0, 0, width, height);
           const mapCanvas = map.getCanvas();
           for (const canvas of container.querySelectorAll('canvas')) {
-            if (canvas.classList.contains('table-glow') || canvas.classList.contains('table-model') || canvas.closest('.table-ribbon')) continue;
+            if (canvas.classList.contains('table-model') || canvas.closest('.table-plan')) continue;
             if (canvas.width < 1) continue;
             const place = layoutBox(canvas, container);
             if (!place || place.width < 1 || place.height < 1) continue;
@@ -870,6 +877,7 @@ export class TableView {
           g.fillRect(0, 0, out.width, out.height);
           // Every canvas in the table, in the order they stack: the map, the model, overlays.
           for (const canvas of container.querySelectorAll('canvas')) {
+            if (canvas.closest('.table-plan')) continue;
             const r = canvas.getBoundingClientRect();
             if (r.width < 1 || r.height < 1 || canvas.width < 1) continue;
             g.globalAlpha = Number(getComputedStyle(canvas).opacity) || 1;
@@ -919,71 +927,32 @@ export class TableView {
    * moment, then slowly and smoothly zooms in to its own view, as the Lindholmen table did. It
    * plays when the table starts and when the controller's Reset puts the table back.
    *
-   * On a flat or lit table the map itself zooms out (four times the ground, so the streets around
-   * the model show) and eases back in. Through a projector calibration the map is draped on the
-   * model and a map zoom would not show, so the model's picture grows into place instead.
+   * The map itself zooms out (four times the ground, so the streets around the model show) and
+   * eases back in. Through a projector calibration the plan is pinned to the table at rest first
+   * (#1042), so the zooming map is still draped on the model through the projector: the zoom
+   * happens inside the plan, never to the warped picture.
    */
   playIntro(): void {
     this.endIntro();
     this.openCurtain(CURTAIN_LIFT_MS);
     const footprint = this.footprint();
     const target = this.view();
-    const projected = this.model?.calibrated ? this.model.canvas : null;
     const intro = { footprint, timer: 0, resized: false };
     this.intro = intro;
-    // Decorations (the sun's path, for one) are page elements laid over the table at its own
-    // view, so during the zoom they are scaled with it.
-    const decorations = () => [...this.container.querySelectorAll<HTMLElement>(':scope > .table-decoration')];
-    const follow = () => {
-      const scale = 2 ** (this.map.getZoom() - target.zoom);
-      for (const element of decorations()) element.style.transform = scale === 1 ? (this.model?.overlayTransform() ?? '') : `scale(${scale})`;
-      for (const element of decorations()) element.style.transformOrigin = scale === 1 ? '0 0' : '';
-    };
+    const model = this.model?.calibrated ? this.model : null;
+    model?.pinPlan(true);
     const land = () => {
       if (this.intro !== intro) return;
       this.intro = null;
-      this.map.off('move', follow);
-      for (const element of decorations()) element.style.transform = '';
-      this.placeOverlays();
+      model?.pinPlan(false);
+      this.placeOutput();
       if (intro.resized) this.map.jumpTo(this.view());
       // The ribbons find their place again now the zoom has landed.
       for (const listener of this.viewListeners) listener();
     };
-    if (projected) {
-      const xs = footprint.map(([x]) => x);
-      const ys = footprint.map(([, y]) => y);
-      const origin = `${(Math.min(...xs) + Math.max(...xs)) / 2}px ${(Math.min(...ys) + Math.max(...ys)) / 2}px`;
-      // Decorations keep the projector transform they carry (#650) and grow around the same point.
-      const [ox, oy] = origin.split(' ');
-      const placed = this.model?.overlayTransform() ?? '';
-      const decorationAnimations = decorations().map((element) =>
-        element.animate([{ transform: `translate(${ox}, ${oy}) scale(${2 ** -INTRO_ZOOM_OUT}) translate(-${ox}, -${oy}) ${placed}` }, { transform: `translate(0, 0) scale(1) translate(0, 0) ${placed}` }], {
-          duration: INTRO_MS,
-          delay: INTRO_HOLD_MS,
-          easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
-          fill: 'backwards',
-        }),
-      );
-      const animations = [projected].map((element) => {
-        element.style.transformOrigin = origin;
-        return element.animate([{ transform: `scale(${2 ** -INTRO_ZOOM_OUT})` }, { transform: 'scale(1)' }], {
-          duration: INTRO_MS,
-          delay: INTRO_HOLD_MS,
-          easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
-          fill: 'backwards',
-        });
-      });
-      animations[0]!.onfinish = land;
-      animations[0]!.oncancel = land;
-      animations.push(...decorationAnimations);
-      this.cancelIntro = () => animations.forEach((animation) => animation.cancel());
-      return;
-    }
-    this.map.on('move', follow);
     this.map.jumpTo({ ...target, zoom: target.zoom - INTRO_ZOOM_OUT });
     intro.timer = window.setTimeout(() => {
       if (this.intro !== intro) return;
-      follow();
       this.map.easeTo({ ...target, duration: INTRO_MS, easing: easeInOutCubic, essential: true });
       void this.map.once('moveend', land);
     }, INTRO_HOLD_MS);
@@ -1104,23 +1073,22 @@ export class TableView {
     // Over every layer of the map: added last, with no layer to go before.
     map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 1, 'raster-fade-duration': 0 } });
     // The border's light reaches past the model's edge, where nothing is draped, so it is drawn
-    // on the page around the model's calibrated footprint, as the ambient glow is.
+    // in the plan lane around the model, as the ambient glow is (#1042).
     const border = document.createElement('canvas');
     border.className = 'table-opening-border';
-    border.setAttribute('aria-hidden', 'true');
-    border.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4';
-    this.container.append(border);
+    border.style.cssText = 'position:absolute;pointer-events:none;z-index:4';
+    this.plan.append(border);
     const borderContext = border.getContext('2d')!;
     return {
       draw: (opening, t) => {
         drawOpening(context, size, opening, project, t, mm, false);
-        const footprint = this.model?.footprint();
-        const width = this.container.clientWidth;
-        const height = this.container.clientHeight;
+        const room = this.planRoom();
+        const footprint = this.footprint().map(([x, y]) => [x - room.left, y - room.top] as [number, number]);
+        const { width, height } = room;
+        Object.assign(border.style, { left: `${room.left}px`, top: `${room.top}px`, width: `${width}px`, height: `${height}px` });
         const ratio = window.devicePixelRatio || 1;
         if (border.width !== Math.round(width * ratio) || border.height !== Math.round(height * ratio)) [border.width, border.height] = [Math.round(width * ratio), Math.round(height * ratio)];
         borderContext.setTransform(ratio, 0, 0, ratio, 0, 0);
-        if (!footprint) return borderContext.clearRect(0, 0, width, height);
         const [tl, tr] = footprint as [[number, number], [number, number]];
         const borderMm = tableMmPx({ pixelsPerMetre: Math.hypot(tr[0] - tl[0], tr[1] - tl[1]) / width_m }, site, 1);
         drawOpeningBorder(borderContext, { width, height }, footprint, t, borderMm);
@@ -1158,10 +1126,22 @@ export class TableView {
     return this.curtain?.style.opacity === '1';
   }
 
+  /**
+   * Keeps the projected table dark for good (#1042): a calibration is saved for this projector
+   * but the model view that carries the picture through it could not start (no WebGL). The flat
+   * map would land unwarped beside the model, which the table never does.
+   */
+  withhold(): void {
+    this.withheld = true;
+    void this.closeCurtain();
+  }
+
+  private withheld = false;
+
   /** Lifts the curtain over `ms`, or at once. */
   openCurtain(ms = 0): void {
     const curtain = this.curtain;
-    if (!curtain || curtain.style.opacity !== '1') return;
+    if (this.withheld || !curtain || curtain.style.opacity !== '1') return;
     const from = Number(getComputedStyle(curtain).opacity) || 0;
     curtain.getAnimations().forEach((a) => a.cancel());
     curtain.style.opacity = '0';
@@ -1234,10 +1214,9 @@ interface Drawn {
   /** Pixels a click on the map can land on (#425): drawings in table metres, canvases in CSS pixels. */
   pictures: Map<HTMLCanvasElement, number>;
   surfaces: Set<HTMLCanvasElement>;
-  elements: Set<HTMLElement>;
   canvases: Map<string, number>;
   intensity: number;
-  /** Page elements a reveal clips: decorations and canvases. */
+  /** Layer canvases a reveal clips. */
   clipped: Set<HTMLElement>;
   fields: Set<MapFieldOverlay>;
   flows: Set<MapFlowOverlay>;
@@ -1269,12 +1248,6 @@ function inked(canvas: HTMLCanvasElement, x: number, y: number, radius: number):
     // A canvas holding a picture from elsewhere cannot be read; it does not count.
   }
   return false;
-}
-
-/** Below 1 a decoration fades; above 1 it brightens. The filter is on the layer's own element, never the root. */
-function styleElement(element: HTMLElement, intensity: number): void {
-  element.style.opacity = String(Math.min(1, intensity));
-  element.style.filter = intensity > 1 ? `brightness(${intensity})` : '';
 }
 
 /** A canvas fades below intensity 1. It is already drawn at full strength, so above 1 it stays as it is. */

@@ -6,7 +6,7 @@
   "icon": "route",
   "category": "analysis",
   "stage": "custom",
-  "requires": { "data": ["roads"] },
+  "needs": { "streets": [] },
   "tools": [{ "id": "route", "type": "line", "label": "Route", "cue": false }],
   "actions": [{ "id": "travel", "label": "Send a traveller" }],
   "controls": [

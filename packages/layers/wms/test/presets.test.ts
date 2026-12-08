@@ -8,10 +8,12 @@ import { request } from '../src/request.ts';
 const manifest = JSON.parse(readFileSync(new URL('../layer.json', import.meta.url), 'utf8'));
 const map = manifest.controls.find((c: { id: string }) => c.id === 'map');
 
-test('every built-in map is offered, and every choice but custom is a built-in map', () => {
-  const offered = map.options.map((o: { value: string }) => o.value).filter((v: string) => v !== 'custom');
-  assert.deepEqual(offered.sort(), Object.keys(PRESETS).sort());
-  assert.equal(map.default, 'custom');
+test('the map is picked from the web maps catalogue, and empty means a service of your own', () => {
+  assert.equal(map.type, 'text');
+  assert.deepEqual(map.webMaps, ['wms']);
+  assert.equal(map.default, '');
+  assert.ok(Object.keys(PRESETS).length >= 14);
+  for (const own of ['', 'custom']) assert.equal(resolve({ map: own, url: 'https://a.org/wms', layers: 'x', styles: '', source: '' }).url, 'https://a.org/wms');
 });
 
 test('built-in maps are open https services with their credit', () => {

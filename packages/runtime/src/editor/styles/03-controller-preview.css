@@ -1,11 +1,4 @@
-/* ---- A layer's button on the controller ---- */
 
-.ed-row-side {
-  margin-left: auto;
-  padding-right: 4px;
-  font-size: 12px;
-  color: var(--ed-text-2);
-}
 
 .ed-field {
   display: grid;
@@ -73,7 +66,6 @@
   background-image: radial-gradient(#d5d9e0 1px, transparent 1px);
   background-size: 16px 16px;
 }
-
 
 .ed-preview iframe {
   position: absolute;

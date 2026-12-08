@@ -1,0 +1,73 @@
+{
+  "about": "Old words of the authoring model port (docs/authoring-model.md). Counts may only go down; all must be 0 before authoring-model merges. A word that is also plain English is counted by its old-model forms (`forms`, regular expressions, any case). Run: node scripts/check-retired.mjs",
+  "counts": {
+    "items": 0,
+    "steps": 0,
+    "custom:": 0,
+    "mapdata": 0,
+    "shown_by": 0,
+    "stack": 0,
+    "Add inside": 0,
+    "custom layer": 0
+  },
+  "allow": {
+    "items": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "steps": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "custom:": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "stack": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "custom layer": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)"
+    },
+    "mapdata": {
+      "crates/mrs-site/src/convert.rs": "reads format 3 to convert it (mrstudio convert)",
+      "crates/mrs-site/tests/convert_round_trip.rs": "tests that mrstudio convert reads format 3's map data layer"
+    }
+  },
+  "forms": {
+    "items": [
+      "\\bLayerItem\\b",
+      "\\bctx\\.items\\b",
+      "\\bitemsOf\\b",
+      "\\bitemReveals?\\b",
+      "site:items",
+      "\"items\"\\s*:\\s*\\[\\s*\\{\\s*\"use\"",
+      "\\bStore\\.items\\b",
+      "\\bstore\\.items\\(",
+      "\\brevealing layer's items?\\b",
+      "\\bitems of (a|the) (revealing layer|Magnifier|Reveal line)",
+      "\\blayer of items\\b",
+      "\\blayer's (own )?items\\b",
+      "\\breveals its items\\b",
+      "\\bits items (show|through)",
+      "\\bitem instance\\b",
+      "\\bitems included\\b",
+      "\\binstances that belong to\\b"
+    ],
+    "steps": [
+      "\\bsteps\\.sequence\\b",
+      "\"steps\"\\s*:\\s*\\{",
+      "\\bStepMode\\b",
+      "\\bSequenceStep\\b",
+      "\\bsequence steps?\\b",
+      "\\bsteps? of a sequence\\b",
+      "\"sequence\"\\s*:\\s*true"
+    ],
+    "stack": [
+      "\\bsurface stack\\b",
+      "\\bstack [12]\\b",
+      "\\bstack\\?: Option<u8>",
+      "\"stack\"\\s*:\\s*[12]",
+      "\\bstack: [12]\\b",
+      "\\breveal-stacks\\b",
+      "\\bstack underneath\\b"
+    ]
+  }
+}

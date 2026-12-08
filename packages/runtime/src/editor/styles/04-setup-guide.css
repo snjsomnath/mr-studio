@@ -242,6 +242,12 @@
   display: none;
 }
 
+/* A long problem never squeezes the buttons beside it ("Create the table" cut to "the", #1074). */
+.wz-foot > .ed-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .wz-field input[aria-invalid] {
   border-color: #c4321f;
   box-shadow: 0 0 0 3px rgba(196, 50, 31, 0.15);
@@ -296,6 +302,11 @@
 
 .wz-chip:hover {
   border-color: var(--ed-accent, #3557d4);
+}
+
+/* A ring only for the keyboard: a clicked chip must not look picked once another scale is typed (#1079). */
+.wz-chip:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .wz-chip.is-pressed {
@@ -537,6 +548,27 @@
   font-weight: 600;
 }
 
+/* Every caption is one line of the same height, so the map, the controller and the phone sit
+   level beside each other: a caption that wrapped pushed its picture down. */
+.ed-surface-caption {
+  min-height: 34px;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.ed-surface-caption > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-surface-caption > strong,
+.ed-surface-shrink {
+  flex: none;
+  white-space: nowrap;
+}
+
 .ed-surface .ed-canvas,
 .ed-surface .ed-preview {
   background: none;
@@ -692,4 +724,181 @@ body[data-role='edit'] .ed-surface .table-frame {
   align-items: center;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* ---- Table first, then the place (change 1 of the editor redesign) ---- */
+
+.wz-section {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wz-section:first-of-type {
+  margin-top: 4px;
+}
+
+.wz-tables {
+  margin: 0 0 10px;
+}
+
+.wz-table-chip {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+.wz-more {
+  margin: 4px 0 10px;
+}
+
+.wz-more > summary {
+  margin-bottom: 10px;
+  color: var(--ed-text-2);
+  cursor: pointer;
+}
+
+.wz-search-row {
+  display: flex;
+  gap: 6px;
+}
+
+.wz-search-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.wz-found-status {
+  margin: 6px 0 0;
+}
+
+.wz-found {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ed-line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.wz-found-place {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--ed-line);
+  background: none;
+  color: var(--ed-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wz-found li:last-child .wz-found-place {
+  border-bottom: 0;
+}
+
+.wz-found-place:hover,
+.wz-found-place:focus-visible {
+  background: var(--ed-accent-soft, #e8edfc);
+}
+
+/* ---- One drop for the Data step ---- */
+
+.wz-drop {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1.5px dashed #b9c3d6;
+  border-radius: 8px;
+  background: #fafbfd;
+}
+
+.wz-drop.is-over {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent-soft, #e8edfc);
+}
+
+.wz-drop-head {
+  display: flex;
+  gap: 12px;
+}
+
+.wz-drop-head > div {
+  flex: 1;
+}
+
+.wz-drop-head p {
+  margin: 2px 0 0;
+  color: var(--ed-text-2);
+  font-size: 13px;
+}
+
+.wz-drop-head .ed-button {
+  flex: none;
+  align-self: start;
+}
+
+.wz-drop-done {
+  margin: 10px 0 0;
+}
+
+.wz-drop-done p {
+  margin: 0 0 6px;
+}
+
+.wz-sort {
+  width: 100%;
+  margin: 10px 0 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.wz-sort td {
+  padding: 5px 6px;
+  border-top: 1px solid var(--ed-line);
+  vertical-align: middle;
+}
+
+.wz-sort-file {
+  max-width: 11em;
+  overflow: hidden;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wz-sort-kind {
+  width: 13em;
+}
+
+.wz-sort-words {
+  color: var(--ed-text-2);
+}
+
+.wz-sort tr.is-done .wz-sort-words {
+  color: #1d7a46;
+}
+
+.wz-sort tr.is-failed .wz-sort-words {
+  color: #a1261b;
+}
+
+.wz-drop .wz-report-actions {
+  margin-top: 10px;
+}
+
+.wz-other[hidden],
+.wz-ground[hidden],
+.wz-scale-row[hidden] {
+  display: none;
+}
+
+/* Files from the desktop over Add data, the Library, a setup row or the editor (#1074, #1079). */
+.im-dialog.is-add-data.is-over,
+.lib.is-over,
+.wz-place.is-over,
+.ed.is-over {
+  outline: 2px dashed var(--ed-accent, #2f6fed);
+  outline-offset: -4px;
 }

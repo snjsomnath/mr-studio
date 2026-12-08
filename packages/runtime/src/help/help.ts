@@ -74,8 +74,26 @@ function render(markdown: string, help: Help): HTMLElement {
   const root = el('div', 'hp-body');
   let list: HTMLElement | null = null;
   let para: HTMLElement | null = null;
+  let table: HTMLTableSectionElement | null = null;
   for (const raw of markdown.split('\n')) {
     const line = raw.trim();
+    // A table: | a | b | rows, the first its head, the |---| line under it skipped.
+    if (/^\|.*\|$/.test(line)) {
+      list = para = null;
+      const cells = line.slice(1, -1).split('|').map((c) => c.trim());
+      if (cells.every((c) => /^:?-{3,}:?$/.test(c))) continue;
+      if (!table) {
+        const box = root.appendChild(el('div', 'hp-table')).appendChild(el('table'));
+        const head = box.appendChild(el('thead')).appendChild(el('tr'));
+        for (const c of cells) inline(head.appendChild(el('th')), c, help);
+        table = box.appendChild(el('tbody'));
+        continue;
+      }
+      const row = table.appendChild(el('tr'));
+      for (const c of cells) inline(row.appendChild(el('td')), c, help);
+      continue;
+    }
+    table = null;
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     const item = /^(?:[-*]|(\d+)[.)])\s+(.*)$/.exec(line);
     const image = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(line);

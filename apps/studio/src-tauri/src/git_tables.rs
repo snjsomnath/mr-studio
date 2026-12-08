@@ -412,13 +412,16 @@ fn changed_here(table: &Path) -> Vec<String> {
         git(Some(table), &["status", "--porcelain=v1", "-z", "--untracked-files=all"], Duration::from_secs(10)).unwrap_or_default();
     let mut entries = listed.split('\0');
     let mut files = Vec::new();
+    // Data marked to stay on this computer is never published.
+    let site = mrs_site::Site::load(table).ok();
+    let stays = |path: &str| site.as_ref().is_some_and(|s| mrs_site::stays_here(s, path));
     while let Some(entry) = entries.next() {
         let Some((code, path)) = entry.get(..3).zip(entry.get(3..)) else { continue };
         // A move lists where it came from next.
         if code.starts_with('R') || code.starts_with('C') {
             entries.next();
         }
-        if !path.is_empty() && !this_computers(path) {
+        if !path.is_empty() && !this_computers(path) && !stays(path) {
             files.push(path.to_string());
         }
     }

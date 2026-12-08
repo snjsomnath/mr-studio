@@ -1,4 +1,4 @@
-// The table's palette (#93, docs/visualisation.md §6). Layers and custom layers refer to
+// The table's palette and style (#93, docs/visualisation.md §6). Layers refer to
 // named slots (`@accent`, `@warm`, `@cat3`) and named ramps instead of raw colours, so a
 // table with several layers reads as one piece and changing the palette recolours them all.
 // The sets are tuned for a dark, projected table: every slot is light enough to project
@@ -41,7 +41,36 @@ export interface PaletteSet {
   slots: Record<PaletteSlot, string>;
   /** Sequential ramps rise in lightness (C2); `diverging` has a lit middle (C6). */
   ramps: Record<string, Ramp>;
+  /** The style's own variants, where they differ from STYLE_DEFAULTS. */
+  variants?: Partial<StyleVariants>;
 }
+
+/**
+ * The table style's variants (Design › Table styles): how every look that follows the style is
+ * drawn. Each is a factor on what a look sets, so a look keeps its own proportions. A look changed
+ * by hand (`own_style`) is drawn exactly as set, and colours that carry meaning (energy classes,
+ * signal in dBm, soil depth) never follow the style: they are ramps and schemes, not slots.
+ */
+export interface StyleVariants {
+  /** Line widths, point sizes and outlines, 0.5 to 2. */
+  lines: number;
+  /** Glows, 0 (none) to 2. */
+  glow: number;
+  /** How far the map at rest dims while a layer is open, 0 (not at all) to 0.8. */
+  backdrop: number;
+  /** How fast things move: pulses, flows, particles, crowds, rays and draw-in, 0.5 to 2. */
+  pace: number;
+}
+export const STYLE_DEFAULTS: StyleVariants = { lines: 1, glow: 1, backdrop: 0, pace: 1 };
+/** The limits of each variant. */
+export const STYLE_LIMITS: Record<keyof StyleVariants, [number, number]> = { lines: [0.5, 2], glow: [0, 2], backdrop: [0, 0.8], pace: [0.5, 2] };
+/** The steps the editor offers for each variant, in words. */
+export const STYLE_STEPS: Record<keyof StyleVariants, readonly (readonly [number, string])[]> = {
+  lines: [[0.75, 'Fine'], [1, 'Regular'], [1.4, 'Bold']],
+  glow: [[0, 'None'], [0.6, 'Soft'], [1, 'Normal'], [1.5, 'Strong']],
+  backdrop: [[0, 'Stays bright'], [0.35, 'Dims'], [0.65, 'Dims a lot']],
+  pace: [[0.7, 'Calm'], [1, 'Normal'], [1.4, 'Lively']],
+};
 
 const RAMPS = {
   sun: ['#2a1458', '#7a2a7a', '#c8466a', '#f0803c', '#fcc860', '#fff6c8'],
@@ -50,7 +79,15 @@ const RAMPS = {
   // Grey with no hue (#1019): a second scale beside a coloured one (rock under soil) that can never be read as part of it.
   stone: ['#1f1f21', '#3d3d40', '#5e5f62', '#86878a', '#b4b5b7', '#e6e6e7'],
   diverging: ['#3b6fe0', '#7fb2f0', '#e8e4dc', '#f6a85c', '#e2463c'],
+  // Scales that carry meaning (look-presets.ts): the same on every table, whatever its style.
+  // Signal strength, weak to strong (dBm, coverage): dark violet to a lit yellow-green.
+  signal: ['#2a1a5e', '#3a3fa0', '#2a7fb8', '#25b39a', '#8fdc5a', '#f4fa9c'],
+  // Ground and soil depth, shallow to deep reads dark to light so the deep places stand out.
+  earth: ['#3a2416', '#6b4226', '#9c6b3c', '#c99b62', '#e8cd96', '#fbf1d8'],
 } satisfies Record<string, Ramp>;
+
+/** Ramps that stand for a measured quantity: a look using one keeps it when the table style changes. */
+export const MEANING_RAMPS: readonly string[] = ['signal', 'earth', 'diverging'];
 
 /** The built-in sets. `night` is the default. */
 export const PALETTE_SETS: readonly PaletteSet[] = [
@@ -84,18 +121,46 @@ export const PALETTE_SETS: readonly PaletteSet[] = [
     },
     ramps: RAMPS,
   },
+  {
+    id: 'quiet',
+    name: 'Quiet',
+    description: 'Soft colours, fine lines, little glow and a calm pace. The map dims under what is open.',
+    slots: {
+      accent: '#9cc9c2', focus: '#f1f5f9', warm: '#e8c48a', cool: '#9db7e0', green: '#8fcfa8', warning: '#ec8a8a', neutral: '#a3acb9',
+      cat1: '#9cc9c2', cat2: '#e8c48a', cat3: '#d9a3c4', cat4: '#9db7e0', cat5: '#bcd89a', cat6: '#c2a8e0', cat7: '#e3a88a', cat8: '#dfe3ea',
+    },
+    ramps: RAMPS,
+    variants: { lines: 0.75, glow: 0.6, backdrop: 0.35, pace: 0.7 },
+  },
+  {
+    id: 'bold',
+    name: 'Bold',
+    description: 'Strong colours, heavy lines and a lively pace: a big room, a bright projector, a crowd.',
+    slots: {
+      accent: '#22e3d3', focus: '#ffffff', warm: '#ffc021', cool: '#4aa8ff', green: '#2bf08f', warning: '#ff2d55', neutral: '#b4c0d0',
+      cat1: '#22e3d3', cat2: '#ffc021', cat3: '#ff5cc8', cat4: '#4aa8ff', cat5: '#b6ff3a', cat6: '#c77dff', cat7: '#ff8a1f', cat8: '#f1f5f9',
+    },
+    ramps: RAMPS,
+    variants: { lines: 1.4, glow: 1.5, backdrop: 0, pace: 1.4 },
+  },
 ];
 
-/** The palette as site.json has it: a set and the slots this table changes. */
+/** The table style as site.json has it (`palette`): a set, the slots this table changes and its variants. */
 export interface SitePalette {
   set?: string;
   slots?: Record<string, string>;
+  lines?: number;
+  glow?: number;
+  backdrop?: number;
+  pace?: number;
 }
 
 export interface ResolvedPalette {
   set: PaletteSet;
   slots: Record<PaletteSlot, string>;
   ramps: Record<string, Ramp>;
+  /** The variants every look that follows the style is drawn with. */
+  style: StyleVariants;
 }
 
 /** The site's palette with its overrides applied over its set (or `night`). */
@@ -105,7 +170,14 @@ export function resolvePalette(palette?: SitePalette | null): ResolvedPalette {
   for (const [slot, value] of Object.entries(palette?.slots ?? {})) {
     if ((PALETTE_SLOTS as readonly string[]).includes(slot) && /^#[0-9a-f]{6}$/i.test(value)) slots[slot as PaletteSlot] = value;
   }
-  return { set, slots, ramps: set.ramps };
+  const style = { ...STYLE_DEFAULTS, ...(set.variants ?? {}) };
+  for (const key of Object.keys(STYLE_LIMITS) as (keyof StyleVariants)[]) {
+    const value = palette?.[key];
+    if (typeof value === 'number' && Number.isFinite(value)) style[key] = value;
+    const [lo, hi] = STYLE_LIMITS[key];
+    style[key] = Math.min(hi, Math.max(lo, style[key]));
+  }
+  return { set, slots, ramps: set.ramps, style };
 }
 
 let lastKey: string | null = null;
@@ -123,6 +195,25 @@ export function tablePalette(site: { palette?: SitePalette | null }): ResolvedPa
     lastPalette = resolvePalette(site.palette);
   }
   return lastPalette;
+}
+
+/**
+ * The style a built-in layer's own colours follow (#1086: Street glow and the rest of map life kept
+ * their colours whatever the table style). Null while the table keeps the default style as it
+ * comes, so a table that never chose one keeps each layer's classic colours; once a style is
+ * chosen, or a colour of it changed, map life wears it. Variants (lines, glow, pace) are factors
+ * of 1 by default, so a layer can always multiply by `tablePalette(site).style`.
+ */
+export function styleColours(site: { palette?: SitePalette | null }): ResolvedPalette | null {
+  const p = site.palette;
+  const chosen = Boolean(p && ((p.set && p.set !== PALETTE_SETS[0]!.id) || Object.keys(p.slots ?? {}).length));
+  return chosen ? tablePalette(site) : null;
+}
+
+/** `#rrggbb` as the `r g b` a canvas's `rgb()` takes. */
+export function rgbWords(hex: string): string {
+  const n = Number.parseInt(hex.slice(1, 7), 16);
+  return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
 }
 
 /** The categorical slots, in order. */

@@ -21,11 +21,11 @@ fn the_checked_in_site_schema_is_current() {
 
 #[test]
 fn the_schema_limits_are_the_codes_limits() {
-    // The MCP server reads these limits from the schema; the app checks them in LayerButton::problem.
+    // The MCP server reads these limits from the schema; the app checks them in Card::problem.
     let schema = mrs_site::site_schema();
-    let button = &schema["$defs"]["LayerButton"]["properties"];
-    assert_eq!(button["name"]["maxLength"], mrs_site::LayerButton::MAX_NAME);
-    assert_eq!(button["group"]["maxLength"], mrs_site::LayerButton::MAX_NAME);
-    assert_eq!(button["credit"]["maxLength"], mrs_site::LayerButton::MAX_CREDIT);
-    assert_eq!(button["description"]["maxLength"], mrs_site::LayerButton::MAX_DESCRIPTION);
+    let card = &schema["$defs"]["Card"]["properties"];
+    assert_eq!(card["name"]["maxLength"], mrs_site::model::Card::MAX_NAME);
+    assert_eq!(card["credit"]["maxLength"], mrs_site::model::Card::MAX_CREDIT);
+    let label = &schema["$defs"]["Label"]["properties"];
+    assert_eq!(label["name"]["maxLength"], mrs_site::LayerButton::MAX_NAME);
 }

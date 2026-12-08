@@ -9,17 +9,19 @@ import { RIBBON, commandOf } from '../src/editor/layout.ts';
 import { SETTINGS } from '../src/editor/settings-list.ts';
 
 const EDITOR = new URL('../src/editor/', import.meta.url);
-const sources = readdirSync(EDITOR)
+// The editor's files, those in its folders (tree/, library/, group/) too.
+const sources = (readdirSync(EDITOR, { recursive: true }) as string[])
   .filter((f) => f.endsWith('.ts') && f !== 'settings-list.ts')
   .map((f) => ({ file: f, text: readFileSync(new URL(f, EDITOR), 'utf8') }));
 
 /** Every `setting('id', 'home', …)` call in the editor's code. */
 const placements = sources.flatMap(({ file, text }) => [...text.matchAll(/\bsetting\(\s*'([^']+)'\s*,\s*'([^']+)'/g)].map((m) => ({ file, id: m[1]!, home: m[2]! })));
 
-test('the ribbon has the agreed PowerPoint tabs, in order (#382)', () => {
+test('the ribbon has the agreed PowerPoint tabs, in the order a table is made (#382, #1084)', () => {
+  // Data before Insert: most layers need data in first (Sanjay, 2026-12-08).
   assert.deepEqual(
     RIBBON.map((t) => t.label),
-    ['Home', 'Insert', 'Design', 'Present', 'View', 'Help'],
+    ['Home', 'Data', 'Insert', 'Design', 'Present', 'View', 'Help'],
   );
 });
 
@@ -63,5 +65,13 @@ test('every declared setting has a place where it is edited', () => {
 
 test('the old setup tabs and the Table settings panel are gone (#382)', () => {
   const editor = sources.find((s) => s.file === 'editor.ts')!.text;
-  assert.doesNotMatch(editor, /renderSetupRibbon|kind: 'table'|tableSettings\(/);
+  assert.doesNotMatch(editor, /renderSetupRibbon|tableSettings\(/);
+});
+
+test('the table is a row with its own tabs, not a dialog (editor redesign, change 6)', () => {
+  // Its settings live in the table's Format pane; the Design commands only pick that row.
+  assert.ok(!Object.keys(COMMANDS).includes('dialog.place'), 'no Table size and place… dialog');
+  for (const tab of ['place', 'room', 'opening', 'sound']) assert.ok(`table.${tab}` in COMMANDS, `a command picks the table at its ${tab} tab`);
+  for (const [id, info] of Object.entries(SETTINGS)) if (id.startsWith('table.') && !['table.palette', 'table.style', 'table.sounds'].includes(id)) assert.equal(info.home, 'format:table', id);
+  assert.ok(!sources.some(({ text }) => /'dialog:place'|openDialog\([^)]*'place'\)/.test(text)), 'nothing opens the old dialog');
 });

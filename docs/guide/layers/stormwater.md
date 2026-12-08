@@ -22,7 +22,7 @@ Where a cloudburst floods, how green ground and trees soak up rain, and where wa
 
 Rain soaks into the ground at different speeds. Asphalt and concrete shed almost all of it, grass over sand soaks up a cloudburst, clay barely keeps up with a shower, a rain garden holds water in its dip and lets it soak away, and a drain takes it into the pipes. Stormwater reads this from the table's own data:
 
-- **Roads and paths** (the `roads`, `streets` and `walkways` datasets): streets are asphalt, footways asphalt or paving, paths gravel, each laid at its width. Every table that has OpenStreetMap roads gets this without doing anything.
+- **Roads and paths** (the `streets` and `walkways` known data): streets are asphalt, footways asphalt or paving, paths gravel, each laid at its width. Every table that has OpenStreetMap roads gets this without doing anything.
 - **Land cover**: plazas, car parks, yards, lawns and woods. Lines cannot show these, and they matter most. For Swedish tables, take Naturvårdsverket's **Nationella marktäckedata** (NMD, open data): download the base layer (basskikt) GeoTIFF for the table's area from Naturvårdsverket's geodata download page, put it in the table's `data` folder and list it under `scene.surfaces` with `"classes": "nmd"`. OpenStreetMap land use (parks, grass, parking) works too, as `osm`.
 - **Soil**: SGU's soil map, **Jordarter 1:25 000–1:100 000**, layer `grundlager` (the GeoPackage `jordarter25k_100k.gpkg` from SGU or SLU GET). Bring it in with **Add data** (pick the `grundlager` layer) and list it with `"classes": "soil"`. Its soil names are read as they are.
 - **Rain gardens and drains** (#625): any points or areas whose `kind` says *rain garden* or *drain*, such as a field walk's spots saved as data, listed with `"classes": "kind"`. The city's or property owner's gully map works the same way.
@@ -30,7 +30,7 @@ Rain soaks into the ground at different speeds. Asphalt and concrete shed almost
 ```json
 "scene": {
   "surfaces": [
-    { "data": "roads" },
+    { "data": "streets" },
     { "path": "data/nmd.tif", "classes": "nmd" },
     { "data": "soil", "classes": "soil" },
     { "data": "drains", "classes": "kind" }

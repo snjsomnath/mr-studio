@@ -210,11 +210,17 @@ How common profiles turn into a design, with the 2.0 layer that shows it.
   Exception: a category that already has colours everyone knows keeps them (#207). Energy classes are green A
   to red G, in that order, whatever the palette; a layer can turn that off ("The table palette") or pick a
   colour per value, and picked colours win. Schemes live in `@mrstudio/sdk` `schemes.ts`.
+- **C8b** **One table style** (Design › Table styles). The palette is the colour half of a style; the other half
+  is its variants: line weight, glow, backdrop (how far Base dims under an open layer) and pace. Every look
+  follows the style until it is changed by hand, so a table restyles in one click and reads as one piece. Scales
+  that carry meaning (energy classes, signal strength on `signal`, soil depth on `earth`, a change around zero on
+  `diverging`) never follow it: a research table stays honest. Looks are written per kind of data
+  (`look-presets.ts`), so a soil-depth raster arrives as Soil depth and an antenna file as Antennas.
 - **C9** **Colour by data on import** (#94): categorical (a slot per value, "others" grouped) or numeric
   (sequential or diverging; equal, quantile, natural breaks or custom classes). It becomes the dataset's
   default style and legend. Built: Add data's "Show it on the table" step colours an own dataset by a
   column with a live preview, legend and histogram (natural breaks by default, `naturalBreaks` in
-  recipe.ts), and makes it a custom layer. Custom stops and diverging ramps on import are still to come.
+  recipe.ts), and makes it a layer drawn by blocks. Custom stops and diverging ramps on import are still to come.
 
 ## 7. Motion
 
@@ -278,14 +284,14 @@ Where each idea above lives in the core today, and what is missing. Gaps marked 
 | Idea | In the code now | Gap |
 |---|---|---|
 | **Form** (§3.1) | Readers `geojsonPoints/Lines/Polygons`, `siteRaster`, `readSiteData`; draw blocks per form (`drawSpots`, `drawPaths`, `drawAreas`, fields); tools are `point`, `line`, `polygon` | Site `data` entries are bare paths, so nothing knows a dataset's form until a layer reads it. Format 3 data objects with a `kind` (#70, #71) fix this and let the editor offer verbs by form (L1). |
-| **Placement** (§3.3) | `ctx.map` fields under outlines, canvases and drawings above; `ctx.model.addField` with `on: ground/roof/wall`; `setMaterial`, `focus`, `pick` on buildings | Ribbons are not built (#78). `ctx.map.addElement` is drawn flat and does not follow the model (model.md rule 5), so anything placed on a surface must use `ctx.model` or a field. |
+| **Placement** (§3.3) | `ctx.map` fields under outlines, canvases and drawings above; `ctx.model.addField` with `on: ground/roof/wall`; `setMaterial`, `focus`, `pick` on buildings | Ribbons are not built (#78). Everything a layer draws goes through the projector calibration (output.md, #1042). |
 | **Visibility** | Implicit: Sunlight relights the model (iconic); Wind invents particles | Nothing records it. **Proposal:** an optional manifest `profile: { visibility, dynamism, agency, abstraction }` so the editor can pick default looks, motion and explanation, and the checklist can be run automatically. |
-| **Dynamism** | `glide` and `soften` on fields; `onFrame`; `Sequence`/`stagger` for staged builds; flow overlay (`ribbons`, `particles`); `timeline` and `series` widgets | Sequence steps cross-fade, dip through the map or cut (#43); a transition inside one layer is still up to the layer. |
+| **Dynamism** | `glide` and `soften` on fields; `onFrame`; `Sequence`/`stagger` for staged builds; flow overlay (`ribbons`, `particles`); `timeline` and `series` widgets | Slides of a slideshow cross-fade, dip through the map or cut (#43); a transition inside one layer is still up to the layer. |
 | **Agency** | Controls (`range`, `select`, `toggle`, `date`, `color`, `text`, `action`) with a `phone` flag; spatial `tools`; `TablePointer` from mouse, touch, pen, phone or token; `Agent`, `Lens`, `Probe`, `Dwell` | Phone edits go straight to shared params, so "personal focus, then apply" from the theory is only partly there. No table touch hardware yet. |
 | **Abstraction** | `description` on the manifest and button; legend and info strip (with `source`) proposed in present.md | No place for method and limits. **Proposal:** an `explain: { method, source, limits }` block in the manifest, shown on the info strip, TV `text` panel or phone, with the amount required by the abstraction level. |
 | **Layer roles** | `category`: `base`, `ambient`, `analysis`, `media`; `alongside`; per-layer `intensity` 0–2 (`layer.intensity`) | S4 (ambient dims when a layer opens) is manual: intensity exists, but nothing lowers ambient layers automatically. |
-| **Colour** (§6) | Named ramps in `colormaps` (`daylight`, `sun`, `speed`); Sunlight's own ramps in `look.ts`; `color` control. Site `palette` with slots and ramps (`palette.ts`), used by custom layers and the builder's picker, which warns below lightness 45 | CoolPaths (coolest walk `@green`, shortest `@focus`), Mobility (groups without their own colour take `@cat1`…) and Map data (categories take `@cat1`…`@cat8` first) follow the palette through `tablePalette(ctx.site)` and recolour live (#93). Transit modes and car paints keep their real-world colours on purpose (iconic, D3). The controller and TV theme do not follow the palette yet. `daylight`, `sun` and `sunHoursColormap` overlap and should become one palette's named ramps. |
-| **Sizes** (E5) | `CanvasOverlay.pixelsPerMetre`, `DrawingOverlay.scale`, table `width_cm` in `SiteInfo`; `metresPerTableMm(site)`, `tableMm(site, mm)` (ground metres) and `tableMmPx(canvas, site, mm)` (canvas pixels), which custom layers and the core layers' lines and marks use (#850) | Street glow and building lights still size in ground metres (their controls are metres); text keeps pixel sizes so it stays readable on a big table's coarse pixels. |
+| **Colour** (§6) | Named ramps in `colormaps` (`daylight`, `sun`, `speed`); Sunlight's own ramps in `look.ts`; `color` control. Site `palette` with slots and ramps (`palette.ts`), used by layers drawn by blocks and the builder's picker, which warns below lightness 45 | CoolPaths (coolest walk `@green`, shortest `@focus`), Mobility (groups without their own colour take `@cat1`…) and Map data (categories take `@cat1`…`@cat8` first) follow the palette through `tablePalette(ctx.site)` and recolour live (#93). Transit modes and car paints keep their real-world colours on purpose (iconic, D3). The controller and TV theme do not follow the palette yet. `daylight`, `sun` and `sunHoursColormap` overlap and should become one palette's named ramps. |
+| **Sizes** (E5) | `CanvasOverlay.pixelsPerMetre`, `DrawingOverlay.scale`, table `width_cm` in `SiteInfo`; `metresPerTableMm(site)`, `tableMm(site, mm)` (ground metres) and `tableMmPx(canvas, site, mm)` (canvas pixels), which layers drawn by blocks and the core layers' lines and marks use (#850) | Street glow and building lights still size in ground metres (their controls are metres); text keeps pixel sizes so it stays readable on a big table's coarse pixels. |
 | **Density on the TV** | `@mrstudio/dashboard` validators: grid, sizes, read budget | None; this is the one part where the rules are already code. The table has no equivalent check yet (S1 text, C5 category count). |
 
 ## 10. The bar: the sun study

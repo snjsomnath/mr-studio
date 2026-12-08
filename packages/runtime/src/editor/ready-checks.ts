@@ -1,14 +1,14 @@
 // The editor's checks before presenting (#540): what is not ready yet, a fix for each, and the
 // question before Present. Moved from editor.ts as functions of the one editor state; no change in
 // behaviour.
-import { readiness } from '@mrstudio/sdk';
+import { knownNeeds, readiness } from '@mrstudio/sdk';
 import type { ReadyCheck } from '@mrstudio/sdk';
 import { defaultSideOf, el, isAmbient, layerButton } from '../controls.ts';
 import { targetFor } from './importer.ts';
 import { ask, openDialog } from './dialogs.ts';
 import type { Editor } from './editor.ts';
 import { shell } from './editor.ts';
-import { addData, bringIn, gallery } from './adding.ts';
+import { addData, bringIn, newLayer } from './adding.ts';
 import { closeWizard } from './setup-guide.ts';
 
 /** The table as the shared readiness rules see it (#63). */
@@ -23,7 +23,7 @@ export function readyChecks(ed: Editor): ReadyCheck[] {
     welcome: site.branding.welcome,
     layers: ed.instances().map(({ id, manifest, state }) => {
       const b = layerButton(id, manifest, state, defaultSideOf(ed.store, id) ?? defaultSide);
-      return { id, name: b.name, ambient: isAmbient(manifest), parent: state.parent ?? null, hidden: Boolean(state.button?.hidden), side: b.side, needs: manifest.requires?.data ?? [], noWords: !b.description, icon: b.icon };
+      return { id, name: b.name, ambient: isAmbient(manifest), parent: state.by ?? (state.top || state.rest ? null : 'library'), hidden: Boolean(state.button?.hidden), side: b.side, needs: knownNeeds(manifest), noWords: !b.description, icon: b.icon };
     }),
   });
 }
@@ -40,11 +40,14 @@ export function fixCheck(ed: Editor, check: ReadyCheck): void {
     // Each fix goes to the one home of what it asks for (#382), never back into the guide.
     if (ed.wizard) closeWizard(ed);
     if (fix.step === 'place') {
-      if (check.id === 'table:size') openDialog(ed, 'place');
+      if (check.id === 'table:size') ed.openTable('place');
       else bringIn(ed, 'buildings');
     } else if (fix.step === 'rest') ed.go({ kind: 'home' });
-    else gallery(ed);
-  } else if (fix.kind === 'table') openDialog(ed, check.id === 'table:welcome' ? 'welcome' : 'place');
+    else newLayer(ed);
+  } else if (fix.kind === 'table') {
+    if (check.id === 'table:welcome') openDialog(ed, 'welcome');
+    else ed.openTable('place');
+  }
   else if (fix.kind === 'controller') {
     if (ed.wizard) closeWizard(ed);
     ed.go({ kind: fix.kind });

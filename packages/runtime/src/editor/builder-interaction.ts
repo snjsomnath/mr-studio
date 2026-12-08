@@ -1,6 +1,6 @@
-/** The Interaction tab of the custom layer builder (#38, #542, from builder.ts): what a visitor can do with the layer. */
+/** The Interaction tab of the layer builder (#38, #542, from builder.ts): what a visitor can do with the layer. */
 import { LOOK_DEFAULTS, profileColumns, columnCategories, columnNumbers } from '@mrstudio/sdk';
-import type { CustomLayer, GeometryKind, RecipeBlock, RecipeData } from '@mrstudio/sdk';
+import type { Recipe, GeometryKind, RecipeBlock, RecipeData } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
 import { dataUrl, loadData } from '../recipe-player.ts';
 import { icon } from './icons.ts';
@@ -22,7 +22,7 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
 
   /** Controls of this layer that this look owns, by what they do. */
   const controlsOf = (block: RecipeBlock, stage: 'filter' | 'look') => (recipe.controls ??= []).filter((c) => (c.bind ?? '').startsWith(`${stage}.${block.id}.`));
-  const dropControls = (keep: (c: NonNullable<CustomLayer['controls']>[number]) => boolean) => {
+  const dropControls = (keep: (c: NonNullable<Recipe['controls']>[number]) => boolean) => {
     recipe.controls = (recipe.controls ?? []).filter(keep);
     if (recipe.controls.length === 0) delete recipe.controls;
   };
@@ -82,7 +82,7 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
       });
       const facts = el('div', 'lb-facts');
       // A fact is a column, or a column with its own words (#410): { column, label, unit, scale }.
-      type Fact = { column: string; label?: string; unit?: string; scale?: number };
+      type Fact = { column: string; label?: string; unit?: string; scale?: number; compare?: boolean };
       const given = new Map<string, Fact>(
         (Array.isArray(props.facts) ? (props.facts as (string | Fact)[]) : []).map((f) => (typeof f === 'string' ? [f, { column: f }] : [f.column, f])),
       );
@@ -94,7 +94,7 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
           .map((x) => given.get(x.name))
           .filter((f): f is Fact => Boolean(f))
           .slice(0, 8)
-          .map((f) => (f.label || f.unit || f.scale ? Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== '')) : f.column));
+          .map((f) => (f.label || f.unit || f.scale || f.compare ? Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== '' && v !== false)) : f.column));
         save();
       };
       const drawWords = () => {
@@ -131,6 +131,19 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
             });
             percent.append(box, el('span', undefined, '×100'));
             row.append(el('span', 'lb-fact-column', c.name), name, unit, percent);
+            // A number can be set against the rest (#1045): a strip on the card, lowest to highest.
+            if (c.kind === 'number') {
+              const against = el('label', 'lb-fact');
+              against.title = 'Shows where this one sits among all of them, on a strip';
+              const tick = el('input');
+              Object.assign(tick, { type: 'checkbox', checked: Boolean(fact.compare) });
+              tick.addEventListener('change', () => {
+                fact.compare = tick.checked || undefined;
+                store();
+              });
+              against.append(tick, el('span', undefined, 'Compare'));
+              row.append(against);
+            }
             return row;
           }),
         );
@@ -150,9 +163,20 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
         facts.append(row);
       }
       drawWords();
+      // The headline (#1045): one column read big on the card, in the colour it has on the table.
+      const headline = el('select');
+      headline.append(Object.assign(el('option'), { value: '', textContent: 'None' }));
+      const shownBig = (props.headline as { column?: string } | undefined)?.column;
+      for (const c of columns) headline.append(Object.assign(el('option'), { value: c.name, textContent: c.name, selected: c.name === shownBig }));
+      headline.addEventListener('change', () => {
+        if (headline.value) props.headline = { ...(props.headline as object | undefined), column: headline.value };
+        else delete props.headline;
+        save();
+      });
       body.append(
         field('Its name', label),
         field('One is called', called),
+        field('Read big, in its colour', headline),
         el('span', 'lb-field-label', 'Facts on the controller'),
         columns.length ? facts : el('p', 'lb-hint', 'This data has no columns to show.'),
         words,
@@ -167,7 +191,11 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
         tap = undefined;
         if (on) {
           const name = columns.find((c) => /^(name|namn|title|label)$/i.test(c.name))?.name;
-          tap = { id: tapId, block: 'tap-info', data: block.data, on: block.id, props: { ...(name ? { label: name } : {}), facts: columns.filter((c) => c.name !== name).slice(0, 4).map((c) => c.name) } };
+          // What the table colours it by reads big; the facts skip ids and bookkeeping (#1074:
+          // the certificates file showed fid, objektidentitet… instead of its energy class).
+          const coloured = colouredBy(block, columns);
+          const facts = [...(coloured ? [coloured] : []), ...columns.map((c) => c.name).filter((c) => c !== name && c !== coloured && !BOOKKEEPING.test(c))].slice(0, 4);
+          tap = { id: tapId, block: 'tap-info', data: block.data, on: block.id, props: { ...(name ? { label: name } : {}), ...(coloured ? { headline: { column: coloured } } : {}), facts } };
           recipe.interaction!.push(tap);
         }
         if (recipe.interaction!.length === 0) delete recipe.interaction;
@@ -406,4 +434,16 @@ export function buildInteractionTab(b: BuilderContext): HTMLElement[] {
   };
 
   return interactionTab();
+}
+
+/** Columns that only keep the data's books: ids, versions, dates of record, survey quality. */
+const BOOKKEEPING = /(^|[_\s-])(f?id|gid|uuid|guid|key|ref|nr|no|objectid)($|[_\s-])|identitet|version|giltig|sakerhet|säkerhet|insamling|formular|^objekttyp(nr)?$|^ursprunglig/i;
+
+/** The column a look colours its features by ("By data"), if it is one of these. */
+function colouredBy(block: RecipeBlock, columns: { name: string }[]): string | undefined {
+  for (const value of Object.values(block.props ?? {})) {
+    const by = value && typeof value === 'object' && 'by' in value ? (value as { by?: unknown }).by : undefined;
+    if (typeof by === 'string' && columns.some((c) => c.name === by)) return by;
+  }
+  return undefined;
 }

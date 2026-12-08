@@ -176,7 +176,8 @@ test.describe('phones', () => {
     // Present › Pause phones on the ribbon, and the window's own switch, are the same pause.
     await dev.getByRole('button', { name: 'Pause phones' }).click();
     await phone.locator('.phones-paused:not([hidden])').waitFor();
-    assert.equal(await phones.locator('input.switch').isChecked(), true, 'the window shows the pause');
+    // The phone and the editor hear the pause separately: the window follows when its news arrives.
+    await phones.locator('input.switch:checked').waitFor();
     await phones.locator('input.switch').uncheck();
     await phone.locator('.phones-paused[hidden]').waitFor({ state: 'attached' });
     await studio.shot(dev, 'phones/847-present-phones');

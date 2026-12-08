@@ -21,7 +21,7 @@ import type { Store } from './store.ts';
 import { onPanelRows } from './panel-data.ts';
 
 /** Where the model is in the host's pixels, and the host's size. */
-type Measured = { footprint: [number, number][]; surface: { width: number; height: number } };
+type Measured = { footprint: [number, number][]; surface: { left?: number; top?: number; width: number; height: number } };
 
 /** What a ribbon shows. */
 type Content = { kind: 'layer'; instance: string; inputs: PanelInput[] } | { kind: 'join'; url: string; code: string } | null;
@@ -172,8 +172,8 @@ export class Ribbons {
       if (inputs.length) return { kind: 'layer', instance: id, inputs };
     }
     const opened = open.some((id) => {
-      const state = store.state.layers[id]!;
-      return !state.parent && !state.shown_by && !store.manifest(state.layer)?.alongside;
+      const state = store.item(id)!;
+      return !state.by && !store.manifest(state.layer)?.alongside;
     });
     if (opened) return null;
     const { join_url: url, code } = store.state.session;
@@ -230,7 +230,7 @@ export class Ribbons {
       panel.append(title, body);
       inner.append(panel);
       try {
-        const handle = widget.mount(body, { size: input.spec.size, custom: input.custom, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(input.spec, input.layer) });
+        const handle = widget.mount(body, { size: input.spec.size, drawPanel: input.drawPanel, controls: input.controls, layer: input.layer, table: input.table, source: () => input.source(), link: panelLink(input.spec, input.layer) });
         strip.mounted.push({ input, widget, handle, title });
       } catch (error) {
         console.error(`[${input.key}] ribbon panel failed to mount`, error);

@@ -51,18 +51,25 @@ pages.push(featuresPage);
 
 // A page per core layer (#291): the written guide in docs/guide/layers/<id>.md, then what it needs
 // and every setting, read from the layer's own layer.json so they never fall behind.
-const NEEDS = {
+// Known data and the analyses that read it: crates/mrs-site/analyses.json, the list the app uses.
+const KNOWN = {
   buildings: 'Buildings: Edit tab, **Add data**, **Buildings** (from OpenStreetMap or a file).',
-  roads: 'Streets: Edit tab, **Add data**, **Streets** (from OpenStreetMap or a file).',
+  terrain: 'Ground heights: Edit tab, **Add data**, **Ground**.',
+  streets: 'Streets: Edit tab, **Add data**, **Streets** (from OpenStreetMap or a file).',
   walkways: 'Walking paths: Edit tab, **Add data**, **Walking paths** (from OpenStreetMap or a file).',
   trees: 'Trees: Edit tab, **Add data**, **Trees** (from OpenStreetMap or a file).',
-  trips: 'Trips: Edit tab, **Add data**, **Trips** (a trips file).',
+  water: 'Water: Edit tab, **Add data**, **Water** (from OpenStreetMap or a file).',
 };
-const KERNELS = {
-  sunlight: 'The buildings, and the ground heights and trees if the table has them; the shade is worked out on this computer.',
-  wind: 'The buildings, and the trees if the table has them; the wind is worked out on this computer.',
-  stormwater: 'The ground heights and buildings: Edit tab, **Add data**, **Ground**. The water is worked out on this computer.',
-};
+const COLUMNS = { height: 'with heights' };
+const KNOWN_WORDS = { buildings: 'buildings', terrain: 'ground heights', streets: 'streets', walkways: 'walking paths', trees: 'trees', water: 'water' };
+const ANALYSES = JSON.parse(readFileSync(join(root, 'crates', 'mrs-site', 'analyses.json'), 'utf8')).analyses;
+function needsOf(layer) {
+  const out = {};
+  const analysis = ANALYSES.find((a) => a.kind === layer.analysis);
+  for (const needs of [layer.needs, analysis?.needs]) for (const [k, cols] of Object.entries(needs ?? {})) out[k] = [...new Set([...(out[k] ?? []), ...cols])];
+  delete out.table;
+  return { out, analysis };
+}
 const number = (n) => String(n);
 function setting(c) {
   const unit = c.unit ? ` ${c.unit}` : '';
@@ -90,10 +97,10 @@ for (const dir of readdirSync(join(root, 'packages', 'layers')).sort((a, b) => o
   const layer = JSON.parse(readFileSync(manifestPath, 'utf8'));
   const written = page(`layer-${layer.id}`, readFileSync(guidePath, 'utf8'), 'layer');
   const parts = [written.body];
-  const needs = [
-    ...(layer.requires?.data ?? []).map((d) => NEEDS[d] ?? `The \`${d}\` dataset: Edit tab, **Add data**.`),
-    ...(layer.requires?.kernels ?? []).map((k) => KERNELS[k]).filter(Boolean),
-  ];
+  const { out: known, analysis } = needsOf(layer);
+  const needs = Object.entries(known).map(([k, cols]) => `${KNOWN[k]}${cols.length ? ` It needs them ${cols.map((c) => COLUMNS[c] ?? c).join(', ')}.` : ''}`);
+  const uses = (analysis?.uses ?? []).filter((k) => !(k in known)).map((k) => KNOWN_WORDS[k]);
+  if (uses.length) needs.push(`It also uses the ${uses.join(', ')} when the table has them. The analysis is worked out on this computer.`);
   parts.push(`## What it needs\n\n${needs.length ? needs.map((n) => `- ${n}`).join('\n') : 'Nothing beyond the table itself.'}`);
   const controls = (layer.controls ?? []).filter((c) => c.tier !== 'state');
   const main = controls.filter((c) => c.tier !== 'more');
@@ -104,6 +111,16 @@ for (const dir of readdirSync(join(root, 'packages', 'layers')).sort((a, b) => o
   if (controls.length) parts.push(settings.join('\n\n'));
   if (layer.tools?.length) {
     parts.push(`## On the table and phones\n\nPoint at the table with the mouse, or use these on a phone:\n\n${layer.tools.map((t) => `- **${t.label ?? t.id}**`).join('\n')}`);
+  }
+  // The work it is built on (Sanjay 2026-12-08: the Cool paths page named no paper): the layer's own references.
+  const refs = layer.about?.references ?? [];
+  if (refs.length) {
+    const cite = (r) => {
+      const link = r.doi ? `https://doi.org/${r.doi}` : r.url;
+      const title = link ? `[${r.title}](${link})` : r.title;
+      return `- ${[r.authors, r.year && `(${r.year})`].filter(Boolean).join(' ')}. ${title}${r.venue ? `. *${r.venue}*` : ''}.${r.note ? ` ${r.note}` : ''}`;
+    };
+    parts.push(`## Built on\n\n${refs.map(cite).join('\n')}`);
   }
   pages.push({ id: written.id, kind: 'layer', title: layer.name ?? layer.id, summary: layer.description ?? '', body: parts.join('\n\n') });
 }

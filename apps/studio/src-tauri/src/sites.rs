@@ -42,6 +42,37 @@ pub fn details(path: &Path) -> Details {
     Details { bytes: folder_size(path), thumbnail, sketch }
 }
 
+/// A physical table's size, as a table's site.json gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct TableSize {
+    pub width_cm: f64,
+    pub height_cm: f64,
+}
+
+/// The sizes of these tables, in their order, each once (within half a centimetre), at most five.
+pub fn table_sizes<'a>(tables: impl Iterator<Item = &'a Path>) -> Vec<TableSize> {
+    let mut sizes: Vec<TableSize> = Vec::new();
+    for path in tables {
+        let Some(site) =
+            std::fs::read_to_string(path.join("site.json")).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        else {
+            continue;
+        };
+        let (Some(width_cm), Some(height_cm)) = (site["table"]["width_cm"].as_f64(), site["table"]["height_cm"].as_f64()) else { continue };
+        if !(width_cm >= 10.0 && height_cm >= 10.0) {
+            continue;
+        }
+        let size = TableSize { width_cm: (width_cm * 10.0).round() / 10.0, height_cm: (height_cm * 10.0).round() / 10.0 };
+        if !sizes.iter().any(|s| (s.width_cm - size.width_cm).abs() < 0.6 && (s.height_cm - size.height_cm).abs() < 0.6) {
+            sizes.push(size);
+        }
+        if sizes.len() == 5 {
+            break;
+        }
+    }
+    sizes
+}
+
 /// The bytes of every file under `path`. Links are not followed, so a link to a large
 /// folder elsewhere is not counted, and cannot loop.
 pub fn folder_size(path: &Path) -> u64 {
@@ -172,6 +203,25 @@ mod tests {
         assert_eq!((sample.name.as_str(), sample.source, &sample.problem), ("Sample district", "added", &None));
         assert!(found.iter().any(|s| s.problem.is_some()), "the broken site is listed with its problem");
         std::fs::remove_dir_all(&broken).unwrap();
+    }
+
+    #[test]
+    fn table_sizes_come_newest_first_once_each() {
+        let root = std::env::temp_dir().join(format!("mrs-table-sizes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let make = |name: &str, json: &str| {
+            let dir = root.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("site.json"), json).unwrap();
+            dir
+        };
+        let a = make("a", r#"{"table":{"width_cm":100,"height_cm":60}}"#);
+        let b = make("b", r#"{"table":{"width_cm":80,"height_cm":80.04}}"#);
+        let c = make("c", r#"{"table":{"width_cm":100.2,"height_cm":59.9}}"#);
+        let d = make("d", r#"{"name":"no table"}"#);
+        let sizes = table_sizes([b.as_path(), a.as_path(), c.as_path(), d.as_path()].into_iter());
+        assert_eq!(sizes, vec![TableSize { width_cm: 80.0, height_cm: 80.0 }, TableSize { width_cm: 100.0, height_cm: 60.0 }]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

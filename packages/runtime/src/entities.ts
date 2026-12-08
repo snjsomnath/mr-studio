@@ -11,11 +11,11 @@ import type { Store } from './store.ts';
 const loaded = new Map<string, Promise<EntityFeature[]>>();
 
 export function loadEntities(site: SiteInfo, set: EntitySet): Promise<EntityFeature[]> {
-  const key = JSON.stringify([site.data?.[set.dataset], set.key, set.label, set.group, glyphProperties(set.glyph)]);
+  const key = JSON.stringify([site.data?.[set.dataset], set.key, set.label, set.group, glyphProperties(set.glyph), set.facts, set.headline]);
   let features = loaded.get(key);
   if (!features) {
     features = loadSiteData<Parameters<typeof entityFeatures>[0]>(site, set.dataset)
-      .then((collection) => entityFeatures(collection, set))
+      .then((collection) => entityFeatures(collection, set, tablePalette(site)))
       .catch((error) => {
         console.warn(`entities '${set.id}': ${error.message}`);
         loaded.delete(key);

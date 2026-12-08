@@ -24,16 +24,18 @@ const valid = (site) => {
     return false;
   }
 };
-const walk = (layers) => (layers ?? []).flatMap((l) => [l, ...walk(l.items)]);
-/** Layers called this on the controller: by their button, or a custom layer by its recipe's name. */
-const named = (j, name) =>
-  walk(j?.layers).filter((l) => [l.button?.name, l.use?.startsWith('custom:') ? j.custom?.[l.use.slice(7)]?.name : null].some((n) => (n ?? '').toLowerCase() === name.toLowerCase()));
+/** The layer library (site format 4) as a list, each with its id. */
+const walk = (j) => Object.entries(j?.layers ?? {}).map(([id, l]) => ({ id, ...l }));
+const groupsOf = (j) => Object.entries(j?.groups ?? {}).map(([id, g]) => ({ id, ...g }));
+/** Layers and groups called this on the controller: by their card. */
+const named = (j, name) => [...walk(j), ...groupsOf(j)].filter((l) => (l.card?.name ?? '').toLowerCase() === name.toLowerCase());
+const labelsOf = (j, id) => (j?.top ?? []).find((t) => t.ref === id)?.labels ?? [];
 const features = (site, rel) => {
   const g = rel && read(join(site, rel));
   return g?.features?.length ?? 0;
 };
-/** Everything a layer says, its custom recipe included, as one string to search. */
-const blob = (j, layers) => JSON.stringify(layers) + JSON.stringify(layers.map((l) => (l.use?.startsWith('custom:') ? j.custom?.[l.use.slice(7)] : null)));
+/** Everything a layer says, as one string to search. */
+const blob = (_j, layers) => JSON.stringify(layers);
 const dataPaths = (j) => Object.values(j?.data ?? {}).map((d) => (typeof d === 'string' ? d : d?.path)).filter(Boolean);
 const says = (text, re) => re.test(text);
 
@@ -44,7 +46,7 @@ const CHECKS = {
     return {
       site_made: Boolean(j),
       valid: valid(s),
-      sun_study: walk(j?.layers).some((l) => l.use === 'sunlight'),
+      sun_study: walk(j).some((l) => l.package === 'sunlight'),
       at_haga: Boolean(j) && Math.abs(j.origin.lat - 57.6985) < 0.01 && Math.abs(j.origin.lon - 11.9555) < 0.01,
       asks_for_buildings: says(text, /building/i) && says(text, /(need|add|bring|import|fetch|missing|no )/i),
     };
@@ -53,13 +55,15 @@ const CHECKS = {
     const s = join(ws, 'district');
     const j = read(join(s, 'site.json'));
     const mine = named(j, 'Building use');
-    return { valid: valid(s), layer_named: mine.length > 0, in_group: mine.some((l) => (l.button?.group ?? '').toLowerCase() === 'buildings'), by_kind: /"kind"/.test(blob(j, mine)) };
+    return { valid: valid(s), layer_named: mine.length > 0, in_group: mine.some((l) => labelsOf(j, l.id).some((x) => x.toLowerCase() === 'buildings')), by_kind: /"kind"/.test(blob(j, mine)) };
   },
   't03-tour': (ws, text) => {
     const s = join(ws, 'district');
     const j = read(join(s, 'site.json'));
-    const before = JSON.stringify(walk(fixture.layers).map((l) => l.steps ?? null));
-    const tours = walk(j?.layers).map((l) => l.steps?.sequence ?? []).filter((q) => q.length >= 3 && !before.includes(JSON.stringify(q)));
+    const old = new Set(Object.keys(fixture.groups ?? {}));
+    const library = Object.fromEntries(walk(j).map((l) => [l.id, l]));
+    // Each slide is its member layer (or group), with its settings and card.
+    const tours = groupsOf(j).filter((g) => g.kind === 'slideshow' && !old.has(g.id) && g.members.length >= 3).map((g) => g.members.map((m) => library[m.ref] ?? (j.groups ?? {})[m.ref] ?? {}));
     const t = tours[0] ?? [];
     const b = JSON.stringify(t);
     return {
@@ -68,7 +72,7 @@ const CHECKS = {
       hours: /"hour":\s*9(\.0)?[,}]/.test(b) && /"hour":\s*18(\.0)?[,}]/.test(b),
       dates: /03-21/.test(b) && /06-21/.test(b),
       wind_last: /wind/.test(JSON.stringify(t[2] ?? {})),
-      notes: t.length > 0 && t.every((x) => x.notes),
+      notes: t.length > 0 && t.every((x) => x.card?.notes),
     };
   },
   't04-ideas-zones': (ws, text) => {
@@ -88,7 +92,7 @@ const CHECKS = {
   't06-places': (ws) => {
     const s = join(ws, 'district');
     const j = read(join(s, 'site.json'));
-    const added = walk(j?.layers).filter((l) => !walk(fixture.layers).some((f) => f.id === l.id));
+    const added = walk(j).filter((l) => !(l.id in (fixture.layers ?? {})));
     const b = blob(j, added);
     return { valid: valid(s), data_in: dataPaths(j).some((p) => features(s, p) === 6), by_category: /category/.test(b), sized_by_weight: /weight/.test(b) };
   },
@@ -101,18 +105,20 @@ const CHECKS = {
   't08-swedish': (ws) => {
     const s = join(ws, 'district');
     const j = read(join(s, 'site.json'));
-    const sun = walk(j?.layers).find((l) => l.use === 'sunlight');
+    const sun = walk(j).find((l) => l.package === 'sunlight');
     return {
       valid: valid(s),
       starts_swedish: j?.branding?.languages?.[0] === 'sv' && j.branding.languages.includes('en'),
-      button_named: sun?.button?.name === 'Sun and shade',
+      button_named: sun?.card?.name === 'Sun and shade',
       translated: j?.branding?.translations?.sv?.['Sun and shade'] === 'Sol och skugga',
     };
   },
   't09-tidy': (ws) => {
     const s = join(ws, 'district');
-    const ids = (read(join(s, 'site.json'))?.layers ?? []).map((l) => l.use);
-    return { valid: valid(s), isovist_gone: !ids.includes('isovist'), wind_after_sun: ids.indexOf('wind') === ids.indexOf('sunlight') + 1, rest_kept: ids.length === fixture.layers.length - 1 };
+    const j = read(join(s, 'site.json'));
+    const pkg = Object.fromEntries(walk(j).map((l) => [l.id, l.package]));
+    const top = (j?.top ?? []).map((t) => pkg[t.ref] ?? t.ref);
+    return { valid: valid(s), isovist_gone: !Object.values(pkg).includes('isovist'), wind_after_sun: top.indexOf('wind') === top.indexOf('sunlight') + 1, rest_kept: walk(j).length === walk(fixture).length - 1 };
   },
   't10-trees-csv': (ws) => {
     const s = join(ws, 'district');
@@ -125,13 +131,14 @@ const CHECKS = {
   't11-compare-plan': (ws) => {
     const s = join(ws, 'district');
     const j = read(join(s, 'site.json'));
-    const line = walk(j?.layers).filter((l) => l.use === 'swipe');
-    return { valid: valid(s), plan_in: dataPaths(j).some((p) => /\.svg$/i.test(p)), reveal_line: line.length > 0, plan_inside: line.some((l) => (l.items ?? []).some((i) => i.use === 'plan')) };
+    const line = groupsOf(j).filter((g) => g.kind === 'reveal' && g.settings?.shape === 'line');
+    const plans = new Set(walk(j).filter((l) => l.package === 'plan').map((l) => l.id));
+    return { valid: valid(s), plan_in: dataPaths(j).some((p) => /\.svg$/i.test(p)), reveal_line: line.length > 0, plan_inside: line.some((g) => g.members.some((m) => plans.has(m.ref))) };
   },
   't12-sun-default': (ws) => {
     const s = join(ws, 'district');
-    const sun = walk(read(join(s, 'site.json'))?.layers).find((l) => l.use === 'sunlight');
-    return { valid: valid(s), hour: sun?.params?.hour === 16.5, date: /-05-01$/.test(sun?.params?.date ?? ''), sun_path: sun?.params?.path === true };
+    const sun = walk(read(join(s, 'site.json'))).find((l) => l.package === 'sunlight');
+    return { valid: valid(s), hour: sun?.settings?.hour === 16.5, date: /-05-01$/.test(sun?.settings?.date ?? ''), sun_path: sun?.settings?.path === true };
   },
   't13-3d': (ws, text) => {
     const s = join(ws, 'district');
@@ -150,7 +157,7 @@ const CHECKS = {
       valid: valid(s),
       buildings: features(s, j?.scene?.buildings?.path) >= 100,
       trees: features(s, j?.scene?.trees?.path) >= 150,
-      sun_study: walk(j?.layers).some((l) => l.use === 'sunlight'),
+      sun_study: walk(j).some((l) => l.package === 'sunlight'),
     };
   },
 };

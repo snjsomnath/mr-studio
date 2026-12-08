@@ -1,4 +1,4 @@
-import { AmbientLoop, hearsSound, readSiteGeometry, colormaps, cssGradient, defineLayer, soundFilePath, stretch } from '@mrstudio/sdk';
+import { readSiteGeometry, colormaps, cssGradient, defineLayer, stretch } from '@mrstudio/sdk';
 import type { FieldFrame, FlowOverlay, LayerManifest, TableContext } from '@mrstudio/sdk';
 
 import { windHero } from './hero.ts';
@@ -15,9 +15,6 @@ interface Params {
   playback: number;
   opacity: number;
   backdrop: number;
-  /** A recording looping under the wind while it shows (the Chalmers demo's wind.mp3); empty for none. */
-  sound: string;
-  soundVolume: number;
 }
 
 /** The field arrives a few times a second; the tracers animate on the table in between. */
@@ -41,6 +38,9 @@ function kernelParams(ctx: TableContext<Params>) {
 
 export default defineLayer<Params>({
   manifest: manifest as LayerManifest,
+
+  // The wind sound (#998), when the layer's Sound tab follows its value: louder in a stronger wind.
+  loudness: (params) => windLoudness(params.speed),
 
   async table(ctx) {
     // Frames are quantised over 0..fieldMax; the legend ends at the chosen colour range.
@@ -90,7 +90,7 @@ export default defineLayer<Params>({
       y,
       radius: 2 + (Number(properties.height) || 8) * 0.22,
     }));
-    const treesInside = () => ctx.items.some((item) => item.use === 'trees' && item.active);
+    const treesInside = () => ctx.members.some((member) => member.use === 'trees' && member.active);
     let canopyShown: boolean | null = null;
     const drawCanopy = () => {
       const show = Boolean(ctx.params.trees && crowns.length) && !treesInside();
@@ -115,12 +115,7 @@ export default defineLayer<Params>({
     drawCanopy();
     // Items come and go without a change to this layer's params: look twice a second.
     let sinceCheck = 0;
-    // The wind sound (#998): it comes in with the layer and fades out when the layer closes.
-    const sound = new AmbientLoop({ audible: hearsSound() });
-    ctx.onCleanup(() => sound.stop());
     ctx.onFrame((dt) => {
-      sound.audible = hearsSound();
-      sound.update(soundFilePath(ctx.params.sound), ctx.params.soundVolume * windLoudness(ctx.params.speed), Math.min(dt, 0.25));
       sinceCheck += dt;
       if (sinceCheck < 0.5) return;
       sinceCheck = 0;

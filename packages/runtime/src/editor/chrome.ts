@@ -12,6 +12,7 @@ import { openDialog, ask } from './dialogs.ts';
 import { fileAction, menuAction } from './file-keys.ts';
 import { showChecks, checkBeforePresent } from './ready-checks.ts';
 import { closeWizard } from './setup-guide.ts';
+import { renderRibbon } from './ribbon-commands.ts';
 
 export function titleBar(ed: Editor): HTMLElement {
   const bar = el('header', 'ed-title');
@@ -58,6 +59,12 @@ export function titleBar(ed: Editor): HTMLElement {
   present.dataset.shellPresent = '';
   let presenting = false;
   const draw = (): void => {
+    // The ribbon's Present button says the same (#1082): it read Present while presenting.
+    if (ed.presenting !== presenting) {
+      ed.presenting = presenting;
+      ed.displayTab.presentingChanged();
+      if (!ed.wizard) renderRibbon(ed, ed.instances());
+    }
     present.replaceChildren(icon(presenting ? 'stop' : 'tv', 16), el('span', undefined, presenting ? 'Stop presenting' : 'Present'));
     present.classList.toggle('is-primary', !presenting);
     present.title = presenting
@@ -97,9 +104,19 @@ export function titleBar(ed: Editor): HTMLElement {
   draw();
   if (invoke) {
     window.addEventListener('focus', () => void refresh());
+    // Presented from elsewhere in the editor (Calibrate presents first): the button follows (#1082).
+    window.addEventListener('mrs-presenting', () => void refresh());
     void refresh();
   }
   if (invoke) {
+    // The app's own Settings had no button, only File › Settings… (#1082). A gear, as most apps have.
+    const settings = el('button', 'ed-icon-button ed-settings');
+    settings.type = 'button';
+    settings.ariaLabel = 'Settings';
+    settings.title = `Settings (${shortcut(',')}): this computer’s screens, calibration, colour and phones, and MR Studio’s updates, command line tool and sources`;
+    settings.append(icon('settings', 16));
+    settings.addEventListener('click', () => void invoke('open_settings', {}).catch(() => {}));
+    actions.append(settings);
     // Share by email (#372): the table as one file, attached to a new email in this
     // computer's mail app, for someone to open on another computer, such as the studio PC.
     const share = button('ed-button', 'Share', 'share');
@@ -183,7 +200,7 @@ export function statusBar(ed: Editor): HTMLElement {
   const phones = el('span', 'ed-phones');
   const showPhones = (): void => {
     const { join_url: url, code } = ed.store.state.session;
-    const label = el('span', undefined, url ? `Phones: ${code}` : 'Phones off');
+    const label = el('span', undefined, url ? `Phones: ${code}` : 'Phones can’t join');
     phones.replaceChildren(icon('phone'), label);
     phones.title = url
       ? `Visitors join at ${url} with the code ${code}`
@@ -249,7 +266,9 @@ export function slowTable(ed: Editor): HTMLElement {
       .catch(() => null)) as { windows: { role: string; age: number; fps: number; budget: { layers: { id: string; ms: number }[] } }[] } | null;
     const table = report?.windows.filter((w) => w.role === 'table' && w.age < 10).sort((a, b) => a.fps - b.fps)[0];
     // Slow on two checks in a row, so a moment of loading does not raise it.
-    slowFor = table && table.fps < TARGET_FPS * SLOW_SHARE ? slowFor + 1 : 0;
+    // The status bar speaks up only when it shows (#1082: 54 a second on a 60 Hz Mac raised it);
+    // the frame meter still marks anything under SLOW_SHARE.
+    slowFor = table && table.fps < TARGET_FPS * Math.min(SLOW_SHARE, 0.8) ? slowFor + 1 : 0;
     note.hidden = slowFor < 2;
     if (note.hidden || !table) return;
     const worst = table.budget.layers[0];
@@ -356,7 +375,7 @@ export function checkRails(ed: Editor): void {
     // A legend that does not fit (#660): the fix is the layer's Legend setting, under its button.
     const [layer, mode] = legends[0]!;
     const name = ed.store.state.layers[layer]?.button?.name ?? layer;
-    ed.railNote.replaceChildren(icon('alert', 12), el('span', undefined, `${name}'s legend does not fit on the controller`));
+    ed.railNote.replaceChildren(icon('alert', 12), el('span', undefined, `${name}: the legend does not fit on the controller`));
     ed.railNote.title =
       mode === 'full'
         ? 'Visitors have to scroll to see all of it. Set its Legend to Auto or Compact under the layer button, or turn it off.'

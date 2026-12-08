@@ -7,7 +7,7 @@
 //!
 //! Any other folder of GeoTIFFs is a stack of frames (#979): times, scenarios or heights, in
 //! the order of their names (`coverage_01`, `coverage_02`, … or `a_today`, `b_upgrade`). A
-//! custom layer's raster look plays through them: `GET /api/data/frames?name=x` lists them and
+//! blocks layer's raster look plays through them: `GET /api/data/frames?name=x` lists them and
 //! `GET /api/data/field?name=x&frame=2` gives one.
 
 use std::path::{Path, PathBuf};
@@ -232,14 +232,9 @@ pub fn read_frame(site: &Site, name: &str, frame: u32) -> Result<Option<GridFiel
 
 /// Reads one GeoTIFF of a dataset onto the site grid.
 pub fn read_file(site: &Site, name: &str, path: &Path) -> Result<GridField, String> {
-    // The scene's rasters may name their coordinate system in site.json, for files that do not.
-    let scene = &site.manifest.scene;
-    let crs = match name {
-        "water" => scene.water.as_ref().and_then(|w| w.crs.as_deref()),
-        "terrain" => scene.terrain.as_ref().and_then(|t| t.crs.as_deref()),
-        _ => None,
-    }
-    .and_then(crate::Crs::parse);
+    // A dataset may name its coordinate system in site.json, for files that do not.
+    let entry = site.manifest.data.get(name).or_else(|| crate::model::KnownKind::parse(name).and_then(|k| site.known_data(k)));
+    let crs = entry.and_then(|d| d.crs.as_deref()).and_then(crate::Crs::parse);
     // A dataset raster that only cites its grid is placed as it was when it was added (#601).
     let raster = match crs {
         Some(crs) => GeoRaster::read(path, Some(crs)),
@@ -290,8 +285,14 @@ mod tests {
     }
 
     fn site(dir: &Path, data: &str) -> Site {
+        // Each name names a file of the library.
+        let files: std::collections::BTreeMap<String, String> = serde_json::from_str(data).unwrap();
+        let data = serde_json::to_string(
+            &files.iter().map(|(k, v)| (k.clone(), crate::model::Data::file(v.clone()))).collect::<std::collections::BTreeMap<_, _>>(),
+        )
+        .unwrap();
         let text = format!(
-            r#"{{ "format": 3, "id": "t", "name": "T", "origin": {{ "lon": 12, "lat": 57 }},
+            r#"{{ "format": 4, "id": "t", "name": "T", "origin": {{ "lon": 12, "lat": 57 }},
                  "extent": {{ "width_m": 100, "height_m": 60 }}, "scene": {{ "cell_m": 2 }}, "data": {data} }}"#
         );
         Site { dir: dir.to_path_buf(), manifest: serde_json::from_str(&text).unwrap(), calibration: None }

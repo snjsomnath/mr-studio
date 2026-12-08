@@ -114,6 +114,10 @@ pub fn export_with_log(
     let mut table_part = Vec::new();
     table_files(table, &format!("{TABLE}/"), &mut table_part, &mut secrets)?;
     let mut left_out = Vec::new();
+    // Data marked to stay on this computer does not go with the recording either.
+    if let Ok(site) = crate::Site::load(table) {
+        table_part.retain(|(name, _)| !crate::stays_here(&site, &name[TABLE.len() + 1..]));
+    }
     if !media {
         table_part.retain(|(name, path)| {
             let large = is_picture(name) && std::fs::metadata(path).is_ok_and(|m| m.len() > LARGE_PICTURE);

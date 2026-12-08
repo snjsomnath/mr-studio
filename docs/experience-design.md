@@ -17,11 +17,11 @@ At rest, when nobody touches the controller, the table plays its ambient layers 
 ## Words
 
 - **Site** (a table): a folder with `site.json`, its data and media. One place, one table.
-- **Layer**: what the table shows when its button is pressed: data plus motion plus interaction. Core layers ship with the app; a custom layer is a recipe saved in the site; a site layer is code in the site's `layers/` folder.
+- **Layer**: what the table shows when its button is pressed: data plus motion plus interaction. Core layers ship with the app; a layer drawn by blocks is a recipe saved in the site; a site layer is code in the site's `layers/` folder.
 - **Item**: a layer inside another layer, shown only while that layer is open (trams inside a sun study).
 - **Steps**: what Next does. A slideshow's sequence shows other layers one after another, each with a title for the controller and notes for the guide's phone.
 - **Ambient** and **base** layers: the map at rest; no button.
-- **Recipe**: a custom layer made of look, motion and interaction blocks, without code.
+- **Recipe**: a layer drawn by blocks made of look, motion and interaction blocks, without code.
 
 ## Constraints
 
@@ -51,7 +51,7 @@ Show what lies under, behind or before: pipes, old maps, soil, a historic photo.
 - **Table:** an X-ray glass or a reveal line showing the hidden layer inside it.
 - **Controller:** what is being revealed, a legend.
 - **Phones:** move the glass.
-- **Capabilities:** `layer:lens`, `layer:swipe`, `layer:media`, `layer:wms`, `layer:mapdata`
+- **Capabilities:** `layer:lens`, `layer:swipe`, `layer:media`, `layer:wms`, `block:custom-layer`
 
 ### climate-at-the-table: Feel sun, wind and water
 
@@ -96,13 +96,13 @@ A sequence the guide steps through from the controller, with notes only the guid
 - **Table:** one layer per step, with transitions.
 - **Controller:** step titles and descriptions, Next.
 - **Phones:** the guide's phone with presenter notes; visitors may follow along.
-- **Capabilities:** `layer:slideshow`, `layer:media`, `block:guided-tour`, `block:step-transitions`
+- **Capabilities:** `site:slideshow`, `layer:media`, `block:guided-tour`, `block:step-transitions`
 
 ### data-story: Tell a story from your data
 
-A dataset drawn so it reads: zones coloured by a column, places pulsing by weight, flows along streets, things appearing over time. A custom layer needs no code.
+A dataset drawn so it reads: zones coloured by a column, places pulsing by weight, flows along streets, things appearing over time. A layer drawn by blocks needs no code.
 
 - **Table:** the dataset as points, lines or areas, with motion.
 - **Controller:** a legend; a control bound to the recipe.
 - **Phones:** optional controls.
-- **Capabilities:** `layer:mapdata`, `block:custom-layer`, `block:choropleth`, `block:place-motions`, `block:marks`
+- **Capabilities:** `block:custom-layer`, `block:choropleth`, `block:place-motions`, `block:marks`

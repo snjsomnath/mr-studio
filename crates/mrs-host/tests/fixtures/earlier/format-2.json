@@ -36,7 +36,7 @@
     }
   },
   "data": {
-    "roads": "data/roads.geojson",
+    "roads": "data/streets.geojson",
     "transit": "data/transit.geojson",
     "slideshow": "data/slideshow/slideshow.json",
     "walkways": "data/walkways.geojson",

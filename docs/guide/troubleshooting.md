@@ -6,7 +6,7 @@
 
 1. Add the **Table grid** layer and look at the model: the lines should sit on the seams between the tiles.
 2. If they do not, press **Present › Calibrate**. Follow the panel on the controller: move the cross of light onto each corner it names on the physical model, then **Save**.
-3. If the map is turned or mirrored, check the table's place and turn (Design tab, **Table size and place…**), and how the projector is mounted.
+3. If the map is turned or mirrored, check the table's place and turn (the table's own row at the top of the Table list, **Place** tab), and how the projector is mounted.
 
 ## The map or the controller opens on the wrong screen
 
@@ -19,7 +19,7 @@
 - Most layers need data from the place: Traffic and Street life need **streets**, Building lights and Sunlight need **buildings**, Cool paths needs **walking paths**, Trees needs **trees**. The editor says what is missing beside the layer and takes you to **Add data**.
 - In **Add data**, **From OpenStreetMap** fetches buildings, streets, walking paths and trees around the table. **Ground** fetches free ground heights.
 - Live layers (live public transport, web maps, map styles from your sources) need the internet and, for some, a key under **Settings, Sources and keys**.
-- A layer with a **red dot** in the editor's layer list is on but not running: its settings start with why ("couldn't read trees.geojson") and a **Retry** button. It also tries again by itself, sooner at first and then every minute, so putting a missing file back is enough. On the controller its button is dimmed and says "Not available right now" until it runs again.
+- A layer with a **red dot** in the editor's Table tab is on but not running: its settings start with why ("couldn't read trees.geojson") and a **Retry** button. It also tries again by itself, sooner at first and then every minute, so putting a missing file back is enough. On the controller its button is dimmed and says "Not available right now" until it runs again.
 
 ## OpenStreetMap takes a long time or fails
 
@@ -65,7 +65,7 @@ MR Studio 0.69 to 0.73.0 closed by itself on Windows as soon as you had opened a
 
 ## The table only fades in, with no light round the border and no build
 
-The opening builds the place from its streets, buildings and trees. It fades in instead when the table's **Opening** (Design, **Table size and place…**) is set to fade, or when the table has no streets or buildings. Before 0.73.2 it also faded when Windows' **Settings › Accessibility › Visual effects › Animation effects** was off, which managed PCs often do: turn it on, or update.
+The opening builds the place from its streets, buildings and trees. It fades in instead when the table's **Opening** (the table's row, **Opening** tab) is set to fade, or when the table has no streets or buildings. Before 0.73.2 it also faded when Windows' **Settings › Accessibility › Visual effects › Animation effects** was off, which managed PCs often do: turn it on, or update.
 
 ## The app will not open the first time
 

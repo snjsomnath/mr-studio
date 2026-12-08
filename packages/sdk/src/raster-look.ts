@@ -1,4 +1,4 @@
-// The raster look of a custom layer (#601): a GeoTIFF of values (soil depth, rock surface
+// The raster look of a layer drawn by blocks (#601): a GeoTIFF of values (soil depth, rock surface
 // height, noise, a temperature) laid on the table's grid by the host (`/api/data/field`) and
 // coloured by value with the palette's ramps and classes, like a numeric column of a vector
 // look. Two cut-offs hide the cells below or above a value, and a visitor's slider can move

@@ -67,7 +67,7 @@ export default defineLayer<Params>({
 
   async table(ctx) {
     const sprites = ctx.map.addSprites('cars', [], { opacity: ctx.params.opacity });
-    // No streets, no cars: the editor offers to bring streets in (requires.data).
+    // No streets, no cars: the editor offers to bring streets in (needs).
     const networks = await carNetworks(ctx.site);
     const roads = networks?.cars ?? new StreetGraph([]);
     const busRoads = networks?.buses ?? new StreetGraph([]);

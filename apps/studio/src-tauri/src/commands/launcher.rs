@@ -109,6 +109,18 @@ pub(crate) async fn table_details(path: PathBuf) -> Result<sites::Details, Strin
     tokio::task::spawn_blocking(move || sites::details(&path)).await.map_err(text)
 }
 
+/// The physical sizes of the person's own tables, newest first and without repeats, for the
+/// new-table page's "Your table" (change 1 of the editor redesign). The examples that come with
+/// the app are left out: their size says nothing about the person's table.
+#[tauri::command]
+pub(crate) fn table_sizes(shell: State<'_, Shell>) -> Vec<sites::TableSize> {
+    let settings = shell.settings();
+    let mut found = sites::discover(&settings.sites, &shell.sites_folders, &shell.resources.join("sites"));
+    found.retain(|s| s.source != "built in" && s.problem.is_none());
+    found.sort_by_key(|s| settings.recent.iter().position(|p| p == &s.path).unwrap_or(usize::MAX));
+    sites::table_sizes(found.iter().map(|s| s.path.as_path()))
+}
+
 /// Shows a table's folder in Finder or Explorer, from its card's menu on Home (#709). Only a
 /// folder with a site.json is shown.
 #[tauri::command]
@@ -400,6 +412,23 @@ pub(crate) async fn new_table(app: AppHandle, shell: State<'_, Shell>) -> Result
     open_editor(&app, "new").map_err(text)?;
     close_shell_pages(&app);
     Ok(true)
+}
+
+/// Cancel on the New table page (#1082): back to the table that was open, in its editor, as
+/// Cancel does anywhere. When New table started from nothing (the sample was only its
+/// backdrop) the editor window closes and Home shows the list of tables.
+#[tauri::command]
+pub(crate) async fn cancel_new_table(app: AppHandle, shell: State<'_, Shell>) -> Result<(), String> {
+    let sample = shell.resources.join("sites").join("sample");
+    let backdrop = shell.running.lock().as_ref().is_none_or(|r| r.site == sample);
+    if backdrop {
+        open_home_window(&app).map_err(text)?;
+        if let Some(editor) = app.get_webview_window(EDITOR) {
+            editor.close().map_err(text)?;
+        }
+        return Ok(());
+    }
+    open_editor(&app, "edit").map_err(text)
 }
 
 #[derive(Debug, Deserialize)]

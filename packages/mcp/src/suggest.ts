@@ -10,21 +10,23 @@
 // already has (signals read from site.json). A suggestion says why in one line, and gives the
 // exact tool call that switches it on. Suggestions are offered, never applied unasked.
 
+import { knownOfSite } from './analyses.ts';
 import type { Capability, CapabilityStatus } from './capabilities.ts';
 import { rank } from './capabilities.ts';
-import type { SceneEntry, SiteManifest } from './site.ts';
+import type { SiteManifest } from './site.ts';
+import { groupsOf, layersOf } from './model.ts';
 
 /** What the table already has, read from site.json. */
 export interface SiteSignals {
   /** Dataset names the site can give layers: scene sources and data entries. */
   data: Set<string>;
-  /** Layer ids (use) anywhere in the scene, items included. */
+  /** The packages of the site's layers, and the ids of its layers drawn by blocks. */
   layers: Set<string>;
-  /** Button layers: the ones visitors open from the controller. */
+  /** What visitors open from the controller: the controller's list, by id and package. */
   buttons: { id: string; use: string }[];
   /** Layers at rest that move (not the base map). */
   restLife: number;
-  /** Datasets in `data` that no layer in the scene names. */
+  /** Datasets in `data` that no layer names. */
   unusedData: string[];
   steps: boolean;
   stepNotes: boolean;
@@ -38,18 +40,16 @@ export interface SiteSignals {
   margin: { sides: string; share: number } | null;
 }
 
-/** What a layer in the scene needs and is: its datasets, and its category from layer.json. */
+/** What a layer's package needs and is: its datasets, and its category from layer.json. */
 export type LayerInfo = (use: string) => { data: string[]; category?: string };
 
 export function readSignals(m: SiteManifest, info: LayerInfo = () => ({ data: [] })): SiteSignals {
-  const scene: SceneEntry[] = Array.isArray(m.layers) ? m.layers : [];
-  const all = scene.flatMap((l) => [l, ...(Array.isArray(l?.items) ? l.items : [])]);
-  const layers = new Set<string>(all.map((l) => String(l?.use ?? '')).filter(Boolean));
-  const data = new Set<string>([...Object.keys(m.data ?? {}), ...(['buildings', 'trees', 'terrain', 'mesh', 'water'] as const).filter((k) => m.scene?.[k])]);
-  const named = new Set(all.flatMap((l) => info(String(l?.use ?? '')).data));
-  // At rest: base and ambient layers. Every other top-level layer gets a controller button, set or not.
-  const atRest = (l: SceneEntry) => ['base', 'ambient'].includes(info(String(l?.use ?? '')).category ?? '');
-  for (const c of Object.values(m.custom ?? {})) for (const d of c?.data ?? []) if (d?.dataset) named.add(d.dataset);
+  const library = layersOf(m);
+  const useOf = (id: string) => library[id]?.package ?? id;
+  const layers = new Set<string>(Object.keys(library).map(useOf));
+  const data = new Set<string>([...Object.keys(m.data ?? {}), ...knownOfSite(m), ...(m.scene?.mesh ? ['mesh'] : [])]);
+  const named = new Set(Object.keys(library).flatMap((id) => [...info(useOf(id)).data, ...(library[id]?.draws ?? []), ...(library[id]?.inputs ?? [])]));
+  const slideshows = Object.values(groupsOf(m)).filter((g) => g?.kind === 'slideshow' && g.members?.length);
   const tw = Number(m.table?.width_cm), th = Number(m.table?.height_cm), ew = Number(m.extent?.width_m), eh = Number(m.extent?.height_m);
   let margin: SiteSignals['margin'] = null;
   if (tw > 0 && th > 0 && ew > 0 && eh > 0) {
@@ -57,15 +57,15 @@ export function readSignals(m: SiteManifest, info: LayerInfo = () => ({ data: []
     if (Math.abs(t - e) / t > 0.03) margin = { sides: e > t ? 'top and bottom' : 'left and right', share: Math.round(Math.abs(1 - Math.min(t, e) / Math.max(t, e)) * 100) };
   }
   const languages = Array.isArray(m.branding?.languages) ? m.branding.languages.length : 0;
-  const steps = scene.some((l) => l?.steps?.sequence?.length);
+  const steps = slideshows.length > 0;
   return {
     data,
     layers,
-    buttons: scene.filter((l) => !atRest(l) && !l?.button?.hidden).map((l) => ({ id: l.id, use: l.use })),
-    restLife: scene.filter((l) => atRest(l) && l?.active !== false && l?.use !== 'basemap').length,
+    buttons: (m.top ?? []).filter((t) => !t?.hidden).map((t) => ({ id: t.ref, use: useOf(t.ref) })),
+    restLife: (m.at_rest ?? []).filter((r) => r?.place?.on !== false && useOf(r.ref) !== 'basemap').length,
     unusedData: Object.keys(m.data ?? {}).filter((d) => !named.has(d)),
     steps,
-    stepNotes: scene.some((l) => l?.steps?.sequence?.some((s) => s?.notes)),
+    stepNotes: slideshows.some((g) => g.members.some((member) => (library[member.ref] ?? groupsOf(m)[member.ref])?.card?.notes)),
     languages,
     welcome: Boolean(m.branding?.welcome),
     logo: Boolean(m.branding?.logo),
@@ -158,12 +158,12 @@ export const FEATURE_CARDS: FeatureCard[] = [
     what: 'A sequence of layers stepped with Next, with notes for the guide on their own phone (/guide), never on the table.',
     when: ['tour', 'presentation', 'story', 'workshop', 'guide', 'presenter', 'talk', 'pitch'],
     needs: ['Two or more layers to step through'],
-    enable: { tool: 'set_steps', arguments: { site: SITE, id: '<slideshow id>', steps: { mode: 'manual', sequence: [{ layer: '<layer id>', title: '<step title>', notes: '<what the guide says>' }] } } },
+    enable: { tool: 'edit_layer', arguments: { site: SITE, action: 'group', layer: '<slideshow id>', group: { kind: 'slideshow', members: [{ ref: '<layer id>' }] } } },
     on: (s) => s.steps && s.stepNotes,
     fits: (s) => (s.steps && !s.stepNotes ? "the tour has no notes yet; they show on the guide's phone" : s.buttons.length >= 3 && !s.steps ? `${s.buttons.length} layers could become a story the guide steps through` : null),
   },
   {
-    id: 'site:items', name: 'Layers inside a layer', status: 'available', covers: [],
+    id: 'site:sets', name: 'Layers inside a layer', status: 'available', covers: [],
     what: 'A layer that comes on only while another is open, such as trams inside a sun study or field walk spots under an X-ray glass.',
     when: ['context', 'together', 'combine', 'inside', 'while', 'layered'],
     needs: [],
@@ -190,18 +190,18 @@ export const FEATURE_CARDS: FeatureCard[] = [
     fits: (s) => (s.data.has('buildings') ? 'the table has footprints to draw on' : null),
   },
   {
-    id: 'site:custom-layers', name: 'A layer from your own data', status: 'available', covers: ['custom'],
+    id: 'site:blocks-layers', name: 'A layer from your own data', status: 'available', covers: ['layers'],
     what: 'A layer made from a dataset with looks, motion and a legend, with no code: colour by a column, pulse, tap for facts, step through years.',
     when: ['our data', 'survey', 'csv', 'results', 'statistics', 'map our', 'show where'],
     needs: ['The dataset in the site (add_files)'],
-    enable: { tool: 'save_custom_layer', arguments: { site: SITE, id: '<id>', recipe: '<see the build_from_data prompt>' } },
+    enable: { tool: 'design_look', arguments: { site: SITE, id: '<id>', recipe: '<see the build_from_data prompt>' } },
     on: () => false,
     fits: (s) => (s.unusedData.length ? `${s.unusedData.slice(0, 3).map((d) => `'${d}'`).join(', ')} ${s.unusedData.length === 1 ? 'is' : 'are'} in the table but no layer shows ${s.unusedData.length === 1 ? 'it' : 'them'} yet` : null),
   },
 ];
 
 /** site.json settings that are set up, not suggested; check-docs needs every other one on a card. */
-export const NOT_SUGGESTED = ['format', 'id', 'name', 'origin', 'extent', 'timezone', 'table', 'scene', 'data', 'basemap', 'layers', 'services', 'feeds', 'display', 'tv', 'branding', 'data_licences', 'table.width_cm', 'table.height_cm', 'table.tile_cm', 'table.intro', 'table.intro_sound', 'table.intro_length'];
+export const NOT_SUGGESTED = ['format', 'id', 'name', 'origin', 'extent', 'timezone', 'table', 'scene', 'data', 'known', 'basemap', 'layers', 'groups', 'base', 'at_rest', 'top', 'labels', 'services', 'display', 'tv', 'branding', 'data_licences', 'table.width_cm', 'table.height_cm', 'table.tile_cm', 'table.intro', 'table.sound', 'table.intro_length'];
 
 /** Layers no one would pick for an idea: the base map is always there, the demo is a demo. */
 const NOT_LAYER_CARDS = new Set(['basemap']);

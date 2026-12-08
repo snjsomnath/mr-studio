@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::KnownKind;
 
 /// A copy of the sample site in a fresh temporary folder.
 fn scratch(name: &str) -> Site {
@@ -73,8 +74,11 @@ fn buildings_are_written_and_heights_found_or_estimated() {
     // The sample has buildings already: the new ones are saved beside them (#512).
     let (updated, report) = apply(&site, prepared).unwrap();
     assert_eq!(report.path.as_deref(), Some("data/buildings.v2.geojson"));
-    let b = updated.manifest.scene.buildings.as_ref().unwrap();
-    assert_eq!((b.path.as_str(), b.height_property.as_str(), b.default_height_m), ("data/buildings.v2.geojson", "height", 12.0));
+    let b = updated.known_data(KnownKind::Buildings).unwrap();
+    assert_eq!(
+        (b.path.as_deref(), b.height.as_ref().and_then(|h| h.column.as_deref())),
+        (Some("data/buildings.v2.geojson"), Some("height"))
+    );
     let (_, stats) = updated.bake().unwrap();
     assert_eq!(stats.buildings, 3);
     let written: Value = serde_json::from_slice(&std::fs::read(updated.dir.join("data/buildings.v2.geojson")).unwrap()).unwrap();
@@ -202,8 +206,8 @@ fn trees_from_a_swedish_csv() {
     assert_eq!(tree["properties"]["art"], "Lind");
     assert_eq!(tree["properties"]["höjd"], json!(9.5));
     let (updated, _) = apply(&site, prepared).unwrap();
-    assert_eq!(updated.manifest.scene.trees.as_ref().unwrap().height_property, "höjd");
-    assert_eq!(updated.manifest.scene.trees.as_ref().unwrap().crown_radius_m, 3.5, "settings already there are kept");
+    assert_eq!(updated.known_height(KnownKind::Trees).column.as_deref(), Some("höjd"));
+    assert_eq!(updated.manifest.scene.trees.crown_radius_m, 3.5, "settings already there are kept");
     std::fs::remove_dir_all(&site.dir).unwrap();
 }
 
@@ -387,7 +391,7 @@ fn water_areas_go_into_the_scene_and_bake_as_water() {
     ]);
     assert!(!inspect(&site, &Target::Water, "l.geojson", &lines, Options::default()).report.ok, "water needs areas");
     let (site2, _) = apply(&site, prepared).unwrap();
-    assert_eq!(site2.manifest.scene.water.as_ref().unwrap().path, "data/water.geojson");
+    assert_eq!(site2.known_path(KnownKind::Water), Some("data/water.geojson"));
     assert_eq!(site2.data()["water"], "data/water.geojson");
     let (scene, stats) = site2.bake().unwrap();
     assert!(stats.water_fraction > 0.01, "{stats:?}");
@@ -445,19 +449,19 @@ fn an_import_keeps_the_data_it_replaces_and_undo_finds_it() {
         |site: &Site, lon: f64| apply(site, inspect(site, &Target::Buildings, "b.geojson", &square(lon), Options::default())).unwrap().0;
 
     let second = import(&site, 11.9690);
-    assert_eq!(second.manifest.scene.buildings.as_ref().unwrap().path, "data/buildings.v2.geojson");
+    assert_eq!(second.known_path(KnownKind::Buildings), Some("data/buildings.v2.geojson"));
     assert_eq!(std::fs::read(site.dir.join("data/buildings.geojson")).unwrap(), original, "the earlier buildings are untouched");
     assert_eq!(second.bake().unwrap().1.buildings, 1);
 
     // Undo is site.json as it was: the table has its first buildings again.
     std::fs::write(site.dir.join("site.json"), &first_manifest).unwrap();
     let undone = Site::load(&site.dir).unwrap();
-    assert_eq!(undone.manifest.scene.buildings.as_ref().unwrap().path, "data/buildings.geojson");
+    assert_eq!(undone.known_path(KnownKind::Buildings), Some("data/buildings.geojson"));
     assert_eq!(std::fs::read(undone.dir.join("data/buildings.geojson")).unwrap(), original);
 
     // The same data again is the same file, not another copy.
     let again = import(&undone, 11.9690);
-    assert_eq!(again.manifest.scene.buildings.as_ref().unwrap().path, "data/buildings.v2.geojson");
+    assert_eq!(again.known_path(KnownKind::Buildings), Some("data/buildings.v2.geojson"));
     assert!(!site.dir.join("data/buildings.v3.geojson").exists());
 
     // Only the last few earlier versions are kept, and never fewer than what site.json names.
@@ -465,7 +469,7 @@ fn an_import_keeps_the_data_it_replaces_and_undo_finds_it() {
     for n in 0..6 {
         latest = import(&latest, 11.9700 + n as f64 * 0.0005);
     }
-    assert_eq!(latest.manifest.scene.buildings.as_ref().unwrap().path, "data/buildings.v8.geojson");
+    assert_eq!(latest.known_path(KnownKind::Buildings), Some("data/buildings.v8.geojson"));
     let kept: Vec<u32> = versions(&site.dir, "data/buildings.geojson").into_iter().map(|(n, _)| n).collect();
     assert_eq!(kept, [5, 6, 7, 8], "the current one and the {KEPT_VERSIONS} before it");
     std::fs::remove_dir_all(&site.dir).unwrap();
@@ -528,7 +532,7 @@ fn a_geotiff_of_values_is_kept_as_a_dataset_and_sampled_on_the_grid() {
 fn a_surface_model_with_the_buildings_in_it_is_offered_flattening() {
     let site = scratch("terrain-dsm");
     // The sample's footprints (courtyards left as ground), raised 15 m above flat ground at 10 m: a surface model.
-    let path = site.resolve(&site.manifest.scene.buildings.as_ref().unwrap().path).unwrap();
+    let path = site.resolve(site.known_path(KnownKind::Buildings).unwrap()).unwrap();
     let rings: Vec<Vec<(f64, f64)>> = crate::bake::features(&path)
         .unwrap()
         .iter()
@@ -571,7 +575,7 @@ fn a_surface_model_with_the_buildings_in_it_is_offered_flattening() {
     let taken = inspect(&site, &Target::Terrain, "dsm.tif", &dsm, Options { flatten: true, ..Default::default() });
     assert_eq!(taken.report.issues.iter().find(|i| i.code == "terrain.buildings").unwrap().severity, Severity::Note);
     let (site, _) = apply(&site, taken).unwrap();
-    assert!(site.manifest.scene.terrain.as_ref().unwrap().flatten_buildings);
+    assert!(site.manifest.scene.terrain.flatten_buildings);
     let (scene, stats) = site.bake().unwrap();
     assert!(stats.terrain_flattened_cells > 100, "{stats:?}");
     // Only the ground is left (narrow courtyards keep a little of the roofs around them).
@@ -623,9 +627,9 @@ fn terrain_from_a_national_grid_geotiff() {
         prepared.report.summary
     );
     let (campus, _) = apply(&campus, prepared).unwrap();
-    let terrain = campus.manifest.scene.terrain.as_ref().unwrap();
+    let terrain = campus.known_data(KnownKind::Terrain).unwrap();
     // The grid was found by trying, so it is written down for the bake.
-    assert_eq!((terrain.path.as_str(), terrain.width, terrain.crs.as_deref()), ("data/terrain.tif", None, Some("EPSG:3006")));
+    assert_eq!((terrain.path.as_deref(), terrain.cells, terrain.crs.as_deref()), (Some("data/terrain.tif"), None, Some("EPSG:3006")));
     // The same file as a raster of values (#601) is placed the same way, and the grid sampler finds it.
     let values = inspect(&campus, &Target::Data("ground".into()), "terrain.tif", &tif, Options::default());
     assert!(values.report.ok, "{:?}", values.report.issues);
@@ -653,4 +657,90 @@ fn terrain_from_a_national_grid_geotiff() {
     assert!(stats.buildings > 700 && stats.trees > 7000, "{stats:?}");
     assert!(started.elapsed().as_secs_f64() < 20.0, "{:?}", started.elapsed());
     std::fs::remove_dir_all(&base).unwrap();
+}
+
+#[test]
+fn known_data_comes_in_versions_and_one_is_in_use() {
+    let site = scratch("variants");
+    let file = collection(vec![footprint(11.970, 57.700, json!({ "height": 30 })), footprint(11.971, 57.700, json!({ "height": 40 }))]);
+    let options = Options { variant: Some("Plan 2035".into()), ..Default::default() };
+    let prepared = inspect(&site, &Target::Buildings, "plan.geojson", &file, options.clone());
+    assert!(prepared.report.ok, "{:?}", prepared.report.issues);
+    let (site, report) = apply(&site, prepared).unwrap();
+    assert_eq!(report.path.as_deref(), Some("data/buildings-plan-2035.geojson"));
+    let plan = &site.manifest.data["buildings-plan-2035"];
+    assert_eq!((plan.known, plan.variant.as_deref()), (Some(KnownKind::Buildings), Some("Plan 2035")));
+    // Bringing in a version leaves the one in use as it was.
+    assert_eq!(site.known_entry(KnownKind::Buildings).unwrap().0, "buildings");
+    assert_eq!(
+        site.known_versions(KnownKind::Buildings).iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        ["buildings", "buildings-plan-2035"]
+    );
+    let (_, today) = site.bake().unwrap();
+
+    // The site's `known` picks the version the scene is baked from.
+    let mut document: Value = serde_json::from_str(&std::fs::read_to_string(site.dir.join("site.json")).unwrap()).unwrap();
+    document["known"] = json!({ "buildings": "buildings-plan-2035" });
+    std::fs::write(site.dir.join("site.json"), document.to_string()).unwrap();
+    let site = Site::load(&site.dir).unwrap();
+    assert_eq!(site.known_path(KnownKind::Buildings), Some("data/buildings-plan-2035.geojson"));
+    let (_, plan) = site.bake().unwrap();
+    assert_eq!(plan.buildings, 2);
+    assert_ne!(plan.buildings, today.buildings);
+    let listed: Vec<_> = crate::library::list(&site).into_iter().filter(|i| i.known == Some(KnownKind::Buildings)).collect();
+    assert_eq!(
+        listed.iter().map(|i| (i.name.as_deref().unwrap(), i.in_use)).collect::<Vec<_>>(),
+        [("buildings-plan-2035", true), ("buildings", false)]
+    );
+
+    // Only known data has versions.
+    let refused = inspect(&site, &Target::Data("bikes".into()), "b.geojson", &file, options).report;
+    assert!(!refused.ok && codes(&refused).contains(&"variant.refused"));
+    // A `known` that names data of another kind is caught when the site loads.
+    document["known"] = json!({ "buildings": "streets" });
+    std::fs::write(site.dir.join("site.json"), document.to_string()).unwrap();
+    assert!(Site::load(&site.dir).is_err());
+    std::fs::remove_dir_all(&site.dir).unwrap();
+}
+
+#[test]
+fn heights_come_from_a_column_storeys_or_one_height() {
+    use crate::model::Height;
+    let props = json!({ "h": "21", "floors": 4 });
+    assert_eq!(Height { column: Some("h".into()), ..Default::default() }.of(&props, 12.0), 21.0);
+    assert_eq!(Height { storeys: Some("floors".into()), ..Default::default() }.of(&props, 12.0), 12.0);
+    assert_eq!(Height { storeys: Some("floors".into()), ..Default::default() }.of(&json!({ "floors": 5 }), 12.0), 15.0);
+    assert_eq!(Height { metres: Some(9.0), ..Default::default() }.of(&props, 12.0), 9.0, "one height for all reads no column");
+    assert_eq!(Height { column: Some("nope".into()), metres: Some(6.0), ..Default::default() }.of(&props, 12.0), 6.0);
+    assert_eq!(Height::default().of(&json!({ "height": 7 }), 12.0), 7.0);
+    assert_eq!(Height::default().of(&json!({}), 12.0), 12.0);
+}
+
+#[test]
+fn local_data_stays_on_this_computer() {
+    let site = scratch("local");
+    let mut document: Value = serde_json::from_str(&std::fs::read_to_string(site.dir.join("site.json")).unwrap()).unwrap();
+    document["data"]["trees"]["local"] = json!(true);
+    std::fs::write(site.dir.join("site.json"), document.to_string()).unwrap();
+    let site = Site::load(&site.dir).unwrap();
+    assert!(crate::stays_here(&site, "data/trees.geojson"));
+    assert!(!crate::stays_here(&site, "data/buildings.geojson"));
+    let restricted: Vec<String> = crate::restricted(&crate::data_sources(&site)).into_iter().map(|s| s.file.clone()).collect();
+    assert_eq!(restricted, ["data/trees.geojson"]);
+
+    let out = site.dir.with_extension("mrstable");
+    let exported = crate::package::export(&site.dir, &out, Vec::new(), "test").unwrap();
+    assert_eq!(exported.stayed, ["data/trees.geojson"]);
+    // The table opens on the other computer without it, and goes without trees.
+    let sites = site.dir.with_extension("opened");
+    let _ = std::fs::remove_dir_all(&sites);
+    std::fs::create_dir_all(&sites).unwrap();
+    let opened = crate::package::import(&out, &sites).unwrap();
+    let there = Site::load(&opened.dir).unwrap();
+    assert!(!there.has_known(KnownKind::Trees));
+    assert_eq!(there.bake().unwrap().1.trees, 0);
+    for path in [&site.dir, &sites] {
+        std::fs::remove_dir_all(path).unwrap();
+    }
+    std::fs::remove_file(out).unwrap();
 }

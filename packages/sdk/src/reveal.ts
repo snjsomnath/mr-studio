@@ -1,18 +1,18 @@
-// Reveal shapes (#287, #288): the part of the table where a layer's items show. A layer that
-// reveals (`reveals: true` in layer.json, the Magnifier and the Reveal line) sets one with
-// `ctx.reveal.set(shape)`, and the runtime clips everything its items draw to it. The same
+// Reveal shapes (#287, #288): the part of the table where a reveal's members show. The layer that
+// draws the reveal (`reveals: true` in layer.json, the Magnifier and the Reveal line) sets one with
+// `ctx.reveal.set(shape)`, and the runtime clips everything the members draw to it. The same
 // shape answers "is this point inside" for pointers and draws as a clip on a canvas.
 
 import type { Point } from './blocks/geo.ts';
 
 /**
- * Where a revealing layer's items show, in table metres (x right, y down from the top left).
+ * Where a reveal's members show, in table metres (x right, y down from the top left).
  * - `circle`: inside a circle, a magnifying glass; with `outside`, everywhere but the circle
  *   (the surface around an X-ray, #606).
  * - `side`: on one side of a straight line across the table, `before` the smaller coordinate
  *   (left of a vertical line, above a horizontal one) or `after` it.
- * - `none`: nowhere; the items are hidden.
- * `null` instead of a shape shows the items everywhere.
+ * - `none`: nowhere; the members are hidden.
+ * `null` instead of a shape shows the members everywhere.
  */
 export type RevealShape =
   | { kind: 'circle'; centre: Point; radius_m: number; outside?: boolean }
@@ -21,14 +21,14 @@ export type RevealShape =
 
 /** What a revealing layer's context offers: `ctx.reveal`. */
 export interface LayerReveal {
-  /** Shows the layer's items only inside `shape`; null shows them everywhere. Cheap to call every frame. */
+  /** Shows the reveal's members only inside `shape`; null shows them everywhere. Cheap to call every frame. */
   set(shape: RevealShape | null): void;
   /**
-   * Gives one item, by its place among the layer's items (0 is the first), a shape of its own
-   * instead of the layer's: the Reveal line's second map on the other side of the line (#349).
-   * `undefined` hands the item back to the layer's shape.
+   * Gives one member, by its place in the reveal (0 is the first), a shape of its own instead of
+   * the layer's: the Reveal line's second map on the other side of the line (#349). `undefined`
+   * hands the member back to the layer's shape.
    */
-  item(index: number, shape: RevealShape | null | undefined): void;
+  member(index: number, shape: RevealShape | null | undefined): void;
 }
 
 /** The other side of a line; any other shape is returned as it is. */
@@ -37,8 +37,8 @@ export function otherSide(shape: RevealShape): RevealShape {
 }
 
 /**
- * Everywhere the shape is not (#606): stack 1 of a revealing layer, the surface, shows here while
- * stack 2 shows through the shape. Outside a glass, the other side of a line; everywhere for
+ * Everywhere the shape is not (#606): a reveal's member on top (the surface) shows here while the
+ * other member shows through the shape. Outside a glass, the other side of a line; everywhere for
  * nowhere, and nowhere for everywhere (`null`).
  */
 export function revealComplement(shape: RevealShape | null): RevealShape | null {
@@ -48,7 +48,7 @@ export function revealComplement(shape: RevealShape | null): RevealShape | null 
   return otherSide(shape);
 }
 
-/** Whether a point (table metres) is where the items show. */
+/** Whether a point (table metres) is where the members show. */
 export function revealContains(shape: RevealShape | null, point: Point): boolean {
   if (!shape) return true;
   if (shape.kind === 'none') return false;

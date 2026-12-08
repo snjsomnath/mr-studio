@@ -11,10 +11,13 @@ pub(crate) fn open_home_window(app: &AppHandle) -> anyhow::Result<()> {
         Some(window) => window,
         None => WebviewWindowBuilder::new(app, HOME, WebviewUrl::App("home.html".into()))
             .title("MR Studio")
+            // A click on a window behind counts, not only brings it forward (#1082).
+            .accept_first_mouse(true)
             .inner_size(1040.0, 720.0)
             .min_inner_size(760.0, 560.0)
             .center()
-            .build()?,
+            .build()
+            .inspect(|window| beside_editor(app, window))?,
     };
     window.set_always_on_top(is_presenting(app))?;
     window.unminimize()?;
@@ -47,6 +50,7 @@ pub(crate) fn open_launcher_at(app: &AppHandle, page: Option<&str>) -> anyhow::R
             WebviewUrl::App(page.map_or_else(|| String::from("index.html"), |p| format!("index.html#{p}")).into()),
         )
         .title("MR Studio · Settings")
+        .accept_first_mouse(true)
         .inner_size(launcher_size(app).0, launcher_size(app).1)
         .min_inner_size(820.0, 560.0)
         .center()
@@ -64,7 +68,8 @@ pub(crate) fn open_launcher_at(app: &AppHandle, page: Option<&str>) -> anyhow::R
                     }
                 }
             });
-        })?,
+        })
+        .inspect(|window| beside_editor(app, window))?,
     };
     // A fullscreen surface may cover the display the launcher is on.
     window.set_always_on_top(is_presenting(app))?;
@@ -268,6 +273,7 @@ pub(crate) fn show_view(app: &AppHandle, role: &str) -> anyhow::Result<()> {
             WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
                 .title(title)
                 .inner_size(width, height)
+                .accept_first_mouse(true)
                 .initialization_script("window.__MRS_SHELL__ = true;")
                 .on_navigation(move |url| match url.path().strip_prefix("/__shell/") {
                     Some("fullscreen") => {
@@ -386,10 +392,17 @@ pub(crate) fn open_editor(app: &AppHandle, page: &str) -> anyhow::Result<()> {
             let builder = builder.menu(file_menu::editor_menu(app)?);
             let window = builder
                 .title(title)
+                // The first click after a dialog, another window or another app was only taken
+                // as bringing the editor forward on macOS (#1082): it counts now.
+                .accept_first_mouse(true)
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(960.0, 600.0)
                 .center()
                 .initialization_script(EDITOR_BAR)
+                // The editor handles its own drops (rows in the Table tree, files on the Data
+                // step). Tauri's file-drop handler would swallow every drag on macOS and Windows
+                // before the page sees it (#1067).
+                .disable_drag_drop_handler()
                 // Licence reminders (#729): only when licensing is shown and there is one.
                 .initialization_script(format!(
                     "window.__MRS_LICENCE_REMINDER__ = {};\n{LICENCE_BANNER}",
@@ -403,6 +416,16 @@ pub(crate) fn open_editor(app: &AppHandle, page: &str) -> anyhow::Result<()> {
                     None => true,
                 })
                 .build()?;
+            // The editor opens where it was last, on that display and at that size (#1082: after
+            // operator mode it came back centred on the built-in screen at its first size).
+            restore_frame(app, &window);
+            let watched = window.clone();
+            let remember = app.clone();
+            window.on_window_event(move |event| {
+                if matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+                    keep_frame(&remember, &watched);
+                }
+            });
             // Closing the editor leads back to Home, as closing a document does. While the table
             // is being presented it asks whether the show stops too (#656): the projector and the
             // controller would otherwise keep running with no window left that names them. In
@@ -565,6 +588,8 @@ pub(crate) fn open_surfaces(app: &AppHandle, port: u16, displays: &Displays) -> 
         let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title(format!("MR Studio · {}", spec.role))
             .inner_size(1400.0, 840.0)
+            // A visitor's first touch on the controller is a press, not only a focus (#1079).
+            .accept_first_mouse(true)
             // Black before the page draws, so Present never flashes white on the projector (#775).
             .background_color(tauri::window::Color(0, 0, 0, 255))
             .visible(false);
@@ -864,3 +889,63 @@ pub(crate) fn shell_action(app: &AppHandle, action: &str) {
 
 // The shell's commands. The launcher may call all of them and the editor window a few
 // (`capabilities/`); Tauri refuses commands from every other page, such as the surfaces.
+
+/// Where the editor was last, in physical pixels: kept in the config folder between windows.
+fn frame_file(app: &AppHandle) -> std::path::PathBuf {
+    app.state::<Shell>().config_dir.join("editor-window.json")
+}
+
+/// Keeps the editor's place and size, for the next time it opens.
+fn keep_frame(app: &AppHandle, window: &tauri::WebviewWindow) {
+    if window.is_minimized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    if let (Ok(at), Ok(size)) = (window.outer_position(), window.outer_size()) {
+        let _ = std::fs::write(
+            frame_file(app),
+            format!("{{\"x\":{},\"y\":{},\"width\":{},\"height\":{}}}", at.x, at.y, size.width, size.height),
+        );
+    }
+}
+
+/// The editor's last place and size, when it is still on a connected display.
+fn saved_frame(app: &AppHandle) -> Option<(i32, i32, u32, u32)> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(frame_file(app)).ok()?).ok()?;
+    let (x, y) = (v.get("x")?.as_i64()? as i32, v.get("y")?.as_i64()? as i32);
+    let (w, h) = (v.get("width")?.as_u64()? as u32, v.get("height")?.as_u64()? as u32);
+    let monitors = app.available_monitors().ok()?;
+    let on_screen = monitors.iter().any(|m| {
+        let (p, s) = (m.position(), m.size());
+        // Its title bar, a little in from the corner, is on this display.
+        let (cx, cy) = (x + 40, y + 20);
+        cx >= p.x && cy >= p.y && cx < p.x + s.width as i32 && cy < p.y + s.height as i32
+    });
+    (on_screen && w >= 400 && h >= 300).then_some((x, y, w, h))
+}
+
+/// Puts a new editor window back where the last one was.
+fn restore_frame(app: &AppHandle, window: &tauri::WebviewWindow) {
+    if let Some((x, y, w, h)) = saved_frame(app) {
+        let _ = window.set_size(tauri::PhysicalSize::new(w, h));
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
+/// Centres a new window on the display the editor is on (or was last on), not on the main display
+/// (#1082: Settings and the operator window opened on the other screen).
+pub(crate) fn beside_editor(app: &AppHandle, window: &tauri::WebviewWindow) {
+    let editor = app.get_webview_window(EDITOR).filter(|w| w.is_visible().unwrap_or(false));
+    let monitor = match &editor {
+        Some(editor) => editor.current_monitor().ok().flatten(),
+        None => saved_frame(app).and_then(|(x, y, _, _)| app.monitor_from_point(f64::from(x + 40), f64::from(y + 20)).ok().flatten()),
+    };
+    let (Some(monitor), Ok(size)) = (monitor, window.outer_size()) else { return };
+    // The window was made on the main display: its size in this display's pixels.
+    let here = window.scale_factor().unwrap_or(1.0);
+    let there = monitor.scale_factor();
+    let (w, h) = ((f64::from(size.width) / here * there) as i32, (f64::from(size.height) / here * there) as i32);
+    let (p, s) = (monitor.position(), monitor.size());
+    let x = p.x + (s.width as i32 - w).max(0) / 2;
+    let y = p.y + (s.height as i32 - h).max(0) / 2;
+    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+}

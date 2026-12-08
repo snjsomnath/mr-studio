@@ -108,7 +108,7 @@ test.describe('table and layers', () => {
     const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
     await projected.locator('canvas.table-model').waitFor();
     const editor = await studio.open('/edit', { width: 1440, height: 900 });
-    await editor.locator('.ed-tree .ed-row').first().waitFor();
+    await editor.locator('.tt-row').first().waitFor();
     await editor.getByRole('tab', { name: 'Present' }).click();
     const calibrate = editor.locator('.ed-ribbon [data-command="present.calibrate"]');
     await calibrate.click();
@@ -211,13 +211,12 @@ test.describe('table and layers', () => {
     await strip.locator('.step-count', { hasText: '1 of 2' }).waitFor();
     await strip.locator('.step-title', { hasText: 'Morning shadows' }).waitFor();
     await strip.locator('.step-source', { hasText: 'NOAA' }).waitFor();
-    // The layer on show is part of the slideshow: its button is marked, and it is not a second open layer.
-    await tv.locator('.layer-button.is-shown', { hasText: 'Sunlight' }).waitFor();
+    // The slide's sun study is the slideshow's own: it is not a second open layer.
     assert.equal(await tv.locator('.layer-open:not([hidden])', { hasText: 'Shadows at any moment' }).count(), 0);
     await studio.shot(tv, 'tv-slideshow');
     await strip.getByRole('button', { name: 'Next step' }).click();
     await strip.locator('.step-count', { hasText: '2 of 2' }).waitFor();
-    await strip.locator('.step-title', { hasText: 'Street trees' }).waitFor();
+    await strip.locator('.step-title', { hasText: 'Wind' }).waitFor();
     await tv.keyboard.press('ArrowLeft');
     await strip.locator('.step-count', { hasText: '1 of 2' }).waitFor();
     await tv.keyboard.press('ArrowRight');
@@ -225,9 +224,13 @@ test.describe('table and layers', () => {
     // It loops: Next on the last step is the first again.
     await tv.keyboard.press('ArrowRight');
     await strip.locator('.step-count', { hasText: '1 of 2' }).waitFor();
-    // Opening the layer on show from its own button takes it out of the slideshow, which closes.
-    await tv.locator('.layer-button.is-shown', { hasText: 'Sunlight' }).click();
-    await tv.locator('.layer-button[aria-pressed="true"]', { hasText: 'Sunlight' }).waitFor();
+    // The Wind is also on the controller (one layer, reused): while its slide is on show its button is
+    // marked, and opening it from there takes it out of the slideshow, which closes (#1028).
+    await tv.keyboard.press('ArrowRight');
+    await strip.locator('.step-count', { hasText: '2 of 2' }).waitFor();
+    await tv.locator('.layer-button.is-shown', { hasText: 'Wind' }).waitFor();
+    await tv.locator('.layer-button.is-shown', { hasText: 'Wind' }).click();
+    await tv.locator('.layer-button[aria-pressed="true"]', { hasText: 'Wind' }).waitFor();
     await tv.locator('.layer-button[aria-pressed="false"]', { hasText: 'Slideshow' }).waitFor();
   });
 

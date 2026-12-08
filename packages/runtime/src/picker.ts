@@ -18,7 +18,7 @@ export interface Choice {
   icon?: string;
 }
 
-/** An entry at the foot of the list that does something, such as Add media. */
+/** An entry at the foot of the list that does something, such as Add to the library. */
 export interface PickerAction {
   label: string;
   icon: string;

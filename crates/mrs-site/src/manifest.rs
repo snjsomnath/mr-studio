@@ -43,10 +43,10 @@ pub struct Table {
     /// in one after another, or the zoom in from the city around it (#446).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intro: Option<Intro>,
-    /// The music the opening plays on the table's speakers (#784): the grand reveal (the default),
-    /// a startup-style bloom, or a sunrise of two chords. Its volume is `display.sounds`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub intro_sound: Option<IntroSound>,
+    /// The table's mix (docs/authoring-model.md, Sound): master volume, the opening's music,
+    /// quiet when idle, and how far At rest sounds duck while something is open.
+    #[serde(default, skip_serializing_if = "TableSound::is_empty")]
+    pub sound: TableSound,
     /// How long the opening lasts (#775): short, normal (the default) or long. The music keeps
     /// time with it, so its big moment still lands as the dark lifts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -66,6 +66,43 @@ pub enum IntroLength {
     Long,
 }
 
+/// The table's mix (Design › Table sound). Sound plays from the table's speakers; phones stay silent.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TableSound {
+    /// Master volume of every layer's sound, 0 to 1. Default 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub volume: Option<f64>,
+    /// The music the opening plays (#784): the grand reveal (the default), a startup-style bloom,
+    /// or a sunrise of two chords, or none. Its volume is `display.sounds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro: Option<IntroSound>,
+    /// At rest sounds go silent while the table is idle: since it went home, nobody has opened anything.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet_when_idle: bool,
+    /// How loud At rest sounds stay while something is open, 0 to 1. Default 0.25.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub duck: Option<f64>,
+}
+
+impl TableSound {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// What is wrong with it, in the author's terms.
+    pub fn problem(&self) -> Option<String> {
+        for (name, value) in [("volume", self.volume), ("duck", self.duck)] {
+            if value.is_some_and(|v| !(0.0..=1.0).contains(&v)) {
+                return Some(format!("table.sound.{name} is between 0 and 1"));
+            }
+        }
+        None
+    }
+}
+
 /// The opening's music (present.md, Opening), made live on the table, timed to the build.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -77,6 +114,8 @@ pub enum IntroSound {
     Bloom,
     /// A hushed chord breathes in under the build and opens into the home chord as the dark lifts.
     Sunrise,
+    /// No music: the table opens in silence.
+    None,
 }
 
 /// The projected table's opening (present.md, Opening).
@@ -178,57 +217,50 @@ pub struct RibbonSize {
     pub cm: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+/// How the scene bakes the table's known buildings (the library's `known` data holds the file).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Buildings {
-    pub path: String,
-    #[serde(default = "default_height_property")]
-    pub height_property: String,
-    #[serde(default = "default_building_height")]
-    pub default_height_m: f64,
     /// Whether the footprints are raised into the top surface. Turn off when a mesh
     /// provides the building shapes and the footprints are only drawn.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub extrude: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+impl Default for Buildings {
+    fn default() -> Self {
+        Self { extrude: true }
+    }
+}
+
+/// How the scene bakes the table's known trees.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Trees {
-    pub path: String,
-    #[serde(default = "default_height_property")]
-    pub height_property: String,
-    #[serde(default = "default_tree_height")]
-    pub default_height_m: f64,
     #[serde(default = "default_crown_radius")]
     pub crown_radius_m: f64,
 }
 
-/// Ground elevation. Either a GeoTIFF (`.tif`, `.tiff`), placed by its own georeference,
-/// or raw little-endian f32 elevations covering the extent, row 0 at the top, which
-/// need `width` and `height`.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+impl Default for Trees {
+    fn default() -> Self {
+        Self { crown_radius_m: default_crown_radius() }
+    }
+}
+
+/// How the scene bakes the table's known terrain.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Terrain {
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub width: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub height: Option<u32>,
-    /// `EPSG:<code>` of a GeoTIFF that does not name its coordinate system itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crs: Option<String>,
     /// The terrain has the buildings raised in it (a surface model, #344): the ground under each
     /// footprint, and one cell around it, is set back to the ground beside it when baking.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flatten_buildings: bool,
 }
 
-impl Terrain {
-    pub fn is_geotiff(&self) -> bool {
-        let path = self.path.to_ascii_lowercase();
-        path.ends_with(".tif") || path.ends_with(".tiff")
-    }
+/// Whether a file is a GeoTIFF, by its name.
+pub fn is_geotiff(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    path.ends_with(".tif") || path.ends_with(".tiff")
 }
 
 /// A 3D model of the site's top surface (ground and buildings), rasterised into the dsm.
@@ -299,24 +331,25 @@ impl Mesh {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SceneSpec {
+    /// Metres per cell of the scene's grid.
     pub cell_m: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub buildings: Option<Buildings>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub terrain: Option<Terrain>,
+    /// How known buildings are baked. Their file is the library's known `buildings`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub buildings: Buildings,
+    /// How known terrain is baked.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub terrain: Terrain,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh: Option<Mesh>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trees: Option<Trees>,
-    /// Water: a river, a lake, the sea (#343). Cool ground for thermal comfort, and a sink for stormwater.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub water: Option<Water>,
+    /// How known trees are baked.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub trees: Trees,
     /// Buildings around the table that only shape the wind (#488): footprints reaching past the
     /// table's edge. Nothing draws them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<WindContext>,
     /// What covers the ground and the soil under it (#624): where stormwater soaks in, runs fast
-    /// or drains away. Left out, the site's `roads`, `streets` and `walkways` datasets are read
+    /// or drains away. Left out, the site's `streets` and `walkways` are read
     /// as OpenStreetMap surfaces; `[]` reads none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surfaces: Option<Vec<SurfaceSource>>,
@@ -326,7 +359,7 @@ pub struct SceneSpec {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SurfaceSource {
-    /// A dataset of the site, by its name in `data` (or `roads`, `trees`… of the scene).
+    /// A dataset of the site, by its name in `data` (or `buildings`, `trees`… of the scene).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
     /// Or a file in the site folder: GeoJSON, or a GeoTIFF of class codes.
@@ -389,23 +422,6 @@ fn default_context_reach() -> f64 {
     CONTEXT_REACH_M
 }
 
-/// Where the water is: GeoJSON polygons, or a GeoTIFF mask (cells above 0.5 are water).
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Water {
-    pub path: String,
-    /// `EPSG:<code>` of a GeoTIFF mask that does not name its coordinate system itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crs: Option<String>,
-}
-
-impl Water {
-    pub fn is_geotiff(&self) -> bool {
-        let path = self.path.to_ascii_lowercase();
-        path.ends_with(".tif") || path.ends_with(".tiff")
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Basemap {
@@ -446,86 +462,6 @@ pub struct Branding {
 /// The languages MR Studio's visitor screens speak (#80).
 pub const LANGUAGES: [&str; 2] = ["en", "sv"];
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LayerRef {
-    /// What the instance runs: a core layer id, a relative path to a site-only layer package,
-    /// or `custom:<id>` for a custom layer saved in the site's `custom`.
-    pub r#use: String,
-    /// Names this instance. Unique in the whole scene, items included; steps and the session refer to it.
-    pub id: String,
-    /// Whether the layer starts active.
-    #[serde(default)]
-    pub active: bool,
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    pub params: Map<String, Value>,
-    /// How the layer is offered on the controller. What is left out comes from the layer package.
-    #[serde(default, skip_serializing_if = "LayerButton::is_empty")]
-    pub button: LayerButton,
-    /// Ids of the layer's controls that the controller and phones do not show. The editor still does.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub hide: Vec<String>,
-    /// Instances that belong to this layer: shown while it is open, gone when it closes.
-    /// Drawn on top of it, in this order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub items: Vec<LayerItem>,
-    /// How Next moves through the layer, and for a sequence (a slideshow) the steps themselves.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub steps: Option<Steps>,
-}
-
-/// An instance owned by a layer (public transport inside a sun study, a data visual on a
-/// slide). It has no button: it comes on and goes off with its layer.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LayerItem {
-    pub r#use: String,
-    pub id: String,
-    /// Whether it comes on when its layer opens.
-    #[serde(default = "yes", skip_serializing_if = "is_true")]
-    pub active: bool,
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    pub params: Map<String, Value>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub hide: Vec<String>,
-    /// For an item of a revealing layer (an X-ray glass, a Reveal line, #606): `1` puts it in the
-    /// surface stack, shown outside the glass or on the other side of the line; `2` (or none) in
-    /// the stack underneath, shown through it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stack: Option<u8>,
-}
-
-/// How Next moves through a layer (`docs/contracts/present.md`, Steps).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Steps {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<StepMode>,
-    /// After the last step, back to the first.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#loop: Option<bool>,
-    /// What Next does when a step's sub-steps (category reveals, staged builds) are done.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reveal: Option<Reveal>,
-    /// How a sequence goes from one step to the next, unless a step says otherwise (#43).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition: Option<StepTransition>,
-    /// How long that transition takes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition_s: Option<f64>,
-    /// The steps of a sequence: other instances shown one after another. Only for layers
-    /// whose layer.json says `"sequence": true`, such as the slideshow.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sequence: Vec<SequenceStep>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum StepMode {
-    Manual,
-    Timed,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Reveal {
@@ -550,39 +486,6 @@ pub enum StepTransition {
     Cut,
     Fade,
     Dip,
-}
-
-/// One step of a sequence. It shows another instance: a layer of the scene (which keeps its
-/// own button) or one of the sequence's own items (which exist only inside it).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SequenceStep {
-    /// The instance id this step shows.
-    pub layer: String,
-    /// Params the instance takes for this step only, such as another hour of the day.
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    pub params: Map<String, Value>,
-    /// How long the step stays in timed mode.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub duration_s: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition: Option<StepTransition>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition_s: Option<f64>,
-    /// Overrides the sequence's `reveal` for this step.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next: Option<Reveal>,
-    /// For the controller's info strip. The table never shows them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    /// What the guide says at this step (#98). Shown on the guide's phone and in the editor,
-    /// never on the table or the visitors' controller.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes: Option<String>,
 }
 
 /// The button that opens a layer on the controller: the words and icon the site's
@@ -712,11 +615,11 @@ impl LayerButton {
     }
 }
 
-/// A custom layer: a recipe of blocks the layer editor saves (#38), run by the runtime
-/// without code of its own. data, then look, motion and interaction, in that order.
+/// What the recipe player draws for a layer drawn by blocks, made from the layer by
+/// `SiteManifest::recipe`: its words, the data it reads, then look, motion and interaction.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct CustomLayer {
+pub struct Recipe {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -749,7 +652,7 @@ pub struct CustomLayer {
     pub attract: Option<Attract>,
 }
 
-/// One source of a custom layer. Exactly one of `dataset`, `path`, `wms` and `tiles`.
+/// One source of a recipe. Exactly one of `dataset`, `path`, `wms` and `tiles`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeData {
@@ -788,7 +691,7 @@ pub struct Wms {
     pub source: Option<String>,
 }
 
-/// One block in a custom layer's recipe. The block names are the SDK's (docs/blocks.md).
+/// One block of a layer drawn by blocks. The block names are the SDK's (docs/blocks.md).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeBlock {
@@ -806,9 +709,11 @@ pub struct RecipeBlock {
     pub props: Map<String, Value>,
 }
 
-/// The table's palette: one of the built-in sets the SDK knows (`night` when missing) and
-/// the slots this table overrides, by slot name, as `#rrggbb`. Layers and custom layers
-/// refer to slots (`@accent`, `@cat3`), so changing the palette recolours them all.
+/// The table style (Design › Table styles): one of the built-in sets the SDK knows (`night`
+/// when missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's
+/// variants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so
+/// changing the palette recolours them all; every look that follows the style takes the
+/// variants (`packages/sdk/src/table-style.ts`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Palette {
@@ -818,12 +723,42 @@ pub struct Palette {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(extend("propertyNames" = { "pattern": "^[a-z0-9-]{1,40}$" }, "additionalProperties" = { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }))]
     pub slots: BTreeMap<String, String>,
+    /// Line widths, point sizes and outlines, a factor from 0.5 to 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.5, max = 2.0))]
+    pub lines: Option<f64>,
+    /// Glows, a factor from 0 (none) to 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 2.0))]
+    pub glow: Option<f64>,
+    /// How far Base dims while a layer is open, 0 (not at all) to 0.8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0, max = 0.8))]
+    pub backdrop: Option<f64>,
+    /// How fast things move, a factor from 0.5 to 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.5, max = 2.0))]
+    pub pace: Option<f64>,
 }
 
 impl Palette {
     /// Whether a value is a colour a slot can hold: `#rrggbb`.
     pub fn is_colour(value: &str) -> bool {
         value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit())
+    }
+
+    /// The variants that lie outside their limits, as `(name, low, high)`.
+    pub fn variant_problems(&self) -> Vec<(&'static str, f64, f64)> {
+        [
+            ("lines", self.lines, 0.5, 2.0),
+            ("glow", self.glow, 0.0, 2.0),
+            ("backdrop", self.backdrop, 0.0, 0.8),
+            ("pace", self.pace, 0.5, 2.0),
+        ]
+        .into_iter()
+        .filter(|(_, value, lo, hi)| value.is_some_and(|v| !(v.is_finite() && v >= *lo && v <= *hi)))
+        .map(|(name, _, lo, hi)| (name, lo, hi))
+        .collect()
     }
 }
 
@@ -846,21 +781,9 @@ pub struct Attract {
     pub effect: String,
 }
 
-impl LayerRef {
-    /// The id this entry's state is keyed by.
-    pub fn instance_hint(&self) -> &str {
-        &self.id
-    }
-
-    /// The default id for an entry that uses `use`: the last segment of a path, or the custom layer's id.
-    pub fn default_id(r#use: &str) -> &str {
-        let name = r#use.strip_prefix(CUSTOM_PREFIX).unwrap_or(r#use);
-        name.trim_end_matches('/').rsplit('/').next().unwrap_or(name)
-    }
-}
-
-/// What `use` starts with for a custom layer saved in the site.
-pub const CUSTOM_PREFIX: &str = "custom:";
+/// The catalogue source of a layer drawn by blocks: `blocks:<layer id>` (core layers are their id,
+/// a table's own packages a `./layers/…` path).
+pub const BLOCKS_PREFIX: &str = "blocks:";
 
 /// Whether a string can be a layer instance id: lowercase letters, digits and dashes.
 pub fn is_instance_id(id: &str) -> bool {
@@ -880,16 +803,34 @@ pub struct SiteManifest {
     #[serde(default)]
     pub table: Option<Table>,
     pub scene: SceneSpec,
-    /// Named datasets for layers (`requires.data`), as site-relative paths.
+    /// The table's library: every dataset, by id (docs/authoring-model.md, "Data").
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub data: BTreeMap<String, String>,
+    pub data: BTreeMap<String, crate::model::Data>,
+    /// Which dataset is in use for each kind of known data that has more than one version:
+    /// `{ "buildings": "buildings-2035" }`. A kind left out uses its only dataset, or the one
+    /// without a variant.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub known: BTreeMap<crate::model::KnownKind, String>,
     #[serde(default)]
     pub basemap: Basemap,
-    #[serde(default)]
-    pub layers: Vec<LayerRef>,
-    /// Custom layers saved in this site, by id. A scene uses one as `custom:<id>`.
+    /// Every layer, by id. Each is defined once; everything else refers to it by id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub custom: BTreeMap<String, CustomLayer>,
+    pub layers: BTreeMap<String, crate::model::Layer>,
+    /// Every layer set, reveal and slideshow, by id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub groups: BTreeMap<String, crate::model::Group>,
+    /// Base: drawn under everything (the base map).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub base: Vec<crate::model::Member>,
+    /// At rest: plays while the table is idle and steps aside when anything opens.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub at_rest: Vec<crate::model::Member>,
+    /// The controller's list, in rail order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub top: Vec<crate::model::TopItem>,
+    /// The labels the controller's list uses, in the order their groups of buttons sit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<crate::model::Label>,
     /// The table's colours (#93): a built-in set and the slots this table changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub palette: Option<Palette>,
@@ -899,10 +840,6 @@ pub struct SiteManifest {
     /// starts beside the table (a Python model in its own venv) or addresses it forwards to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<Service>,
-    /// Datasets that come from a web feed instead of a file (#820), by name: the host fetches
-    /// them through a connection in Sources, on a timer, and keeps the last good answer.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub feeds: BTreeMap<String, Feed>,
     /// How the table's surfaces render (#134): `{ "quality": "draft" | "good" | "best", "sounds": 0..1 }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<Value>,
@@ -953,14 +890,8 @@ fn is_true(value: &bool) -> bool {
 fn one() -> f64 {
     1.0
 }
-fn default_height_property() -> String {
-    "height".into()
-}
-fn default_building_height() -> f64 {
-    12.0
-}
-fn default_tree_height() -> f64 {
-    8.0
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 fn default_crown_radius() -> f64 {
     3.0

@@ -4,15 +4,16 @@
 // development; build writes only the parts that exist, in one validated change.
 
 import { closestIds, rank, tokens, type Capability } from './capabilities.ts';
-import { checkParams, freeId, instanceIds, type Issue, type SiteManifest } from './site.ts';
+import { checkParams, type Issue, type SiteManifest } from './site.ts';
 import type { LayerEntry } from './core.ts';
-import type { LayerRef, SequenceStep } from './site-types.ts';
+import type { Card, Layer } from './site-types.ts';
+import { freeId, groupsOf, place } from './model.ts';
 
 export interface PlanStep {
   title: string;
   /** What the table shows and people do, in plain words. Used to find a layer when `use` is not given. */
   want?: string;
-  /** A layer (`sunlight`, `custom:zones`, `./layers/x`) or capability id (`layer:sunlight`) chosen with explore. */
+  /** A layer (`sunlight`, `./layers/x`, or a layer of the site drawn by blocks) or capability id (`layer:sunlight`) chosen with explore. */
   use?: string;
   /** Settings for this step, by control id. */
   params?: Record<string, unknown>;
@@ -110,7 +111,7 @@ const MIN_SCORE = 3;
 
 /** The layer capability a step names, by layer id, use or capability id. */
 function named(caps: Capability[], use: string): Capability | undefined {
-  const id = use.includes(':') && !use.startsWith('custom:') ? use : `layer:${use}`;
+  const id = use.includes(':') ? use : `layer:${use}`;
   return caps.find((c) => c.id === id || (c.kind === 'layer' && c.use === use));
 }
 
@@ -204,7 +205,7 @@ export function assessExperience(plan: ExperiencePlan, caps: Capability[], layer
           report.gap = {
             for: step.title,
             kind: 'new-layer',
-            summary: `No layer does this, but ${fit.map((m) => m.capability.name).join(', ')} ${fit.length === 1 ? 'does' : 'do'}: make it a custom layer with design_look (looks and motions) or a site code layer (entities, panels, services).`,
+            summary: `No layer does this, but ${fit.map((m) => m.capability.name).join(', ')} ${fit.length === 1 ? 'does' : 'do'}: make it a layer drawn by blocks with design_look (looks and motions) or a site code layer (entities, panels, services).`,
             related: fit.map((m) => m.capability.id),
           };
         return report;
@@ -305,24 +306,32 @@ export interface BuildResult {
 }
 
 /**
- * Writes the buildable part of an assessed plan into a manifest: one instance per layer used
- * (reused when the scene already has one), items, layers at rest, and a guided sequence of
- * the steps with titles, controller text and notes. Steps that need development are skipped.
+ * Writes the buildable part of an assessed plan into a manifest (format 4): a layer per step in
+ * the library (a set when the step shows layers inside it), the layers at rest, and a guided
+ * slideshow of the steps whose cards hold the titles, controller text and notes. A layer the
+ * library already has with the same package and settings is reused. Steps that need
+ * development are skipped.
  */
 export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessment: Assessment, layers: LayerEntry[]): BuildResult {
   const built: string[] = [];
   const skipped: { step: string; why: string }[] = [];
   const issues: Issue[] = [];
   const layerOf = (use: string) => layers.find((l) => (l.origin === 'core' ? l.id : l.use) === use || l.use === use);
-  const scene = (m.layers ??= []);
-  const instanceOf = (use: string) => scene.find((l) => l.use === use);
-  const add = (use: string, extra: Partial<LayerRef> = {}): LayerRef => {
-    const existing = instanceOf(use);
-    if (existing) return existing;
-    const entry: LayerRef = { use, id: freeId(m, use), ...extra };
-    scene.push(entry);
-    built.push(`${entry.id} (${use})`);
-    return entry;
+  const library = (m.layers ??= {});
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+  /** A layer drawing `use` with these settings and card: the library's own when it has one. */
+  const layerFor = (use: string, settings: Record<string, unknown> = {}, card?: Card): string => {
+    const own = library[use] && !library[use]!.package ? use : undefined;
+    if (own) return own;
+    const hit = Object.entries(library).find(([, l]) => l.package === use && same(l.settings, settings) && (!card || same(l.card, card)));
+    if (hit) return hit[0];
+    const id = freeId(m, use);
+    const layer: Layer = { package: use };
+    if (Object.keys(settings).length) layer.settings = settings;
+    if (card) layer.card = card;
+    library[id] = layer;
+    built.push(`${id} (${use})`);
+    return id;
   };
 
   for (const rest of assessment.at_rest) {
@@ -330,11 +339,12 @@ export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessmen
       skipped.push({ step: `at rest: ${rest.use}`, why: rest.why ?? 'unknown layer' });
       continue;
     }
-    const entry = add(rest.use, { active: true });
-    entry.active = true;
+    const id = layerFor(rest.use);
+    if (!(m.at_rest ?? []).some((r) => r.ref === id)) place(m, id, 'at_rest');
   }
 
-  const sequence: SequenceStep[] = [];
+  const guided = plan.guided ?? plan.steps.length >= 2;
+  const slides: string[] = [];
   assessment.steps.forEach((report, i) => {
     const step = plan.steps[i]!;
     if (!report.layer || report.status === 'needs_development' || report.status === 'unsupported') {
@@ -342,34 +352,50 @@ export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessmen
       return;
     }
     const layer = layerOf(report.layer.use);
-    const entry = add(report.layer.use);
     const checked = layer && step.params ? checkParams(layer, step.params, `${step.title}.params`) : { issues: [], cleaned: step.params ?? {} };
     issues.push(...checked.issues);
-    for (const inner of report.with.filter((w) => w.ok)) {
-      entry.items = Array.isArray(entry.items) ? entry.items : [];
-      if (!entry.items.some((it) => it.use === inner.use) && !instanceIds(m).includes(`${entry.id}-${inner.use}`)) {
-        entry.items.push({ use: inner.use, id: `${entry.id}-${inner.use.replace(/[^a-z0-9-]/g, '')}` });
-        built.push(`${entry.id}-${inner.use} inside ${entry.id}`);
+    const card: Card = { name: step.title, ...(step.controller ? { description: step.controller } : {}), ...(step.notes ? { notes: step.notes } : {}) };
+    const inner = report.with.filter((w) => w.ok);
+    if (COMPARERS.includes(report.layer.use)) {
+      // A swipe or lens step is a reveal of the layers it compares (at most two), drawn with the step's settings.
+      const members = inner.slice(0, 2).map((w) => layerFor(w.use));
+      const shape = report.layer.use === 'swipe' ? 'line' : 'lens';
+      const id = freeId(m, step.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `${shape}-reveal`);
+      (m.groups ??= {})[id] = { kind: 'reveal', members: members.map((r) => ({ ref: r })), settings: { ...checked.cleaned, shape }, card };
+      built.push(`${id} (a reveal of ${members.join(' and ')})`);
+      if (guided) slides.push(id);
+      else place(m, id, 'top');
+      return;
+    }
+    let ref = layerFor(report.layer.use, checked.cleaned, inner.length ? undefined : card);
+    if (inner.length) {
+      // The step's layer with others shown under it: a set, whose card is the step's.
+      const members = [ref, ...inner.map((w) => layerFor(w.use))];
+      const existing = Object.entries(groupsOf(m)).find(([, g]) => g.kind === 'set' && same(g.members.map((x) => x.ref), members));
+      if (existing) ref = existing[0];
+      else {
+        const id = freeId(m, `${ref}-set`);
+        (m.groups ??= {})[id] = { kind: 'set', members: members.map((r) => ({ ref: r })), card };
+        built.push(`${id} (a set of ${members.join(', ')})`);
+        ref = id;
       }
     }
-    sequence.push({
-      layer: entry.id,
-      ...(Object.keys(checked.cleaned).length ? { params: checked.cleaned } : {}),
-      title: step.title,
-      ...(step.controller ? { description: step.controller } : {}),
-      ...(step.notes ? { notes: step.notes } : {}),
-    });
-    // A single-step plan, or one that is not guided, puts the step's settings on the layer itself.
-    if ((plan.guided === false || plan.steps.length < 2) && Object.keys(checked.cleaned).length) entry.params = { ...(entry.params ?? {}), ...checked.cleaned };
-    if (plan.guided === false || plan.steps.length < 2) entry.button = { ...(entry.button ?? {}), name: step.title };
+    if (guided) slides.push(ref);
+    else if (!(m.top ?? []).some((t) => t.ref === ref)) place(m, ref, 'top');
   });
 
-  const guided = plan.guided ?? plan.steps.length >= 2;
-  if (guided && sequence.length) {
-    const story = scene.find((l) => l.use === 'slideshow' && l.button?.name === plan.title) ?? add('slideshow');
-    story.button = { ...(story.button ?? {}), name: plan.title };
-    story.steps = { mode: 'manual', ...(story.steps ?? {}), sequence };
+  if (guided && slides.length) {
+    const groups = (m.groups ??= {});
+    let story = Object.entries(groups).find(([, g]) => g.kind === 'slideshow' && g.card?.name === plan.title)?.[0];
+    if (!story) {
+      story = freeId(m, plan.title);
+      groups[story] = { kind: 'slideshow', members: [], settings: { advance: 'tap' }, card: { name: plan.title } };
+      built.push(`${story} (a slideshow)`);
+    }
+    groups[story]!.members = slides.map((ref) => ({ ref }));
+    if (!(m.top ?? []).some((t) => t.ref === story)) place(m, story, 'top');
   }
-  const message = `Built ${plan.title}: ${built.length ? built.join(', ') : 'nothing new'}${guided && sequence.length ? `, a guided sequence of ${sequence.length} steps` : ''}${skipped.length ? `; skipped ${skipped.map((s) => s.step).join(', ')}` : ''}.`;
+  if (m.groups && !Object.keys(m.groups).length) delete m.groups;
+  const message = `Built ${plan.title}: ${built.length ? built.join(', ') : 'nothing new'}${guided && slides.length ? `, a guided slideshow of ${slides.length} steps` : ''}${skipped.length ? `; skipped ${skipped.map((s) => s.step).join(', ')}` : ''}.`;
   return { message, built, skipped, issues };
 }

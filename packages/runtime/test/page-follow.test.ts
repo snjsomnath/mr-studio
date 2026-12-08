@@ -12,7 +12,7 @@ const pages: TvPage[] = [
   { id: 'tour-2', panels: [], follows: { layer: 'tour', step: 2 } },
   { id: 'facts', panels: [] },
 ];
-const tour = (index: number) => layer(true, { steps: { sequence: [{ layer: 'a' }, { layer: 'b' }, { layer: 'c' }] }, step: { index, count: 3, playing: false } });
+const tour = (index: number) => layer(true, { layer: 'group:slideshow', step: { index, count: 3, playing: false } });
 
 test('pages that follow the table (#677) match a layer while it is on, and a step by the number the controller shows', () => {
   assert.equal(followMatches({ layer: 'sunlight' }, { sunlight: layer(true) }), true);

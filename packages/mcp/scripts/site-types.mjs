@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..', '..');
 const out = join(here, '..', 'src', 'site-types.ts');
+// The SDK carries the same types, for the runtime's session (state.library) and the editor.
+const sdkOut = join(root, 'packages', 'sdk', 'src', 'site-types.ts');
 const schema = JSON.parse(readFileSync(join(root, 'docs', 'contracts', 'site.schema.json'), 'utf8'));
 
 const doc = (text, indent) => (text ? `${indent}/** ${String(text).trim().replace(/\*\//g, '*\\/').replace(/\n\s*/g, `\n${indent} * `)} */\n` : '');
@@ -59,7 +61,9 @@ function object(s, indent) {
 
 const defs = Object.entries(schema.$defs ?? {}).map(([name, s]) => {
   const body = type(s, '');
-  return `${doc(s.description, '')}export ${body.startsWith('{') ? `interface ${name} ` : `type ${name} = `}${body}${body.startsWith('{') ? '' : ';'}`;
+  // One object is an interface; a choice of objects (`{ file } | { column }`) is a type.
+  const single = body.startsWith('{') && !/\n\} \| \{/.test(body);
+  return `${doc(s.description, '')}export ${single ? `interface ${name} ` : `type ${name} = `}${body}${single ? '' : ';'}`;
 });
 const { $defs, $schema, $id, title, description, ...top } = schema;
 const text = `// Written by scripts/site-types.mjs from docs/contracts/site.schema.json (#537, #543). Do not edit.
@@ -70,10 +74,15 @@ ${defs.join('\n\n')}
 `;
 
 if (process.argv.includes('--check')) {
-  // A Windows checkout may have turned the line ends into CRLF.
-  const saved = readFileSync(out, 'utf8').replaceAll('\r\n', '\n');
-  if (saved !== text) {
-    console.error('packages/mcp/src/site-types.ts is out of date: run `node packages/mcp/scripts/site-types.mjs`');
-    process.exit(1);
+  for (const file of [out, sdkOut]) {
+    // A Windows checkout may have turned the line ends into CRLF.
+    const saved = readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+    if (saved !== text) {
+      console.error(`${file} is out of date: run \`node packages/mcp/scripts/site-types.mjs\``);
+      process.exit(1);
+    }
   }
-} else writeFileSync(out, text);
+} else {
+  writeFileSync(out, text);
+  writeFileSync(sdkOut, text);
+}

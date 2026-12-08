@@ -5,8 +5,8 @@ This document is the catalogue of those primitives, the interaction model, and t
 rebuilding ECOM and Cultural Gravity from them.
 
 Everything here is in `@mrstudio/sdk` under `packages/sdk/src/blocks/`, is plain TypeScript with no
-map library and no DOM (except `canvasSurface`), and is covered by `packages/sdk/test/blocks.test.ts`.
-Layers and custom layers (the layer builder) put them together. The building blocks demo layer
+map library and no DOM (except `mapSurface`, which draws on a map canvas), and is covered by `packages/sdk/test/blocks.test.ts`.
+Layers (the layer builder) put them together. The building blocks demo layer
 that first showed them was removed in #739; its two scenes live on in the history of
 `packages/layers/blocks-demo`.
 
@@ -50,6 +50,7 @@ with the engine's projection and rotation.
 | Shared play head | `clockAt`, `clockControl` | Where a layer's play head (`ctx.clock`, #373) is at a moment, from the host's anchor: a time of day wraps at midnight, a run stops at its end; and which control a layer's time runs on. `ctx.clock.now()` uses them, so a layer rarely needs them itself |
 | Occurrences | `occurrencesOf`, `rruleStarts`, `parseRrule`, `readOpeningHours` | An item with a list of dates, an iCal RRULE (daily, weekly with BYDAY, monthly by day of the month; INTERVAL, COUNT, UNTIL, EXDATE) or weekly opening hours ("Tue–Sun 11–17", "mån–fre 10.00–18.00, lör 11–16") into one occurrence per time it is on within a window, keeping its `parent` id (#824). Times keep their wall-clock hour across summer time. A rule it can't read ("the 2nd Tuesday") gives nothing rather than a guess |
 | Place finder | `readVenues`, `placeItems`, `findVenue`, `venueKey`, `readPosition`, `venuesCsv` | Gives feed items without coordinates the spot of a venue they name, from the feed's venue list (#825). Matches name or alias, then address and its street part, without case, accents or punctuation. Unknown places are listed, most named first, for the author to place once; `readPosition` reads "57.70, 11.97" or a map link |
+| Web maps catalogue | `WEB_MAPS`, `WEB_MAP_THEMES`, `webMap` | Open map services built in (#1097): WMS pictures for the Web map layer (by id) and WFS features brought into the table as data, each tested with a real request and checked weekly, grouped by theme with provider, credit and licence |
 | Category map | `groupOf`, `inSeason`, `categoryCounts`, `OTHER_GROUP` | Folds a feed's own categories into a few groups, tried in order, each with a colour and an optional season (#826). Points carry `group` and `group_colour`; a category paint by `group` uses those colours |
 | Spacing at one spot | `spreadPoints`, `Spreader` | Points on at the same time that share a spot or touch move out evenly around it, each with a thin arrow from the spot, and glide back when the overlap ends (#827). Works in screen pixels, keeps each point's side by its key, and is the points look's `spread` |
 | Nearby, off the table | `edgeSpots` | Points off the table but within a reach in metres come in to just inside the nearest edge, with a chevron pointing their way and their distance (`away_m`) for What's on (#834). The points look's `edge_m` |
@@ -84,15 +85,18 @@ constant or a function of the shape, which is how data drives the picture. Block
 | Rings | `drawRings`, `drawGlow` | Rings travelling outward or inward, or rippling in place; a soft catchment disc |
 | Travelling lights | `pathHeads`, `drawDots` | Lights along lines as a pure function of time, by period or by speed, any number per line |
 | Place motions | `PLACE_MOTIONS`, `placeData` | 22 motions for places (place-motions.ts) on the place data standard (places.ts): weight, activity over time, flows, links. Each has knobs, a ? help setup and draws in design units of 1.25 table mm. Plus seven event effects (#830, event-effects.ts): concert light, paint and colour, snow and Santa, crowd wave, festoon lights, tour travellers, and Each kind its own. They play within a venue's reach and follow the look's Time motion with start and end (prelude, start moment, wind-down); on points without times each place plays them in turn |
-| Test data | `TEST_DATA`, `makeTestData` | Random points, places (with activity, flows and links tables), lines or areas inside a table's extent, with columns to style by (test-data.ts). The New custom layer dialog offers them (#308) |
+| Test data | `TEST_DATA`, `makeTestData` | Random points, places (with activity, flows and links tables), lines or areas inside a table's extent, with columns to style by (test-data.ts). The New layer dialog offers them (#308) |
 | Street network | `StreetNetwork` | Lines snapped into a graph; shortest routes (`route`), a tree of routes to one place (`treeTo`, `follow`) and the nodes that reach it. Crowds walk the streets, not across buildings (M8) |
 | Particles | `Swarm`, `pullTowards`, `gravity`, `followField`, `pickWeighted`, `aroundRing`, `particleAlpha` | A crowd that is spawned, steered and retired. Steering is pluggable: to a target, by the pull of all attractors, or along any field |
 | Raster look with Dig | `rasterProps`, `rasterPicture`, `rasterSample` (raster-look.ts) | A GeoTIFF of values (soil depth, rock surface) coloured by value with the palette's ramps; `hide_below` and `hide_above` cut the ground away, a glowing line is traced along the cut (`contourLines`, `cutStrokes`, #1019), and a slider bound to `look.<id>.hide_below` is the Dig (#601) |
+| Table style | `styleLook`, `styleMotion`, `followsStyle`, `STYLED_PROPS`, `carriesMeaning` (table-style.ts) | The table style's variants on a look (Design › Table styles): `lines` scales widths, point sizes and outlines, `glow` the glows, `pace` the motion; a look with `own_style` (changed by hand) is drawn as set, and scales that carry meaning (a scheme, the `signal`, `earth` and `diverging` ramps) never follow the style. `resolvePalette(...).style` gives the variants, `STYLE_STEPS` the editor's steps |
+| Looks by kind of data | `LOOK_PRESETS`, `DATA_KINDS`, `lookPreset`, `looksFor`, `presetProps`, `guessDataKind`, `startingLook` (look-presets.ts) | Standard looks that apply widely, each written for a kind of data (streets, buildings, water, signal strength, change in coverage, antennas, soil depth, geology units, faults, wells, groundwater, measured values) and for any data of its geometry. The editor's Look gallery and New layer, and the MCP server's `preset`, all read this one list; a look's `adapt` takes its column from the data |
 | Raster frames | `loadSiteFrames`, `framesScale`, `framesAt` (raster-look.ts, data.ts) | A folder of GeoTIFFs played in name order on one colour scale, blended or cut, by a raster look's timeline motion (#979) |
 | Rings stopped by buildings | `obstacles`, `openReach`, `drawBlockedRings` (propagation.ts) | How far a ring gets in each direction before a wall; a pulse with `blocked: true` draws it, with a faint `leak` through (#981) |
 | Direction wedges | `bearings`, `bearingAngle`, `drawWedge` (propagation.ts) | A soft wedge along a bearing from north; a points look's `direction`, `direction_width`, `direction_reach_m` (#982); stops at walls (#1002) |
 | Rays that bounce | `castRays`, `drawRays` (propagation.ts), `rayLook` (recipe-waves.ts) | 2D rays reflected off building edges, fainter each bounce, optionally kept only where they reach a target; the `rays` motion (#980) |
 | Sound by area | `areaShares`, `AmbienceStage`, `drawListening` (area-sound.ts), `ambienceLook` (recipe-waves.ts) | A looping sound per area category, mixed by its share around a listening point; the `ambience` motion (#984) |
+| Category reveal | `revealLook`, `REVEAL_WAITING` (recipe.ts) | One category of a look's colour shown per Next, the rest faint; the `reveal` motion. `blocksOf`, `layerOf` (recipe-layer.ts) turn a recipe into a layer's blocks for `layer.create` and `layer.update` |
 | Data fields | `heatField`, `gravityField`, `siteRaster` | Rasters made from data, returned as a `FieldFrame` and drawn with `ctx.map.addField` like a kernel's |
 | Field readers | `sampleField`, `fieldGradient`, `contours` | Work on kernel frames and data fields alike |
 | Staging | `Sequence`, `stagger`, `revealedCount` | Named stages that run for a time or wait for "next". `sequence.level('stage')` feeds any style value |
@@ -105,7 +109,7 @@ The same block therefore draws on the table, inside a lens at another scale, and
 
 ```ts
 const frame = tableFrame(ctx.site);
-const surface = canvasSurface(ctx.map.addElement(), frame);   // a canvas in a table decoration
+const surface = mapSurface(ctx.map.addCanvas('blocks'), frame);   // a map canvas, clipped to the table
 ctx.onFrame((dt) => {
   const view = surface.begin((time += dt));
   drawAreas(view, buildings, { fill: (b) => demandColour(demandLevel(demandAt(b))) });
@@ -165,7 +169,7 @@ does now.
 
 ### Reveals, table pads and drawings (#286-#289)
 
-- **`reveal.ts`**: the shapes a revealing layer shows its items through (`RevealShape`: a circle, one
+- **`reveal.ts`**: the shapes a reveal's drawing shows the reveal's members through (`RevealShape`: a circle, one
   side of a line, nowhere) and `revealPath`, `revealPolygon`, `revealContains`, `revealUniform` to draw,
   clip and test with them, and `otherSide` for the second map of a then-and-now line (#349). The
   runtime does the clipping (docs/contracts/layer.md, Reveals).
@@ -222,7 +226,7 @@ composition. Old line counts are from `main`.
 | Grid and battery rings, outward when giving, inward when taking, each against its own busiest hour | `nodePulse` + `drawRings` |
 | Node icons with gauge fill steps | `drawSpots`; pictograms from `ICONS`/`fillIcon` (marks.ts) |
 | The table's clock, an hour every few seconds, scrubbed from the controller | `Clock`, ticked in `ctx.onFrame`, seeked from the `hour` control |
-| All of the above without code: buildings and nodes, flows by hour, rings, the battery gauge, the clock | A custom layer's `network` motion (#280, networks.ts): nodes from the look's points, `links` and `series` CSVs (or a list of flows held on each link, such as `flow_hourly`, #373), links routed along `roads`, Play and Time on the controller |
+| All of the above without code: buildings and nodes, flows by hour, rings, the battery gauge, the clock | A blocks layer's `network` motion (#280, networks.ts): nodes from the look's points, `links` and `series` CSVs (or a list of flows held on each link, such as `flow_hourly`, #373), links routed along `streets`, Play and Time on the controller |
 | Introduction: lines arrive one at a time, captions, held hours | `Sequence` + `stagger` feeding `reveal` on `drawPaths` |
 | Timeline strip with day and night | `timeline(clock)` published; drawn by the dashboard's timeline widget |
 | Bottom ribbon: demand, solar, battery, grid, share bar | `stat`, `bars`, `shares` published; drawn by dashboard widgets |

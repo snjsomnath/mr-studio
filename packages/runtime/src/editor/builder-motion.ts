@@ -1,4 +1,4 @@
-/** The Motion tab of the custom layer builder (#542, from builder.ts): how marks move, sound and gather on the table. */
+/** The Motion tab of a layer drawn by blocks (#542, from builder.ts): how marks move, sound and gather on the table. */
 import { EVENT_PERIODS, EVENT_TIME_DEFAULTS, LISTEN_KEY, SHARED_KNOBS, MOTIONS_FOR, MOTION_DEFAULTS, profileColumns, timeColumns, seriesColumns, EVENT_EFFECT_IDS, PLACE_DATA_HELP, PLACE_MOTIONS, eventEffectFor, placeMotion, soundColumns, soundPath } from '@mrstudio/sdk';
 import type { GeometryKind, RecipeBlock } from '@mrstudio/sdk';
 import { el } from '../controls.ts';
@@ -22,6 +22,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     network: ['Network of flows', 'The points are nodes joined by links: flows run along them, as wide and quick as a time series says, rings show which nodes give and take, and gauges fill. Energy, heat, water or people.'],
     rays: ['Cast rays', 'Rays leave each point and bounce off the buildings, fainter at each bounce, with lights travelling along them: how a radio signal, a sound or light reaches a place.'],
     ambience: ['Sound by area', 'A sound for each kind of area (park, road, water), blended by how much of each is around the listener: move the mouse or a finger and hear the place change.'],
+    reveal: ['One category at a time', 'Next brings out the categories one at a time, in the legend\'s order (energy classes A to G), with the rest faint until their turn. Colour the look by a category first.'],
     place: ['Place motion', 'Twenty-two ways to bring places alive, from ripples and orbiters to gravity wells that bend the streets, plus six event effects that follow when each event is on. Pick one, then tune it.'],
   };
   /** The rows of sound by area (#984): the column, a sound per value, the listener and the circle. */
@@ -245,7 +246,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     const csvs = datasets.filter((d) => /\.csv$/i.test(d.path));
     // Tables named after the places come first: test places bring `test-places-activity` and the like (#308).
     const own = (table: string) => (dataset ? [`${dataset}-${table}`, `${dataset}_${table}`] : []);
-    if (def.uses?.includes('streets')) choose('Streets', 'streets', datasets, null, ['roads', 'walkways', 'streets']);
+    if (def.uses?.includes('streets')) choose('Streets', 'streets', datasets, null, ['streets', 'walkways']);
     if (def.uses?.includes('buildings')) choose('Buildings', 'buildings', datasets, null, ['buildings', 'buildings_2d']);
     if (def.data === 'targets' || def.data === 'raster' || def.data === 'links') choose(def.data === 'links' ? 'Stars' : 'Targets', 'targets', datasets, 'None', []);
     if (def.data === 'activity' || def.data === 'audio') choose('Activity', 'activity', csvs, 'Ambient (no file)', [...own('activity'), 'activity']);
@@ -282,7 +283,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     rows.push(el('p', 'lb-hint', 'A table with from and to columns naming the points by id (or name), or lines with from and to.'));
     choose('Series', 'series', csvs, 'None: each link keeps its value', own('series'));
     rows.push(el('p', 'lb-hint', 'Long format: id, time, then a column per series. Links take flow (positive runs from → to); points take level, 0 to 1, for their gauge.'));
-    choose('Links follow', 'streets', datasets.filter((d) => !/\.csv$/i.test(d.path) && d.name !== dataset), 'Straight lines', ['roads', 'walkways', 'streets']);
+    choose('Links follow', 'streets', datasets.filter((d) => !/\.csv$/i.test(d.path) && d.name !== dataset), 'Straight lines', ['streets', 'walkways']);
     rows.push(field('Each step takes', slider(p.step_s ?? 2, 0.5, 10, 0.5, ' s', (v) => set('step_s', v))));
     rows.push(field('Busiest width', slider(p.width_mm ?? 3, 1, 8, 0.5, ' mm', (v) => set('width_mm', v))));
     rows.push(field('Lights per link', slider(p.heads ?? 2, 0, 6, 1, '', (v) => set('heads', v))));
@@ -350,8 +351,8 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
               // The streets the crowd walks on: a dataset of lines.
               const streets = el('select');
               const lines = vectorDatasets(host.store);
-              const preferred = ['roads', 'walkways', 'streets'].find((n) => lines.some((d) => d.name === n));
-              if (!p.network || !lines.some((d) => d.name === p.network)) p.network = preferred ?? lines[0]?.name ?? 'roads';
+              const preferred = ['streets', 'walkways'].find((n) => lines.some((d) => d.name === n));
+              if (!p.network || !lines.some((d) => d.name === p.network)) p.network = preferred ?? lines[0]?.name ?? 'streets';
               for (const d of lines) streets.append(Object.assign(el('option'), { value: d.name, textContent: d.name, selected: d.name === p.network }));
               streets.addEventListener('change', () => set('network', streets.value));
               rows.push(field('Streets', streets));

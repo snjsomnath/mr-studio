@@ -293,10 +293,9 @@ pub fn sheet(site: &Site, options: &Options) -> Sheet {
         }
     }
     if wants(Feature::Buildings) {
-        let path = m.scene.buildings.as_ref().map(|b| b.path.clone());
-        match path.and_then(|p| read_geojson(site, &p)) {
+        match site.known_path(crate::model::KnownKind::Buildings).and_then(|p| read_geojson(site, p)) {
             Some(fc) => groups.push(from_geojson(Feature::Buildings, &fc, &frame, width_cm / m.extent.width_m)),
-            None => notes.push("The table has no building footprints yet (Insert, Data file or Open data).".into()),
+            None => notes.push("The table has no building footprints yet (Data, Add data or Open data).".into()),
         }
     }
     if wants(Feature::Streets) {
@@ -410,10 +409,10 @@ fn column_name(mut col: usize) -> String {
     }
 }
 
-/// The street network: the `roads` dataset, or another whose name says streets or roads.
+/// The street network: the `streets` known data, or another dataset whose name says streets or roads.
 fn streets_path(site: &Site) -> Option<String> {
-    let data = &site.manifest.data;
-    data.get("roads").cloned().or_else(|| {
+    let data = site.data();
+    site.known_path(crate::model::KnownKind::Streets).map(str::to_string).or_else(|| {
         data.iter().find(|(k, _)| ["street", "road"].iter().any(|w| k.to_ascii_lowercase().contains(w))).map(|(_, v)| v.clone())
     })
 }
@@ -1142,9 +1141,9 @@ const BACK_HOW: &str = "## Bringing it back into MR Studio
 
 Open the table in MR Studio's editor.
 
-- **A picture** (PNG or JPEG from Photoshop, PowerPoint or a QGIS print layout): Insert, Picture, then show it with the Picture or video layer or as a slideshow step. With Fit set to Stretch it covers the table exactly.
-- **A drawing** (SVG from Illustrator or Inkscape): Insert, Data file, or View, Media library, Add media, then Show on the table: it becomes a Masterplan, and each group of Your drawing is a step.
-- **GIS data** (GeoJSON, CSV, Shapefile from QGIS): Insert, Data file. MR Studio shows where it lies against the table before it comes in, then style it as a Map data or custom layer.
+- **A picture** (PNG or JPEG from Photoshop, PowerPoint or a QGIS print layout): Data, Add data, then Insert, New layer: pick it under Show your data, as a layer of its own or a slide of a slideshow. With Fit set to Stretch it covers the table exactly.
+- **A drawing** (SVG from Illustrator or Inkscape): Data, Add data, then Insert, New layer, Show your data: it becomes a Masterplan, and each group of Your drawing is a step.
+- **GIS data** (GeoJSON, CSV, Shapefile from QGIS): Data, Add data. MR Studio shows where it lies against the table before it comes in; then Insert, New layer, Show your data makes a layer of it to style.
 - Art made on the projection canvas is for the margins and the at-a-glance boxes; ask for it in the project's issues if you need it shown there.
 ";
 
@@ -1200,7 +1199,7 @@ mod tests {
             ribbons: Default::default(),
             glow: None,
             intro: None,
-            intro_sound: None,
+            sound: Default::default(),
             intro_length: None,
         });
         let area = rect(-5.0, -5.0, 110.0, 80.0);

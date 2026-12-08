@@ -176,23 +176,23 @@ export async function readSiteGeometry(site: SiteInfo, name: string): Promise<Si
 // ---- Street graphs and walking networks (#484) ------------------------------
 
 /**
- * The site's streets as lines in table metres, from its `roads` dataset, read in the data worker
+ * The site's streets as lines in table metres, from its `streets` known data, read in the data worker
  * and kept. A site without one has no streets: nothing is made up, because a made-up grid on a
- * real place would put traffic through its buildings. Layers that need streets say so in `requires.data`.
+ * real place would put traffic through its buildings. Layers that need streets say so in `needs`.
  */
 export async function streetLines(site: SiteInfo): Promise<Placed<XY[]>[]> {
-  return (await readSiteGeometry(site, 'roads'))?.lines ?? [];
+  return (await readSiteGeometry(site, 'streets'))?.lines ?? [];
 }
 
 const graphs = new WeakMap<PackedGeometry, Map<string, Promise<StreetGraph>>>();
 
 /**
- * A street graph of a site's lines (the `roads` dataset unless named), as `new StreetGraph(lines,
+ * A street graph of a site's lines (the `streets` unless named), as `new StreetGraph(lines,
  * specOptions(spec))` would make it: built in the SDK's data worker and kept until the file
  * changes, so a second layer, or the same layer turned off and on, gets it at once. Layers
  * share the graph: read it, don't change it. Null when the site hasn't got the dataset.
  */
-export async function readStreetGraph(site: SiteInfo, spec: StreetGraphSpec = {}, name = 'roads'): Promise<StreetGraph | null> {
+export async function readStreetGraph(site: SiteInfo, spec: StreetGraphSpec = {}, name = 'streets'): Promise<StreetGraph | null> {
   const packed = await readPacked(site, name);
   if (!packed) return null;
   let bySpec = graphs.get(packed);

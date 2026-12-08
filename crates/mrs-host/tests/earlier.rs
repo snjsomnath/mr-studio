@@ -1,6 +1,6 @@
-//! Tables saved by earlier versions still open (#514). Each `fixtures/earlier/*.json` is a
-//! site.json as an earlier MR Studio wrote it; the current host brings it up to date, starts
-//! on it, lists its layers and saves a change to it.
+//! Tables saved by earlier versions open once converted (#514, #1026). Each
+//! `fixtures/earlier/*.json` is a site.json as an earlier MR Studio wrote it: the host refuses
+//! it and names `mrstudio convert`; converted, it starts, plays its layers and saves a change.
 
 use std::path::{Path, PathBuf};
 
@@ -43,9 +43,12 @@ async fn tables_saved_by_earlier_versions_still_open() {
         std::fs::copy(&file, dir.join("site.json")).unwrap();
         let before: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
 
-        // As the app does when it opens a table: bring it up to date on disk, then start.
-        let upgraded = mrs_site::migrate::upgrade_site(&dir).unwrap_or_else(|e| panic!("{name} is not brought up to date: {e}"));
-        assert_eq!(upgraded.is_some(), before["format"] != mrs_site::FORMAT, "{name}");
+        // The host refuses it and names the converter; `mrstudio convert` then converts it on disk.
+        let refused = mrs_site::Site::load(&dir).unwrap_err().to_string();
+        assert!(refused.contains("mrstudio convert"), "{name}: {refused}");
+        let category = mrs_site::convert::categories(Some(&repo().join("packages/layers")), &dir);
+        let converted = mrs_site::convert::site(&dir, &category).unwrap_or_else(|e| panic!("{name} does not convert: {e}"));
+        assert!(converted.is_some(), "{name}");
         let host = mrs_host::start(HostConfig {
             site_dir: dir.clone(),
             layers_dir: repo().join("packages/layers"),
@@ -62,9 +65,15 @@ async fn tables_saved_by_earlier_versions_still_open() {
         // Every layer it had is in the scene, and the base map is there whichever format it came from.
         let info: Value = reqwest::get(format!("http://{}/api/info", host.addr)).await.unwrap().json().await.unwrap();
         assert_eq!(info["site"]["name"], before["name"], "{name}");
-        let scene: Vec<String> = host.state.site.manifest.layers.iter().map(|l| l.r#use.clone()).collect();
+        let scene: Vec<String> = host.state.site.uses().into_iter().map(|(used, _)| used).collect();
         for layer in before["layers"].as_array().unwrap() {
             let used = layer["use"].as_str().unwrap();
+            if used == "slideshow" {
+                // A slideshow is a group now, not a layer.
+                let groups = &host.state.site.manifest.groups;
+                assert!(groups.values().any(|g| g.kind == mrs_site::model::GroupKind::Slideshow), "{name}: the slideshow is gone");
+                continue;
+            }
             assert!(scene.iter().any(|s| s == used), "{name}: the layer '{used}' is gone from {scene:?}");
         }
         assert!(scene.iter().any(|s| s == "basemap"), "{name}");
@@ -82,7 +91,7 @@ async fn tables_saved_by_earlier_versions_still_open() {
         host.shutdown().await;
         let again = mrs_site::Site::load(&dir).unwrap_or_else(|e| panic!("{name} does not open after a save: {e}"));
         assert_eq!(again.manifest.name, "Opened again");
-        assert_eq!(again.manifest.layers.len(), scene.len(), "{name}");
+        assert_eq!(again.uses().len(), scene.len(), "{name}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

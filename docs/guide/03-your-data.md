@@ -1,28 +1,31 @@
 # Bring in your own data and make a layer
 
-*Show your own maps, points and areas without writing code: import the data, then style it in the layer builder.*
+*Show your own maps, points and areas without writing code: bring the data into the library, then make a layer of it and style it.*
 
-1. On the **Insert** tab, choose **Data file** (the **Add data** window). Drop a file (GeoJSON, a zip of shapefiles, a GeoPackage, CSV with coordinates, GeoTIFF, a picture, an SVG plan) or pick one from your Sources.
-2. MR Studio places it on the table and suggests what it is. A CSV without positions is kept as a table, for place motions.
-3. To make it a layer, choose **New layer** under **Make your own**. The builder has four parts: **Data**, **Look** (points, lines, zones, colours by a column), **Motion** (glow, pulses, particles, flows along streets) and **Interaction**.
-4. No data yet? In the New custom layer window, under **Or try it with test data**, choose **Random points**, **Random places**, **Random lines** or **Random areas**. They are made up on the spot inside the table, with columns to colour and size by, and become datasets of the table (`test-points` and so on) that you can remove later. **Random places** come with a day of activity, flows and links, and start with a place motion, so you can switch through every place motion, cultural gravity included, straight away.
-5. Colours come from the table's **Palette**, so a layer keeps matching the rest. Change the palette and every custom layer follows.
-6. Save it. The custom layer is stored in the table and appears in **Insert › New layer** like any other.
+1. On the **Data** tab, choose **Add data**. Drop files (GeoJSON, a zip of shapefiles, a GeoPackage, CSV with coordinates, GeoTIFF, a picture, an SVG plan); several at once is fine. Files dropped anywhere on the editor come in too: data opens Add data, pictures and sounds go straight to the library, and a 3D model opens **3D model…** with it.
+2. MR Studio shows where each lies against the table and works out what it is from its name. A CSV without positions is kept as a table, for place motions. The data goes into the library; nothing is drawn yet.
+3. To make it a layer, open **Insert › New layer** and pick the dataset under **Show your data**. It starts with a look that fits it, and its settings on the right have four parts: **Data**, **Look** (points, lines, zones, colours by a column), **Motion** (glow, pulses, particles, flows along streets) and **Interaction**. **New layer**'s search box narrows the cards to what you type.
+4. No data yet? In **New layer**, under **For visitors**, choose the **Test data** **Random points**, **Random places**, **Random lines** or **Random areas**. They are made up on the spot inside the table, with columns to colour and size by, and become datasets of the table (`test-points` and so on) that you can remove later. **Random places** come with a day of activity, flows and links, and start with a place motion, so you can switch through every place motion, cultural gravity included, straight away.
+5. **Look** opens with the **Look gallery**: looks written for what your data is (streets, buildings, water, signal strength, antennas, soil depth, geology units, faults, wells, groundwater…), worked out from its name and columns, and **More looks** after them. Hover a look to see it on the map at once; nothing changes until you click it.
+6. Every look follows the **table style** (**Design › Table styles**: Night, Ember, Harbour, Quiet or Bold, with **Lines**, **Glow**, **Backdrop**, **Pace** and **Colours** beside it), so the whole table changes together. Change a look's colour, width or glow by hand and it is drawn exactly as you set it; **Follow the table style again** under the gallery brings it back. Colours that mean something, such as energy classes A to G, signal strength or soil depth, keep their own scale whatever the style. Map life follows it too (#1086): once a style is chosen, **Street glow**, **Street life** and **Building lights** take its colours (a light colour you set yourself stays), and all three follow **Lines**, **Glow** and **Pace**. A table that never chose a style keeps their classic colours. Analyses such as Sunlight and Wind keep the colours that carry their meaning.
+7. It is saved with the table as you go. A layer placed nowhere stays in the **Library** tab, to be put back on the table.
 
-![The layer builder](docs/screenshots/161-builder.png)
+![New layer: your data and the questions the table can answer](docs/screenshots/new-layer.jpg)
+
+![A layer's settings: Data, Look, Motion and Interaction](docs/screenshots/161-builder.png)
 
 ## Data that changes: a data feed
 
 Events, a calendar or a sensor service change from day to day. Instead of a file, bring them in as a **data feed**, which MR Studio fetches again on a timer:
 
-**Göteborg & Co events** take one click: on the **Insert** tab, choose **New custom layer** and pick **Göteborg & Co events** under **From a data feed**. That adds the feed and makes its layer of dots that show while each event is on, with an effect for each kind of event and What's on for phones. A visitor's phone follows the time the guide shows, and can also list **Tonight**, **This weekend** or the **Next 7 days** for itself without moving the table. Events up to 500 m off the table show at its edge with a small arrow pointing their way (change it with **Nearby, off the table** in the layer's Look). The credit `Source: goteborg.com/Göteborg & Co` comes with it. A table with these events works on any computer as it is: the studio PC does not need the source added. Photos from the feed are never fetched or shown. While the events are on, their play head is the whole table's time: Sunlight and Cool paths move to the same day and hour, and Cultural gravity's walkers follow it, so the guide scrubs one strip and everything moves together.
+**Göteborg & Co events** take one click: on the **Insert** tab, choose **New layer** and pick **Göteborg & Co events** (Ready-made) under **Show your data**. That adds the feed and makes its layer of dots that show while each event is on, with an effect for each kind of event and What's on for phones. A visitor's phone follows the time the guide shows, and can also list **Tonight**, **This weekend** or the **Next 7 days** for itself without moving the table. Events up to 500 m off the table show at its edge with a small arrow pointing their way (change it with **Nearby, off the table** in the layer's Look). The credit `Source: goteborg.com/Göteborg & Co` comes with it. A table with these events works on any computer as it is: the studio PC does not need the source added. Photos from the feed are never fetched or shown. While the events are on, their play head is the whole table's time: Sunlight and Cool paths move to the same day and hour, and Cultural gravity's walkers follow it, so the guide scrubs one strip and everything moves together.
 
 Any other feed:
 
 1. Under **Settings, Sources and keys**, add a **Data feed** with the feed's address and any key, and press **Test**. Keys stay on this computer.
-2. On the **Insert** tab, choose **Data file** and then **From a web address**. Pick the source, say where the feed is on its server (such as `/v1/events?lang=en`) and how it pages, and press **Fetch a sample**. Fill in **Credit** with what the source asks you to show, such as `Source: goteborg.com/Göteborg & Co`, and its **Licence** if it has one. Any layer showing the feed then carries the credit on the controller.
+2. On the **Data** tab, choose **From a web address**. Pick the source, say where the feed is on its server (such as `/v1/events?lang=en`) and how it pages, and press **Fetch a sample**. Fill in **Credit** with what the source asks you to show, such as `Source: goteborg.com/Göteborg & Co`, and its **Licence** if it has one. Any layer showing the feed then carries the credit on the controller.
 3. Match the fields: for each of **Title**, **Starts**, **Ends** (or **Dates**, a list), **Longitude** and **Latitude**, **Place**, **Category** and **Link**, pick the field that holds it. MR Studio guesses most of them, shows the first item as it reads it ("Sat 5 Dec 2026, 19:00, Stockholm time"), and says how many items have a place on the map. Pictures from feeds are never brought to the table.
-4. Press **Add the feed**. It is a dataset of the table by its name. Under **New custom layer, From a data feed**, a feed whose items have times (a start, dates or a repeat rule) becomes a layer of events like the Göteborg & Co one; any other feed starts as a layer of its points, styled like a file of points. The table keeps the last copy it fetched, so it still shows it without internet.
+4. Press **Add the feed**. It is a dataset of the table by its name. Under **New layer, Show your data**, a feed whose items have times (a start, dates or a repeat rule) becomes a layer of events like the Göteborg & Co one; any other feed starts as a layer of its points, styled like a file of points. The table keeps the last copy it fetched, so it still shows it without internet.
 5. If the feed has categories, fold them into a few **Groups**, such as Music & stage or Christmas. Add a group, give it a name and a colour, and pick each category's group in the list below. Groups are tried from the top, and a group with a season (Christmas, 15 Nov to 6 Jan) only takes items on in that season. Out of season they fall to the next group, or to the other group. Points coloured by group on the table use these colours. Press **Add the feed** or **Save the feed**.
 6. Some feeds only name a place, such as "Ullevi", without coordinates. Those places are listed under **Places**, with how many items name each. Paste a position (`57.7058, 11.9866`) or a map link for each one (**Find on a map** opens a map search) and press **Save the places**. MR Studio never guesses a position. The places are kept with the table in `data/<feed>-venues.csv`, so each one is placed only once, and later items there show at once.
 
@@ -36,11 +39,11 @@ MR Studio never assumes a file comes in right. Everything is checked when it com
 | Add data, columns | Each column's type (number, text, date) and its values or range, shown before anything is saved. Buildings without heights, points without positions |
 | Add data, GeoTIFF | It covers the table at all (refused if not), and how much of it. Its range of values |
 | Table check, rasters | A GeoTIFF or frame with no values on the table, or that covers under half of it. A single value everywhere. A nodata value the file does not declare (-9999 drawn as data). Frames of one folder on far apart ranges (mixed units) |
-| Table check, custom layers | Every block and setting the player knows, with "did you mean" for near misses. Datasets and files that exist. Columns a look or motion names that the data does not have ("no column 'land_use' (did you mean 'landuse'?)"). Sounds a Sound by area names that are not in `data/sounds/` |
+| Table check, layers drawn from data | Every block and setting the player knows, with "did you mean" for near misses. Datasets and files that exist. Columns a look or motion names that the data does not have ("no column 'land_use' (did you mean 'landuse'?)"). Sounds a Sound by area names that are not in `data/sounds/` |
 
 ## What a good file looks like
 
-Every row of Your place and Add data has a **?**. It shows what the file should hold, with a short example, and **Download an example**: a small file of that kind around your own table, to open and look at, or bring straight back in to see it on the table. The same words are below, and the MCP server has them as `mrstudio://data-formats`.
+Every row of the guide's Data step and of Add data has a **?**. It shows what the file should hold, with a short example, and **Download an example**: a small file of that kind around your own table, to open and look at, or bring straight back in to see it on the table. The same words are below, and the MCP server has them as `mrstudio://data-formats`.
 
 ![The ? on Buildings, with Download an example](docs/screenshots/36-download-example.png)
 
@@ -69,7 +72,7 @@ lat;lon;höjd
 
 ### Water (GeoJSON or GeoTIFF)
 
-GeoJSON areas where there is water: a river, a lake, a harbour, the sea. Thermal comfort counts it as cool, stormwater lets the rain run into it, and the base map draws it. A GeoTIFF mask works too (water cells 1, land 0) in site.json under scene.water.
+GeoJSON areas where there is water: a river, a lake, a harbour, the sea. Thermal comfort counts it as cool, stormwater lets the rain run into it, and the base map draws it. A GeoTIFF mask works too (water cells 1, land 0), as the known `water` dataset in site.json.
 
 ```
 { "type": "Feature",
@@ -115,7 +118,7 @@ A zip of shapefiles, each with its `.shp`, `.dbf`, `.prj` and, if there is one, 
 
 ### Rasters of values (GeoTIFF)
 
-A GeoTIFF that holds a value in each cell rather than ground heights: soil depth, the height of the rock surface, noise. It comes in as data. In a custom layer, its look is **Raster**: coloured by value with the palette's ramps (the **Dig away** style is a good start). **Hide what is below** cuts away what is under a value and **Edge glow** lights the cut. Give visitors the **Dig** slider on the controller and they peel the ground away, so the layers under it show through. A GeoTIFF that does not say where it is gets placed the way ground heights are.
+A GeoTIFF that holds a value in each cell rather than ground heights: soil depth, the height of the rock surface, noise. It comes in as data. In a layer of it (New layer, Show your data), its look is **Raster**: coloured by value with the palette's ramps (the **Dig away** style is a good start). **Hide what is below** cuts away what is under a value and **Edge glow** lights the cut. Give visitors the **Dig** slider on the controller and they peel the ground away, so the layers under it show through. A GeoTIFF that does not say where it is gets placed the way ground heights are.
 
 ![Dig: the raster cut at 55 m with a glowing edge](docs/screenshots/601-dig.png)
 
@@ -132,9 +135,22 @@ Four options in the builder for things you cannot see: signals, noise, light and
 
 **Test data** in New layer also offers a **Field** (a GeoTIFF of decibels), **Sources** (points with a bearing, width and reach) and **Walkers** (points with a time), to try these on your own table before you have data.
 
+### A card for the building a visitor taps
+
+Buildings with energy certificates, schools with pupil numbers, zones with a population: in the layer's **Interaction** tab, tick **A tap on one shows it on the controller**. Tapping one on the table then opens a short card on the controller, never on the map. Keep it short: a name, one value read big and two or three facts. Ticked, it starts with the column the layer is coloured by read big, and leaves out ids and bookkeeping columns. A mouse click on the table window picks too, for trying it without a touch table.
+
+- **Read big, in its colour** puts one column in a badge beside the name, in the colour the feature has on the table. For energy certificates that is the energy class: a big **E** in the class's own colour.
+- **Compare**, beside a number under **How each fact reads**, draws a strip from the lowest to the highest on the table, with the middle marked and the tapped one's place, and says "Higher than 72 % of the 289 others on the table".
+- The other ticked columns are listed under it as plain facts. Years read as years (1997, not 1,997).
+- The card is chosen on the table, so it has no list of its own.
+
+![Tap to read in a layer's Interaction tab: its name, what one is called, the value read big and the facts](docs/screenshots/tap-to-read.jpg)
+
+![The EPC card on the controller: a big E in its colour, kWh per m² on a strip, year built and heated area](docs/screenshots/1045-epc-card.jpg)
+
 ### Well and borehole logs (CSV or GIS file)
 
-Points for the wells, and a second dataset with a row per layer of each well: which well, from what depth, to what depth, the material, and a remark if any. In the custom layer of the wells, under **Interaction**, tick **A tap on one shows it on the controller**, then under **A log of layers under each one** choose the log's dataset and its columns. A tap on a well then draws its layers on the controller from the top down, coloured by material (fill, clay, sand, rock, in Swedish or English), with the depths.
+Points for the wells, and a second dataset with a row per layer of each well: which well, from what depth, to what depth, the material, and a remark if any. In the layer of the wells, under **Interaction**, tick **A tap on one shows it on the controller**, then under **A log of layers under each one** choose the log's dataset and its columns. A tap on a well then draws its layers on the controller from the top down, coloured by material (fill, clay, sand, rock, in Swedish or English), with the depths.
 
 ![A well's log on the controller, under the Dig slider](docs/screenshots/602-well-log.png)
 

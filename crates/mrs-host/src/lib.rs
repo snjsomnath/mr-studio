@@ -18,6 +18,7 @@ pub mod kept;
 pub mod layers;
 mod model;
 mod osm_fetch;
+mod places;
 pub mod rasters;
 mod recording_pictures;
 pub mod relay;
@@ -342,6 +343,9 @@ impl AppState {
         let Some((site, change)) = updated else { return Ok(report) };
         if let Some(change) = &change {
             self.hub.history_changed(&change.revision, false);
+            // The hub plays from its own copy of the table: without this, the next edit it saves
+            // (adding Wind, which makes computed data) wrote the library back as it was before the import.
+            self.hub.reload(&site, change).map_err(|e| format!("{e:#}"))?;
         }
 
         let rebuilt = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
@@ -377,13 +381,14 @@ impl AppState {
             let (scene, stats) = site.bake().map_err(|e| format!("the table was moved, but its scene could not be rebuilt: {e}"))?;
             tracing::info!("re-baked after a move: {} buildings, {} trees", stats.buildings, stats.trees);
             let twin = Bytes::from(site.twin(&scene).map_err(|e| e.to_string())?.encode());
-            Ok((scene, twin, site.info(), site.manifest.origin, change))
+            Ok((scene, twin, site.info(), site.manifest.origin, change, site))
         })
         .await
         .map_err(|e| e.to_string())?;
-        let (scene, twin, info, origin, change) = rebuilt?;
+        let (scene, twin, info, origin, change, site) = rebuilt?;
         if let Some(change) = &change {
             self.hub.history_changed(&change.revision, false);
+            self.hub.reload(&site, change).map_err(|e| format!("{e:#}"))?;
         }
         self.engine.relocate(scene, origin).await?;
         *self.twin.write() = twin;
@@ -393,7 +398,8 @@ impl AppState {
 }
 
 /// The keys of site.json a running table takes without re-baking its ground or reloading its surfaces.
-const LIVE_KEYS: [&str; 8] = ["layers", "custom", "palette", "tv", "display", "name", "timezone", "branding"];
+const LIVE_KEYS: [&str; 12] =
+    ["layers", "groups", "base", "at_rest", "top", "labels", "palette", "tv", "display", "name", "timezone", "branding"];
 
 impl AppState {
     /// `history.list`, `history.get { revision }` (#395), `history.undo`, `history.redo` and `history.restore { revision }` (#72).
@@ -410,6 +416,31 @@ impl AppState {
             self.hub.poke(field::PACKAGE, "revision", json!(revision));
         }
         Ok(answer)
+    }
+
+    /// The idle reset put the table back to rest: what visitors made and the table keeps only
+    /// for a visit (`keep: "visit"` on its `visitors` dataset) goes, so the next visitors start
+    /// clean. The field walk is the visitor data a table collects today.
+    pub fn visit_over(&self) {
+        let Ok(site) = Site::load(&self.site.dir) else { return };
+        let for_a_visit = site
+            .manifest
+            .data
+            .values()
+            .any(|d| d.source == mrs_site::model::DataSource::Visitors && d.keep == Some(mrs_site::model::Keep::Visit));
+        if !for_a_visit {
+            return;
+        }
+        match self.field.request(hub::Role::Dev, "field.clear", &json!({}), None) {
+            Ok((answer, revision)) => {
+                tracing::info!("the visit is over: {} field walk spots cleared", answer["removed"]);
+                self.hub.poke(field::PACKAGE, "shown", json!(""));
+                if let Some(revision) = revision {
+                    self.hub.poke(field::PACKAGE, "revision", json!(revision));
+                }
+            }
+            Err(e) => tracing::warn!("the visit is over, but the field walk could not be cleared: {e}"),
+        }
     }
 
     /// `layer.action` on a Field walk: `remove` deletes the spot it shows, `clear` the whole walk.
@@ -575,10 +606,18 @@ impl AppState {
     /// Makes the running table match site.json after a change the hub did not make itself.
     async fn apply_change(&self, change: &Change) -> Result<(), String> {
         let dir = self.site.dir.clone();
-        let deep = change.keys.iter().any(|k| !LIVE_KEYS.contains(&k.as_str()));
+        let deep_keys = change.keys.iter().any(|k| k != "data" && !LIVE_KEYS.contains(&k.as_str()));
+        let data_changed = change.keys.iter().any(|k| k == "data" || k == "*");
+        let ground = self.hub.ground_data();
         let loaded = tokio::task::spawn_blocking(move || -> Result<_, String> {
             let site = Site::load(&dir).map_err(|e| e.to_string())?;
-            let rebuilt = if deep {
+            // A dataset the ground is baked from changed: bake again. Others play live.
+            let ground_changed = data_changed && {
+                let now: Vec<_> =
+                    site.manifest.data.iter().filter(|(_, d)| d.known.is_some()).map(|(id, d)| (id.clone(), d.clone())).collect();
+                now != ground
+            };
+            let rebuilt = if deep_keys || ground_changed {
                 let (scene, _) = site.bake().map_err(|e| format!("the ground could not be rebuilt: {e}"))?;
                 let twin = Bytes::from(site.twin(&scene).map_err(|e| e.to_string())?.encode());
                 Some((scene, twin))
@@ -607,6 +646,7 @@ fn import_words(target: &Target) -> String {
         Target::Trees => "the trees".into(),
         Target::Water => "the water".into(),
         Target::Context => "the buildings around the table".into(),
+        Target::Streets => "the streets".into(),
         Target::Walkways => "the walking paths".into(),
         Target::Trips => "the trips".into(),
         Target::Terrain => "the ground".into(),
@@ -837,7 +877,11 @@ pub async fn start(config: HostConfig) -> anyhow::Result<RunningHost> {
             loop {
                 every.tick().await;
                 match state.upgrade() {
-                    Some(state) => state.hub.tick(),
+                    Some(state) => {
+                        if state.hub.tick() {
+                            state.visit_over();
+                        }
+                    }
                     None => break,
                 }
             }
@@ -909,8 +953,10 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/field", get(field_list))
         .route("/api/field/{file}", get(field_file))
         .route("/api/media", get(list_library))
+        .route("/api/analyses", get(list_analyses))
         .route("/api/starter", get(starter_pack))
         .route("/api/site/place", post(place_site))
+        .route("/api/places", get(places::search))
         .route("/api/site/thumbnail", post(save_thumbnail))
         .route("/api/layers/{id}/view", get(layer_view).put(save_layer_view))
         .route("/api/recording/picture", axum::routing::put(recording_pictures::save))
@@ -1468,10 +1514,18 @@ struct ImportQuery {
     /// Which layer of a zipped shapefile or GeoPackage to read (#600).
     #[serde(default)]
     layer: Option<String>,
+    /// For known data: bring it in as another version (`2035`) beside the one in use.
+    #[serde(default)]
+    variant: Option<String>,
     /// `osm`: fetch the data from OpenStreetMap instead of reading the body; `elevation`: free
-    /// elevation for the ground.
+    /// elevation for the ground; `wfs`: features from a web feature service (#1097).
     #[serde(default)]
     source: Option<String>,
+    /// With `source=wfs`: the service address and the feature type to fetch.
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    feature: Option<String>,
 }
 
 fn flag(value: &Option<String>) -> bool {
@@ -1781,14 +1835,27 @@ async fn save_sound(
     }
 }
 
-/// `GET /api/media`: everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing? }] }`:
-/// its datasets, pictures, video, sounds and 3D model. Online sources are `GET /api/sources`.
+/// `GET /api/media`: everything the table has to show (#306), as `{ items: [{ kind, name?, path, bytes?, missing?,
+/// known?, variant?, in_use?, local? }] }`: its datasets (known data first), pictures, video, sounds and 3D model. Online sources are `GET /api/sources`.
 async fn list_library(State(state): State<Arc<AppState>>) -> axum::response::Response {
     let dir = state.site.dir.clone();
     let listed =
         tokio::task::spawn_blocking(move || Site::load(&dir).map(|site| mrs_site::library::list(&site)).map_err(|e| e.to_string())).await;
     match listed {
         Ok(Ok(items)) => ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "items": items }))).into_response(),
+        Ok(Err(error)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": error }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
+}
+
+/// `GET /api/analyses`: every analysis the app runs, with whether this table has the known data it
+/// needs: `{ analyses: [{ kind, name, question, needs, uses, kernel?, ready, unmet: [{ known, column?,
+/// words, fixes }] }] }`. The editor greys out an analysis that is not ready, with `unmet[].words`.
+async fn list_analyses(State(state): State<Arc<AppState>>) -> axum::response::Response {
+    let dir = state.site.dir.clone();
+    let listed = tokio::task::spawn_blocking(move || Site::load(&dir).map(|site| site.analyses()).map_err(|e| e.to_string())).await;
+    match listed {
+        Ok(Ok(analyses)) => ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "analyses": analyses }))).into_response(),
         Ok(Err(error)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": error }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
     }
@@ -1876,8 +1943,19 @@ async fn data_request(
                 Err(report) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(json!(report))).into_response(),
             }
         }
+        Some("wfs") => {
+            let target = match Target::parse(&query.target) {
+                Ok(target) => target,
+                Err(error) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response(),
+            };
+            let (url, feature) = (query.url.as_deref().unwrap_or(""), query.feature.as_deref().unwrap_or(""));
+            match data::wfs_for(&state.site.dir, &target, url, feature).await {
+                Ok(bytes) => (body, filename) = (bytes, format!("{}.geojson", feature.rsplit(':').next().unwrap_or("features"))),
+                Err(report) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(json!(report))).into_response(),
+            }
+        }
         Some(other) => {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("source must be osm or elevation, not '{other}'") })))
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("source must be osm, elevation or wfs, not '{other}'") })))
                 .into_response()
         }
     }
@@ -1886,8 +1964,14 @@ async fn data_request(
         Some(Ok(code)) => Some(code),
         Some(Err(_)) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": "crs must look like EPSG:3006" }))).into_response(),
     };
-    let options =
-        Options { crop: flag(&query.crop), swap: flag(&query.swap), crs, flatten: flag(&query.flatten), layer: query.layer.clone() };
+    let options = Options {
+        crop: flag(&query.crop),
+        swap: flag(&query.swap),
+        crs,
+        flatten: flag(&query.flatten),
+        layer: query.layer.clone(),
+        variant: query.variant.clone(),
+    };
     let free_elevation = query.source.as_deref() == Some("elevation");
     match state.import_data(&query.target, &filename, body, options, write).await.map(|mut report| {
         if free_elevation {

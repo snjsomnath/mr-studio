@@ -4,7 +4,7 @@ import maplibregl from './maplibre';
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from 'maplibre-gl';
 
 /**
- * Where a revealing layer's item shows (#287), in GLSL: `revealed(m)` for a point `m` in table
+ * Where a reveal's member shows (#287), in GLSL: `revealed(m)` for a point `m` in table
  * metres, from `u_clipKind` and `u_clip` (see revealUniform in the SDK). Shared by every overlay
  * the runtime clips in its shader: fields, sprites and strokes (#619).
  */
@@ -191,7 +191,7 @@ export class MapFieldOverlay implements FieldOverlay, CustomLayerInterface {
 
   private clip: RevealShape | null = null;
 
-  /** Where the field shows, set by the runtime for the items of a revealing layer (#287). Not part of the layer API. */
+  /** Where the field shows, set by the runtime for the members of a reveal (#287). Not part of the layer API. */
   setClip(shape: RevealShape | null): void {
     this.clip = shape;
     this.map.triggerRepaint();

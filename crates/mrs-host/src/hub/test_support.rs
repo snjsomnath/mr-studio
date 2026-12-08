@@ -41,8 +41,17 @@ pub(super) fn scratch_hub_with(name: &str, edit: impl FnOnce(&std::path::Path)) 
     Hub::new(&site, catalog, 4170, None, SessionOptions::default()).unwrap()
 }
 
+/// site.json as it is on disk.
+pub(super) fn saved_site(dir: &std::path::Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(dir.join("site.json")).unwrap()).unwrap()
+}
+
 pub(super) fn layer(hub: &Hub, id: &str) -> Value {
     hub.welcome(0)["state"]["layers"][id].clone()
+}
+
+pub(super) fn group(hub: &Hub, id: &str) -> Value {
+    hub.welcome(0)["state"]["groups"][id].clone()
 }
 
 pub(super) fn slots(hub: &Hub) -> Vec<(usize, bool)> {

@@ -20,11 +20,12 @@ pub(super) fn terrain(site: &Site, bytes: &[u8], crs: Option<u32>, flatten: bool
         preview: None,
         path: None,
         layers: Vec::new(),
+        reruns: Vec::new(),
     };
     let done = |mut report: Report, issues: Vec<Issue>, content: Option<Vec<u8>>, terrain_crs: Option<String>| {
         report.ok = content.is_some() && !issues.iter().any(|i| i.severity == Severity::Blocker);
         report.issues = issues;
-        Prepared { target: Target::Terrain, report, content, terrain_crs, flatten, file: None }
+        Prepared { target: Target::Terrain, report, content, terrain_crs, flatten, variant: None, file: None }
     };
     if !matches!(bytes, [0x49, 0x49, 0x2a, 0x00, ..] | [0x4d, 0x4d, 0x00, 0x2a, ..]) {
         issues.push(Issue::new("read.unknown", Severity::Blocker, "Terrain is a GeoTIFF of ground heights, and this file is not a TIFF."));
@@ -103,11 +104,11 @@ pub(super) fn terrain(site: &Site, bytes: &[u8], crs: Option<u32>, flatten: bool
         let message = format!("It covers about {:.0}% of the table; the rest is set to its lowest ground, {low:.0} m.", share * 100.0);
         issues.push(Issue::new("extent.partial", Severity::Warning, message));
     }
-    if let Some(existing) = site.manifest.scene.terrain.as_ref() {
+    if let Some(existing) = site.known_path(KnownKind::Terrain) {
         issues.push(Issue::new(
             "data.replaces",
             Severity::Note,
-            format!("This replaces the table's terrain ({}). Undo brings it back.", existing.path),
+            format!("This replaces the table's terrain ({existing}). Undo brings it back."),
         ));
     }
     report.summary = format!("Ground from {low:.0} to {high:.0} m, covering {:.0}% of the table", (share * 100.0).min(100.0));
@@ -165,7 +166,7 @@ pub(super) fn value_raster(site: &Site, target: &Target, bytes: &[u8]) -> Prepar
         report.ok = content.is_some() && !issues.iter().any(|i| i.severity == Severity::Blocker);
         report.issues = issues;
         let file = format!("data/{}.tif", target.name());
-        Prepared { target: target.clone(), report, content, terrain_crs: None, flatten: false, file: Some(file) }
+        Prepared { target: target.clone(), report, content, terrain_crs: None, flatten: false, variant: None, file: Some(file) }
     };
     let mut issues = Vec::new();
     let scratch = std::env::temp_dir().join(format!("mrs-raster-{}-{:p}.tif", std::process::id(), bytes.as_ptr()));
@@ -214,7 +215,11 @@ pub(super) fn value_raster(site: &Site, target: &Target, bytes: &[u8]) -> Prepar
         issues.push(Issue::new("extent.partial", Severity::Warning, message));
     }
     let number = |v: f32| if (high - low).abs() < 10.0 { format!("{v:.1}") } else { format!("{v:.0}") };
-    issues.push(Issue::new("raster.values", Severity::Note, "A custom layer can colour it by value, and a slider can cut it away (Dig)."));
+    issues.push(Issue::new(
+        "raster.values",
+        Severity::Note,
+        "A layer drawn by blocks can colour it by value, and a slider can cut it away (Dig).",
+    ));
     report.summary = format!(
         "A raster of values from {} to {} on the table, covering {:.0}% of it",
         number(low),
@@ -227,8 +232,8 @@ pub(super) fn value_raster(site: &Site, target: &Target, bytes: &[u8]) -> Prepar
 /// How many of the table's footprints (up to 400) stand at least 3 m above the ground around
 /// them in `raster`, of how many could be checked, and the median rise among those raised.
 pub(super) fn raised_footprints(site: &Site, raster: &GeoRaster) -> Option<(usize, usize, f32)> {
-    let buildings = site.manifest.scene.buildings.as_ref()?;
-    let features = crate::bake::features(&site.resolve(&buildings.path)?).ok()?;
+    let buildings = site.known_path(KnownKind::Buildings)?;
+    let features = crate::bake::features(&site.resolve(buildings)?).ok()?;
     let (mut raised, mut checked, mut rises) = (0, 0, Vec::new());
     for feature in features.iter().take(400) {
         for polygon in crate::bake::polygons(&feature["geometry"]) {

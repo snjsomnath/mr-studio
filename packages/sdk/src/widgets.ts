@@ -80,8 +80,14 @@ export interface WidgetEnv {
    * picked now, and a way to pick one (null: none). Absent when the panel has no link.
    */
   link?: PanelLink;
+  /**
+   * The table's layers and groups (#1087), for buttons that open one: a scenario picture, a slideshow.
+   * Every panel has it in the runtime, with or without a layer; `touch` is false where the panel
+   * can't be touched.
+   */
+  table?: PanelTable;
   /** For `custom` only: hands the element to the layer's `panel` function. */
-  custom?: (el: HTMLElement) => { update?(): void } | void;
+  drawPanel?: (el: HTMLElement) => { update?(): void } | void;
   /**
    * A widget's own words in the visitors' language (#373): the layer's `locales`, then the site's,
    * then the runtime's; `{name}` is filled from `vars`. Absent outside the runtime: say the text as it is.
@@ -113,6 +119,17 @@ export interface PanelControls {
   set(id: string, value: unknown): void;
   /** Presses an action control or a named action. */
   press(id: string): void;
+}
+
+/** The table's layers and groups as a widget reaches them (#1087). */
+export interface PanelTable {
+  readonly touch: boolean;
+  /** Whether a layer or group is open on the table now. */
+  isOpen(id: string): boolean;
+  /** Its name on the controller, if the table has it. */
+  name(id: string): string | undefined;
+  /** Opens or closes it, as its controller button does. */
+  open(id: string, active: boolean): void;
 }
 
 /** A panel's layer as a widget reaches it: the site, what is picked, and the ways to the table. */

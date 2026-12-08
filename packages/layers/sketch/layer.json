@@ -9,10 +9,10 @@
   "alongside": true,
   "controls": [
     { "id": "opacity", "type": "range", "label": "Opacity", "min": 0.2, "max": 1, "step": 0.05, "default": 1, "tier": "more" },
-    { "id": "undo", "type": "action", "label": "Take back my last mark", "phone": true, "tier": "more", "help": "From a phone, takes back that phone's last mark; from the controller, the last mark anyone made." },
-    { "id": "comment", "type": "action", "label": "Add to my last mark", "phone": true, "tier": "more", "words": { "prompt": "A few words about it", "max": 100 }, "help": "Words for the phone's last mark. The controller shows them; the table shows only a small ring that the mark has words." },
-    { "id": "show_words", "type": "toggle", "label": "Show what the phones said", "default": false, "tier": "more", "help": "The words phones add to their marks, on the controller. Off until someone running the table turns it on, as visitors' words go on a shared screen." },
-    { "id": "clear", "type": "action", "label": "Clear the sketch", "tier": "more" }
+    { "id": "undo", "tab": "interaction", "type": "action", "label": "Take back my last mark", "phone": true, "tier": "more", "help": "From a phone, takes back that phone's last mark; from the controller, the last mark anyone made." },
+    { "id": "comment", "tab": "interaction", "type": "action", "label": "Add to my last mark", "phone": true, "tier": "more", "words": { "prompt": "A few words about it", "max": 100 }, "help": "Words for the phone's last mark. The controller shows them; the table shows only a small ring that the mark has words." },
+    { "id": "show_words", "tab": "interaction", "type": "toggle", "label": "Show what the phones said", "default": false, "tier": "more", "help": "The words phones add to their marks, on the controller. Off until someone running the table turns it on, as visitors' words go on a shared screen." },
+    { "id": "clear", "tab": "interaction", "type": "action", "label": "Clear the sketch", "tier": "more" }
   ],
   "panels": [
     { "id": "marks", "widget": "stat", "size": "tile", "title": "Marks on the table", "hideWhenEmpty": true, "props": { "value": { "bind": "shared.count" }, "caption": "From the phones" } },

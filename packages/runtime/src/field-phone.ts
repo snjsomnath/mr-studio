@@ -22,7 +22,10 @@ const PIECE = 96 * 1024;
 const PHOTO_PX = 1600;
 const PHOTO_QUALITY = 0.82;
 const SOUND_MAX_S = 60;
-const REQUEST_TIMEOUT_MS = 20_000;
+/** Sound is recorded at this rate: speech and street sound stay clear, and a minute stays small. */
+const SOUND_BITS = 48_000;
+/** A piece over a slow join-page channel can take a while; giving up too soon sent it twice. */
+const REQUEST_TIMEOUT_MS = 45_000;
 const RETRY_MS = 8_000;
 /** GPS less sure than this many metres asks the visitor to tap the spot on the map. */
 const ROUGH_M = 30;
@@ -388,7 +391,8 @@ export function fieldCard(store: Store, connection: Connection): HTMLElement {
         } catch (error) {
           const reason = (error as Error).message;
           // Out of reach or too fast: try again later. Anything else the table will never take.
-          if (!online || /not connected|rate limited|disconnected|closed/i.test(reason)) throw error;
+          // A table that cleared its walk mid-way (its idle reset) has forgotten the pieces: start again.
+          if (!online || /not connected|rate limited|disconnected|closed|send field\.add first/i.test(reason)) throw error;
           await outbox.put({ ...spot, refused: reason });
         } finally {
           progress = null;
@@ -634,7 +638,10 @@ function spotSheet(site: SiteInfo, design: WalkDesign, save: (spot: Kept) => Pro
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const type = recordingType();
-      recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      // 48 kbit/s keeps a minute near 360 kB: phones reached through the join page send it over
+      // a data channel that may be slow, and a browser's own default (often 128 kbit/s or more)
+      // made a sound take minutes to reach the table.
+      recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: SOUND_BITS });
       const parts: Blob[] = [];
       const started = performance.now();
       const meter = el('div', 'field-recording');

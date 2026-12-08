@@ -270,3 +270,20 @@
 .im-dialog.is-web {
   width: min(1000px, calc(100vw - 32px));
 }
+
+/* A built-in map service to fetch features from (#1097), beside Choose a file. */
+.im-webmaps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+.im-webmaps .picker {
+  flex: 1;
+}
+.im-webmaps-label {
+  color: var(--ed-muted, #666);
+  font-size: 12px;
+  white-space: nowrap;
+}

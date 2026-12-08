@@ -8,14 +8,14 @@ import { icon } from './icons.ts';
 import { setting } from './settings-list.ts';
 import { button } from './editor.ts';
 import type { Editor } from './editor.ts';
-import { opened } from './format-pane.ts';
+import { opened } from './format/pane.ts';
 
 const MAX_BOXES = 6;
 const MAX_TITLE = 60;
 const MAX_TEXT = 1200;
 
 export function infoSection(ed: Editor, id: string, manifest: LayerManifest): HTMLElement {
-  const fold = setting('button.info', 'format:button', el('details', 'ed-fold ed-info'));
+  const fold = setting('card.info', 'format:card', el('details', 'ed-fold ed-info'));
   fold.open = opened(ed, 'how');
   fold.addEventListener('toggle', () => opened(ed, 'how', fold.open));
   fold.append(
@@ -40,10 +40,7 @@ export function infoSection(ed: Editor, id: string, manifest: LayerManifest): HT
   const save = () => {
     const info = ready();
     sent = JSON.stringify(info);
-    void ed.send('scene.set', {
-      layer: id,
-      button: { info: info.length ? info : null },
-    });
+    void ed.send('layer.update', { layer: id, patch: { card: { info: info.length ? info : null } } });
   };
 
   const draw = () => {
