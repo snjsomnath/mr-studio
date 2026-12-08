@@ -41,8 +41,10 @@ export function drawPhone(ed: Editor): void {
   screen.append(frame);
   // A phone is laid out for its own width; it is scaled down to fit its column, as in Rehearse.
   new ResizeObserver(() => {
-    const scale = Math.min(screen.clientWidth / 406, screen.clientHeight / 816);
-    frame.style.transform = `translateX(-50%) scale(${Math.max(0.1, scale)})`;
+    const scale = Math.max(0.1, Math.min(screen.clientWidth / 406, screen.clientHeight / 816));
+    frame.style.transform = `translateX(-50%) scale(${scale})`;
+    // Centred in its column, as the map and the controller are in theirs.
+    frame.style.top = `${Math.max(0, (screen.clientHeight - 816 * scale) / 2)}px`;
   }).observe(screen);
   box.append(caption, screen);
 }
