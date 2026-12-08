@@ -274,7 +274,7 @@ Nothing from the old model stays behind on the branch. Each step removes what it
 
 ## Where today differs
 
-Status on main at 0.86.0. Each line is a gap to close.
+The gap list the port closed (it started from main at 0.86.0). Every row is closed; each says by what.
 
 | Today | In this model |
 | --- | --- |
@@ -283,9 +283,9 @@ Status on main at 0.86.0. Each line is a gap to close.
 | Sunlight, Wind, Stormwater, Cool paths and Isovist keep their date, hour, speed and rain on the layer, in their own panel | Closed by #1030: an analysis's settings (`settings` in analyses.json) live on the computed data it makes (`data.<id>.analysis.settings`), edited in that data's Format pane (Settings · Needs · Used by); the layer that draws it is an ordinary layer and the sun study drawing is one of its Look options. Two layers drawing the same analysis share its settings |
 | A button's name, words, icon and side in a Button section, the rail side again on the layer, a More settings fold | Closed by #1030: the Card tab holds the words, the side of an unlabelled button is in its "On the controller" place strip, a labelled one takes its label's side (Label pane: Name · Side · Order). No folds: Look shows its settings, at most 12 per layer |
 | Slideshow, lens and swipe are layer types with `items` and `steps` | Groups of kind slideshow and reveal. Closed by #1028: one group player; the slideshow package is gone, lens and swipe are a reveal's drawing |
-| The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced three times |
+| The same ground surface defined three times (uc-surface, xray-surface, peel-surface) | One layer, referenced. Closed by #1026 and #1028: X-ray and Peel back draw the same surface layer; the Under Chalmers slideshow keeps a second one only because its slide has its own card (no per-slide overrides, so a different card is a second layer) |
 | Slide title, description and source in `steps.sequence` | The member's card. Closed by #1028 |
-| Rail `side`, `group` and `order` on each button | Labels |
+| Rail `side`, `group` and `order` on each button | Labels. Closed by #1026: `top` lists the controller's items in order with their `labels`, and `labels` holds each label's side and order (Label pane: Name · Side · Order, #1030) |
 | Five sound forms (per-layer `sound` and `soundVolume` settings, the isovist's soundscape, `table.intro_sound`) | One Sound per layer and the table's mix. Closed by #1028; the isovist's soundscape by #1032: it is the isovist's built-in sound in its Sound tab (`{ "play": { "builtin": "soundscape" } }`), at that tab's volume |
 
 ## How to check a change
