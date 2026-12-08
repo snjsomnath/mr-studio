@@ -326,7 +326,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'site-model', group: 'data', name: '3D model of the place',
     description: "An imported model (OBJ, glTF, STL) placed on the site and snapped to the buildings; the engine casts its shadows, the table stays 2D.",
-    usage: "the editor's Your place step; parseTwin from @mrstudio/sdk reads the model's surfaces",
+    usage: "the editor's 3D model row (guide's Data step, or Data › 3D model…); parseTwin from @mrstudio/sdk reads the model's surfaces",
     detect: 'export function parseTwin',
   },
   {

@@ -23,7 +23,7 @@ import type { MenuItem } from './tree-tools.ts';
 import { contextMenu } from './tree-tools.ts';
 import type { Editor } from './editor.ts';
 import { shell, desktop, openView, openHelp, button } from './editor.ts';
-import { askText, openDialog, setPhone } from './dialogs.ts';
+import { ask, askText, openDialog, setPhone } from './dialogs.ts';
 import { fileAction, menuAction } from './file-keys.ts';
 import { showChecks } from './ready-checks.ts';
 import { addData, bringIn, keptDialog, newLayer, refreshFeeds } from './adding.ts';
@@ -220,7 +220,13 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       tip: () => (ed.rehearsal.on ? 'Put every layer back as it was (Esc)' : undefined),
       run: () => (ed.rehearsal.on ? void ed.rehearsal.finish() : ed.rehearsal.start()),
     },
-    'present.start': { keys: k('Enter'), run: () => ed.presentButton.click() },
+    'present.start': {
+      keys: k('Enter'),
+      label: () => (ed.presenting ? 'Stop presenting' : 'Present'),
+      icon: () => (ed.presenting ? 'stop' : 'tv'),
+      pressed: () => ed.presenting,
+      run: () => ed.presentButton.click(),
+    },
     // Record this session (#839): the form, the time, chapters and the wrap-up are in its dialog.
     'present.record': {
       label: () => (ed.store.state.session.recording ? 'Recording' : 'Record'),
@@ -232,6 +238,9 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     // The phones at the table and the guide's phone (#847), beside Record.
     'dialog.phones': { run: () => openDialog(ed, 'phones') },
     'present.pause': {
+      // Its words say the state, not only a faint highlight (#1082).
+      label: () => (ed.store.state.session.phones_paused === true ? 'Phones paused' : 'Pause phones'),
+      icon: () => (ed.store.state.session.phones_paused === true ? 'play' : 'pause'),
       pressed: () => ed.store.state.session.phones_paused === true,
       tip: () => (ed.store.state.session.phones_paused ? 'The phones look but change nothing. Press to let them change the table again.' : undefined),
       run: () => void ed.connection.request('phones.pause', { paused: ed.store.state.session.phones_paused !== true }).catch(() => {}),
@@ -257,7 +266,17 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     // In the app the dialog keeps what belongs to the table here: its quality and its sounds.
     'dialog.screens': { label: () => (desktop() ? 'Quality and sounds…' : 'Screens and calibration…'), run: () => openDialog(ed, 'screens') },
     // Operator mode (#394): the app's own window takes over from this editor until the PIN is given.
-    'present.operator': { disabled: () => (shell() ? undefined : app), run: () => void shell()?.('open_operator').catch(() => {}) },
+    // It takes the editor away until the PIN is given, so it asks first (#1082).
+    'present.operator': {
+      disabled: () => (shell() ? undefined : app),
+      run: async () => {
+        const go = await ask(ed, 'Operator mode', 'The editor closes and the operator window takes over: it starts and stops the show, and only the PIN brings the editor back. Start operator mode?', [
+          { id: 'go', label: 'Start operator mode', primary: true },
+          { id: 'cancel', label: 'Cancel' },
+        ]);
+        if (go === 'go') await shell()?.('open_operator').catch(() => {});
+      },
+    },
     'file.share': { disabled: () => (shell() ? undefined : app), run: () => fileAction(ed, 'share') },
     'file.export': { disabled: () => (shell() ? undefined : app), run: () => fileAction(ed, 'export') },
     'dialog.starter': { run: () => fileAction(ed, 'starter') },

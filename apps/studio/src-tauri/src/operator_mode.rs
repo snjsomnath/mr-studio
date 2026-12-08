@@ -214,6 +214,7 @@ pub fn open_window_at(app: &AppHandle, page: &str) -> anyhow::Result<()> {
                 .min_inner_size(560.0, 480.0)
                 .center()
                 .build()?;
+            crate::screens::beside_editor(app, &window);
             // In operator mode the window does not close: leaving takes the PIN. It goes out of
             // the way instead. Once operator mode is off it closes as any window does.
             let handle = app.clone();

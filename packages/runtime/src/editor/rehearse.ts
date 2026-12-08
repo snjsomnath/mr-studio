@@ -62,9 +62,16 @@ export class Rehearsal {
     this.opened.clear();
     this.started = performance.now();
     this.spots = fieldSpots().then((ids) => (ids ? new Set(ids) : null));
-    this.stop = store.onLayer((id: string, state: LayerState) => {
+    const layers = store.onLayer((id: string, state: LayerState) => {
       if (state.active && state.top) this.opened.add(id);
     });
+    const groups = store.onGroup((id, state) => {
+      if (state.active) this.opened.add(id);
+    });
+    this.stop = () => {
+      layers();
+      groups();
+    };
 
     const stage = el('div', 'ed-rehearse');
     const bar = el('div', 'ed-rehearse-bar');

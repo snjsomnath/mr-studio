@@ -110,9 +110,7 @@ function open(name) {
     dialog.querySelector('[data-title]').textContent = quitting ? 'Quit MR Studio' : 'Leave operator mode';
     dialog.querySelector('[data-lead]').textContent = quitting
       ? 'The table comes off the screens and MR Studio closes.'
-      : state?.start
-        ? 'The table stays on the screens and the editor opens. The next start is in operator mode again; Settings turns that off.'
-        : 'The table stays on the screens and the editor opens.';
+      : `${state?.presenting ? 'The table stays on the screens and the editor opens.' : 'The editor opens.'}${state?.start ? ' The next start is in operator mode again; Settings turns that off.' : ''}`;
     dialog.querySelector('[data-submit]').textContent = quitting ? 'Quit' : 'Leave';
   }
   dialog.querySelectorAll('[data-current]').forEach((node) => (node.hidden = !state?.pin_set));

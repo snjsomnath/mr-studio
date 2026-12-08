@@ -12,6 +12,7 @@ import { openDialog, ask } from './dialogs.ts';
 import { fileAction, menuAction } from './file-keys.ts';
 import { showChecks, checkBeforePresent } from './ready-checks.ts';
 import { closeWizard } from './setup-guide.ts';
+import { renderRibbon } from './ribbon-commands.ts';
 
 export function titleBar(ed: Editor): HTMLElement {
   const bar = el('header', 'ed-title');
@@ -58,6 +59,11 @@ export function titleBar(ed: Editor): HTMLElement {
   present.dataset.shellPresent = '';
   let presenting = false;
   const draw = (): void => {
+    // The ribbon's Present button says the same (#1082): it read Present while presenting.
+    if (ed.presenting !== presenting) {
+      ed.presenting = presenting;
+      if (!ed.wizard) renderRibbon(ed, ed.instances());
+    }
     present.replaceChildren(icon(presenting ? 'stop' : 'tv', 16), el('span', undefined, presenting ? 'Stop presenting' : 'Present'));
     present.classList.toggle('is-primary', !presenting);
     present.title = presenting

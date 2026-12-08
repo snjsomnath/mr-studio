@@ -262,8 +262,10 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
   const tell = () => {
     const box = zone.closest<HTMLElement>('.open-layers');
     if (!box || box.clientHeight === 0 || window.parent === window) return;
-    // A few pixels of padding or a rounding are not worth a warning (#1079: it showed while all fitted).
-    const report = { type: 'mrs-legend-fit', layer: id, scrolls: !zone.hidden && box.scrollHeight > box.clientHeight + 12, mode: zone.dataset.mode ?? 'auto' };
+    // Only when the legend is what makes it scroll: without it the centre would fit. A few pixels
+    // are not worth a warning, and a card shown alongside is not the legend's doing (#1079, #1082).
+    const over = box.scrollHeight - box.clientHeight;
+    const report = { type: 'mrs-legend-fit', layer: id, scrolls: !zone.hidden && over > 12 && over <= zone.offsetHeight, mode: zone.dataset.mode ?? 'auto' };
     const key = JSON.stringify(report);
     if (key === told) return;
     told = key;
@@ -271,10 +273,27 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
   };
   let fitting = 0;
   let again = false;
+  // The centre also changes without this layer changing: a card at rest shows alongside, a hero
+  // draws (#1082: Sketch alongside pushed the centre into scrolling, the legend stayed large and the
+  // editor blamed it). Any child of the centre changing size checks the fit again.
+  let watched: Element | null = null;
+  const watch = () => {
+    const box = zone.closest('.open-layers');
+    if (!box || box === watched || typeof ResizeObserver === 'undefined') return;
+    watched = box;
+    const sized = new ResizeObserver(() => {
+      if (!zone.hidden) queueFit(false);
+    });
+    for (const child of box.children) sized.observe(child);
+    new MutationObserver((changes) => {
+      for (const change of changes) for (const node of change.addedNodes) if (node instanceof Element) sized.observe(node);
+    }).observe(box, { childList: true });
+  };
   const queueFit = (fresh = false) => {
     again ||= fresh;
     clearTimeout(fitting);
     fitting = window.setTimeout(() => {
+      watch();
       fit(again);
       again = false;
       tell();
