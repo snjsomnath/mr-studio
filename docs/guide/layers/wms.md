@@ -2,7 +2,7 @@
 
 ## What it shows
 
-A map from an online map service laid over the table: aerial photos (also from the 1960s and 70s), the topographic map, hillshade, property boundaries, or your municipality's planning maps.
+A map from an online map service laid over the table: aerial photos (also from the 1960s and 70s), the topographic map, hillshade, property boundaries, SGU's soil types, soil depth, groundwater aquifers and wells, or your municipality's planning maps.
 
 ![Choosing a built-in map](docs/screenshots/200-add-slide.png)
 
@@ -23,6 +23,12 @@ Then-and-now comparisons, official maps and plans, and data you do not want to d
 - Lantmäteriet's own services (maps.lantmateriet.se), such as Ortofoto Visning and Topowebb, need a user name and password even though the data is open. Create a free account on Geotorget (geotorget.lantmateriet.se), order the service there (for example **Ortofoto Visning**), and type the user name and password it gives you under **Lantmäteriet** in **Sources and keys**.
 - Then choose **Your own service**, paste the address, for example `https://maps.lantmateriet.se/ortofoto/wms/v1.3` with the layer `Ortofoto_0.5`, and choose **Lantmäteriet** under **Sign-in**. The same login works for every address on maps.lantmateriet.se.
 - SLU's GET download service needs an SLU student or staff login and gives files to download, not a map service, so it cannot be a source.
+
+## SGU geology maps
+
+- **Soil types**, **Soil depth**, **Groundwater aquifers** and **Wells** come from the Geological Survey of Sweden (SGU, maps3.sgu.se). SGU's data has been open (CC0) since June 2024: no login, and the credit "© SGU" is shown with them.
+- Soil types is the 1:25 000–1:100 000 map of the soil at the surface (clay, till, sand, fill…). Soil depth is the depth to bedrock. Groundwater aquifers shows all of SGU's aquifer kinds together.
+- SGU has more open services (bedrock, coastal erosion, marine geology); add them with **Your own service**.
 
 ## Tips
 

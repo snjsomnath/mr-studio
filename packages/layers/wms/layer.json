@@ -25,7 +25,11 @@
         { "value": "slu-hillshade", "label": "Hillshade" },
         { "value": "slu-slope", "label": "Terrain slope" },
         { "value": "slu-property", "label": "Property boundaries" },
-        { "value": "slu-water", "label": "Lakes and streams" }
+        { "value": "slu-water", "label": "Lakes and streams" },
+        { "value": "sgu-soil", "label": "Soil types" },
+        { "value": "sgu-soil-depth", "label": "Soil depth" },
+        { "value": "sgu-groundwater", "label": "Groundwater aquifers" },
+        { "value": "sgu-wells", "label": "Wells" }
       ]
     },
     {
