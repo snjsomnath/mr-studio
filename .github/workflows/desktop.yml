@@ -1,8 +1,10 @@
 name: Desktop app
 
 # Builds the installers for Windows and macOS.
-# - Every pull request: the installers are attached to the run as artifacts.
-# - Every push to main: the checks run first (ci.yml, #505). Only when they pass do the release
+# - Every pull request that changes what goes into the app: the installers are attached to the
+#   run as artifacts. Docs, release notes and the like build none (scripts/ci-scope.mjs).
+# - Every push to main: the checks run first (ci.yml, #505), unless the merged files are exactly a
+#   pull request head whose checks already passed (the "tested" job). Only when they pass do the release
 #   notes waiting in changes/ become a new version (scripts/release.mjs: Cargo.toml,
 #   CHANGELOG.md, a vX.Y.Z tag), which is then built and published as a GitHub release that
 #   installed apps show on Home. When they fail nothing is released: the notes wait in changes/
@@ -21,54 +23,68 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A merge of a pull request that was up to date with main releases exactly the files the pull
-  # request's checks passed on: the merge commit has the same tree as the pull request's head.
-  # Then the checks are not run a second time. Any doubt (not a merge, main had moved on, no
-  # green ci.yml run for that head) runs them as before.
+  # A merge to main whose files are exactly those of a pull request head that already passed
+  # CI is not checked a second time: the same tree passed minutes ago. A pull request that was
+  # behind main gives a different tree, so it is checked in full, like version tags and runs by hand.
   tested:
     name: Already checked on its pull request
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: read
+      pull-requests: read
+      actions: read
     outputs:
-      skip: ${{ steps.same.outputs.skip }}
+      passed: ${{ steps.tested.outputs.passed }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-      - id: same
+      - id: tested
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          echo "skip=false" >> "$GITHUB_OUTPUT"
-          head=$(git rev-parse --verify --quiet HEAD^2) || { echo "Not a merge commit: the checks run."; exit 0; }
-          if [ "$(git rev-parse HEAD^{tree})" != "$(git rev-parse "$head^{tree}")" ]; then
-            echo "The merge differs from the pull request's head $head: the checks run."
-            exit 0
-          fi
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success&per_page=1" --jq '.total_count' || echo 0)
-          if [ "${passed:-0}" -gt 0 ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Same files as $head, whose checks passed on its pull request: not run again."
-          else
-            echo "No passed checks for $head: the checks run."
-          fi
+          tree=$(gh api "repos/$REPO/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          for head in $(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null) | .head.sha'); do
+            [ "$(gh api "repos/$REPO/commits/$head" --jq .commit.tree.sha)" = "$tree" ] || continue
+            run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&per_page=1" --jq '.workflow_runs[0] | "\(.conclusion) \(.html_url)"')
+            if [ "${run%% *}" = success ]; then
+              echo "passed=true" >> "$GITHUB_OUTPUT"
+              echo "Same files as pull request head $head, whose checks passed: ${run#* }" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "passed=false" >> "$GITHUB_OUTPUT"
+          echo "No pull request head with these exact files passed CI, so the checks run here."
 
   # The same checks a pull request gets, on the commit that would be released. Pull requests
   # run them through ci.yml itself.
   checks:
     name: Checks
     needs: tested
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.tested.outputs.skip != 'true' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.tested.outputs.passed != 'true' }}
     uses: ./.github/workflows/ci.yml
+
+  # Whether a pull request changes anything that goes into the app (scripts/ci-scope.mjs).
+  scope:
+    name: Does this change the app
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.scope.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: scope
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            node scripts/ci-scope.mjs "origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
+          else
+            echo app=true >> "$GITHUB_OUTPUT"
+          fi
 
   version:
     name: New version from the release notes
-    needs: checks
-    # After the checks pass, or when the pull request's own checks already passed on these files.
-    if: ${{ !cancelled() && needs.checks.result != 'failure' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [tested, checks]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.checks.result == 'success' || needs.tested.outputs.passed == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -121,9 +137,10 @@ jobs:
 
   build:
     name: ${{ matrix.name }}
-    needs: [checks, version]
+    needs: [scope, checks, version]
     # Runs for pull requests and tags too, where the version job is skipped. Never after failed checks.
-    if: ${{ !cancelled() && needs.checks.result != 'failure' && needs.version.result != 'failure' && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.version.outputs.tag != '') }}
+    # A pull request that changes nothing in the app builds no installers.
+    if: ${{ !cancelled() && needs.checks.result != 'failure' && needs.version.result != 'failure' && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.version.outputs.tag != '') && (github.event_name != 'pull_request' || needs.scope.outputs.app == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -240,7 +257,7 @@ jobs:
   release:
     name: Publish the release
     needs: [tested, checks, version, build]
-    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.tested.outputs.skip == 'true') && needs.build.result == 'success' && (needs.version.outputs.tag != '' || startsWith(github.ref, 'refs/tags/v')) }}
+    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.tested.outputs.passed == 'true') && needs.build.result == 'success' && (needs.version.outputs.tag != '' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
