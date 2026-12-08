@@ -405,6 +405,9 @@ export class Editor {
       site: () => store.state.site,
       surfaces: this.surfaces,
       canvas: this.canvas,
+      changed: () => {
+        if (!this.wizard && this.ribbon.isConnected) renderRibbon(this, this.instances());
+      },
     });
     clickToSelect(this);
     this.rehearsal = new Rehearsal({
@@ -469,11 +472,14 @@ export class Editor {
     // Present › Record shows whether a recording runs (#839).
     let recording = Boolean(store.state.session.recording);
     let phonesPaused = store.state.session.phones_paused === true;
+    let meter = store.state.session.performance === true;
     store.onParticipants(() => {
       const paused = store.state.session.phones_paused === true;
-      if (Boolean(store.state.session.recording) === recording && paused === phonesPaused) return;
+      const meterNow = store.state.session.performance === true;
+      if (Boolean(store.state.session.recording) === recording && paused === phonesPaused && meterNow === meter) return;
       recording = Boolean(store.state.session.recording);
       phonesPaused = paused;
+      meter = meterNow;
       if (!this.wizard) renderRibbon(this, this.instances());
     });
     // A layer drawn by blocks was saved or removed: it is offered on the ribbon (the builder in the inspector keeps its own copy).

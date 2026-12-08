@@ -75,7 +75,9 @@ test.describe('controller', () => {
     assert.deepEqual([fit.shown, fit.spills], [2, 0]);
     const band = await tv.locator('[data-panel="sunlight/key"]').boundingBox();
     const canvas = await tv.locator('.mrs-dash').boundingBox();
-    assert.ok(band.width > canvas.width * 0.9 && band.y + band.height > canvas.y + canvas.height * 0.9, 'the colour key spans the bottom row');
+    // The key and the tree shade share the bottom row as tiles, so the card above keeps its room (#1089).
+    const trees = await tv.locator('[data-panel="sunlight/trees"]').boundingBox();
+    assert.ok(Math.abs(band.y - trees.y) < 2 && band.y + band.height > canvas.y + canvas.height * 0.9, 'the colour key sits beside the tree shade on the bottom row');
     assert.equal(await tv.locator('.mrs-issues').isVisible(), false);
     await studio.shot(tv, 'tv-shadows');
   });
@@ -171,9 +173,14 @@ test.describe('controller', () => {
     const { tv, press } = await controller(studio);
     await press('Wind', true);
     const wind = tv.locator('.layer-open[data-layer="wind"]');
-    // On by default: the layer's own words under its controls, and no button for them.
-    await wind.locator('.layer-how-inline h3', { hasText: 'How it is worked out' }).waitFor();
+    // On by default: the layer's first box under its controls, and no button for them. The rest
+    // opens in the sheet, so the card fits the screen (#1089).
+    await wind.locator('.layer-how-inline h3', { hasText: 'What you are seeing' }).waitFor();
+    assert.equal(await wind.locator('.layer-how-inline h3', { hasText: 'How it is worked out' }).count(), 0);
     assert.ok(await wind.locator('.layer-how-button').isHidden(), 'the button steps aside while it shows');
+    await wind.locator('.layer-how-more').click();
+    await tv.locator('.how-sheet h3', { hasText: 'How it is worked out' }).waitFor();
+    await tv.keyboard.press('Escape');
     // Boxes written for this table, in Markdown, replace the layer's own.
     const dev = await studio.join('dev');
     const info = [{ title: 'Data', text: 'Winds from **SMHI**, see doi:10.1016/j.cacint.2026.100349' }];

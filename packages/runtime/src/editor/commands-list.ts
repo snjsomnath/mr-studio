@@ -47,6 +47,11 @@ export const COMMANDS = {
   'commands.search': { label: 'Search commands', icon: 'search', tip: 'Find any command, layer or setting by a few words', group: 'Help', also: 'find' },
 
   // ---- Making layers (Insert) ----
+  // Quick adds (#1084): each New layer section as a menu, one click to a common layer.
+  'quick.data': { label: 'Your data', icon: 'layers', tip: 'A layer of something in the library, in one click: its files and drawings, or a picture or video', group: 'Add', also: 'quick add from the library' },
+  'quick.question': { label: 'Question', icon: 'sun', tip: 'A question the table works out, such as where the sun falls or how the wind moves. Greyed with what it needs until that data is in.', group: 'Add', also: 'quick add analysis sunlight wind cool paths isovist stormwater mobility' },
+  'quick.life': { label: 'Map life', icon: 'tree', tip: 'Something always on at rest, with no button: trees, street glow, street life, transit, building lights, traffic', group: 'Add', also: 'quick add ambient at rest trees street glow lights traffic transit' },
+  'quick.visitors': { label: 'For visitors', icon: 'people', tip: 'Tools visitors use at the table and on their phones: sketch, field walk, the table grid', group: 'Add', also: 'quick add sketch field walk grid phones' },
   'dialog.starter': { label: 'Starter pack…', icon: 'pencil', tip: 'The table’s outline, tiles, buildings and streets to draw on in QGIS, Illustrator, Photoshop or PowerPoint, with how to bring the result back', group: 'Add', also: 'export template guides svg png geojson pptx qgis illustrator photoshop powerpoint draw outside assets' },
 
   // ---- The library (Data) ----
@@ -90,7 +95,7 @@ export const COMMANDS = {
   'present.operator': { label: 'Operator mode', icon: 'lock', tip: 'For the exhibition computer: the table runs with a small operator window in place of this editor, and leaving it takes a PIN', group: 'Present', also: 'kiosk exhibition lock pin visitors unattended museum' },
   'present.calibrate': { label: 'Calibrate', icon: 'crosshair', tip: 'Line the projected map up with the physical model: a cross of light on the table, the steps here and on the controller (#935)', group: 'Present', also: 'calibration projector align line up corners' },
   'dialog.computer': { label: 'Screens and colour…', icon: 'settings', tip: 'File › Settings › This computer: which display shows the table and the controller, and the colour of each. They are the same for every table on this computer.', group: 'Present', also: 'display projector monitor colour color settings computer' },
-  'dialog.screens': { label: 'Screens and calibration…', icon: 'tv', tip: 'Lining the map up with the table, drawing quality and the table’s sounds', group: 'Present', also: 'display projector colour calibrate quality sounds' },
+  'dialog.screens': { label: 'Screens and calibration…', icon: 'tv', tip: 'Lining the map up with the table, drawing quality and the table’s sounds. In the app: the drawing quality and the table’s sounds.', group: 'Present', also: 'display projector colour calibrate quality sounds' },
   'file.share': { label: 'Share by email', icon: 'share', tip: 'Email this table as one file, for the studio PC or a colleague. Keys stay on this computer.', group: 'File', also: 'send mail' },
   'file.export': { label: 'Export', icon: 'save', tip: 'Save this table as one .mrstable file', group: 'File', also: 'mrstable file' },
 
@@ -104,11 +109,14 @@ export const COMMANDS = {
   'view.outline': { label: 'Table outline', icon: 'grid', tip: 'Show the table’s edge and its tiles over the map', group: 'View', also: 'tiles seams edge' },
   'window.table': { label: 'Map window', icon: 'table', tip: 'Open the map projected on the table in a window of its own', group: 'View', also: 'open preview' },
   'window.tv': { label: 'Controller window', icon: 'tv', tip: 'Open the screen beside the table in a window of its own', group: 'View', also: 'open' },
+  'view.meter': { label: 'Frame meter', icon: 'clock', tip: 'Show frames per second and what each layer costs in a corner of the table and the controller, while they are open. Ctrl+Shift+P shows it on one window.', group: 'View', also: 'fps speed performance slow frames per second' },
   'window.dev': { label: 'Developer', icon: 'code', tip: 'The workbench: map, controls, widget gallery, live values, action log and problems', group: 'View', also: 'open workbench' },
 
   // ---- Help ----
   'help.tour': { label: 'Tour of the editor', icon: 'pointer', tip: 'A short tour of the window: the ribbon, the list, the map and controller, the Format pane, Present and Help. Its tick box decides whether it opens with the editor.', group: 'Help', also: 'tour introduction start welcome orientation' },
   'help.features': { label: 'Everything on the table', icon: 'layers', tip: 'Every layer, what it shows and where to find it', group: 'Help', also: 'guide features' },
+  'help.claude': { label: 'Build with Claude', icon: 'sparkle', tip: 'Make and change tables by talking to Claude: how to connect it, with the command line tool it uses', group: 'Help', also: 'claude ai mcp assistant chat command line tool cli install terminal' },
+  'dialog.cli': { label: 'Command line tool…', icon: 'code', tip: 'File › Settings › Command line: install mrstudio, which Claude and terminals use to make and change tables', group: 'Help', also: 'cli install terminal mrstudio claude mcp' },
   'help.troubleshooting': { label: 'When something is wrong', icon: 'alert', tip: 'The usual problems and how to fix them: projection, phones, empty layers, speed, updates', group: 'Help', also: 'troubleshooting' },
   'help.shortcuts': { label: 'Keyboard shortcuts', icon: 'info', tip: 'Every key the editor knows', group: 'Help', also: 'keys' },
   'help.report': { label: 'Report a problem', icon: 'alert', tip: 'Opens a new GitHub issue with the version and this computer filled in. You see it before anything is sent.', group: 'Help', also: 'bug issue feedback' },

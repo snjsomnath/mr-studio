@@ -19,3 +19,5 @@ A calm, living look when the table is at rest.
 ## Tips
 
 - A warm **Light colour** looks like homes; a cool white looks like offices.
+
+Once the table has a style (**Design › Table styles**), it takes the style's colours and follows its **Lines**, **Glow** and **Pace** (#1086).

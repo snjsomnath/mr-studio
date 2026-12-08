@@ -183,6 +183,7 @@ const SV: Record<string, string> = {
   'Open {name}, on the table': 'Öppna {name}, visas på bordet',
   'Background': 'Bakgrund',
   'How this works': 'Så fungerar det',
+  'More about how it works': 'Mer om hur det fungerar',
   'How {name} works': 'Så fungerar {name}',
   'What you are seeing': 'Det här ser du',
   'How it is worked out': 'Så räknas det fram',

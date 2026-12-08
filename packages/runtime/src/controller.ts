@@ -250,6 +250,30 @@ export class Controller {
         slot.replaceChildren(inner);
         nested.add(main!);
       }
+      // A reveal is one card too: the layers it shows sit inside its drawing's card as short rows,
+      // their name and controls only. The reveal's legend speaks for them all; their own Close,
+      // picture and legend stay away, so the controller does not fill with copies (#1088).
+      for (const [gid, group] of Object.entries(store.state.groups ?? {})) {
+        if (group.kind !== 'reveal') continue;
+        const host = this.cards.get(gid)?.body;
+        if (!host) continue;
+        let slot = host.querySelector<HTMLElement>(':scope > .reveal-members');
+        if (!slot) {
+          slot = el('div', 'reveal-members');
+          const legend = host.querySelector(':scope > .stage-legend');
+          if (legend) legend.before(slot);
+          else host.append(slot);
+        }
+        const inner = group.members.filter((m) => store.state.layers[m]?.by === gid && !nested.has(m)).flatMap((m) => {
+          const body = this.cards.get(m)?.body;
+          if (!body) return [];
+          nested.add(m);
+          body.classList.add('in-reveal');
+          return [body];
+        });
+        slot.replaceChildren(...inner);
+      }
+      for (const [cid, card] of this.cards) if (!nested.has(cid)) card.body?.classList.remove('in-reveal');
       const bodies = [...ids.filter((id) => !kept(id)), ...ids.filter(kept)].filter((id) => !nested.has(id)).flatMap((id) => this.cards.get(id)?.body ?? []);
       this.centre.replaceChildren(
         ...(this.cue ? [this.cue] : []),
@@ -369,7 +393,7 @@ export class Controller {
     });
     // With the table's "Show how it works" (#1023, on unless switched off) it sits under the
     // controls as soon as the layer opens, and the button steps aside.
-    const inlineHow = howZone(store, id, manifest, 'section', false);
+    const inlineHow = howZone(store, id, manifest, 'section', false, () => how.click());
     const syncHow = () => {
       const state = store.item(id);
       // A set's main layer shows inside the set's card, under the set's own "How this works" (#1058).
@@ -581,7 +605,8 @@ export class Controller {
     return (store.state.top ?? []).map((entry) => entry.ref).filter((id) => {
       const state = store.item(id);
       const manifest = state && store.manifest(state.layer);
-      return Boolean(state?.active && !state.by && manifest && !isAtRest(manifest, state));
+      // A reveal's drawing is shown by its own reveal: it is open as the reveal.
+      return Boolean(state?.active && (!state.by || state.by === id) && manifest && !isAtRest(manifest, state));
     });
   }
 
@@ -1108,7 +1133,7 @@ function setOf(store: Store, id: string): string | undefined {
   return group?.kind === 'set' && group.members[0] === id ? by : undefined;
 }
 
-function howZone(store: Store, id: string, manifest: LayerManifest, kind: 'section' | 'details', withCredit: boolean) {
+function howZone(store: Store, id: string, manifest: LayerManifest, kind: 'section' | 'details', withCredit: boolean, more?: () => void) {
   const element = el(kind, kind === 'details' ? 'phone-how' : 'layer-how-inline');
   element.hidden = true;
   let drawn = '';
@@ -1126,7 +1151,19 @@ function howZone(store: Store, id: string, manifest: LayerManifest, kind: 'secti
         drawn = key;
         const content = howItWorks(now, credit, button);
         if (kind === 'details') element.replaceChildren(el('summary', undefined, t('How this works')), content);
-        else element.replaceChildren(el('h3', 'layer-how-title', t('How this works')), content);
+        else {
+          // Under the controls only the first box shows, so the card fits the screen without a
+          // scroll; the rest is one tap away in the sheet.
+          const parts = [...content.children];
+          if (more && parts.length > 1) {
+            for (const part of parts.slice(1)) part.remove();
+            const rest = el('button', 'layer-how-more', t('More about how it works'));
+            rest.type = 'button';
+            rest.addEventListener('click', more);
+            content.append(rest);
+          }
+          element.replaceChildren(el('h3', 'layer-how-title', t('How this works')), content);
+        }
       }
       // Opened or closed when the table's switch changes; a visitor's own tap stays until then.
       if (element instanceof HTMLDetailsElement && opened !== open) element.open = opened = open;

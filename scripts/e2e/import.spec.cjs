@@ -190,7 +190,7 @@ test.describe('import and new tables', () => {
     await shelled.locator('button.ed-brand').click();
     assert.equal(await shelled.evaluate(() => window.mrsShellControls), true);
     await shelled.waitForFunction(() => window.shellCalls.includes('file_action open'));
-    assert.deepEqual(await shelled.evaluate(() => window.shellCalls.filter((c) => c !== 'presenting_state')), [
+    assert.deepEqual(await shelled.evaluate(() => window.shellCalls.filter((c) => c !== 'presenting_state' && c !== 'calibration_state')), [
       'present', 'stop_presenting', 'open_view table', 'open_view tv', 'open_view dev', 'open_settings', 'file_action open',
     ]);
     assert.equal(popups, 0, 'no browser window is opened inside the app');

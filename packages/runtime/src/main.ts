@@ -432,7 +432,7 @@ async function main() {
   if (role === 'tv' || role === 'dev') {
     const dash = el('main', 'dash');
     // On the controller screen the open layer's words and controls sit above its panels.
-    if (role === 'tv') stage.append(el('div', 'open-layers'));
+    if (role === 'tv') stage.append(fitHeroes(el('div', 'open-layers')));
     stage.append(dash);
     if (role === 'tv') app.append(stage);
     const view = mountDashboard(dash, store, connection, role === 'dev');
@@ -581,3 +581,35 @@ let projectedCurtain: ((ms: number) => void) | null = null;
 let planLane: HTMLElement | null = null;
 
 void main();
+
+/**
+ * The controller never scrolls by default: while the open layer's card is taller than its room,
+ * its picture (the hero) is drawn smaller, down to 70 %, before a scroll is left.
+ */
+function fitHeroes(box: HTMLElement): HTMLElement {
+  let busy = false;
+  const fit = () => {
+    if (busy) return;
+    busy = true;
+    requestAnimationFrame(() => {
+      busy = false;
+      const hero = box.querySelector('.layer-open:not([hidden]) .layer-hero:not([hidden])');
+      if (!hero) return;
+      // Back to full size first when there is room, then down in steps until it fits.
+      let next = 1;
+      box.style.setProperty('--mrs-hero-scale', '1');
+      while (box.scrollHeight > box.clientHeight + 1 && next > 0.7) {
+        next = Math.round((next - 0.05) * 100) / 100;
+        box.style.setProperty('--mrs-hero-scale', String(next));
+      }
+      box.dataset.heroScale = String(next);
+    });
+  };
+  const sizes = new ResizeObserver(fit);
+  sizes.observe(box);
+  new MutationObserver(() => {
+    for (const card of box.children) sizes.observe(card);
+    fit();
+  }).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open'] });
+  return box;
+}

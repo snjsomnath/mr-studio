@@ -1,6 +1,6 @@
 import { controlProblems, DashboardView, validateArtwork, LOOK_ATTRIBUTES, panelIsEmpty, panelLink, resolveProps, stylePanel, themeVariables, validateLayerPanels, validatePage, validatePanel } from '@mrstudio/dashboard';
 import type { PanelInput, PanelOverflow, WidgetDefinition, WidgetHandle } from '@mrstudio/dashboard';
-import type { Connection, LayerManifest, PanelContext, PanelControls, PanelLayer, PanelSpec, StageLayout } from '@mrstudio/sdk';
+import type { Connection, LayerManifest, PanelContext, PanelControls, PanelLayer, PanelSpec, PanelTable, StageLayout } from '@mrstudio/sdk';
 
 import { say, t } from './i18n.ts';
 import { baseContext, isAtRest, paramSender } from './layer-manager.ts';
@@ -207,7 +207,7 @@ function mountMapStage(el: HTMLElement, store: Store, connection: Connection, id
     panel.append(inner);
     into.append(panel);
     try {
-      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, drawPanel: input.drawPanel, controls: input.controls, layer: input.layer, source: () => input.source(), link: panelLink(spec, input.layer), say: input.say }) });
+      mounted.push({ input, widget, el: panel, handle: widget.mount(inner, { size: spec.size, drawPanel: input.drawPanel, controls: input.controls, layer: input.layer, table: input.table, source: () => input.source(), link: panelLink(spec, input.layer), say: input.say }) });
     } catch (error) {
       console.error(`[${input.key}] stage panel failed to mount`, error);
       panel.remove();
@@ -266,6 +266,7 @@ export function panelInput(store: Store, connection: Connection, layer: string |
   return {
     controls: layer === undefined ? undefined : panelControls(store, connection, id, touch),
     layer: layer === undefined ? undefined : panelLayer(store, connection, id, touch),
+    table: panelTable(store, connection, touch),
     key,
     spec,
     page,
@@ -296,6 +297,18 @@ export function panelInput(store: Store, connection: Connection, layer: string |
     onRemove: () => {
       for (const cleanup of cleanups) cleanup();
       cleanups = [];
+    },
+  };
+}
+
+/** The table's layers and groups as a widget reaches them (#1087): Layer buttons open one. */
+function panelTable(store: Store, connection: Connection, touch: boolean): PanelTable {
+  return {
+    touch,
+    isOpen: (id) => (store.isGroup(id) ? store.item(id)?.active === true : store.state.layers[id]?.active === true),
+    name: (id) => store.item(id)?.button?.name ?? store.state.library?.groups?.[id]?.card?.name ?? undefined,
+    open: (id, active) => {
+      if (touch) void store.activate(connection, id, active).catch((error: Error) => console.warn(`[${id}] ${error.message}`));
     },
   };
 }

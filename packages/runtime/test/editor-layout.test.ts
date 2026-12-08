@@ -17,10 +17,11 @@ const sources = (readdirSync(EDITOR, { recursive: true }) as string[])
 /** Every `setting('id', 'home', …)` call in the editor's code. */
 const placements = sources.flatMap(({ file, text }) => [...text.matchAll(/\bsetting\(\s*'([^']+)'\s*,\s*'([^']+)'/g)].map((m) => ({ file, id: m[1]!, home: m[2]! })));
 
-test('the ribbon has the agreed PowerPoint tabs, in order (#382)', () => {
+test('the ribbon has the agreed PowerPoint tabs, in the order a table is made (#382, #1084)', () => {
+  // Data before Insert: most layers need data in first (Sanjay, 2026-12-08).
   assert.deepEqual(
     RIBBON.map((t) => t.label),
-    ['Home', 'Insert', 'Data', 'Design', 'Present', 'View', 'Help'],
+    ['Home', 'Data', 'Insert', 'Design', 'Present', 'View', 'Help'],
   );
 });
 

@@ -27,7 +27,7 @@ export interface LayerSound {
   reach_m?: number;
 }
 
-/** The table's mix (`table.sound`): Present › Sound and quality. */
+/** The table's mix (`table.sound`): Design › Table sound. */
 export interface TableSound {
   /** Master volume of the table's speakers, 0 to 1. Default 1. */
   volume?: number;

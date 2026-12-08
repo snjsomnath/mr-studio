@@ -149,6 +149,6 @@ export function soundTab(ed: Editor, id: string, sound: Sound | null | undefined
     reach.addEventListener('change', () => merge({ reach_m: reach.value === '' ? null : Number(reach.value) }));
     section.append(row('Heard within, metres', reach, 'reach_m'));
   }
-  section.append(el('p', 'ed-hint', 'Where it sits sets how loud it plays there (the place’s volume); Present › Sound and quality sets the table’s mix.'));
+  section.append(el('p', 'ed-hint', 'Where it sits sets how loud it plays there (the place’s volume); Design › Table sound sets the table’s mix.'));
   return section;
 }

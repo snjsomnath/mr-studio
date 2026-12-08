@@ -401,7 +401,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'venues', group: 'data', name: 'Place finder',
-    description: "Gives feed items without coordinates the spot of a venue they name (#825), from the feed's venue list (a CSV kept with the table: name, aliases, lon, lat). Matching ignores case, accents and punctuation, and tries the place, the address and its street part. Places no venue matches are listed for the person to place once (Insert › Data feed › Places, or add_feed venues); positions are never guessed.",
+    description: "Gives feed items without coordinates the spot of a venue they name (#825), from the feed's venue list (a CSV kept with the table: name, aliases, lon, lat). Matching ignores case, accents and punctuation, and tries the place, the address and its street part. Places no venue matches are listed for the person to place once (Data › From a web address › Places, or add_feed venues); positions are never guessed.",
     usage: "readVenues(csv); placeItems(items, venues) → { items, unknown }; findVenue(venues, place, address); readPosition('57.70, 11.97' or a map link); feedToGeojson(feed, text, type, window, venues)",
     detect: 'export function placeItems',
   },
@@ -437,7 +437,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'feed-mapping', group: 'data', name: 'Field mapping for feeds',
-    description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Insert › Data feed or by add_feed, and saved in site.json data.<name>.feed.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
+    description: "Which field of a feed's rows fills each role of an item on the table (#822): id, title, start, end, dates (a list with its own starts and ends), lon, lat, place, address, category, link, free, plus fields to keep. Guessed from names and values in English and Swedish, set with pickers in Data › From a web address or by add_feed, and saved in site.json data.<name>.feed.mapping. Mapped rows become GeoJSON points with ISO start and end, so every points layer and Through time shows a feed. Picture fields are never offered or kept.",
     usage: "guessMapping(rows); mapRows(rows, mapping, { zone }) → items; itemsToGeojson(items); feedToGeojson(feed, text) (what the table does for a recipe's feed dataset); add_feed in the MCP",
     detect: 'export function guessMapping',
   },

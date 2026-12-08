@@ -197,6 +197,25 @@ export function tablePalette(site: { palette?: SitePalette | null }): ResolvedPa
   return lastPalette;
 }
 
+/**
+ * The style a built-in layer's own colours follow (#1086: Street glow and the rest of map life kept
+ * their colours whatever the table style). Null while the table keeps the default style as it
+ * comes, so a table that never chose one keeps each layer's classic colours; once a style is
+ * chosen, or a colour of it changed, map life wears it. Variants (lines, glow, pace) are factors
+ * of 1 by default, so a layer can always multiply by `tablePalette(site).style`.
+ */
+export function styleColours(site: { palette?: SitePalette | null }): ResolvedPalette | null {
+  const p = site.palette;
+  const chosen = Boolean(p && ((p.set && p.set !== PALETTE_SETS[0]!.id) || Object.keys(p.slots ?? {}).length));
+  return chosen ? tablePalette(site) : null;
+}
+
+/** `#rrggbb` as the `r g b` a canvas's `rgb()` takes. */
+export function rgbWords(hex: string): string {
+  const n = Number.parseInt(hex.slice(1, 7), 16);
+  return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
+}
+
 /** The categorical slots, in order. */
 export function categorySlots(palette: ResolvedPalette): string[] {
   return [1, 2, 3, 4, 5, 6, 7, 8].map((n) => palette.slots[`cat${n}` as PaletteSlot]);

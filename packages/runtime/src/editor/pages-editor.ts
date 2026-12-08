@@ -35,8 +35,11 @@ const SIZE_NAMES: Record<PanelSize, string> = {
   strip: 'Strip, 12 by 2',
 };
 
-/** Widgets an author places by hand: `custom` belongs to a layer's own code. */
-const placeable = (): WidgetDefinition[] => widgets.list().filter((w) => w.type !== 'custom' && w.type !== 'control');
+/**
+ * Widgets an author places by hand: `custom` belongs to a layer's own code. Control (a layer's own
+ * slider, switch or button) is offered too (#1087: a page could show no buttons at all).
+ */
+const placeable = (): WidgetDefinition[] => widgets.list().filter((w) => w.type !== 'custom');
 
 function field(label: string, input: HTMLElement, hint?: string): HTMLElement {
   const row = el('label', 'ed-field');
@@ -377,7 +380,17 @@ export function pagesEditor(host: TableSettingsHost): HTMLElement {
     // What the panel's layer offers to bind to: what it publishes, then its settings.
     const state = spec.layer ? store.state.layers[spec.layer] : undefined;
     const paths = state ? [...Object.keys(state.shared ?? {}).map((k) => `shared.${k}`), ...Object.keys(state.params ?? {}).filter((k) => k !== 'entities').map((k) => `params.${k}`)] : [];
-    if (widget) for (const [key, prop] of Object.entries(widget.props)) right.append(propField(spec, key, prop, paths, save));
+    // A Control panel picks one of its layer's controls by name, not by a typed id (#1087).
+    const manifest = state ? store.manifest(state.layer) : undefined;
+    const controlChoices = [...(manifest?.controls ?? []).map((c) => ({ value: c.id, label: c.label ?? c.id })), ...(manifest?.actions ?? []).map((a) => ({ value: a.id, label: a.label ?? a.id }))];
+    // Layer buttons pick from every layer and group of the table, by name.
+    const tableChoices = [...new Set([...store.state.top.map((t) => t.ref), ...Object.keys(store.state.library?.layers ?? {}), ...Object.keys(store.state.library?.groups ?? {})])].map((id) => ({ value: id, label: layerName(id) }));
+    if (widget)
+      for (const [key, prop] of Object.entries(widget.props)) {
+        if (spec.widget === 'control' && key === 'control') right.append(choiceField(spec, key, prop.label, controlChoices, spec.layer ? 'Pick the panel’s layer first' : 'Pick a layer above first', save));
+        else if (spec.widget === 'buttons' && key === 'items') right.append(buttonRows(spec, tableChoices, save));
+        else right.append(propField(spec, key, prop, paths, save));
+      }
     // The panel's own rules (#788): colour, show only when, hide when empty, linked with the table.
     const sets = (state && store.manifest(state.layer)?.entities) ?? [];
     right.append(panelRules({ spec, widget, paths, sets, save, redraw: draw, field }));
@@ -529,6 +542,80 @@ function propField(spec: PanelSpec, key: string, prop: PropSpec, paths: readonly
     box.addEventListener('change', () => set(box.checked ? { bind: paths[0] ?? 'shared.' } : undefined));
     from.append(box, el('span', undefined, 'From the layer'));
     wrap.append(from);
+  }
+  return wrap;
+}
+
+/** A prop chosen from a list by name (#1087): a Control panel's control. */
+function choiceField(spec: PanelSpec, key: string, label: string, choices: { value: string; label: string }[], none: string, save: () => void): HTMLElement {
+  const props = (spec.props ??= {});
+  const wrap = el('div', 'pe-prop');
+  wrap.dataset.prop = key;
+  const pick = el('select');
+  pick.append(new Option(choices.length ? 'Choose…' : none, ''));
+  for (const c of choices) pick.append(new Option(c.label, c.value, false, props[key] === c.value));
+  pick.addEventListener('change', () => {
+    if (pick.value) props[key] = pick.value;
+    else delete props[key];
+    save();
+  });
+  wrap.append(field(label, pick));
+  return wrap;
+}
+
+/** Layer buttons' rows (#1087): up to four, each a layer or group of the table and its words. */
+function buttonRows(spec: PanelSpec, choices: { value: string; label: string }[], save: () => void): HTMLElement {
+  const props = (spec.props ??= {});
+  const items = (Array.isArray(props.items) ? props.items : []) as { layer?: string; label?: string }[];
+  const wrap = el('div', 'pe-prop pe-buttons');
+  wrap.dataset.prop = 'items';
+  wrap.append(el('span', 'pe-buttons-head', 'Buttons: each opens a layer or group on the table'));
+  const put = () => {
+    props.items = items.filter((i) => i.layer);
+    save();
+  };
+  // A new panel's example rows name no layer yet: each starts on one of the table's, to change.
+  if (items.some((i) => !i.layer) && choices.length) {
+    items.forEach((item, i) => (item.layer ||= choices[i % choices.length]!.value));
+    queueMicrotask(put);
+  }
+  items.forEach((item, index) => {
+    const row = el('div', 'pe-row pe-button-row');
+    const pick = el('select');
+    pick.ariaLabel = `Button ${index + 1}: layer or group`;
+    pick.append(new Option('Choose a layer…', ''));
+    for (const c of choices) pick.append(new Option(c.label, c.value, false, item.layer === c.value));
+    pick.addEventListener('change', () => {
+      item.layer = pick.value || undefined;
+      put();
+    });
+    const words = el('input');
+    Object.assign(words, { type: 'text', value: item.label ?? '', placeholder: 'Its name', maxLength: 20 });
+    words.ariaLabel = `Button ${index + 1}: words`;
+    words.addEventListener('change', () => {
+      item.label = words.value.trim() || undefined;
+      put();
+    });
+    const remove = el('button', 'ed-button', '×');
+    remove.type = 'button';
+    remove.title = 'Remove this button';
+    remove.addEventListener('click', () => {
+      items.splice(index, 1);
+      put();
+    });
+    row.append(pick, words, remove);
+    wrap.append(row);
+  });
+  if (items.length < 4) {
+    const add = el('button', 'ed-button', 'Add a button');
+    add.type = 'button';
+    add.dataset.command = 'pages.button.add';
+    add.addEventListener('click', () => {
+      // A new row is kept on screen until its layer is chosen.
+      items.push({ layer: choices[0]?.value });
+      put();
+    });
+    wrap.append(add);
   }
   return wrap;
 }

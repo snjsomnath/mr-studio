@@ -589,7 +589,7 @@ declare module "@mrstudio/sdk/site-types" {
     export type GlowColours = 'edges' | 'one';
     /** The projected table's opening (present.md, Opening). */
     export type Intro = 'build' | 'fade' | 'zoom';
-    /** The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent. */
+    /** The table's mix (Design › Table sound). Sound plays from the table's speakers; phones stay silent. */
     export interface TableSound {
         /** Master volume of every layer's sound, 0 to 1. Default 1. */
         volume?: number | null;
@@ -1255,7 +1255,7 @@ declare module "@mrstudio/sdk/sound" {
         /** For point sounds: how far from a point it is heard, in metres. */
         reach_m?: number;
     }
-    /** The table's mix (`table.sound`): Present › Sound and quality. */
+    /** The table's mix (`table.sound`): Design › Table sound. */
     export interface TableSound {
         /** Master volume of the table's speakers, 0 to 1. Default 1. */
         volume?: number;
@@ -2464,7 +2464,7 @@ declare module "@mrstudio/sdk/types" {
             };
             /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
             intro?: 'build' | 'fade' | 'zoom';
-            /** The table's mix (Present › Sound and quality): master volume, the opening's music (#784), At rest ducking. */
+            /** The table's mix (Design › Table sound): master volume, the opening's music (#784), At rest ducking. */
             sound?: import("@mrstudio/sdk/sound").TableSound;
             /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
             intro_length?: 'short' | 'normal' | 'long';

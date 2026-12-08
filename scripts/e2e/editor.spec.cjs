@@ -467,9 +467,9 @@ test.describe('editor', () => {
     assert.equal(await clickAt(0.2, 0.8), '#layer=sunlight');
   });
 
-  test('Design › Starter tables… opens the guide at Start from…, and a dialog opened over it keeps it (#469)', async ({ studio }) => {
+  test('Insert › Starter tables… opens the guide at Start from…, and a dialog opened over it keeps it (#469, #1084)', async ({ studio }) => {
     const { page } = await editorAt(studio);
-    await page.locator('.ed-tab[data-tab="design"]').click();
+    await page.locator('.ed-tab[data-tab="insert"]').click();
     await page.locator('.ed-ribbon [data-command="dialog.starters"]').click();
     await page.locator('.wz h2', { hasText: 'Start from' }).waitFor();
     await page.locator('.wz-starter[data-starter]').first().waitFor();

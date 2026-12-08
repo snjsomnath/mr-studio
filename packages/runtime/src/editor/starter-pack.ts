@@ -77,8 +77,10 @@ interface Preview {
 }
 
 /** Opens the dialog. `invoke` is the desktop app's, or undefined in a browser, which downloads instead. */
-export function openStarterPack(invoke: Invoke | undefined, tableName: string): void {
+export function openStarterPack(invoke: Invoke | undefined, tableName: string, tiled = true): void {
   const options = remembered();
+  // A table without tiles has no tile grid to draw: unticked and greyed, not a promise the pack can't keep (#1082).
+  if (!tiled) options.features = options.features.filter((id) => id !== 'tiles');
   const dialog = el('dialog', 'ed-starter');
   dialog.setAttribute('aria-label', 'Export starter pack');
   const head = el('header', 'ed-starter-head');
@@ -106,6 +108,11 @@ export function openStarterPack(invoke: Invoke | undefined, tableName: string): 
     const box = el('input');
     box.type = 'checkbox';
     box.checked = options.features.includes(f.id);
+    if (f.id === 'tiles' && !tiled) {
+      box.disabled = true;
+      label.classList.add('is-off');
+      label.title = 'This table has no tiles. Set the tile size on the table’s Place tab.';
+    }
     box.addEventListener('change', () => {
       options.features = FEATURES.map((x) => x.id).filter((id) => (id === f.id ? box.checked : options.features.includes(id)));
       if ((f.id === 'projection' || f.id === 'glance') && box.checked && options.canvas === 'table') setCanvas('projection');
@@ -187,7 +194,7 @@ export function openStarterPack(invoke: Invoke | undefined, tableName: string): 
       actions.forEach((b) => (b.disabled = true));
       status.textContent = 'Making the pack…';
       try {
-        remember(options);
+        remember(tiled ? options : { ...options, features: [...options.features, ...(remembered().features.includes('tiles') ? ['tiles'] : [])] });
         await run();
         status.textContent = '';
         close();

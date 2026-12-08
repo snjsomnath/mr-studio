@@ -100,7 +100,8 @@ export function newTable(root: HTMLElement): void {
   const foot = el('footer', 'wz-foot');
   const cancel = el('button', 'ed-button', 'Cancel');
   cancel.type = 'button';
-  cancel.addEventListener('click', () => void invoke?.('open_home').catch(() => {}));
+  // Back to the table that was open, or to Home when there was none (#1082: the window stayed on New table).
+  cancel.addEventListener('click', () => void invoke?.('cancel_new_table').catch(() => invoke?.('open_home').catch(() => {})));
   const create = el('button', 'ed-button is-primary', 'Create the table');
   create.type = 'button';
   // The problem line sits beside the button, always in view however far the form is scrolled (#582).

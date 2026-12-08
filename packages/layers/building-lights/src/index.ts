@@ -1,4 +1,4 @@
-import { SPRITE_FLOATS, drainSteps, inSlices, readSiteGeometry, defineLayer, seededRandom, tableSpace } from '@mrstudio/sdk';
+import { SPRITE_FLOATS, drainSteps, inSlices, readSiteGeometry, defineLayer, seededRandom, styleColours, tablePalette, tableSpace } from '@mrstudio/sdk';
 import type { LayerManifest } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -94,6 +94,8 @@ function dashes(color: string): HTMLCanvasElement[] {
   });
 }
 
+const COLOUR_DEFAULT = (manifest as LayerManifest).controls?.find((c) => c.id === 'color') as { default?: string } | undefined;
+
 export default defineLayer<Params>({
   manifest: manifest as LayerManifest,
 
@@ -101,8 +103,15 @@ export default defineLayer<Params>({
     // The soft glow under the facades changes only with the controls, so it is a picture of its own,
     // drawn once, and only the windows are drawn again (#596).
     const glowCanvas = ctx.map.addDrawing('glow', { opacity: ctx.params.opacity });
+    // The table style (#1086): the warm slot while the light colour is left as it comes, and its pace.
+    let palette = tablePalette(ctx.site);
+    const colour = () => {
+      const style = styleColours(ctx.site);
+      return style && ctx.params.color === COLOUR_DEFAULT?.default ? style.slots.warm : ctx.params.color;
+    };
     // The windows are a dash picture the graphics card stamps for every lit window (#609).
-    const windows = ctx.map.addSprites('windows', dashes(ctx.params.color), { opacity: ctx.params.opacity, blend: 'add' });
+    let shownColour = colour();
+    const windows = ctx.map.addSprites('windows', dashes(shownColour), { opacity: ctx.params.opacity, blend: 'add' });
     const space = tableSpace(ctx.site);
     const random = seededRandom(23);
     const footprints = (await readSiteGeometry(ctx.site, 'buildings'))?.polygons ?? [];
@@ -156,7 +165,13 @@ export default defineLayer<Params>({
       if (since < FRAME_S) return;
       const step = Math.min(since, 0.25);
       since = 0;
-      const { lit, pace } = ctx.params;
+      const now = tablePalette(ctx.site);
+      if (now !== palette) {
+        palette = now;
+        if (colour() !== shownColour) windows.setImages(dashes((shownColour = colour())));
+      }
+      const { lit } = ctx.params;
+      const pace = ctx.params.pace * palette.style.pace;
       // Now and then a whole building goes dark for a moment, as in the interactive map.
       for (const building of buildings) {
         if (building.dark > 0) building.dark -= step * pace;
@@ -212,7 +227,7 @@ export default defineLayer<Params>({
     const stroke = (g: CanvasRenderingContext2D, paths: (Path2D | null)[], alpha: (step: number) => number) => {
       paths.forEach((path, i) => {
         if (!path) return;
-        g.strokeStyle = i >= LEVELS ? WHITE : ctx.params.color;
+        g.strokeStyle = i >= LEVELS ? WHITE : colour();
         g.globalAlpha = alpha(i % LEVELS);
         g.stroke(path);
       });
@@ -238,7 +253,7 @@ export default defineLayer<Params>({
     ctx.onCleanup(() => stopGlow());
     /** Draws the glow again when the controls that shape it change: a chunk a frame, shown when done. */
     function showGlow() {
-      const key = `${ctx.params.lit}|${ctx.params.color}`;
+      const key = `${ctx.params.lit}|${colour()}`;
       if (key === glowKey) return;
       glowKey = key;
       stopGlow();
@@ -299,7 +314,7 @@ export default defineLayer<Params>({
           windows.setOpacity(ctx.params.opacity);
           glowCanvas.setOpacity(ctx.params.opacity);
         }
-        if (changed.includes('color')) windows.setImages(dashes(ctx.params.color));
+        if (changed.includes('color')) windows.setImages(dashes((shownColour = colour())));
         // Respond to the slider now rather than as each window's timer runs out.
         if (changed.includes('lit')) for (const light of lights) light.wait = Math.min(light.wait, random() * 1.5);
       },

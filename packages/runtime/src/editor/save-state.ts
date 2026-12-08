@@ -36,22 +36,22 @@ export interface AutoSaveOff {
  * says Saved (#575). With AutoSave off (#931) the time is the last Save, and a change since says Not saved.
  */
 export function savedWords(time: string, readOnly: boolean, problem?: string | null, off?: AutoSaveOff | null): SaveWords {
-  if (problem) return { text: problem, title: 'This change could not be saved. Click for the history.', icon: 'alert', error: true };
+  if (problem) return { text: problem, title: 'This change could not be saved. Click for Version history.', icon: 'alert', error: true };
   if (off && !readOnly) {
     return off.unsaved
       ? {
           text: 'Not saved',
-          title: `AutoSave is off. Save keeps these changes; File › Discard unsaved changes goes back to the version saved at ${off.savedAt}. Click for the history.`,
+          title: `AutoSave is off. Save keeps these changes; File › Discard unsaved changes goes back to the version saved at ${off.savedAt}. Click for Version history.`,
           icon: 'pencil',
           error: false,
         }
-      : { text: `Saved ${off.savedAt}`, title: `AutoSave is off: changes wait for Save. Saved at ${off.savedAt}. Click for the history.`, icon: 'check', error: false };
+      : { text: `Saved ${off.savedAt}`, title: `AutoSave is off: changes wait for Save. Saved at ${off.savedAt}. Click for Version history.`, icon: 'check', error: false };
   }
   return {
     text: readOnly ? `Kept in the copy ${time}` : `Saved ${time}`,
     title: readOnly
-      ? `A read-only copy: changes stay in this copy and never reach the table. File › Save As… keeps them as a new table. Click for the history.`
-      : `Every change is saved as you make it. Last saved at ${time}. Click for the history.`,
+      ? `A read-only copy: changes stay in this copy and never reach the table. File › Save As… keeps them as a new table. Click for Version history.`
+      : `Every change is saved as you make it. Last saved at ${time}. Click for Version history.`,
     icon: 'check',
     error: false,
   };

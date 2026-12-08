@@ -1276,3 +1276,37 @@
 .mrs-chart .mrs-chart-dot.mrs-picked {
   outline: 2px solid var(--mrs-text);
 }
+
+/* Layer buttons (#1087): one button per layer, group or scenario; the open one is lit. */
+.mrs-layer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(1 * var(--mrs-u));
+  align-content: center;
+  height: 100%;
+}
+.mrs-layer-buttons-tile {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.mrs-layer-button {
+  flex: 1 1 0;
+  min-width: calc(10 * var(--mrs-u));
+  min-height: calc(6 * var(--mrs-u));
+  border: 1px solid var(--mrs-line);
+  border-radius: var(--mrs-radius);
+  background: transparent;
+  color: var(--mrs-text);
+  font: inherit;
+  font-size: var(--mrs-type-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+.mrs-layer-button.is-open {
+  background: var(--mrs-accent);
+  border-color: var(--mrs-accent);
+  color: var(--mrs-accent-ink);
+}
+.mrs-layer-button:disabled {
+  cursor: default;
+}

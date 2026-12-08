@@ -71,7 +71,32 @@ export function groupHost(ed: Editor): GroupPaneHost {
   };
 }
 
+/** A redraw put off while a slider is held: it runs once the slider is let go. */
+let waiting: (() => void) | null = null;
+
 export function renderInspector(ed: Editor, instances: { id: string; manifest: LayerManifest; state: LayerState }[]): void {
+  // While a slider of the pane is dragged, every step comes back as a change and redrew the
+  // pane. Moving the held slider into the new pane cost it the pointer: the drag stopped
+  // after a step in Chromium and stuttered in Safari (#1082, Street glow's sliders). The
+  // slider shows its own value as it moves; the pane is redrawn once it is let go.
+  const held = ed.inspector.querySelector<HTMLInputElement>('input[type=range]:active');
+  if (held) {
+    const later = () => renderInspector(ed, ed.instances());
+    if (!waiting) {
+      const done = () => {
+        window.removeEventListener('pointerup', done, true);
+        window.removeEventListener('pointercancel', done, true);
+        const run = waiting;
+        waiting = null;
+        // After the slider's own last input and change have been sent.
+        window.setTimeout(() => run?.(), 0);
+      };
+      window.addEventListener('pointerup', done, true);
+      window.addEventListener('pointercancel', done, true);
+    }
+    waiting = later;
+    return;
+  }
   const { context } = ed;
   const nodes: HTMLElement[] = [];
   const head = (iconName: string | undefined, title: string, detail: string) => {

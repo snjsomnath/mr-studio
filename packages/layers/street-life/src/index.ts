@@ -1,5 +1,5 @@
-import { SPRITE_FLOATS, StreetGraph, byHighway, defineLayer, readStreetGraph, pointsAlong, seededRandom, streetLines, withAlpha } from '@mrstudio/sdk';
-import type { LayerManifest, Placed, SpriteImage, XY } from '@mrstudio/sdk';
+import { SPRITE_FLOATS, StreetGraph, byHighway, defineLayer, readStreetGraph, pointsAlong, seededRandom, streetLines, styleColours, tablePalette, withAlpha } from '@mrstudio/sdk';
+import type { LayerManifest, Placed, ResolvedPalette, SpriteImage, XY } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
 
@@ -23,7 +23,8 @@ interface Mover {
   pace: number;
   /** Where across the way, 0..1: on a footway somewhere across it, on a street for cars on the pavement. */
   side: number;
-  paint: string;
+  /** Its colour: an index into the walkers' or the cyclists' paints. */
+  paint: number;
   /** Walking sway or pedalling, radians. */
   phase: number;
   age: number;
@@ -55,6 +56,13 @@ const MAX_BIKES = 400;
  */
 const WALKER_PAINTS = ['#5d7186', '#6f8399', '#8195ab', '#64788c', '#7488a0', '#00c4c4', '#00c49e'];
 const BIKE_PAINTS = ['#00f2ff', '#00cc88', '#ff6688'];
+/** The same with a table style chosen (#1086): quiet walkers with the odd accent, cyclists in the style's accents. */
+function paints(style: ResolvedPalette | null): { walkers: string[]; bikes: string[] } {
+  if (!style) return { walkers: WALKER_PAINTS, bikes: BIKE_PAINTS };
+  const n = style.slots.neutral;
+  return { walkers: [n, n, n, n, n, style.slots.accent, style.slots.green], bikes: [style.slots.accent, style.slots.green, style.slots.cat3] };
+}
+const LAMP_DEFAULT = (manifest as LayerManifest).controls?.find((c) => c.id === 'lightColor') as { default?: string } | undefined;
 
 
 export default defineLayer<Params>({
@@ -62,6 +70,12 @@ export default defineLayer<Params>({
 
   async table(ctx) {
     const lights = ctx.map.addDrawing('streetlights', { opacity: ctx.params.opacity });
+    // The table style (#1086): colours once one is chosen; the lamps' warm slot while their colour is left as it comes.
+    let palette = tablePalette(ctx.site);
+    const lampColour = () => {
+      const style = styleColours(ctx.site);
+      return style && ctx.params.lightColor === LAMP_DEFAULT?.default ? style.slots.warm : ctx.params.lightColor;
+    };
     const lines = await streetLines(ctx.site);
     const random = seededRandom(31);
 
@@ -79,7 +93,7 @@ export default defineLayer<Params>({
         s: random() * walks.edges[edge]!.length,
         pace: 0.6 + random() * 0.8,
         side: random(),
-        paint: WALKER_PAINTS[Math.floor(random() * WALKER_PAINTS.length)]!,
+        paint: Math.floor(random() * WALKER_PAINTS.length),
         phase: random() * Math.PI * 2,
         age: 0,
         leaving: null,
@@ -92,7 +106,7 @@ export default defineLayer<Params>({
         s: random() * rides.edges[edge]!.length,
         pace: 0.7 + random() * 0.6,
         side: 1.2 + random() * 0.6,
-        paint: BIKE_PAINTS[Math.floor(random() * BIKE_PAINTS.length)]!,
+        paint: Math.floor(random() * BIKE_PAINTS.length),
         phase: random() * Math.PI * 2,
         age: 0,
         leaving: null,
@@ -111,7 +125,8 @@ export default defineLayer<Params>({
     /** Warm pools of light along the main streets, drawn once: they do not move. */
     function drawLights() {
       lights.clear();
-      const { streetlights, sideStreets, lightSpacing, lightRadius, lightColor } = ctx.params;
+      const { streetlights, sideStreets, lightSpacing, lightRadius } = ctx.params;
+      const lightColor = lampColour();
       if (streetlights) {
         const lit = byHighway(sideStreets ? LIT_SIDE : LIT_MAIN, false);
         const classed = lines.some((l) => typeof l.properties.highway === 'string');
@@ -168,8 +183,8 @@ export default defineLayer<Params>({
     // Walkers and cyclists are pictures the graphics card stamps (#609): drawn once here, placed every frame.
     const LOOK_PX = 16;
     const bikeHalf: [number, number] = [5.3, 1.25];
-    const looks: SpriteImage[] = [
-      ...WALKER_PAINTS.map((paint) => {
+    const drawLooks = (): SpriteImage[] => [
+      ...paints(styleColours(ctx.site)).walkers.map((paint) => {
         const image = document.createElement('canvas');
         image.width = image.height = Math.ceil(1.5 * LOOK_PX) + 2;
         const g = image.getContext('2d')!;
@@ -179,7 +194,7 @@ export default defineLayer<Params>({
         g.fill();
         return image;
       }),
-      ...BIKE_PAINTS.map((paint) => {
+      ...paints(styleColours(ctx.site)).bikes.map((paint) => {
         const image = document.createElement('canvas');
         image.width = Math.ceil(bikeHalf[0] * 2 * LOOK_PX);
         image.height = Math.ceil(bikeHalf[1] * 2 * LOOK_PX);
@@ -211,12 +226,19 @@ export default defineLayer<Params>({
         return image;
       }),
     ];
-    const people = ctx.map.addSprites('people', looks, { opacity: ctx.params.opacity });
+    const people = ctx.map.addSprites('people', drawLooks(), { opacity: ctx.params.opacity });
     let buffer = new Float32Array(0);
 
     ctx.onFrame((frame) => {
+      const now = tablePalette(ctx.site);
+      if (now !== palette) {
+        palette = now;
+        people.setImages(drawLooks());
+        drawLights();
+      }
       const dt = Math.min(frame, 0.25);
-      const { pace, size } = ctx.params;
+      const pace = ctx.params.pace * palette.style.pace;
+      const size = ctx.params.size * palette.style.lines;
       for (let i = 0; i < walkers.length; i++) if (!move(walkers[i]!, walks, WALK_MS * pace, dt)) walkers[i] = spawnWalker();
       for (let i = 0; i < bikes.length; i++) if (!move(bikes[i]!, rides, BIKE_MS * pace, dt)) bikes[i] = spawnBike();
 
@@ -240,12 +262,12 @@ export default defineLayer<Params>({
         const across = walks.edges[m.edge]!.major ? (m.side - 0.5) * 2 : 4 + m.side * 1.5;
         const [x, y] = walks.at(m.edge, m.s, across + Math.sin(m.phase) * 0.4);
         if (offscreen(x, y)) continue;
-        put(x, y, d, d, 0, WALKER_PAINTS.indexOf(m.paint), alphaOf(m));
+        put(x, y, d, d, 0, m.paint, alphaOf(m));
       }
       for (const m of bikes) {
         const [x, y] = rides.at(m.edge, m.s, m.side);
         if (offscreen(x, y)) continue;
-        put(x, y, bikeHalf[0] * 2 * size, bikeHalf[1] * 2 * size, rides.edges[m.edge]!.angle, WALKER_PAINTS.length + BIKE_PAINTS.indexOf(m.paint), alphaOf(m));
+        put(x, y, bikeHalf[0] * 2 * size, bikeHalf[1] * 2 * size, rides.edges[m.edge]!.angle, WALKER_PAINTS.length + m.paint, alphaOf(m));
       }
       people.set(buffer, n);
       ctx.publish({ walkers: walkers.length, bikes: bikes.length });

@@ -320,6 +320,11 @@ export class DisplayTab {
     this.onCalibrating();
   }
 
+  /** Present or Stop presenting happened: whether a window shows the table may have changed. */
+  presentingChanged(): void {
+    void this.checkTable();
+  }
+
   get isCalibrating(): boolean {
     return this.calibrating;
   }
@@ -336,23 +341,33 @@ export class DisplayTab {
       return;
     }
     if (!this.guide) this.openGuide(anchor ?? this.calibrateButton);
-    if (this.invoke) {
-      await this.checkTable();
-      if (!this.tableShown) {
-        try {
-          await this.call('present');
-        } catch (error) {
-          this.say(text(error));
-          return;
-        }
-        // The table's window takes a moment to open.
-        for (let i = 0; i < 20 && !this.tableShown; i++) {
-          await new Promise((done) => window.setTimeout(done, 250));
-          await this.checkTable();
-        }
-      }
-    }
+    if (!(await this.presentFirst())) return;
     await this.calibrate(true);
+  }
+
+  /**
+   * Presents when the map is not on a screen yet, and waits for the table's window, which
+   * takes a moment to open. Before, the guide's own Present checked once, straight away, and
+   * then said no window showed the table (#1082).
+   */
+  private async presentFirst(): Promise<boolean> {
+    if (!this.invoke) return true;
+    await this.checkTable();
+    if (this.tableShown) return true;
+    try {
+      await this.call('present');
+    } catch (error) {
+      this.say(text(error));
+      return false;
+    }
+    // checkTable changes tableShown, which TypeScript cannot see from here.
+    const shown = (): boolean => (this.tableShown as boolean | null) === true;
+    for (let i = 0; i < 30 && !shown(); i++) {
+      await new Promise((done) => window.setTimeout(done, 250));
+      await this.checkTable();
+    }
+    if (!shown()) this.say('The map did not open on a screen. Check File › Settings › Screens, then Present again.');
+    return shown();
   }
 
   private openGuide(anchor: HTMLElement = this.calibrateButton): void {
@@ -385,6 +400,12 @@ export class DisplayTab {
       const state = (await this.call('calibration_state')) as { table: boolean };
       if (state.table !== this.tableShown) {
         this.tableShown = state.table;
+        // Stop presenting closed the table's window, and the tool with it: the guide said
+        // Stop calibrating with the map off every screen (#1082).
+        if (!state.table && this.calibrating) {
+          this.setCalibrating(false);
+          this.savedNow = false;
+        }
         this.drawCalibration();
       }
     } catch {
@@ -394,7 +415,7 @@ export class DisplayTab {
 
   private fillGuide(guide: HTMLElement): void {
     const desktop = Boolean(this.invoke);
-    const shown = this.tableShown === true || this.calibrating;
+    const shown = this.tableShown === true || (this.tableShown === null && this.calibrating);
     const head = el('header', 'dt-guide-head');
     const close = el('button', 'dt-guide-close', '×');
     close.type = 'button';
@@ -433,9 +454,10 @@ export class DisplayTab {
     // 1. The map must be on the projector, since that is where the tool draws.
     const present = desktop
       ? action('Present', true, () => {
-          void this.call('present')
-            .then(() => this.checkTable())
-            .catch((error) => this.say(text(error)));
+          // Then straight on to step 2, as Present › Calibrate does.
+          void this.presentFirst().then((ok) => {
+            if (ok) void this.calibrate(true);
+          });
         })
       : action('Open the Map', true, () => window.open('/table', 'mrstudio-table'));
     steps.append(

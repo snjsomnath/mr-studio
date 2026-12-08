@@ -2,6 +2,8 @@
 
 *Describe the table you want in your own words. Claude (or another AI app) makes it with the MR Studio tools, and you watch it appear in the editor.*
 
+This page opens from **Help › Build with Claude**, on the editor's Help tab and in the menu bar.
+
 ## Connect Claude Desktop
 
 The easiest way. Nothing else to install.

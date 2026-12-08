@@ -20,3 +20,5 @@ Making the table feel inhabited when nobody is using it, especially together wit
 
 - **Pace** above 1 speeds people up so the movement reads from a distance.
 - Turn on **Streetlights on side streets too** for an evening look.
+
+Once the table has a style (**Design › Table styles**), it takes the style's colours and follows its **Lines**, **Glow** and **Pace** (#1086).

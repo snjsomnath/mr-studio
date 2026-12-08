@@ -354,6 +354,15 @@ body[data-role='edit'] .table-surface {
   color: var(--ed-text);
 }
 
+.ed .fp-tab:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ed .fp-tab:disabled:hover {
+  color: inherit;
+}
+
 .ed .fp-tab[aria-selected='true'] {
   border-bottom-color: var(--ed-accent);
   color: var(--ed-accent);
@@ -432,6 +441,14 @@ body[data-role='edit'] .table-surface {
 .fp-percent input {
   flex: 1;
   min-width: 0;
+}
+
+/* The same room for 5 % and 100 %, so the slider keeps its length at every value. */
+.fp-percent > span {
+  flex: none;
+  min-width: 5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .fp-blocks {

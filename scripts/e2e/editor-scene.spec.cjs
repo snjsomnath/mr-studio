@@ -276,4 +276,23 @@ test.describe('editor scene', () => {
     await compose.waitForURL(/\/edit/);
     await compose.locator('.ed-ribbon').waitFor();
   });
+
+  test('a click on the map pins a reveal’s glass and stays in the reveal (#1088)', async ({ studio }) => {
+    const { editor } = await editorPage(studio);
+    const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await rowOf(editor, 'sunlight', 'top').click();
+    await rowOf(editor, 'uses', 'top').click({ modifiers: [mod] });
+    await editor.locator('.ed-ribbon [data-command="group.reveal"]').click();
+    const row = editor.locator('.tt-row[data-kind="reveal"][aria-current="true"]');
+    await row.waitFor();
+    const id = await row.getAttribute('data-ref');
+    await editor.waitForTimeout(1500);
+    const map = await editor.locator('.ed-canvas .table-surface').first().boundingBox();
+    await editor.mouse.click(map.x + map.width * 0.45, map.y + map.height * 0.5);
+    await editor.waitForTimeout(1200);
+    assert.equal(await editor.locator(`.tt-row[data-ref="${id}"][aria-current="true"]`).count(), 1, 'the reveal is still picked');
+    const glass = Object.entries((await studio.join('dev')).state.layers ?? {}).find(([, s]) => s.shape_of === id);
+    assert.ok(glass, 'the reveal has its glass');
+    assert.equal(glass[1].params?.pinned, true, 'the click pinned the glass');
+  });
 });

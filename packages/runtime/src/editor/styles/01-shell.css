@@ -300,6 +300,13 @@ button.ed-saved:hover {
   cursor: pointer;
 }
 
+.ed-actions .ed-settings {
+  width: 30px;
+  height: 30px;
+  color: var(--ed-text);
+  cursor: pointer;
+}
+
 .ed-steps .ed-icon-button:disabled {
   color: var(--ed-line);
   cursor: default;

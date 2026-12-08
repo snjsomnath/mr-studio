@@ -25,6 +25,13 @@ const PICTURES = {
   'screens-dialog-app': '382-screens-and-calibration.png',
   'recording/526-playback-room': '526-playback-room.png',
   'recording/527-events-notes': '527-events-notes.png',
+  'docs/pages-1-empty': 'pages-1-empty.jpg',
+  'docs/pages-2-page': 'pages-2-page.jpg',
+  'docs/pages-3-add-panel': 'pages-3-add-panel.png',
+  'docs/pages-4-from-layer': 'pages-4-from-layer.jpg',
+  'docs/pages-5-rules': 'pages-5-rules.png',
+  'docs/pages-6-buttons': 'pages-6-buttons.jpg',
+  'docs/pages-7-controller': 'pages-7-controller.jpg',
 };
 
 const script = `

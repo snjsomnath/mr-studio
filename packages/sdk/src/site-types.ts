@@ -109,7 +109,7 @@ export type GlowColours = 'edges' | 'one';
 /** The projected table's opening (present.md, Opening). */
 export type Intro = 'build' | 'fade' | 'zoom';
 
-/** The table's mix (Present › Sound and quality…). Sound plays from the table's speakers; phones stay silent. */
+/** The table's mix (Design › Table sound). Sound plays from the table's speakers; phones stay silent. */
 export interface TableSound {
   /** Master volume of every layer's sound, 0 to 1. Default 1. */
   volume?: number | null;

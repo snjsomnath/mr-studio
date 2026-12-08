@@ -195,6 +195,10 @@ export function clickToSelect(ed: Editor): void {
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4 || event.timeStamp - start.time > 600) return;
     const open = ed.context.kind === 'layer' ? ed.context.id : null;
     if (open && ed.picker.listens(open)) return;
+    // The same inside an open group: a reveal's glass is pinned by a click, which picked the layer
+    // under it and left the reveal (#1088). A member or the drawing of what is open keeps its clicks.
+    const group = ed.context.kind === 'group' ? ed.context.id : open ? (ed.store.state.layers[open]?.by ?? null) : null;
+    if (group && Object.entries(ed.store.state.layers).some(([id, s]) => s.active && (s.by === group || s.shape_of === group) && ed.picker!.listens(id))) return;
     // A locked layer lets the click through to what is under it.
     const hit = ed.picker.hits(event.clientX, event.clientY).find((id) => ed.store.state.layers[id] && !ed.locked.has(id));
     if (!hit) return;

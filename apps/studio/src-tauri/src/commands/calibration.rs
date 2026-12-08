@@ -208,7 +208,7 @@ fn saved_view(folder: &std::path::Path) -> Option<mrs_site::TableCalibration> {
 /// Opens or closes the calibration tool on the table.
 #[tauri::command]
 pub(crate) async fn calibration_mode(app: AppHandle, shell: State<'_, Shell>, active: bool) -> Result<(), String> {
-    let table = table_window(&app).ok_or("No window is showing the table. Give a display the table on the Setup tab and start.")?;
+    let table = table_window(&app).ok_or("The map is not on a screen yet. Present first, then calibrate.")?;
     let host = shell.host.lock().await;
     host.as_ref().ok_or("Start a session first.")?.state.calibration_request("calibration.mode", &json!({ "active": active }))?;
     if active {

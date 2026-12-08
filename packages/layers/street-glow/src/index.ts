@@ -1,5 +1,5 @@
-import { SPRITE_FLOATS, StreetGraph, defineLayer, highwayClass, readStreetGraph, seededRandom, streetLines } from '@mrstudio/sdk';
-import type { DrawingOverlay, LayerManifest, XY } from '@mrstudio/sdk';
+import { SPRITE_FLOATS, StreetGraph, defineLayer, highwayClass, readStreetGraph, rgbWords, seededRandom, streetLines, styleColours, tablePalette } from '@mrstudio/sdk';
+import type { DrawingOverlay, LayerManifest, PaletteSlot, ResolvedPalette, XY } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
 
@@ -31,8 +31,32 @@ const COLOURS: Record<string, string> = {
   track: '200 200 120',
 };
 const OTHER = '180 180 180';
-/** `motorway_link` glows as its road does. */
-const colourOf = (kind: string) => COLOURS[kind.replace(/_link$/, '')] ?? OTHER;
+/**
+ * The table style's slot for each class (#1086), once a style is chosen: the big roads warm to hot,
+ * the quiet streets in the categories, paths and cycleways in green and the accent.
+ */
+const SLOTS: Record<string, PaletteSlot> = {
+  motorway: 'warning',
+  trunk: 'cat7',
+  primary: 'warm',
+  secondary: 'green',
+  tertiary: 'cool',
+  unclassified: 'cat6',
+  residential: 'cat5',
+  living_street: 'cat2',
+  service: 'neutral',
+  pedestrian: 'cat3',
+  footway: 'cat3',
+  cycleway: 'accent',
+  path: 'green',
+  track: 'neutral',
+};
+/** `motorway_link` glows as its road does. With no style chosen, the interactive map's colours. */
+function colourOf(kind: string, style: ResolvedPalette | null): string {
+  const name = kind.replace(/_link$/, '');
+  if (!style) return COLOURS[name] ?? OTHER;
+  return rgbWords(style.slots[SLOTS[name] ?? 'neutral']);
+}
 
 /** Seconds between one kind of street and the next lighting up, as in the interactive map. */
 const REVEAL_S = 0.5;
@@ -95,6 +119,9 @@ export default defineLayer<Params>({
   async table(ctx) {
     const lines = await streetLines(ctx.site);
     const random = seededRandom(17);
+    // The table style (#1086): its colours once one is chosen, and its lines, glow and pace always.
+    let palette = tablePalette(ctx.site);
+    const variants = () => palette.style;
 
     // One stroke path per kind of street, longest kinds first so the reveal starts with the bulk.
     const byKind = new Map<string, XY[][]>();
@@ -119,7 +146,7 @@ export default defineLayer<Params>({
           }
           const network =
             (await readStreetGraph(ctx.site, { include: { highway: [name], unclassed: name === 'street' }, shortestPieceM: 0 })) ?? new StreetGraph(forKind.get(name)!, { shortestPieceM: 0 });
-          const rgb = colourOf(name);
+          const rgb = colourOf(name, styleColours(ctx.site));
           return { name, rgb, path, network, group: 0, sprite: lightSprite(rgb) };
         }),
     );
@@ -149,7 +176,8 @@ export default defineLayer<Params>({
     }
     /** One kind's glow and line at strength `alpha`. */
     function strokeKind(g: CanvasRenderingContext2D, kind: Kind, alpha: number) {
-      const { width, glow } = ctx.params;
+      const width = ctx.params.width * variants().lines;
+      const glow = ctx.params.glow * variants().glow;
       g.lineCap = 'round';
       g.lineJoin = 'round';
       if (glow > 0) {
@@ -195,8 +223,23 @@ export default defineLayer<Params>({
       const beat = 1 - pulse + pulse * (0.6 + Math.sin(clock * 3 + i) * 0.4);
       return Math.min(1, brightness * breathe * beat * shown * 1.3);
     }
+    /** The style changed: the streets and the lights take its colours and its lines and glow. */
+    function restyle() {
+      const style = styleColours(ctx.site);
+      for (const kind of kinds) {
+        kind.rgb = colourOf(kind.name, style);
+        kind.sprite = lightSprite(kind.rgb);
+      }
+      lights.setImages(kinds.map((kind) => kind.sprite));
+      drawStreets();
+    }
     ctx.onFrame((dt) => {
-      clock += dt;
+      const now = tablePalette(ctx.site);
+      if (now !== palette) {
+        palette = now;
+        restyle();
+      }
+      clock += dt * variants().pace;
       // A soft glow does not need every frame.
       if ((wait -= dt) > 0) return;
       wait = FRAME_S;
@@ -212,7 +255,7 @@ export default defineLayer<Params>({
         const particle = particles[p]!;
         const network = kinds[particle.kind]!.network;
         if (network.edges.length === 0) continue;
-        particle.s += particle.speed * FRAME_S;
+        particle.s += particle.speed * variants().pace * FRAME_S;
         if (particle.s >= network.edges[particle.edge]!.length) {
           const next = network.next(particle.edge, random, 0.7);
           if (next === null) {
@@ -228,7 +271,8 @@ export default defineLayer<Params>({
 
     /** Hands the lights' places to the graphics card. */
     function placeLights() {
-      const { width, reveal } = ctx.params;
+      const { reveal } = ctx.params;
+      const width = ctx.params.width * variants().lines;
       const d = Math.max(2.5, width * 2.2) * 2;
       if (buffer.length < particles.length * SPRITE_FLOATS) buffer = new Float32Array(particles.length * SPRITE_FLOATS);
       let n = 0;
@@ -253,8 +297,8 @@ export default defineLayer<Params>({
 
     /** The lights flowing along the streets, each in its street's colour with a white-hot centre. */
     function paintLights(g: CanvasRenderingContext2D) {
-      const { width, reveal } = ctx.params;
-      const r = Math.max(2.5, width * 2.2);
+      const { reveal } = ctx.params;
+      const r = Math.max(2.5, ctx.params.width * variants().lines * 2.2);
       const alpha = g.globalAlpha;
       g.globalCompositeOperation = 'lighter';
       for (const particle of particles) {
