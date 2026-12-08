@@ -197,6 +197,18 @@ declare module "@mrstudio/sdk/palette" {
     export function tablePalette(site: {
         palette?: SitePalette | null;
     }): ResolvedPalette;
+    /**
+     * The style a built-in layer's own colours follow (#1086: Street glow and the rest of map life kept
+     * their colours whatever the table style). Null while the table keeps the default style as it
+     * comes, so a table that never chose one keeps each layer's classic colours; once a style is
+     * chosen, or a colour of it changed, map life wears it. Variants (lines, glow, pace) are factors
+     * of 1 by default, so a layer can always multiply by `tablePalette(site).style`.
+     */
+    export function styleColours(site: {
+        palette?: SitePalette | null;
+    }): ResolvedPalette | null;
+    /** `#rrggbb` as the `r g b` a canvas's `rgb()` takes. */
+    export function rgbWords(hex: string): string;
     /** The categorical slots, in order. */
     export function categorySlots(palette: ResolvedPalette): string[];
     /** A colour as written in a recipe: `@slot` from the palette, or `#rrggbb`. Unknown slots fall back to neutral. */
@@ -3731,6 +3743,12 @@ declare module "@mrstudio/sdk/widgets" {
          * picked now, and a way to pick one (null: none). Absent when the panel has no link.
          */
         link?: PanelLink;
+        /**
+         * The table's layers and groups (#1087), for buttons that open one: a scenario picture, a slideshow.
+         * Every panel has it in the runtime, with or without a layer; `touch` is false where the panel
+         * can't be touched.
+         */
+        table?: PanelTable;
         /** For `custom` only: hands the element to the layer's `panel` function. */
         drawPanel?: (el: HTMLElement) => {
             update?(): void;
@@ -3768,6 +3786,16 @@ declare module "@mrstudio/sdk/widgets" {
         set(id: string, value: unknown): void;
         /** Presses an action control or a named action. */
         press(id: string): void;
+    }
+    /** The table's layers and groups as a widget reaches them (#1087). */
+    export interface PanelTable {
+        readonly touch: boolean;
+        /** Whether a layer or group is open on the table now. */
+        isOpen(id: string): boolean;
+        /** Its name on the controller, if the table has it. */
+        name(id: string): string | undefined;
+        /** Opens or closes it, as its controller button does. */
+        open(id: string, active: boolean): void;
     }
     /** A panel's layer as a widget reaches it: the site, what is picked, and the ways to the table. */
     export interface PanelLayer extends Pick<import("@mrstudio/sdk/layer").PanelContext, 'site' | 'selection' | 'select' | 'sendTool' | 'action'> {
