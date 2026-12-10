@@ -71,13 +71,6 @@ enum Command {
         #[arg(long, default_value = "auto")]
         backend: String,
     },
-    /// Convert a table to site format 4, which MR Studio reads. The original is kept beside it.
-    Convert {
-        site: PathBuf,
-        /// The core layers folder (default: packages/layers, or the installed app's).
-        #[arg(long)]
-        layers: Option<PathBuf>,
-    },
     /// Pack a table into one .mrstable file to open on another computer. No keys go with it.
     Export {
         site: PathBuf,
@@ -330,7 +323,6 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Command::Convert { site, layers } => convert(&site, layers),
         Command::Export { site, out, layers } => export(site, &out, layers).await,
         Command::Import { file, into } => import(&file, &into),
         Command::StarterPack { site, out, features, apps, canvas, px_per_cm, json } => {
@@ -427,27 +419,6 @@ fn print_sources(sources: &[mrs_site::package::SourceNeed], heading: &str) {
         let name = if s.name.is_empty() { s.id.clone() } else { format!("{} ({})", s.name, s.id) };
         println!("  {name}: used by {}", s.layers.join(", "));
     }
-}
-
-fn convert(dir: &Path, layers: Option<PathBuf>) -> anyhow::Result<()> {
-    let core = core_layers_dir(layers);
-    if core.is_none() {
-        bail!("no core layers folder was found, so where each layer belongs is unknown (pass --layers)");
-    }
-    let category = mrs_site::convert::categories(core.as_deref(), dir);
-    match mrs_site::convert::site(dir, &category)? {
-        None => println!("{} is already site format {}.", dir.display(), mrs_site::FORMAT),
-        Some(done) => {
-            println!("Converted {} from site format {} to {}.", dir.display(), done.from, mrs_site::FORMAT);
-            for note in &done.notes {
-                println!("  {note}");
-            }
-            println!("The original is kept as site.format-{}.json.", done.from);
-            Site::load(dir)?;
-            println!("It loads.");
-        }
-    }
-    Ok(())
 }
 
 /// The core layer folder: the one given, else packages/layers in this folder, else the layers the

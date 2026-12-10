@@ -73,8 +73,6 @@ The app can also install an update itself and restart, if releases are signed wi
 
 ## Older site files
 
-An update never strands a site. `site.json` carries a `format` number; when a release changes the format, it adds one step to `crates/mrs-site/src/migrate.rs` and its release note says so under `breaking`.
-Opening a site saved by an older version runs the steps it needs, rewrites `site.json` and keeps the original beside it as `site.format-<n>.json`.
-`mrstudio migrate <site>` does the same from the command line. A site saved by a newer version than the app is refused with a message that says to update the app.
+`site.json` carries a `format` number, and the app reads one format (`crates/mrs-site/src/format.rs`). A site saved by a newer version than the app is refused with a message that says to update the app. An older site is refused too. Format 3 tables were converted once with `mrstudio convert` in 0.88, and the converter was removed after that (#1124). A future format change ships its converter for as long as tables still need it, and its release note says so under `breaking`.
 
 The script has tests of its own (`pnpm test:release`, run in CI): change them with it.

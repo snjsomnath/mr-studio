@@ -355,7 +355,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
   // The shape (every key, every type) comes from the app's own types (#537).
   const shape = catalog.siteJsonSchema ? checkSiteShape(manifest, catalog.siteJsonSchema) : [];
 
-  if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) err('format', `this site is in the older site format ${manifest.format}; run \`mrstudio convert <table folder>\` once to bring it to format ${SITE_FORMAT}, then try again`);
+  if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) err('format', `this site is in the older site format ${manifest.format}; convert it once with MR Studio 0.88 (\`mrstudio convert <table folder>\`), the last version that converts, then try again`);
   else if (manifest.format !== SITE_FORMAT) err('format', `must be ${SITE_FORMAT}; this core reads site format ${SITE_FORMAT}`);
   if (typeof manifest.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(manifest.id)) err('id', 'must be lower-case letters, digits and dashes');
   if (typeof manifest.name !== 'string' || !manifest.name.trim()) err('name', 'is required');
@@ -401,7 +401,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     }
     for (const key of ['buildings', 'terrain', 'trees', 'water'] as const) {
       if (typeof (s as unknown as Record<string, { path?: unknown } | undefined>)[key]?.path === 'string')
-        err(`scene.${key}.path`, `the file is known data in the library now: data.${key} { "source": "file", "path", "known": "${key}" }; run \`mrstudio convert\``);
+        err(`scene.${key}.path`, `the file is known data in the library now: data.${key} { "source": "file", "path", "known": "${key}" }; convert the table once with MR Studio 0.88 (\`mrstudio convert\`)`);
     }
     if (!knownOfSite(manifest).has('buildings')) note('data', 'no known buildings yet: kernels such as sunlight and wind will see a flat, empty site. Add GeoJSON footprints with heights (add_files, target buildings).');
   }
@@ -418,7 +418,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
   // The library: data, then layers and groups, each defined once. Then where they sit:
   // Base, At rest, the controller's list (top) and inside groups (docs/authoring-model.md).
   for (const old of ['custom', 'feeds'] as const) {
-    if ((manifest as unknown as Record<string, unknown>)[old] !== undefined) err(old, `'${old}' is from site format 3; run \`mrstudio convert <table folder>\``);
+    if ((manifest as unknown as Record<string, unknown>)[old] !== undefined) err(old, `'${old}' is from site format 3; convert the table once with MR Studio 0.88 (\`mrstudio convert <table folder>\`)`);
   }
   const data = manifest.data && typeof manifest.data === 'object' && !Array.isArray(manifest.data) ? manifest.data : {};
   const siteData = new Set([...Object.keys(data), ...knownOfSite(manifest), ...(manifest.scene?.mesh ? ['mesh'] : [])]);

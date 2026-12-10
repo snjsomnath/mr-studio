@@ -3,13 +3,13 @@
 
 pub mod autosave;
 mod bake;
-pub mod convert;
 pub mod create;
 mod crs;
 mod data_licences;
 pub mod detail;
 pub mod elevation;
 pub mod field;
+pub mod format;
 pub mod files;
 mod geotiff;
 mod gisfile;
@@ -157,10 +157,10 @@ impl Site {
         let dir = dir.to_path_buf();
         let path = dir.join("site.json");
         let text = std::fs::read_to_string(&path).map_err(|source| SiteError::Io { path: path.clone(), source })?;
-        // Format 4 only: an older table is converted once with `mrstudio convert` (see `convert`).
+        // Format 4 only: an older table is refused, saying how to convert it (`format::check_format`).
         let parse = |message: String| SiteError::Parse { path: path.clone(), message };
         let document: serde_json::Value = serde_json::from_str(&text).map_err(|e| parse(e.to_string()))?;
-        convert::check_format(&document).map_err(parse)?;
+        format::check_format(&document).map_err(parse)?;
         let manifest: SiteManifest = serde_json::from_value(document).map_err(|e| parse(e.to_string()))?;
         let path = dir.join("calibration.json");
         let calibration = match std::fs::read_to_string(&path) {
@@ -615,7 +615,7 @@ impl Site {
         let parse = |message: String| SiteError::Parse { path: path.clone(), message };
         let text = std::fs::read_to_string(&path).map_err(io)?;
         let mut value: serde_json::Value = serde_json::from_str(&text).map_err(|e| parse(e.to_string()))?;
-        convert::check_format(&value).map_err(parse)?;
+        format::check_format(&value).map_err(parse)?;
         if let Some(name) = name {
             value["name"] = name.into();
         }
@@ -705,12 +705,12 @@ mod tests {
     }
 
     #[test]
-    fn an_older_format_is_refused_and_names_the_converter() {
+    fn an_older_format_is_refused_and_says_how_to_convert_it() {
         let dir = std::env::temp_dir().join(format!("mrs-site-format-3-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("site.json"), r#"{ "format": 3, "id": "t", "name": "T" }"#).unwrap();
         let refused = Site::load(&dir).unwrap_err().to_string();
-        assert!(refused.contains("mrstudio convert"), "{refused}");
+        assert!(refused.contains("MR Studio 0.88") && refused.contains("mrstudio convert"), "{refused}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
