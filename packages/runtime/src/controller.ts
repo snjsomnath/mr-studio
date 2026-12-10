@@ -143,6 +143,45 @@ export class Controller {
     });
   }
 
+  /** A set's supporting layers as switches in its card (#1126), by `<set> <member>`. */
+  private memberRows = new Map<string, { row: HTMLElement; sync(): void }>();
+
+  /** A supporting layer of set `gid` as a switch, named as its button is; made once, then kept in step with the set. */
+  private memberRow(gid: string, m: string): HTMLElement {
+    const key = `${gid} ${m}`;
+    const kept = this.memberRows.get(key);
+    if (kept) {
+      kept.sync();
+      return kept.row;
+    }
+    const { store, connection } = this;
+    const on = () => {
+      const group = store.state.groups?.[gid];
+      const k = group?.members.indexOf(m) ?? -1;
+      if (!group || k < 0) return false;
+      return group.on?.[m] ?? group.places[k]?.on !== false;
+    };
+    const name = () => {
+      const state = store.item(m);
+      const manifest = state && store.manifest(state.layer);
+      return state && manifest ? layerButton(m, manifest, state).name : m;
+    };
+    const control = { id: 'on', type: 'toggle' as const, label: name(), default: true };
+    const w = widget(control, (value) => void connection.request('group.switch', { group: gid, ref: m, on: Boolean(value) }).catch(() => {}), () => {});
+    const row = el('div', 'set-member');
+    row.dataset.member = m;
+    row.append(w.row);
+    const sync = () => {
+      const label = w.row.querySelector('.control-label');
+      if (label) label.textContent = name();
+      w.sync(on());
+    };
+    sync();
+    store.onGroup((id) => id === gid && sync());
+    this.memberRows.set(key, { row, sync });
+    return row;
+  }
+
   /** The rails as last laid out, to tell when a change of side, group or order moves a button. */
   private shown = '';
 
@@ -224,13 +263,13 @@ export class Controller {
       const groups = Object.values(store.state.groups ?? {});
       const inside = new Set(groups.filter((g) => g.kind !== 'slideshow').flatMap((g) => g.members));
       const slides = new Set(groups.filter((g) => g.kind === 'slideshow').flatMap((g) => g.members).filter((m) => !inside.has(m)));
-      // A set is one card, as its main layer was on its own (#1058): the layers under it (the trees
-      // under the wind) have no card of their own.
-      const under = new Set(groups.filter((g) => g.kind === 'set').flatMap((g) => g.members.slice(1)));
+      // A set is one card, as its main layer was on its own (#1058). The layers under it (the trees
+      // under the wind, the magnifier over a drawing) get a card too, but it only ever shows inside
+      // the set's, under the member's switch (#1126).
       for (const id of store.state.scene) {
         const state = store.state.layers[id];
         const manifest = state && store.manifest(state.layer);
-        if (!state || !manifest || placed.has(id) || slides.has(id) || under.has(id) || this.cards.has(id) || isAtRest(manifest, state)) continue;
+        if (!state || !manifest || placed.has(id) || slides.has(id) || this.cards.has(id) || isAtRest(manifest, state)) continue;
         make(id, manifest, state);
       }
     }
@@ -251,6 +290,32 @@ export class Controller {
         if (!slot || !inner || nested.has(main!)) continue;
         slot.replaceChildren(inner);
         nested.add(main!);
+      }
+      // Under it, each supporting layer is a switch (#1126): the visitor turns the magnifier on over
+      // the artwork, the trees off under the wind. A member with a picture of its own on the
+      // controller (the magnifier's glass) shows it, and its main controls, while it is on.
+      for (const [gid, group] of Object.entries(store.state.groups ?? {})) {
+        if (group.kind !== 'set') continue;
+        const host = this.cards.get(gid)?.body;
+        if (!host) continue;
+        let slot = host.querySelector<HTMLElement>(':scope > .set-members');
+        if (!slot) {
+          slot = el('div', 'set-members');
+          host.querySelector(':scope > .set-main')?.after(slot);
+        }
+        const rows = group.members.slice(1).flatMap((m) => {
+          if (!store.state.layers[m] && !store.state.groups?.[m]) return [];
+          const row = this.memberRow(gid, m);
+          const body = this.cards.get(m)?.body;
+          if (body) {
+            nested.add(m);
+            body.classList.add('in-set');
+            if (body.querySelector(':scope > .layer-hero')) row.append(body);
+            else body.remove();
+          }
+          return [row];
+        });
+        slot.replaceChildren(...rows);
       }
       // A reveal is one card too: the layers it shows sit inside its drawing's card as short rows,
       // their name and controls only. The reveal's legend speaks for them all; their own Close,

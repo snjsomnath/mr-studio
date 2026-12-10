@@ -122,6 +122,16 @@ const SETUPS = {
     });
   },
   // A layer with a set of buildings (samples/map-stage-example), for panels linked with the table (#788).
+  // A drawing with a magnifier over it, as Lindholmen's Artwork (#1126, #1127): a layer set whose
+  // magnifier starts off, the drawing on black.
+  set(json, site) {
+    fs.copyFileSync(path.join(kit, 'masterplan.svg'), path.join(site, 'data', 'masterplan.svg'));
+    json.data.masterplan = { source: 'file', path: 'data/masterplan.svg' };
+    json.layers['plan-main'] = { package: 'plan', settings: { dataset: 'masterplan', backdrop: 1, look: 'line', play: false, caption: 'Drawing by the sample kit' } };
+    json.layers.magnifier = { package: 'lens', settings: { dim: 0.8 } };
+    json.groups.drawing = { kind: 'set', members: [{ ref: 'plan-main' }, { ref: 'magnifier', place: { on: false } }], card: { name: 'Drawing' } };
+    json.top = [{ ref: 'drawing' }, ...(json.top ?? [])];
+  },
   pages(json, site) {
     fs.cpSync(path.join(root, 'samples', 'map-stage-example', 'layers'), path.join(site, 'layers'), { recursive: true });
     json.data = { ...(json.data ?? {}), buildings: { source: 'file', path: 'data/buildings.geojson' } };
