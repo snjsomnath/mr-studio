@@ -596,7 +596,20 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     },
     async ({ site, ...plan }) => {
       const a = assessFor(plan as ExperiencePlan, site);
-      return reply(`${a.summary}\nNext: ${a.next.join(' ')}`, a);
+      // With a table, say what building would use as it is and what it would make (#1114),
+      // worked out on a copy: nothing is written.
+      let would = '';
+      const dir = site ? at(site) : null;
+      if (dir && existsSync(join(dir, 'site.json'))) {
+        try {
+          const dry = buildExperience(structuredClone(readSite(dir)), plan as ExperiencePlan, a, availableLayers(catalog, dir), catalog.analyses);
+          Object.assign(a, { would_use: dry.reused, would_make: dry.built });
+          would = `\nBuilding would use the table's own ${dry.reused.join(', ') || 'nothing'} and make ${dry.built.join(', ') || 'nothing new'}.`;
+        } catch {
+          // A table that cannot be read is reported by check_table; the plan still stands.
+        }
+      }
+      return reply(`${a.summary}${would}\nNext: ${a.next.join(' ')}`, a);
     },
   );
 
@@ -618,7 +631,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       });
       const sc = out.structuredContent as Record<string, unknown> | undefined;
       if (sc && result) {
-        Object.assign(sc, { verdict: a.verdict, built: result.built, skipped: result.skipped, gaps: a.gaps, setup: a.setup });
+        Object.assign(sc, { verdict: a.verdict, built: result.built, reused: result.reused, skipped: result.skipped, gaps: a.gaps, setup: a.setup });
         if (sc.ok && a.gaps.length) {
           sc.next = [`Show the person the ${a.gaps.length} gap${a.gaps.length === 1 ? '' : 's'}; with their yes, look for an existing issue with request_feature (action search), then draft a request for each with request_feature (action draft).`];
           (out.content[0] as { text: string }).text += `\nGaps: ${a.gaps.map((g) => `${g.for} (${g.kind})`).join('; ')}`;

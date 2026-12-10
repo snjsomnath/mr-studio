@@ -1325,3 +1325,51 @@ describe("the app's own rules decide (#1118)", () => {
     }
   });
 });
+
+// A plan uses the layers the table already has, and leaves At rest as it is (#1114).
+test('plan_experience uses the table\'s own layers instead of copying them (#1114)', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'mrstudio-reuse-'));
+  const client = await connect(bundle, work, ['--project', work]);
+  try {
+    assert.equal((await call(client, 'start_table', { dir: 'kb', name: 'Kb', lat: 57.49, lon: 12.07, width_m: 600, height_m: 400, timezone: 'Europe/Stockholm' })).isError, false);
+    const path = join(work, 'kb', 'site.json');
+    const before = JSON.parse(readFileSync(path, 'utf8'));
+    for (const use of ['sunlight', 'sketch', 'trees']) if (!before.layers[use]) assert.equal((await call(client, 'add_layer', { site: 'kb', use })).isError, false);
+    const m0 = JSON.parse(readFileSync(path, 'utf8'));
+    if (!(m0.at_rest ?? []).some((r: any) => m0.layers[r.ref]?.package === 'trees')) assert.equal((await call(client, 'edit_layer', { site: 'kb', action: 'move', layer: 'trees', to: 'at_rest' })).isError, false);
+    const start = JSON.parse(readFileSync(path, 'utf8'));
+    const restingTrees = (s: any) => (s.at_rest ?? []).filter((r: any) => s.layers[r.ref]?.package === 'trees').length;
+    assert.equal(restingTrees(start), 1, JSON.stringify(start.at_rest));
+
+    const plan = { title: 'Probe tour', goal: 'Test reuse', at_rest: ['trees'], steps: [{ title: 'Sol', use: 'sunlight' }, { title: 'Rita', use: 'sketch' }] };
+    const dry = await call(client, 'plan_experience', { site: 'kb', ...plan });
+    assert.deepEqual(dry.structured.would_use.sort(), ['sketch', 'sunlight'], dry.text);
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), start, 'a dry run writes nothing');
+
+    const b = await call(client, 'plan_experience', { site: 'kb', build: true, ...plan });
+    assert.equal(b.isError, false, b.text);
+    const site = JSON.parse(readFileSync(path, 'utf8'));
+    const count = (p: string) => Object.values(site.layers).filter((l: any) => l.package === p).length;
+    assert.equal(count('sunlight'), 1, 'no sunlight-2');
+    assert.equal(count('sketch'), 1, 'no sketch-2');
+    assert.equal(count('trees'), 1, 'no trees-2');
+    assert.equal(restingTrees(site), 1, 'one trees At rest');
+    assert.deepEqual(b.structured.reused.sort(), ['sketch', 'sunlight']);
+    // Each step's words are on its slide: a set around the table's own layer.
+    const story = Object.values(site.groups).find((g: any) => g.kind === 'slideshow') as any;
+    const slides = story.members.map((x: any) => site.groups[x.ref]);
+    assert.deepEqual(slides.map((g: any) => g.card.name), ['Sol', 'Rita']);
+    assert.deepEqual(slides.map((g: any) => g.members.map((x: any) => x.ref)), [['sunlight'], ['sketch']]);
+    // Building again changes nothing.
+    const again = await call(client, 'plan_experience', { site: 'kb', build: true, ...plan });
+    assert.deepEqual(again.structured.built, []);
+
+    // A step that sets what the table's layer lacks gets a copy, and says why.
+    const copy = await call(client, 'plan_experience', { site: 'kb', build: true, title: 'Days', goal: 'x', steps: [{ title: 'Sun hours', use: 'sunlight', params: { mode: 'day' } }] });
+    assert.equal(copy.isError, false, copy.text);
+    assert.match(copy.text, /a copy because this step sets mode/);
+  } finally {
+    await client.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
