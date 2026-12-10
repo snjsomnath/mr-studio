@@ -1,6 +1,6 @@
 // The table and the core layers: the moving scene, the 3D model and a projector, CoolPaths, Mobility,
 // the slideshow, a legend that reveals, and the wind.
-const { test, assert, controller, devSurface, layerCard, phoneJoined, scrub } = require('./studio.cjs');
+const { test, assert, controller, devSurface, layerCard, phoneJoined, scrub, until } = require('./studio.cjs');
 
 // The 3 x 4 matrix of a test projector for a 1500 x 800 image (see docs/contracts/model.md).
 const PROJECTOR = [1242.805279, 295.385556, -503.172347, 720252.706881, -99.105566, -449.278568, -1134.560204, 408103.300056, 0.159737, 0.724142, -0.670896, 966.942839];
@@ -101,6 +101,49 @@ test.describe('table and layers', () => {
     // Clearing the calibration brings the flat table back.
     await remote.request('calibration.set', { projector: null });
     await projected.locator('.table-surface:not(.is-projector)').waitFor();
+    remote.close();
+  });
+
+  test('a changed calibration keeps itself without Save, and closing keeps it too (#1133)', async ({ studio }) => {
+    const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
+    await projected.locator('canvas.table-model').waitFor();
+    const remote = await studio.join('dev');
+    // A saved calibration with seven points, each where the test projector puts it.
+    const project = ([x, y, z]) => {
+      const p = PROJECTOR;
+      const w = p[8] * x + p[9] * y + p[10] * z + p[11];
+      return [(p[0] * x + p[1] * y + p[2] * z + p[3]) / w, (p[4] * x + p[5] * y + p[6] * z + p[7]) / w];
+    };
+    const points = [[-200, -150, 0], [200, -150, 10], [200, 150, 0], [-200, 150, 25], [0, 0, 40], [100, -50, 5], [-120, 60, 15]];
+    const pairs = points.map((model, i) => ({ model, image: project(model), label: `Test point ${i + 1}` }));
+    const saved_at = '2026-01-01T00:00:00.000Z';
+    await remote.request('calibration.set', { projector: { version: 1, matrix: PROJECTOR, image: { width: 1500, height: 800 }, pairs, error_px: 0, camera: {}, saved_at } });
+    await projected.locator('.table-surface.is-projector').waitFor();
+    const kept = async () => (await remote.request('calibration.get')).projector;
+
+    // Opening and closing without moving a point writes nothing.
+    await remote.request('calibration.mode', { active: true });
+    await projected.locator('.table-surface.is-calibrating').waitFor({ timeout: 90_000 });
+    await projected.waitForTimeout(2500);
+    assert.equal((await kept()).saved_at, saved_at, 'only looking should not save');
+
+    // A nudge is kept a moment later, with no Save.
+    const { tv } = await controller(studio);
+    const panel = tv.locator('.open-layers .calibration-remote');
+    await panel.getByText(/^Point \d+ of \d+$/).waitFor();
+    await panel.getByTitle('Right 10 px').click();
+    await until(async () => (await kept()).saved_at !== saved_at, 'the nudged calibration kept itself', 15_000);
+    const first = (await kept()).saved_at;
+    await studio.shot(tv, 'controller-calibration-kept');
+
+    // Closing straight after another nudge keeps that one too.
+    await panel.getByTitle('Right 10 px').click();
+    await projected.keyboard.press('Escape');
+    await projected.locator('.table-surface.is-projector:not(.is-calibrating)').waitFor();
+    await until(async () => (await kept()).saved_at !== first, 'closing kept the last nudge', 15_000);
+    assert.ok((await kept()).pairs.length >= 6);
+    await remote.request('calibration.mode', { active: false });
+    await remote.request('calibration.set', { projector: null });
     remote.close();
   });
 
