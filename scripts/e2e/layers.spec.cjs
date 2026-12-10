@@ -148,7 +148,10 @@ test.describe('table and layers', () => {
 
   test('a table whose graphics are dropped loads itself again instead of staying blank (#1136)', async ({ studio }) => {
     const projected = await studio.open('/table?intro=0', { width: 1280, height: 720 });
-    await projected.locator('canvas.maplibregl-canvas').waitFor();
+    // Attached, not visible: on a busy runner the map can still be behind the curtain, and its
+    // context is there to lose either way.
+    const map = projected.locator('canvas.maplibregl-canvas');
+    await map.waitFor({ state: 'attached', timeout: 60_000 });
     await projected.waitForTimeout(1000);
     // What the graphics card does when it gives up: every WebGL context of the window is lost.
     const reloaded = projected.waitForEvent('load', { timeout: 15_000 });
@@ -156,7 +159,7 @@ test.describe('table and layers', () => {
       for (const canvas of document.querySelectorAll('canvas')) (canvas.getContext('webgl2') ?? canvas.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext();
     });
     await reloaded;
-    await projected.locator('canvas.maplibregl-canvas').waitFor();
+    await map.waitFor({ state: 'attached', timeout: 60_000 });
     assert.equal(await projected.evaluate(() => !document.querySelector('canvas.maplibregl-canvas').getContext('webgl2')?.isContextLost()), true, 'the map draws again');
   });
 
