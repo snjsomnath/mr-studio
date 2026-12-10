@@ -1447,3 +1447,22 @@ test('design_look says what it did, not a fix it already made (#1115)', async ()
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test('a motion that cannot run is caught: data instead of on, unknown props (#1112)', () => {
+  const recipe = {
+    id: 'probe',
+    data: [{ id: 'platser', dataset: 'platser' }],
+    look: [{ id: 'p', block: 'points', data: 'platser', props: { color: '@accent' } }],
+    motion: [{ id: 'm', block: 'place', data: 'platser', props: { motion: 'tours', streets: true, made_up: 42, groups: 2 } }],
+  } as any;
+  const issues = checkRecipe(recipe, 'layers.probe');
+  const on = issues.find((i) => i.path === 'layers.probe.motion[0].on');
+  assert.equal(on?.level, 'error');
+  assert.match(on!.message, /did you mean on: "p"/);
+  assert.equal(issues.find((i) => i.path.endsWith('props.made_up'))?.level, 'warning');
+  assert.match(issues.find((i) => i.path.endsWith('props.streets'))!.message, /id of a dataset/);
+  assert.ok(!issues.some((i) => i.path.endsWith('props.groups')), 'groups is a knob of tours');
+  // As the editor writes it, it passes.
+  const good = { ...recipe, motion: [{ id: 'm', block: 'place', on: 'p', props: { motion: 'pilgrims', streets: 'streets', speed: 1.2 } }] };
+  assert.deepEqual(checkRecipe(good, 'layers.probe').filter((i) => i.path.includes('motion')), []);
+});
