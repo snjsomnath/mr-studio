@@ -490,7 +490,8 @@ body[data-role='tv'] .controller .join-address .join-code {
 }
 
 /* The set's card shows the legend once (#1127): the main layer's own stays away. */
-.set-main .stage-legend {
+.set-main .stage-legend,
+.set-main .stage-legend.is-compact {
   display: none;
 }
 
@@ -529,6 +530,7 @@ body[data-role='tv'] .controller .join-address .join-code {
 
 .layer-card.in-set > .layer-open-head,
 .layer-card.in-set > .stage-legend,
+.layer-card.in-set > .stage-legend.is-compact,
 .layer-card.in-set > .layer-how-inline,
 .layer-card.in-set > .controls:not(.controls-primary),
 .layer-card.in-set .controls-more {

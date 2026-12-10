@@ -36,6 +36,8 @@ test.describe('layer set', () => {
       );
       throw new Error(`${error.message}\nlegends shown: ${JSON.stringify(shown, null, 1)}`);
     });
+    // The drawing's own legend stays away inside the set, even when it is small (#1126).
+    assert.equal(await tv.evaluate(() => [...document.querySelectorAll('.set-main .stage-legend')].filter((e) => e.checkVisibility()).length), 0);
     await tv.locator('.set-member .mrs-lens-glass p').waitFor({ state: 'hidden' });
     await tv.waitForTimeout(1500);
     await studio.shot(tv, 'tv-set-magnifier');
