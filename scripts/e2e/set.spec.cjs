@@ -25,7 +25,9 @@ test.describe('layer set', () => {
     assert.equal(await toggle.isChecked(), true);
     // The glass takes the drawing's place on the controller, and the card shows its legend once.
     await tv.locator('.set-main .mrs-plan').waitFor({ state: 'hidden' });
-    assert.ok((await tv.locator('.layer-open:not([hidden]) .stage-legend:visible').count()) <= 1, 'one legend');
+    // One legend once the set's card is laid out: the drawing's own is nested in it, not beside it.
+    // (On the slower CI runner the drawing's card can stand on its own for a moment before it is nested.)
+    await tv.waitForFunction(() => [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).length <= 1, null, { timeout: 15000 });
     await tv.locator('.set-member .mrs-lens-glass p').waitFor({ state: 'hidden' });
     await tv.waitForTimeout(1500);
     await studio.shot(tv, 'tv-set-magnifier');
