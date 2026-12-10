@@ -91,7 +91,13 @@ export class Controller {
       // Opening a layer or a group closes the About page.
       const manifest = store.manifest(state.layer);
       if (state.active && !state.by && this.aboutOpen && manifest && !isAtRest(manifest, state)) this.showAbout(false);
-      this.cards.get(id)?.sync(state);
+      const card = this.cards.get(id);
+      card?.sync(state);
+      // A set's main layer belongs inside the set's card. When its state came after the set's
+      // last layout (a slower computer), it stood beside it with a legend of its own (#1126).
+      const set = this.centre && card?.body ? setOf(store, id) : undefined;
+      const slot = set ? this.cards.get(set)?.body?.querySelector(':scope > .set-main') : null;
+      if (slot && card!.body!.parentElement !== slot) this.arrange();
       this.creditMaps();
       // The group showing a layer speaks for it: a slideshow's strip and legend, a reveal's legends (#637).
       const by = state.by && state.by !== id ? store.item(state.by) : undefined;
