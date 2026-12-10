@@ -29,12 +29,11 @@ test.describe('layer set', () => {
     // The glass takes the drawing's place on the controller, and the card shows its legend once.
     await tv.locator('.set-main .mrs-plan').waitFor({ state: 'hidden' });
     // One legend once the set's card is laid out: the drawing's own is nested in it, not beside it.
-    // (On the slower CI runner the drawing's card can stand on its own for a moment before it is nested.)
     await tv.waitForFunction(() => [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).length <= 1, null, { timeout: 15000 }).catch(async (error) => {
       const shown = await tv.evaluate(() =>
         [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).map((e) => {
-          const card = e.closest('.layer-card, .layer-open, [data-layer]');
-          const chain = []; for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) chain.push(`${n.tagName.toLowerCase()}.${[...n.classList].join('.')}${n.dataset.layer ? '#' + n.dataset.layer : ''}`);
+          const chain = [];
+          for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) chain.push(`${n.tagName.toLowerCase()}.${[...n.classList].join('.')}${n.dataset.layer ? '#' + n.dataset.layer : ''}`);
           return `${getComputedStyle(e).display} ${e.className} hidden=${e.hidden} :: ${chain.join(' < ')}`;
         })
       );
