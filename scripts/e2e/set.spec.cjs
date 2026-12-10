@@ -27,7 +27,15 @@ test.describe('layer set', () => {
     await tv.locator('.set-main .mrs-plan').waitFor({ state: 'hidden' });
     // One legend once the set's card is laid out: the drawing's own is nested in it, not beside it.
     // (On the slower CI runner the drawing's card can stand on its own for a moment before it is nested.)
-    await tv.waitForFunction(() => [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).length <= 1, null, { timeout: 15000 });
+    await tv.waitForFunction(() => [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).length <= 1, null, { timeout: 15000 }).catch(async (error) => {
+      const shown = await tv.evaluate(() =>
+        [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).map((e) => {
+          const card = e.closest('.layer-card, .layer-open, [data-layer]');
+          return `${card?.className} ${card?.getAttribute('data-layer') ?? ''} > ${e.parentElement?.className}: ${e.textContent.slice(0, 60)}`;
+        })
+      );
+      throw new Error(`${error.message}\nlegends shown: ${JSON.stringify(shown, null, 1)}`);
+    });
     await tv.locator('.set-member .mrs-lens-glass p').waitFor({ state: 'hidden' });
     await tv.waitForTimeout(1500);
     await studio.shot(tv, 'tv-set-magnifier');
