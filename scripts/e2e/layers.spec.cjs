@@ -146,6 +146,20 @@ test.describe('table and layers', () => {
     remote.close();
   });
 
+  test('a table whose graphics are dropped loads itself again instead of staying blank (#1136)', async ({ studio }) => {
+    const projected = await studio.open('/table?intro=0', { width: 1280, height: 720 });
+    await projected.locator('canvas.maplibregl-canvas').waitFor();
+    await projected.waitForTimeout(1000);
+    // What the graphics card does when it gives up: every WebGL context of the window is lost.
+    const reloaded = projected.waitForEvent('load', { timeout: 15_000 });
+    await projected.evaluate(() => {
+      for (const canvas of document.querySelectorAll('canvas')) (canvas.getContext('webgl2') ?? canvas.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext();
+    });
+    await reloaded;
+    await projected.locator('canvas.maplibregl-canvas').waitFor();
+    assert.equal(await projected.evaluate(() => !document.querySelector('canvas.maplibregl-canvas').getContext('webgl2')?.isContextLost()), true, 'the map draws again');
+  });
+
   test('Present › Calibrate starts calibrating on the table in one click, and stops it again (#935)', async ({ studio }) => {
     const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
     await projected.locator('canvas.table-model').waitFor();

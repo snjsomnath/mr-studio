@@ -57,7 +57,10 @@ export default defineLayer<Params>({
         const response = await fetch(href);
         if (!response.ok) throw new Error(await response.text());
         const image = await createImageBitmap(await response.blob());
-        if (mine !== asked) return;
+        if (mine !== asked) {
+          image.close();
+          return;
+        }
         // Image pixels are linear in lon/lat, and so are table metres: three corners fix the mapping.
         const at = (px: number, py: number) => space.toTable(bbox[0] + (px / width) * (bbox[2] - bbox[0]), bbox[3] - (py / height) * (bbox[3] - bbox[1]));
         const [ox, oy] = at(0, 0);
@@ -69,6 +72,8 @@ export default defineLayer<Params>({
         g.transform((rx - ox) / image.width, (ry - oy) / image.width, (dx - ox) / image.height, (dy - oy) / image.height, ox, oy);
         g.drawImage(image, 0, 0);
         g.restore();
+        // The decoded picture is on the canvas now; let go of it at once, not when the page tidies up (#1136).
+        image.close();
         canvas.commit();
         ctx.publish({ note: '', source: map.source });
       } catch (error) {
