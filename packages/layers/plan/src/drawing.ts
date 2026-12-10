@@ -28,6 +28,10 @@ export interface Params {
   opacity: number;
   /** How dark the map goes behind the drawing, 0 to 1 (#1127). */
   backdrop: number;
+  /** Who made it, small on the table in the front left corner (#1129). */
+  caption: string;
+  /** The controller offers Play for the phases; off leaves Back and Next only (#1129). */
+  play: boolean;
 }
 
 export /** The drawing's dataset: the one named, or the table's first SVG. */

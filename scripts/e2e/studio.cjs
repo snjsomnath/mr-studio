@@ -127,7 +127,7 @@ const SETUPS = {
   set(json, site) {
     fs.copyFileSync(path.join(kit, 'masterplan.svg'), path.join(site, 'data', 'masterplan.svg'));
     json.data.masterplan = { source: 'file', path: 'data/masterplan.svg' };
-    json.layers['plan-main'] = { package: 'plan', settings: { dataset: 'masterplan', backdrop: 1, look: 'line' } };
+    json.layers['plan-main'] = { package: 'plan', settings: { dataset: 'masterplan', backdrop: 1, look: 'line', play: false, caption: 'Drawing by the sample kit' } };
     json.layers.magnifier = { package: 'lens', settings: { dim: 0.8 } };
     json.groups.drawing = { kind: 'set', members: [{ ref: 'plan-main' }, { ref: 'magnifier', place: { on: false } }], card: { name: 'Drawing' } };
     json.top = [{ ref: 'drawing' }, ...(json.top ?? [])];

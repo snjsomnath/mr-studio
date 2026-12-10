@@ -16,6 +16,8 @@ test.describe('layer set', () => {
     assert.equal(await row.locator('.layer-hero').isVisible(), false, 'no glass while it is off');
     // The drawing's picture shows, on black as the table shows it (#1127).
     await tv.locator('.set-main .mrs-plan.is-on-black').waitFor();
+    // Back and Next only: the phases come one at a time, as a guide shows them (#1129).
+    await tv.waitForFunction(() => getComputedStyle(document.querySelector('.set-main .step-button.is-play')).display === 'none');
     // Every phase in, for the picture.
     for (let i = 0; i < 6; i++) await tv.locator('.layer-open:not([hidden]) button[aria-label="Next step"]:visible:enabled').first().click({ timeout: 5000 }).catch(() => {});
     await toggle.click({ force: true });

@@ -21,6 +21,7 @@ Presenting a masterplan or a vision step by step, as the Chalmers campus demo do
 ## Tips
 
 - An artwork or a drawing in light lines reads best on black: set **Darken the map behind it** (More settings) to 1. The map fades to black as the drawing opens, and the controller shows the drawing on black too.
+- **Credit on the table** (More settings) writes who made the drawing small in the table's front left corner, such as an artwork's artists. Turn off **Play button for the phases** (Motion) to leave only Back and Next, so a guide shows the phases one at a time.
 - To let visitors look closer, add a Magnifier under it (a layer set) and untick its **Starts on**: the set's card on the controller gets a Magnifier switch.
 - Anything outside the named layers is always shown, so put the base drawing there.
 - The controller lists the phases in their colours, and their names can be translated in Design, **Welcome and languages…**.
