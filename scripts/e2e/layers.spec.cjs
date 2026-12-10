@@ -136,13 +136,12 @@ test.describe('table and layers', () => {
     const first = (await kept()).saved_at;
     await studio.shot(tv, 'controller-calibration-kept');
 
-    // Closing straight after another nudge keeps that one too.
+    // Closing straight after another nudge keeps that one too: here a controller closes it.
     await panel.getByTitle('Right 10 px').click();
-    await projected.keyboard.press('Escape');
+    await remote.request('calibration.mode', { active: false });
     await projected.locator('.table-surface.is-projector:not(.is-calibrating)').waitFor();
     await until(async () => (await kept()).saved_at !== first, 'closing kept the last nudge', 15_000);
     assert.ok((await kept()).pairs.length >= 6);
-    await remote.request('calibration.mode', { active: false });
     await remote.request('calibration.set', { projector: null });
     remote.close();
   });

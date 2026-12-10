@@ -8,6 +8,9 @@ test.describe('layer set', () => {
   test('a magnifier in a set starts off and is switched on from the set\'s card (#1126)', async ({ studio }) => {
     await devSurface(studio);
     const { tv, press } = await controller(studio);
+    // A slow controller, as CI's runner: there the drawing's legend was made small, and showed twice (#1126).
+    const cdp = await tv.context().newCDPSession(tv);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 });
     await press('Drawing', true);
     const row = tv.locator('.set-member', { hasText: 'Magnifier' });
     await row.waitFor();
@@ -31,7 +34,8 @@ test.describe('layer set', () => {
       const shown = await tv.evaluate(() =>
         [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).map((e) => {
           const card = e.closest('.layer-card, .layer-open, [data-layer]');
-          return `${card?.className} ${card?.getAttribute('data-layer') ?? ''} > ${e.parentElement?.className}: ${e.textContent.slice(0, 60)}`;
+          const chain = []; for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) chain.push(`${n.tagName.toLowerCase()}.${[...n.classList].join('.')}${n.dataset.layer ? '#' + n.dataset.layer : ''}`);
+          return `${getComputedStyle(e).display} ${e.className} hidden=${e.hidden} :: ${chain.join(' < ')}`;
         })
       );
       throw new Error(`${error.message}\nlegends shown: ${JSON.stringify(shown, null, 1)}`);
