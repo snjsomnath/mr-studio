@@ -1431,10 +1431,13 @@ test('design_look says what it did, not a fix it already made (#1115)', async ()
   const client = await connect(bundle, work, ['--project', work]);
   try {
     assert.equal((await call(client, 'start_table', { dir: 't', name: 'T', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' })).isError, false);
-    const file = join(work, 'places.geojson');
-    writeFileSync(file, JSON.stringify({ type: 'FeatureCollection', features: [0, 1, 2].map((i) => ({ type: 'Feature', properties: { name: `P${i}` }, geometry: { type: 'Point', coordinates: [11.97 + i * 0.001, 57.7] } })) }));
-    const added = await call(client, 'add_files', { site: 't', files: [file], target: 'data:places', write: true });
-    assert.equal(added.isError, false, added.text);
+    // The dataset written as add_files would (that needs the command line, which CI does not have).
+    mkdirSync(join(work, 't', 'data'), { recursive: true });
+    writeFileSync(join(work, 't', 'data', 'places.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [0, 1, 2].map((i) => ({ type: 'Feature', properties: { name: `P${i}` }, geometry: { type: 'Point', coordinates: [11.97 + i * 0.001, 57.7] } })) }));
+    const sitePath = join(work, 't', 'site.json');
+    const m = JSON.parse(readFileSync(sitePath, 'utf8'));
+    (m.data ??= {}).places = { source: 'file', path: 'data/places.geojson' };
+    writeFileSync(sitePath, JSON.stringify(m, null, 2));
     const look = await call(client, 'design_look', { site: 't', id: 'places', layer: { draws: ['places'], look: [{ id: 'dots', block: 'points', data: 'places', props: { color: '@accent' } }], card: { name: 'Places' } } });
     assert.equal(look.isError, false, look.text);
     assert.doesNotMatch(look.text, /Place it with/, 'design_look places it itself');
