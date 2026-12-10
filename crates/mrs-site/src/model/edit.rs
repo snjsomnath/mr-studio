@@ -775,7 +775,8 @@ fn analysis_data(data: &mut std::collections::BTreeMap<String, crate::model::Dat
     if !layer.draws.is_empty() {
         return;
     }
-    let settings: serde_json::Map<String, serde_json::Value> = analysis.settings.iter().filter_map(|k| layer.settings.remove(k).map(|v| (k.clone(), v))).collect();
+    let settings: serde_json::Map<String, serde_json::Value> =
+        analysis.settings.iter().filter_map(|k| layer.settings.remove(k).map(|v| (k.clone(), v))).collect();
     let same = data.iter().find(|(_, d)| d.analysis.as_ref().is_some_and(|a| a.kind == analysis.kind && a.settings == settings));
     let id = match same {
         Some((id, _)) => id.clone(),
@@ -793,7 +794,6 @@ fn analysis_data(data: &mut std::collections::BTreeMap<String, crate::model::Dat
     };
     layer.draws.push(id);
 }
-
 
 #[cfg(test)]
 mod tests {
