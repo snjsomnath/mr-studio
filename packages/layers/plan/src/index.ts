@@ -71,6 +71,8 @@ const MARK_IN_S = 0.9;
 const MARK_PULSE_S = 2.6;
 /** Width of the low-resolution copy of each phase used for pointing at it. */
 const MASK_W = 256;
+/** Seconds the map takes to go dark behind the drawing, as the original's fade to black. */
+const BACKDROP_S = 0.8;
 /** Seconds a look change (lines, colour) takes from the controller. */
 const LOOK_S = 0.65;
 
@@ -123,6 +125,13 @@ export default defineLayer<Params>({
   manifest: manifest as LayerManifest,
 
   async table(ctx) {
+    // Behind the drawing (#1127): the map goes dark, as it did for the Lindholmen artwork, so the
+    // lines read on black rather than over streets. It fades in as the drawing opens.
+    const backdrop = ctx.map.addDrawing('backdrop', { opacity: 0, resolution: 64 });
+    backdrop.ctx.fillStyle = '#000';
+    backdrop.ctx.fillRect(0, 0, backdrop.width, backdrop.height);
+    backdrop.commit();
+    let dark = 0;
     const drawing = ctx.map.addDrawing('plan', { opacity: ctx.params.opacity, resolution: 2560 });
     const frame = tableFrame(ctx.site);
     let base: HTMLImageElement | null = null;
@@ -303,6 +312,11 @@ export default defineLayer<Params>({
 
     ctx.onFrame((dt) => {
       clock += dt;
+      const wanted = Math.max(0, Math.min(1, ctx.params.backdrop ?? 0));
+      if (dark !== wanted) {
+        dark = wanted > dark ? Math.min(wanted, dark + dt / BACKDROP_S) : Math.max(wanted, dark - dt / BACKDROP_S);
+        backdrop.setOpacity(dark);
+      }
       if (inFinale() && ctx.params.marks) {
         finaleClock = (finaleClock ?? 0) + dt;
         dirty = true;

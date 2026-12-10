@@ -13,8 +13,6 @@ import { lensHero } from './hero.ts';
 import { drawGlass, drawHole } from './glass.ts';
 
 export interface Params {
-  /** Off hides the glass while its layer stays on (#927). */
-  glass: boolean;
   show: 'zoom' | 'under';
   zoom: number;
   size: number;
@@ -87,7 +85,7 @@ export default defineLayer<Params>({
     }
 
     ctx.pointer.on((sample) => {
-      if (sample.source === 'phone' || sample.source === 'script' || ctx.params.glass === false) return;
+      if (sample.source === 'phone' || sample.source === 'script') return;
       if (sample.phase === 'down') {
         if (ctx.params.follow) {
           // A click pins the glass where it is, and another lets it follow again from where the mouse is.
@@ -103,17 +101,6 @@ export default defineLayer<Params>({
 
     ctx.onFrame((dt) => {
       time += dt;
-      if (ctx.params.glass === false) {
-        // Switched off (#927): no glass, no darkening, nothing revealed, no picture for the controller.
-        ctx.reveal.set({ kind: 'none' });
-        if (coverKey !== 'off') {
-          coverKey = 'off';
-          cover.clear();
-          cover.commit();
-          glass.clear();
-        }
-        return;
-      }
       const xray = ctx.params.show === 'under';
       const r = circleOf(ctx.params, width, height);
       const shape: RevealShape = { kind: 'circle', centre, radius_m: r };
@@ -185,7 +172,7 @@ export default defineLayer<Params>({
     return {
       update(changed) {
         if (changed.includes('pinned')) pinned = ctx.params.pinned;
-        if (changed.includes('show') || (changed.includes('glass') && ctx.params.glass !== false)) shownAt = performance.now();
+        if (changed.includes('show')) shownAt = performance.now();
         // Values coming back from the host for a move made here are older than what is shown.
         if ((changed.includes('x') || changed.includes('y')) && performance.now() - movedAt > ECHO_MS) {
           centre = [ctx.params.x * width, ctx.params.y * height];
@@ -193,7 +180,7 @@ export default defineLayer<Params>({
       },
       tool(input) {
         const geometry = input.geometry as { type?: string; coordinates?: [number, number] };
-        if (input.tool !== 'move' || geometry.type !== 'Point' || !geometry.coordinates || ctx.params.glass === false) return;
+        if (input.tool !== 'move' || geometry.type !== 'Point' || !geometry.coordinates) return;
         moveTo(frame.toTable(geometry.coordinates));
       },
     };

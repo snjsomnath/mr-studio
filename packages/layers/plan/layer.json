@@ -11,7 +11,7 @@
     { "id": "dataset", "tab": "data", "type": "text", "label": "Drawing", "default": "", "none": "The table's first drawing", "media": ["drawing"], "tier": "more" },
     { "id": "reveal", "tab": "motion", "type": "toggle", "label": "Next reveals one phase at a time", "default": true, "tier": "more" },
     {
-      "id": "look", "type": "select", "label": "The drawing", "default": "colour", "phone": true, "tier": "more",
+      "id": "look", "type": "select", "label": "The drawing", "default": "colour", "phone": true, "tier": "primary",
       "options": [
         { "value": "line", "label": "In lines" },
         { "value": "colour", "label": "In colour" }
@@ -66,7 +66,8 @@
       ]
     },
     { "id": "role_s", "tab": "motion", "type": "range", "label": "Seconds a phase takes to come to life", "min": 1, "max": 12, "step": 0.5, "default": 3.5, "unit": "s", "tier": "more", "visibleWhen": { "motion": "roles" } },
-    { "id": "opacity", "type": "range", "label": "Opacity", "min": 0.1, "max": 1, "step": 0.05, "default": 1, "tier": "more" }
+    { "id": "opacity", "type": "range", "label": "Opacity", "min": 0.1, "max": 1, "step": 0.05, "default": 1, "tier": "more" },
+    { "id": "backdrop", "type": "range", "label": "Darken the map behind it", "help": "1 shows the drawing on black, as an artwork; it fades in as the drawing opens.", "min": 0, "max": 1, "step": 0.05, "default": 0, "tier": "more" }
   ],
   "tools": []
 }

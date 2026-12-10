@@ -26,6 +26,8 @@ export interface Params {
   motion: 'roles' | 'none';
   role_s: number;
   opacity: number;
+  /** How dark the map goes behind the drawing, 0 to 1 (#1127). */
+  backdrop: number;
 }
 
 export /** The drawing's dataset: the one named, or the table's first SVG. */

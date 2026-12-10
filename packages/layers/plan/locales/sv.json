@@ -41,5 +41,7 @@
   "90° right": "90° höger",
   "90° left": "90° vänster",
   "Shows a drawing made on its side the right way round. Right is clockwise.": "Visar en ritning som ritats på sidan åt rätt håll. Höger är medurs.",
-  "A proposal's plan drawing, revealed phase by phase over today's place.": "Ett förslags plan, som visas etapp för etapp över dagens plats."
+  "A proposal's plan drawing, revealed phase by phase over today's place.": "Ett förslags plan, som visas etapp för etapp över dagens plats.",
+  "Darken the map behind it": "Mörka kartan bakom",
+  "1 shows the drawing on black, as an artwork; it fades in as the drawing opens.": "1 visar ritningen mot svart, som ett konstverk; det tonas in när ritningen öppnas."
 }
