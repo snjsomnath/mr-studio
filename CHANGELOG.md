@@ -4,6 +4,24 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.89.1 (2026-12-11)
+
+### Fixes
+
+#### A small legend stays hidden where it should (#1126)
+
+A legend made small to fit the controller (Legend: Small, or Auto on a long legend) stayed visible even where it was meant to be hidden. Inside a layer set it appeared a second time, beside the set's own legend. It now hides like any other legend.
+
+#### A calibration keeps itself, even without Save (#1133)
+
+Calibrating the projector no longer depends on pressing **Save**. Once enough points give a fit, MR Studio writes it to the table's `calibration.json` a moment after each move, and again when you stop calibrating. A table that reloads, such as after an Update from git, keeps its calibration. Opening the tool just to look changes nothing. The panel says "It is kept on this computer as you go."
+
+![The calibration panel saying the fit is kept as you go](docs/screenshots/1133-calibration-kept.png)
+
+#### The table comes back by itself when the graphics card drops it (#1136)
+
+If the graphics card drops the table window's drawing, for example part way through a long slideshow of map slides, the table now loads itself again a second later and carries on where it was. It used to stay white. The controller and the host never stopped, so nothing else is lost. If it happens three times in ten minutes, the table stops reloading and the app's log says so. Map slides also let go of each downloaded map as soon as it is drawn, so they hold less graphics memory.
+
 ## 0.89.0 (2026-12-10)
 
 ### New
