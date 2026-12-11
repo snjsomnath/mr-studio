@@ -8,6 +8,9 @@ test.describe('layer set', () => {
   test('a magnifier in a set starts off and is switched on from the set\'s card (#1126)', async ({ studio }) => {
     await devSurface(studio);
     const { tv, press } = await controller(studio);
+    // A slow controller, as CI's runner: there the drawing's legend was made small, and showed twice (#1126).
+    const cdp = await tv.context().newCDPSession(tv);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 });
     await press('Drawing', true);
     const row = tv.locator('.set-member', { hasText: 'Magnifier' });
     await row.waitFor();
@@ -26,8 +29,18 @@ test.describe('layer set', () => {
     // The glass takes the drawing's place on the controller, and the card shows its legend once.
     await tv.locator('.set-main .mrs-plan').waitFor({ state: 'hidden' });
     // One legend once the set's card is laid out: the drawing's own is nested in it, not beside it.
-    // (On the slower CI runner the drawing's card can stand on its own for a moment before it is nested.)
-    await tv.waitForFunction(() => [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).length <= 1, null, { timeout: 15000 });
+    await tv.waitForFunction(() => [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).length <= 1, null, { timeout: 15000 }).catch(async (error) => {
+      const shown = await tv.evaluate(() =>
+        [...document.querySelectorAll('.stage-legend')].filter((e) => e.checkVisibility()).map((e) => {
+          const chain = [];
+          for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) chain.push(`${n.tagName.toLowerCase()}.${[...n.classList].join('.')}${n.dataset.layer ? '#' + n.dataset.layer : ''}`);
+          return `${getComputedStyle(e).display} ${e.className} hidden=${e.hidden} :: ${chain.join(' < ')}`;
+        })
+      );
+      throw new Error(`${error.message}\nlegends shown: ${JSON.stringify(shown, null, 1)}`);
+    });
+    // The drawing's own legend stays away inside the set, even when it is small (#1126).
+    assert.equal(await tv.evaluate(() => [...document.querySelectorAll('.set-main .stage-legend')].filter((e) => e.checkVisibility()).length), 0);
     await tv.locator('.set-member .mrs-lens-glass p').waitFor({ state: 'hidden' });
     await tv.waitForTimeout(1500);
     await studio.shot(tv, 'tv-set-magnifier');
