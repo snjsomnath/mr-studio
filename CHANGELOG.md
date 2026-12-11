@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.90.0 (2026-12-11)
+
+### New
+
+#### A table from a git repository can update itself (#1137)
+
+Choose **Update by itself on this computer** in a git table's ⋯ menu on Home, and that computer takes the repository's newest version when MR Studio starts and each time you press **Present**. Nobody needs to press Update on the studio computer any more. It only ever moves forward to the repository's version: a table that was changed on this computer is never updated over, and the card still asks what to keep. When the repository can't be reached, the show starts with what is here and the operator's notes say why. The choice is kept per computer, with the calibration, and is never published. An **Updates by itself** pill on the card shows it is on; press it to turn it off.
+
+![A git table's Home card with the Updates by itself pill](docs/screenshots/1137-updates-by-itself.png)
+
 ## 0.89.1 (2026-12-11)
 
 ### Fixes
