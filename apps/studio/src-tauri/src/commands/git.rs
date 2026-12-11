@@ -61,6 +61,41 @@ pub(crate) async fn table_git_update(app: AppHandle, shell: State<'_, Shell>, pa
     Ok(taken)
 }
 
+/// Update by itself (#1137): on this computer, the table takes the repository's newest version
+/// when MR Studio starts and when a show starts. Kept with the table's own per-computer files.
+#[tauri::command]
+pub(crate) async fn table_git_set_by_itself(path: PathBuf, on: bool) -> Result<(), String> {
+    let path = sites::canonical(path);
+    tokio::task::spawn_blocking(move || git_tables::set_by_itself(&path, on)).await.map_err(text)?
+}
+
+/// Before a show starts (#1137): the open table takes the repository's newest version when
+/// Update by itself is on, and runs again on it. A change made here, or a repository out of
+/// reach, leaves the table as it is and the show starts anyway; the operator's notes say why.
+pub(crate) async fn update_before_show(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let Some(running) = shell.running.lock().clone() else { return };
+    let table = running.site.clone();
+    let done = match tokio::task::spawn_blocking(move || git_tables::update_by_itself(&table)).await {
+        Ok(done) => done,
+        Err(e) => return tracing::warn!("update by itself: {e}"),
+    };
+    match done {
+        git_tables::ByItself::Off | git_tables::ByItself::Current => {}
+        git_tables::ByItself::Took(n) => {
+            tracing::info!("update by itself: took {n} new version(s) of {}", running.site.display());
+            match table::launch(app, running.site.clone(), running.lan).await {
+                Ok(()) => shell.operator.note(format!("'{}' updated itself from its repository before the show.", running.name)),
+                Err(e) => tracing::warn!("update by itself: run again: {e:#}"),
+            }
+        }
+        git_tables::ByItself::Kept(why) => {
+            tracing::info!("update by itself: kept {}: {why}", running.site.display());
+            shell.operator.note(format!("'{}' did not update itself: {why}", running.name));
+        }
+    }
+}
+
 /// Publish to the repository (#776): what changed here goes to the repository with the
 /// author's note. Answers how many files went. Refused as `newer:N` when the repository has
 /// something newer and as `nothing` when nothing changed; Home acts on those two.
