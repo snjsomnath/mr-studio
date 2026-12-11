@@ -80,6 +80,7 @@ fn main() {
         "table_from_git",
         "table_git_state",
         "table_git_update",
+        "table_git_set_by_itself",
         "table_git_publish",
         "table_git_take_theirs",
         "table_git_set_aside",

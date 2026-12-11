@@ -38,6 +38,8 @@ pub struct GitState {
     pub host: Option<String>,
     /// Whether this computer keeps a token for that server.
     pub signed_in: bool,
+    /// Update by itself (#1137): this computer takes the newest version on start and on Present.
+    pub by_itself: bool,
 }
 
 /// A sign-in for one git server (#780): the token pasted in Home, and the user name git sends
@@ -382,7 +384,60 @@ pub fn state(table: &Path) -> GitState {
     let ahead = count("@{u}..HEAD").unwrap_or(0);
     let host = host_of(&remote);
     let signed_in = host.as_deref().is_some_and(mrs_host::git_signin::has);
-    GitState { remote: shown(&remote), behind, changed_here, ahead, problem: fetched.err(), host, signed_in }
+    GitState { remote: shown(&remote), behind, changed_here, ahead, problem: fetched.err(), host, signed_in, by_itself: by_itself(table) }
+}
+
+/// Where Update by itself is kept (#1137): per computer, never published.
+pub const BY_ITSELF: &str = ".mrstudio/update-by-itself.json";
+
+/// Whether this computer updates the table by itself, on start and on Present (#1137).
+pub fn by_itself(table: &Path) -> bool {
+    std::fs::read_to_string(table.join(BY_ITSELF))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|v| v.get("on")?.as_bool())
+        .unwrap_or(false)
+}
+
+/// Turns Update by itself on or off for this computer (#1137).
+pub fn set_by_itself(table: &Path, on: bool) -> Result<(), String> {
+    let file = table.join(BY_ITSELF);
+    if !on {
+        return match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("could not turn it off: {e}")),
+            _ => Ok(()),
+        };
+    }
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| format!("could not keep the choice: {e}"))?;
+    }
+    std::fs::write(&file, "{ \"on\": true }\n").map_err(|e| format!("could not keep the choice: {e}"))
+}
+
+/// What Update by itself did (#1137), in words for the operator's notes and Home.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ByItself {
+    /// The switch is off, or the table does not follow a repository.
+    Off,
+    /// Already the newest version.
+    Current,
+    /// Took this many new versions.
+    Took(u32),
+    /// Did not update, and why: changed here, or the repository could not be reached.
+    Kept(String),
+}
+
+/// Update by itself (#1137): takes the newest version when the switch is on. Never over a
+/// change made here, and a repository out of reach only leaves the table as it is.
+pub fn update_by_itself(table: &Path) -> ByItself {
+    if !follows(table) || !by_itself(table) {
+        return ByItself::Off;
+    }
+    match update(table) {
+        Ok(0) => ByItself::Current,
+        Ok(n) => ByItself::Took(n),
+        Err(why) => ByItself::Kept(why),
+    }
 }
 
 /// What belongs to this computer and is never published: calibration, history, caches.
@@ -767,6 +822,20 @@ mod tests {
         std::fs::write(here.join("site.json"), std::fs::read_to_string(here.join("site.json")).unwrap() + " ").unwrap();
         let refused = update(&here).unwrap_err();
         assert!(refused.contains("site.json"), "{refused}");
+
+        // Update by itself (#1137): off until turned on, kept with this computer's files, and
+        // never over a change made here.
+        assert_eq!(update_by_itself(&here), ByItself::Off);
+        set_by_itself(&here, true).unwrap();
+        assert!(state(&here).by_itself);
+        assert!(!state(&here).changed_here.iter().any(|f| f.contains("update-by-itself")));
+        assert!(matches!(update_by_itself(&here), ByItself::Kept(why) if why.contains("site.json")));
+        run(&here, &["checkout", "-q", "--", "site.json"]);
+        assert_eq!(update_by_itself(&here), ByItself::Took(1));
+        assert_eq!(update_by_itself(&here), ByItself::Current);
+        set_by_itself(&here, false).unwrap();
+        set_by_itself(&here, false).unwrap();
+        assert!(!by_itself(&here));
 
         assert!(clone(dir.join("nothing.git").to_str().unwrap(), &dir.join("sites"), None, &|_| {}).is_err());
         assert!(plain("fatal: fetch-pack: invalid index-pack output", false).contains("Try again"));

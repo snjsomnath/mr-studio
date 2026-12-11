@@ -157,6 +157,10 @@ pub(crate) async fn present(app: AppHandle, shell: State<'_, Shell>, windows: Op
         }
         None => usual_displays(&app).map_err(text)?,
     };
+    // Update by itself (#1137): the newest version from the repository before the show, never during it.
+    if !is_presenting(&app) {
+        super::git::update_before_show(&app).await;
+    }
     // A show starts at rest (#419): the layer the editor had open to work on closes, as the
     // controller's Reset does, and the table plays its opening.
     if let Some(host) = shell.host.lock().await.as_ref() {
