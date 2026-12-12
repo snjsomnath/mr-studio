@@ -1,5 +1,7 @@
+---
 bump: minor
 issues: 1010, 1011, 1012, 1013, 1014, 1015
+---
 
 ### Phones and tablets: full-screen layer pages, Show on the table, Leave, and a two-pane iPad
 
