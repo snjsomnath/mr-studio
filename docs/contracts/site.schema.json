@@ -902,6 +902,17 @@
             "string",
             "null"
           ]
+        },
+        "expects": {
+          "description": "What the data is expected to hold (#985): the columns a handover promises, their kind,\nunit, range and allowed values, ids that must match another dataset, and for a GeoTIFF or a\nfolder of frames the range of its values. `mrstudio validate` and `check_table` warn about\nevery miss; the table still opens.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Expects"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1375,6 +1386,117 @@
       "additionalProperties": false,
       "required": [
         "kind"
+      ]
+    },
+    "Expects": {
+      "description": "A dataset's data contract (#985): what a handover says it holds.",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "description": "For GeoJSON and CSV: the columns, by name.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnExpects"
+          }
+        },
+        "unit": {
+          "description": "For a GeoTIFF or a folder of frames: the unit of its values, as people write it (`dBm`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "min": {
+          "description": "For a GeoTIFF or a folder of frames: the lowest and highest plausible value.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ColumnExpects": {
+      "description": "One column of a data contract. Every column is required unless `optional`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "What its values are. Numbers written as text are warned about under `number`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Its unit, as people write it (`dBm`, `m`); said in the warnings.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "min": {
+          "description": "The lowest and highest plausible value.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "values": {
+          "description": "The only values it may hold.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "matches": {
+          "description": "Every value is an id in another dataset's column, as `<dataset>.<column>`: `antennas.id`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "optional": {
+          "description": "It may be missing from the file.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ColumnKind": {
+      "description": "What a column's values are.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "number",
+            "text"
+          ]
+        },
+        {
+          "description": "A date or time: ISO 8601 (`2026-12-04`, `2026-12-04T10:30`), or a time of day (`10:30`).",
+          "type": "string",
+          "const": "time"
+        }
       ]
     },
     "Basemap": {

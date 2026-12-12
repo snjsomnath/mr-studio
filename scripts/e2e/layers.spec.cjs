@@ -104,6 +104,34 @@ test.describe('table and layers', () => {
     remote.close();
   });
 
+  test('a fit that cannot be a projector is shown but not kept, and Save is off (#1135)', async ({ studio }) => {
+    const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
+    await projected.locator('canvas.table-model').waitFor();
+    const remote = await studio.join('dev');
+    const { tv } = await controller(studio);
+    await remote.request('calibration.mode', { active: true });
+    const panel = tv.locator('.open-layers .calibration-remote');
+    await panel.getByText(/^Point 1 of \d+$/).waitFor();
+    // Each point placed where the flat, straight-down view puts it: the fit is a camera infinitely
+    // far away, as when the twin's heights do not match the model (Lindholmen, 2026-12-10).
+    for (let i = 0; i < 8; i++) {
+      await remote.request('calibration.command', { action: 'nudge', dx: 0, dy: 0 });
+      await remote.request('calibration.command', { action: 'next' });
+      await projected.waitForTimeout(150);
+    }
+    await panel.locator('.cp-status.is-problem').getByText(/cannot be right, so it is not kept or saved/).waitFor();
+    const status = await panel.locator('.cp-status').textContent();
+    assert.match(status, /different heights/, status);
+    assert.equal(await panel.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'Save should be off');
+    await studio.shot(tv, 'controller-calibration-refused');
+    await projected.waitForTimeout(2500);
+    assert.equal((await remote.request('calibration.get')).projector, null, 'a refused fit should not keep itself');
+    await remote.request('calibration.mode', { active: false });
+    await projected.locator('.calibration').waitFor({ state: 'detached', timeout: 90_000 });
+    assert.equal((await remote.request('calibration.get')).projector, null, 'closing should not keep it either');
+    remote.close();
+  });
+
   test('a changed calibration keeps itself without Save, and closing keeps it too (#1133)', async ({ studio }) => {
     const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
     // What the table page said and how often it loaded, for the report when Stop leaves the tool open (#1153).

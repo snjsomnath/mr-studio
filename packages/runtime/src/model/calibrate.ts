@@ -1,4 +1,4 @@
-import { MIN_CALIBRATION_PAIRS, describeProjector, solveProjector } from '@mrstudio/sdk';
+import { MIN_CALIBRATION_PAIRS, PROJECTOR_ADVICE, checkProjector, describeProjector, solveProjector } from '@mrstudio/sdk';
 import type { CalibrationPair, Connection, ModelHandle, ProjectorCalibration, SiteInfo } from '@mrstudio/sdk';
 
 import { CalibrationPanel } from './calibration-panel.ts';
@@ -54,6 +54,10 @@ export class CalibrationTool {
   private size: [number, number] = [1, 1];
   private solution: ProjectorCalibration | null = null;
   private problem = '';
+  /** Why the solved camera cannot be a real projector (#1135); empty when it can. Such a fit is shown, never kept. */
+  private refusal = '';
+  /** A word of caution about a fit that is kept, such as a high error. */
+  private caution = '';
   /** A point was placed, moved or skipped since the tool opened: closing keeps the result (#1133). */
   private changed = false;
   private keepTimer: number | null = null;
@@ -138,7 +142,7 @@ export class CalibrationTool {
     // such as an Update from git, when only Save wrote it.
     if (this.keepTimer !== null) window.clearTimeout(this.keepTimer);
     this.keepTimer = null;
-    if (this.changed && this.solution) void this.keep(this.solution).catch(() => {});
+    if (this.changed && this.solution && !this.refusal) void this.keep(this.solution).catch(() => {});
     this.changed = false;
     for (const cleanup of this.cleanups.splice(0).reverse()) cleanup();
     if (this.stateTimer !== null) window.clearTimeout(this.stateTimer);
@@ -408,10 +412,19 @@ export class CalibrationTool {
     const image = { width: this.size[0], height: this.size[1] };
     this.solution = null;
     this.problem = '';
+    this.refusal = '';
+    this.caution = '';
     if (pairs.length >= MIN_CALIBRATION_PAIRS) {
       try {
         const { matrix, error_px } = solveProjector(pairs, image);
         this.solution = { version: 1, matrix, image, pairs, error_px: Math.round(error_px * 100) / 100, camera: describeProjector(matrix, image) };
+        // A fit can match the points and still be no projector at all (#1135): it is shown, so the
+        // outlines tell the story, but not kept and not saved.
+        const problems = checkProjector(this.solution, this.model.modelBox);
+        const refused = problems.filter((p) => p.level === 'refuse');
+        // The first reason is enough to say; the others are the same fault seen another way.
+        if (refused.length > 0) this.refusal = `${refused[0]!.message} ${PROJECTOR_ADVICE}`;
+        this.caution = problems.filter((p) => p.level === 'warn').map((p) => p.message).join(' ');
       } catch (error) {
         this.problem = (error as Error).message;
       }
@@ -419,17 +432,17 @@ export class CalibrationTool {
     this.refresh();
     // A changed, solved calibration keeps itself a moment after the last move (#1133), so a
     // table that reloads with the tool still open (an Update from git) does not lose it.
-    if (this.changed && this.solution) {
+    if (this.changed && this.solution && !this.refusal) {
       if (this.keepTimer !== null) window.clearTimeout(this.keepTimer);
       this.keepTimer = window.setTimeout(() => {
         this.keepTimer = null;
-        if (this.root && this.solution) void this.keep(this.solution).catch(() => {});
+        if (this.root && this.solution && !this.refusal) void this.keep(this.solution).catch(() => {});
       }, KEEP_AFTER_MS);
     }
   }
 
   private async save(): Promise<void> {
-    if (!this.solution) return;
+    if (!this.solution || this.refusal) return;
     try {
       await this.keep(this.solution);
       this.changed = false;
@@ -499,12 +512,13 @@ export class CalibrationTool {
     const placed = this.targets.filter((t) => t.image).length;
     let status: string;
     if (this.problem) status = this.problem;
+    else if (this.refusal) status = `${placed} points placed. This fit cannot be right, so it is not kept or saved. ${this.refusal}`;
     else if (this.solution) {
       const camera = this.solution.camera;
       status =
         `${placed} points placed. The fit is off by ${this.solution.error_px} px on average. ` +
         `The projector is ${this.projectorHeight(camera.position[2])}, with a ${camera.fov_deg.horizontal}° wide image${camera.mirrored ? ', mirrored' : ''}. ` +
-        'It is kept on this computer as you go.';
+        `${this.caution ? `${this.caution} ` : ''}It is kept on this computer as you go.`;
     } else status = `${placed} of at least ${MIN_CALIBRATION_PAIRS} points placed.`;
     const done = this.targets.map((t) => t.image !== null);
     const planKey = `${this.current}|${done.map(Number).join('')}|${this.targets.length}`;
@@ -514,11 +528,12 @@ export class CalibrationTool {
       count: this.targets.length,
       label: target.label,
       status,
-      problem: this.problem !== '',
+      problem: this.problem !== '' || this.refusal !== '',
       placed,
       needed: MIN_CALIBRATION_PAIRS,
       done,
       solved: this.solution !== null,
+      refused: this.refusal !== '',
       showModel: this.showModel,
       preview: !this.onProjector,
       planKey,

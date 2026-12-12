@@ -288,7 +288,7 @@ pub fn data_update(m: &mut SiteManifest, id: &str, patch: &Value) -> Done {
     let Some(object) = patch.as_object() else {
         return Err("patch is part of a dataset, such as { \"credit\": \"Lantmäteriet\" }".into());
     };
-    if let Some(key) = object.keys().find(|k| !["name", "credit", "licence", "analysis"].contains(&k.as_str())) {
+    if let Some(key) = object.keys().find(|k| !["name", "credit", "licence", "analysis", "expects"].contains(&k.as_str())) {
         return Err(format!("'{key}' of a dataset is not changed here; bring the data in again to change where it comes from"));
     }
     if object.get("analysis").is_some_and(|a| a.as_object().is_none_or(|a| a.keys().any(|k| k != "settings"))) {

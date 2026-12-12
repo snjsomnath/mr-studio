@@ -449,6 +449,22 @@ body[data-role='tv'] .controller .join-address .join-code {
   height: 1.9rem;
 }
 
+/* A saved calibration the table cannot use (#1135): the table shows the flat map until it is calibrated again. */
+.calibration-cue {
+  align-self: flex-start;
+  max-width: 44rem;
+  padding: 0.55rem 1rem;
+  border-radius: 0.8rem;
+  background: rgba(214, 120, 40, 0.18);
+  border: 1px solid rgba(214, 120, 40, 0.55);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.calibration-cue[hidden] {
+  display: none;
+}
+
 /* The open layer, in the centre of the controller screen. */
 .open-layers {
   flex: none;

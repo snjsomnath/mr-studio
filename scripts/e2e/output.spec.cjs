@@ -192,3 +192,76 @@ test('everything the projected table shows goes through the calibration (#1042)'
   assert.equal(cyan.length, 0, 'the elements added by hand should not reach the projector');
   remote.close();
 });
+
+/** A camera's 3 x 4 matrix from its lens and pose: rows of R are right, down and forward in model axes. */
+function compose({ fx, fy, cx, cy, rotation: [r1, r2, r3], position }) {
+  const t = [r1, r2, r3].map((r) => -(r[0] * position[0] + r[1] * position[1] + r[2] * position[2]));
+  return [
+    ...[0, 1, 2].map((i) => fx * r1[i] + cx * r3[i]), fx * t[0] + cx * t[2],
+    ...[0, 1, 2].map((i) => fy * r2[i] + cy * r3[i]), fy * t[1] + cy * t[2],
+    ...r3, t[2],
+  ];
+}
+
+test('a far, shifted calibration still shows the table, and one that cannot is not used (#1135)', async ({ studio }) => {
+  const table = await studio.open('/table?intro=0', { width: WIDTH, height: HEIGHT });
+  await table.locator('canvas.table-model').waitFor();
+  await table.waitForFunction(() => window.__outputMarkers && window.__outputSite);
+  const twin = await table.evaluate(async () => {
+    const view = new DataView(await (await fetch('/api/model')).arrayBuffer());
+    return { minZ: view.getFloat32(16, true), maxZ: view.getFloat32(20, true) };
+  });
+  const { markers, site } = await table.evaluate(() => ({ markers: window.__outputMarkers, site: window.__outputSite }));
+  const local = site.corners.map((corner) => toLocal(site.origin, corner));
+  const xs = local.map((p) => p[0]);
+  const ys = local.map((p) => p[1]);
+  const centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, (twin.minZ + twin.maxZ) / 2];
+  const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+
+  // The Lindholmen fit (#1135): a camera 30 model sizes away with a tiny picture, its lens shifted
+  // 13 pictures, tilted so the table is still in the middle of its picture. Its straight-line
+  // distance to the model is far more than the model's depth along the lens axis, and the old near
+  // clipping plane, set from that distance, cut the whole twin away: only the border and glow showed.
+  const distance = 30 * size;
+  const fx = (0.7 * WIDTH * distance) / size;
+  const cy = HEIGHT / 2 - 13.3 * HEIGHT;
+  const tilt = 0.3;
+  const rotation = [[1, 0, 0], [0, -Math.cos(tilt), Math.sin(tilt)], [0, -Math.sin(tilt), -Math.cos(tilt)]];
+  const ray = [0, (HEIGHT / 2 - cy) / fx, 1];
+  const length = Math.hypot(...ray);
+  const world = [0, 1, 2].map((i) => (rotation[0][i] * ray[0] + rotation[1][i] * ray[1] + rotation[2][i] * ray[2]) / length);
+  const far = compose({ fx, fy: fx, cx: WIDTH / 2, cy, rotation, position: centre.map((c, i) => c - distance * world[i]) });
+  // The corners it was made from, so the controller can tell the model's box too.
+  const pairs = (matrix) =>
+    local.flatMap(([x, y]) =>
+      [twin.minZ, twin.maxZ].map((z) => {
+        const w = matrix[8] * x + matrix[9] * y + matrix[10] * z + matrix[11];
+        return { model: [x, y, z], image: [(matrix[0] * x + matrix[1] * y + matrix[2] * z + matrix[3]) / w, (matrix[4] * x + matrix[5] * y + matrix[6] * z + matrix[7]) / w] };
+      }),
+    );
+  const remote = await studio.join('dev');
+  const calibrate = (matrix) => remote.request('calibration.set', { projector: { version: 1, matrix, image: { width: WIDTH, height: HEIGHT }, pairs: pairs(matrix), error_px: 0, camera: {} } });
+  await calibrate(far);
+  await table.locator('.table-surface.is-projector').waitFor();
+  await table.waitForTimeout(2000);
+  const found = await pixelsOf(table, markers.map((marker) => marker.colour));
+  await studio.shot(table, 'calibration-far-camera');
+  for (const [k, marker] of markers.entries()) assert.ok(found[k].length > 40, `the ${marker.path} marker should show through the far camera (found ${found[k].length} pixels)`);
+
+  const tv = await studio.open('/tv', { width: 1280, height: 800 });
+  await tv.locator('.controller').first().waitFor();
+  await tv.waitForTimeout(500);
+  assert.equal(await tv.locator('.calibration-cue').isVisible(), false, 'a calibration the table can use needs no word on the controller');
+
+  // A camera over the table looking up, away from it: nothing of the model can show through it, so
+  // the table does not use it and shows the flat map, and the controller says why.
+  const away = compose({ fx: 1500, fy: 1500, cx: WIDTH / 2, cy: HEIGHT / 2, rotation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], position: [centre[0], centre[1], centre[2] + 2 * size] });
+  await calibrate(away);
+  await table.locator('.table-surface.is-projector').waitFor({ state: 'detached' });
+  await tv.locator('.calibration-cue').waitFor();
+  assert.match(await tv.locator('.calibration-cue').innerText(), /behind the projector.*flat map.*Calibrate/s);
+  const [flat] = await pixelsOf(table, [markers[0].colour]);
+  assert.ok(flat.length > 40, 'the table should show the flat map instead of going blank');
+  await studio.shot(tv, 'calibration-cue-controller');
+  remote.close();
+});

@@ -18,6 +18,7 @@ import type { Store } from './store.ts';
 import { avatarOf, nameOf } from './avatars.ts';
 import { canJoin, chosenLayers, joinLayer } from './two-layers.ts';
 import { remoteCalibrationPanel } from './model/calibration-panel.ts';
+import { calibrationCue } from './model/calibration-cue.ts';
 import type { CalibrationPanel } from './model/calibration-panel.ts';
 import { el, visibleControls, widget } from './control-widgets.ts';
 import type { Widget } from './control-widgets.ts';
@@ -47,6 +48,8 @@ export class Controller {
   private newest: string | undefined;
   /** The projector calibration's panel (#594): in the centre while the table's tool is open. */
   private calibration: CalibrationPanel | undefined;
+  /** Says when the saved calibration cannot be used and the table shows the flat map (#1135). */
+  private calibrationCue: HTMLElement | undefined;
   /** The chip for the other open layer: press it to swap, × to close it. */
   private pair: { element: HTMLElement; swap: HTMLButtonElement; name: HTMLElement; mark: HTMLElement; close: HTMLButtonElement } | undefined;
   private readonly root: HTMLElement;
@@ -77,6 +80,8 @@ export class Controller {
     // The calibration's words and buttons are here, not over the map on the table (#594).
     if (centre && site.tv?.map_controls !== false) {
       this.calibration = remoteCalibrationPanel(connection, { onChange: (open) => centre.classList.toggle('is-calibrating', open) });
+      // A saved calibration the table cannot use says so here (#1135).
+      this.calibrationCue = calibrationCue(connection);
     }
     this.arrange();
     this.creditMaps();
@@ -349,6 +354,7 @@ export class Controller {
       const bodies = [...ids.filter((id) => !kept(id)), ...ids.filter(kept)].filter((id) => !nested.has(id)).flatMap((id) => this.cards.get(id)?.body ?? []);
       this.centre.replaceChildren(
         ...(this.cue ? [this.cue] : []),
+        ...(this.calibrationCue ? [this.calibrationCue] : []),
         ...(this.calibration ? [this.calibration.element] : []),
         this.welcome,
         ...(this.about ? [this.about] : []),

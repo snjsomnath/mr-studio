@@ -20,6 +20,8 @@ export const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', sv: 'Sv
 const SV: Record<string, string> = {
   // Controller
   'Choose a layer to bring it to the table.': 'Välj ett lager för att visa det på bordet.',
+  'The saved projector calibration cannot be used ({why}), so the table shows the flat map. Press Calibrate and place points at different heights, such as roof corners.':
+    'Den sparade projektorkalibreringen kan inte användas ({why}), så bordet visar den platta kartan. Tryck på Kalibrera och placera punkter på olika höjder, till exempel takhörn.',
   'Previous step': 'Föregående steg',
   'Next step': 'Nästa steg',
   'Play the steps': 'Spela upp stegen',

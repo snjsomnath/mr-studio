@@ -59,6 +59,65 @@ pub struct Data {
     pub credit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub licence: Option<String>,
+    /// What the data is expected to hold (#985): the columns a handover promises, their kind,
+    /// unit, range and allowed values, ids that must match another dataset, and for a GeoTIFF or a
+    /// folder of frames the range of its values. `mrstudio validate` and `check_table` warn about
+    /// every miss; the table still opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expects: Option<Expects>,
+}
+
+/// A dataset's data contract (#985): what a handover says it holds.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Expects {
+    /// For GeoJSON and CSV: the columns, by name.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub columns: std::collections::BTreeMap<String, ColumnExpects>,
+    /// For a GeoTIFF or a folder of frames: the unit of its values, as people write it (`dBm`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// For a GeoTIFF or a folder of frames: the lowest and highest plausible value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+}
+
+/// One column of a data contract. Every column is required unless `optional`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ColumnExpects {
+    /// What its values are. Numbers written as text are warned about under `number`.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ColumnKind>,
+    /// Its unit, as people write it (`dBm`, `m`); said in the warnings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// The lowest and highest plausible value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    /// The only values it may hold.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<String>,
+    /// Every value is an id in another dataset's column, as `<dataset>.<column>`: `antennas.id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matches: Option<String>,
+    /// It may be missing from the file.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
+}
+
+/// What a column's values are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ColumnKind {
+    Number,
+    Text,
+    /// A date or time: ISO 8601 (`2026-12-04`, `2026-12-04T10:30`), or a time of day (`10:30`).
+    Time,
 }
 
 /// Where a dataset comes from.
@@ -167,6 +226,7 @@ impl Data {
             analysis: None,
             credit: None,
             licence: None,
+            expects: None,
         }
     }
 

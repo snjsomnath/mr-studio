@@ -1,4 +1,4 @@
-import { SURFACE_KINDS, decomposeProjector, parseTwin, projectorMatrices } from '@mrstudio/sdk';
+import { SURFACE_KINDS, decomposeProjector, parseTwin, projectorDepthRange, projectorHidesModel, projectorMatrices } from '@mrstudio/sdk';
 import type {
   Colormap,
   DisplayQuality,
@@ -7,6 +7,7 @@ import type {
   LightHandle,
   ModelFieldStyle,
   ModelHandle,
+  ModelBox,
   ModelHit,
   ModelLight,
   ModelPoint,
@@ -27,6 +28,7 @@ import { cssMatrix, homography } from './homography.ts';
 import { ModelFieldOverlay, premultipliedOver } from './field.ts';
 import { SunMask, type Footprint } from './sun-shadows.ts';
 import { pixelRatio, shadowDetail } from '../quality.ts';
+import { reportError } from '../diagnostics.ts';
 
 const DRAPE_VERTEX = /* glsl */ `
 attribute float kind;
@@ -143,6 +145,8 @@ export class ModelView {
   private readonly focusMaterial: THREE.ShaderMaterial;
   private readonly centre: THREE.Vector3;
   private readonly radius: number;
+  /** The twin's box in the local frame: what a calibration has to keep in view. */
+  private readonly box: ModelBox;
   private readonly fields = new Set<ModelFieldOverlay>();
   private readonly lights = new Set<LightEntry>();
   private materials: MaterialEntry[] = [];
@@ -202,6 +206,8 @@ export class ModelView {
     g.computeBoundingSphere();
     this.centre = g.boundingSphere!.center.clone();
     this.radius = Math.max(1, g.boundingSphere!.radius);
+    g.computeBoundingBox();
+    this.box = { min: g.boundingBox!.min.toArray() as [number, number, number], max: g.boundingBox!.max.toArray() as [number, number, number] };
 
     // The base pass: the twin's own surfaces, shaded by whatever lights layers add.
     this.baseMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: 0.004 });
@@ -285,8 +291,25 @@ export class ModelView {
   setCalibration(calibration: ProjectorCalibration | null, follow = this.followSaved): void {
     this.saved = calibration;
     this.followSaved = follow;
+    // A saved calibration that cannot show the twin is not used (#1135): the table shows the flat
+    // map, as without one, rather than go blank. The controller says so (calibration-cue.ts).
+    const hidden = calibration ? projectorHidesModel(calibration.matrix, calibration.image, this.box) : null;
+    this.unusable = hidden;
+    if (hidden && follow) reportError(new Error(`the saved projector calibration is not used: ${hidden}; the table shows the flat map until it is calibrated again`));
     this.cameraChanged();
   }
+
+  /** The twin's box in the local frame, which a calibration has to show. */
+  get modelBox(): ModelBox {
+    return this.box;
+  }
+
+  /** Why the saved calibration is not used, or null when it is (or there is none). */
+  get unusableCalibration(): string | null {
+    return this.unusable;
+  }
+
+  private unusable: string | null = null;
 
   /** Replaces the view's camera while a tool works on it. `undefined` goes back to the saved calibration. */
   setCalibrationOverride(calibration: ProjectorCalibration | null | undefined): void {
@@ -407,7 +430,7 @@ export class ModelView {
 
   private activeCalibration(): ProjectorCalibration | null {
     if (this.override !== undefined) return this.override;
-    return this.followSaved ? this.saved : null;
+    return this.followSaved && !this.unusable ? this.saved : null;
   }
 
   private cameraChanged(): void {
@@ -434,9 +457,10 @@ export class ModelView {
     const camera = this.camera;
     if (calibration) {
       const lens = decomposeProjector(calibration.matrix, calibration.image);
-      const distance = Math.hypot(lens.position[0] - this.centre.x, lens.position[1] - this.centre.y, lens.position[2] - this.centre.z);
-      const near = Math.max(distance - this.radius, distance * 0.01, 0.05);
-      const { view, projection } = projectorMatrices(lens, calibration.image, near, distance + this.radius);
+      // Clipped by depth along the optical axis, not by straight-line distance: through a far,
+      // shifted lens the two differ by more than the model's size and the whole twin was cut away (#1135).
+      const range = projectorDepthRange(lens, this.box) ?? { near: 0.05, far: 1 };
+      const { view, projection } = projectorMatrices(lens, calibration.image, range.near, range.far);
       camera.matrix.fromArray(view).invert();
       camera.projectionMatrix.fromArray(projection);
       this.mirrored = lens.mirrored;
