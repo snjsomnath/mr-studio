@@ -26,7 +26,7 @@ const TILE = Buffer.from(
   'base64',
 );
 
-/** Adds a layer to a site format 4 table's library, first on the controller's list, as `mrstudio convert` writes a layer added last. */
+/** Adds a layer to a site format 4 table's library, first on the controller's list, as the editor writes a layer added last. */
 function addTop(json, id, layer) {
   json.layers[id] = layer;
   json.top = [{ ref: id }, ...(json.top ?? [])];
@@ -38,7 +38,7 @@ const SETUPS = {
   controller(json) {
     // The slideshow shows two layers, one after the other (#43): a morning sun study of its own, then
     // the Wind, which is also on the controller (one layer, reused). The morning is Sunlight worked
-    // out for nine o'clock: data of its own, as `mrstudio convert` writes a second sun time.
+    // out for nine o'clock: data of its own, as the editor writes a second sun time.
     json.data['sunlight-2'] = { source: 'analysis', analysis: { kind: 'sunlight', settings: { ...json.data.sunlight.analysis.settings, hour: 9 } } };
     json.layers['morning-sun'] = {
       package: 'sunlight',

@@ -796,7 +796,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       return fail((error as Error).message);
     }
     if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) {
-      return fail(`This site is in the older site format ${manifest.format}.`, undefined, { code: 'old_site_format', next: [`Run \`mrstudio convert <table folder>\` once to bring it to format ${SITE_FORMAT}, then try again.`] });
+      return fail(`This site is in the older site format ${manifest.format}.`, undefined, { code: 'old_site_format', next: [`Convert it once with MR Studio 0.88, the last version that converts (\`mrstudio convert <table folder>\`), then try again.`] });
     }
     manifest.layers = layersOf(manifest);
     const result = edit(manifest);

@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::{convert, Site};
+use crate::{format, Site};
 
 /// The file extension, without the dot.
 pub const EXTENSION: &str = "mrstable";
@@ -367,7 +367,7 @@ pub fn import(file: &Path, into: &Path) -> Result<Imported, PackageError> {
 fn format_4_only(dir: &Path) -> Result<(), PackageError> {
     let text = std::fs::read_to_string(dir.join("site.json"))?;
     let document: serde_json::Value = serde_json::from_str(&text).map_err(|e| refused(e.to_string()))?;
-    convert::check_format(&document)
+    format::check_format(&document)
         .map_err(|e| refused(crate::version::needs_newer(dir).map(|v| crate::version::update_message(&v)).unwrap_or(e)))
 }
 
