@@ -3,7 +3,6 @@
  * the guide scrubs on the controller) sets the table time on the projected table. While it does:
  * - every other layer that is on and has a time of day (`clock: "hour"`, and a day, `clock:
  *   "date"`, such as Sunlight's sun or Cool paths) is set to that moment, so one strip moves them all;
- * - place motions with activity over time (cultural gravity's walkers) read their activity at it.
  * The table alone does this: the host keeps the followers' hour and date as usual, so the
  * controller, phones and TV show the same moment.
  */

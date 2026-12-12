@@ -8,7 +8,7 @@ The server writes `site.json`, never layer code. When a project needs a new laye
 
 ## What it offers
 
-**Tools.** Since 0.76 (#863) a client sees eleven task tools, plus `read_doc`: about 30 KB of definitions instead of 82 KB. Each one calls the same checks as before. They speak site format 4, the [authoring model](authoring-model.md): a data library, a layer library, groups, and places (Base, At rest, the controller's list). A table in an older format is refused, with the `mrstudio convert` command that brings it up.
+**Tools.** Since 0.76 (#863) a client sees eleven task tools, plus `read_doc`: about 30 KB of definitions instead of 82 KB. Each one calls the same checks as before. They speak site format 4, the [authoring model](authoring-model.md): a data library, a layer library, groups, and places (Base, At rest, the controller's list). A table in an older format is refused, saying to convert it once with MR Studio 0.88, the last version with `mrstudio convert`.
 
 | Tool | Does |
 | --- | --- |
@@ -359,7 +359,7 @@ pnpm --filter @mrstudio/mcp typecheck
 pnpm --filter @mrstudio/mcp test       # builds, then drives the bundle over stdio in a scratch folder
 ```
 
-The allowed `site.json` keys are read from the serde structs in `crates/mrs-site/src/manifest.rs`, so a new site setting reaches the server without a change here. Param checks mirror the host's control validation (`crates/mrs-host/src/layers.rs`); when that changes, change `src/site.ts` in the same pull request. `mrstudio validate` stays the authority and runs whenever it is found.
+The allowed `site.json` keys are read from the serde structs in `crates/mrs-site/src/manifest.rs`, so a new site setting reaches the server without a change here. Param checks mirror the host's control validation (`crates/mrs-host/src/layers.rs`); when that changes, change `src/site.ts` in the same pull request. `mrstudio validate` stays the authority and runs whenever it is found. Before every write of site.json (start_table, table_settings, and every change that goes through the scene editor: edit_layer, design_look, add_files, plan_experience with build) the server also sends the new site.json to `mrstudio check <site> --stdin --json`, the app's own reading and checks without the bake, and refuses with `app_would_refuse` when the app reports a problem the table did not already have (#1118). When the command line is missing or too old for `check`, the change is saved on the server's own checks with a note that says so.
 The block list is `src/blocks.ts`: add a block there when it is planned, with the pattern that will prove it exists.
 
 ### The eval set

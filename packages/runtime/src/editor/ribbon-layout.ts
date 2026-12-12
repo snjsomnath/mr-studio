@@ -10,7 +10,6 @@ import type { CommandId } from './commands-list.ts';
 import type { Command } from './commands.ts';
 import { icon } from './icons.ts';
 import type { LayoutTab, WidgetId } from './layout.ts';
-import type { MenuItem } from './tree-tools.ts';
 
 /** What a command does, given by the editor. `target` is a layer from a right-click; without it, the selection. */
 export interface Handler {
@@ -119,19 +118,6 @@ export function drawTab(tab: LayoutTab, handlers: CommandHandlers, widgets: Reco
     return group;
   });
   return groups;
-}
-
-/** A command in a right-click menu: the same name and the same action as on the ribbon. */
-export function menuItem(id: CommandId, handlers: CommandHandlers, target: string, extra: { danger?: boolean } = {}): MenuItem {
-  const handler = handlers[id];
-  return {
-    label: handler.label?.(target) ?? COMMANDS[id].label,
-    icon: handler.icon?.(target) ?? COMMANDS[id].icon,
-    keys: handler.keys,
-    disabled: handler.disabled?.(target) !== undefined,
-    run: () => void handler.run(target),
-    ...extra,
-  };
 }
 
 /** Every declared command for command search (#65), with the reason any is greyed out. */

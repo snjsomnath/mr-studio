@@ -110,6 +110,24 @@ docs/contracts/   the interface contracts below
 - **Python stays outside the app process.** Data preparation and research models run as services declared under `services` in site.json; the host starts them, keeps them running and is the only way surfaces reach them (`/api/services`, `ctx.service`; site.md, Services).
 - **Per-thing settings are data, not controller code.** Things a visitor picks and changes one by one (an energy community's buildings) are `entities` in layer.json: the runtime picks them on the table and shows their controls on the controller, and the host keeps the values in `params.entities` (layer.md, Entities; #279). A layer's own app on the controller (a map to choose on) is its `stage`, built on the SDK's `controllerMap`; it reaches the table only through the host, with tool inputs and named actions (layer.md, The controller stage; #283).
 
+## Which way a feature reaches the back end
+
+The app's pages reach Rust in three ways. Each has one job, and a new feature uses the one whose job it is (#1147).
+
+| Way | Its job | Lives in | Examples |
+| --- | --- | --- | --- |
+| **Session request** (WebSocket, `layer.activate`, `group.step`) | Anything that changes what the table shows or what a visitor does, so every screen sees it at once and a recording keeps it. The host checks who may ask. | `crates/mrs-host/src/hub/` | switching a layer on, a slideshow step, a control's value, the play head, calibration mode |
+| **Host route** (HTTP, `/api/...`) | Reading or bringing in something large or file-shaped, and anything the outside world answers: asked once, answered once, nothing to broadcast. | `crates/mrs-host/src/lib.rs` and the module the route names | fields and rasters, media, importing data, map tiles and WMS through Sources, services, diagnostics |
+| **Shell command** (Tauri `invoke`) | What belongs to this computer and not to the table: windows and displays, the file dialogs, tables on disk, updates, keys, git, the licence. Only the app's own windows may call it. | `apps/studio/src-tauri/src/commands/` | Present on these displays, Save as, Share by email, colour per display, look for updates |
+
+How to choose:
+
+1. Would a phone or the controller need to see the change? It is a session request. A surface never tells another surface anything directly (principle 1).
+2. Does it return a file, a picture or rows, or pass a question on to a service outside? It is a host route.
+3. Does it need the operating system (a window, a dialog, the keychain, another program)? It is a shell command. `mrstudio dev` runs without the shell, so nothing a layer or a surface needs to work may live only here.
+
+A feature that needs two of them keeps them apart: the shell command opens the dialog and the session request applies the result. Settings follow the same split, as session.md says under "Settings: this computer or this table".
+
 ## Distribution and updates
 
 There is one core, maintained in this repository. Nobody clones, forks or branches it to make their own table.

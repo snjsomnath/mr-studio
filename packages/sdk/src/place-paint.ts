@@ -20,7 +20,7 @@ export interface PlaceKnob {
   unit?: string;
 }
 
-export type PlaceMotionGroup = 'Place motions' | 'Circular waves' | 'Cultural gravity' | 'Event effects';
+export type PlaceMotionGroup = 'Place motions' | 'Circular waves' | 'Cultural gravity' | 'Cinematic' | 'Event effects';
 
 export interface PlaceMotionDef {
   id: string;
@@ -35,6 +35,11 @@ export interface PlaceMotionDef {
   /** Site datasets the motion needs besides the places. */
   uses?: ('streets' | 'buildings')[];
   knobs: PlaceKnob[];
+  /**
+   * How the places appear one by one while the motion steps (#341), `age` seconds after the first,
+   * when the motion has its own way (the original Cultural Gravity's halos); else a ring and a glow.
+   */
+  arrive?(p: Painter, scene: Scene, age: number, k: Record<string, number>, time: number): void;
   create(env: PlaceEnv): { draw(view: View, time: number, alpha: number): void };
 }
 
@@ -296,7 +301,6 @@ export interface Scene {
   buildings: [number, number, number, number][];
   /** Each building's footprint rings, in du, matching `buildings`. */
   footprints: [number, number][][][];
-  targets: { x: number; y: number }[];
 }
 
 const scenes = new WeakMap<PlaceData, Map<number, Scene>>();
@@ -326,7 +330,6 @@ export function sceneOf(data: PlaceData, u: number): Scene {
     placeNode,
     pdist,
     buildings: data.buildings.map((b) => [b.point[0] / u, b.point[1] / u, b.w / u, b.h / u]),
-    targets: data.targets.map(([x, y]) => ({ x: x / u, y: y / u })),
     footprints: data.buildings.map((b) => b.outline.map((ring) => ring.map(([x, y]) => [x / u, y / u] as [number, number]))),
   };
   byU.set(u, scene);
@@ -334,11 +337,12 @@ export function sceneOf(data: PlaceData, u: number): Scene {
 }
 
 /** Common setup: the scene, the props with defaults, and a painter per frame. */
-export function setup(def: Pick<PlaceMotionDef, 'knobs'>, env: PlaceEnv) {
+export function setup(def: Pick<PlaceMotionDef, 'knobs' | 'arrive'>, env: PlaceEnv) {
   const k: Record<string, number> = {};
   for (const knob of [...SHARED_KNOBS, ...def.knobs]) k[knob.key] = Number.isFinite(env.props[knob.key]) ? env.props[knob.key]! : knob.value;
   const fit = placeFit(env.fitTo ?? env.data, env.u, k.scale);
   const scene = sceneOf(env.data, fit.u);
+  const arrive = (p: Painter, age: number, time: number) => (def.arrive ? def.arrive(p, scene, age, k, time * k.speed!) : arrivals(p, scene, age));
   const frame = (view: View, time: number, alpha: number, body: (p: Painter, t: number) => void) => {
     if (scene.places.length === 0) return;
     const p = new Painter(view, fit, k.glow!);
@@ -352,14 +356,14 @@ export function setup(def: Pick<PlaceMotionDef, 'knobs'>, env: PlaceEnv) {
     pen.lineJoin = 'round';
     if (stage && stage.revealed < 2) {
       // Stepping (#341): nothing before the first Next, then the places one by one.
-      if (stage.revealed === 1) arrivals(p, scene, time - stage.since);
+      if (stage.revealed === 1) arrive(p, time - stage.since, time);
     } else {
       if (stage) {
         // The places stay lit while the motion comes in over them.
         const comeIn = ease((time - stage.since) / MOTION_IN_S);
         if (comeIn < 1) {
           pen.globalAlpha = alpha * (1 - comeIn);
-          arrivals(p, scene, Infinity);
+          arrive(p, Infinity, time);
         }
         pen.globalAlpha = alpha * comeIn;
       }
@@ -383,9 +387,9 @@ export function arrivals(p: Painter, scene: Scene, age: number): void {
   });
 }
 
-/** Event-driven mass: weight × an envelope that swells when something is on (activity). */
-export function massOf(env: PlaceEnv, scene: Scene) {
-  return (i: number, t: number) => scene.places[i]!.w * (0.55 + 0.9 * env.data.activity(i, t));
+/** A place's pull: its weight alone (#1149: no activity tables, nothing made up). */
+export function massOf(_env: PlaceEnv, scene: Scene) {
+  return (i: number, _t: number) => scene.places[i]!.w;
 }
 
 export function hexRgba(hex: string): Rgba {

@@ -1,5 +1,6 @@
-// Place motions (#161, #162, #163): twenty-two ways to animate places on the table, from
-// the Place Motions preview Sanjay approved, plus the six event effects (#830, event-effects.ts).
+// Place motions (#161, #162, #163, #1149): ways to animate a list of places on the table from a
+// location, a weight and an optional label alone, plus the cinematic set (place-cinematic.ts)
+// and the six event effects (#830, event-effects.ts).
 // All are 2D, top-down and text-free; sizes are in table millimetres. They read the place data
 // standard (places.ts, #160). The painter, fitting and types are in place-paint.ts.
 
@@ -7,7 +8,8 @@ import { css } from './blocks/scale.ts';
 import type { Rgba } from './blocks/scale.ts';
 import { rampColour } from './palette.ts';
 import { EVENT_EFFECTS } from './event-effects.ts';
-import { Painter, TAU, WHITE, clamp, ease, easeIO, hexRgba, makeCanvas, massOf, setup } from './place-paint.ts';
+import { CINEMATIC_MOTIONS } from './place-cinematic.ts';
+import { ARRIVAL_S, Painter, TAU, WHITE, clamp, ease, easeIO, hexRgba, makeCanvas, massOf, setup } from './place-paint.ts';
 import type { Ctx2D, PlaceKnob, PlaceMotionDef, Scene } from './place-paint.ts';
 
 export { ARRIVAL_S, PREVIEW_SPACING_DU, SHARED_KNOBS, makeCanvas, placeFit, placeSpacing } from './place-paint.ts';
@@ -91,9 +93,9 @@ M.push({
 });
 
 M.push({
-  id: 'territories', group: 'Place motions', label: 'Territories', about: 'Each place claims the area closest to it. Cells breathe as each place’s pull rises and falls.',
-  data: 'activity', columns: ['weight', 'activity'],
-  knobs: [knob('fill', 'Fill', 0, 0.5, 0.01, 0.13), knob('border', 'Border', 0, 1, 0.05, 0.92), knob('breathing', 'Breathing', 0, 1, 0.05, 0.28)],
+  id: 'territories', group: 'Place motions', label: 'Territories', about: 'Each place claims the area closest to it; heavier places claim more. The borders glow softly.',
+  data: 'places', columns: ['weight'],
+  knobs: [knob('fill', 'Fill', 0, 0.5, 0.01, 0.13), knob('border', 'Border', 0, 1, 0.05, 0.92), knob('breathing', 'Glow pulse', 0, 1, 0.05, 0.28)],
   create(env) {
     const { scene, k, frame } = setup(this, env);
     const VW = 320;
@@ -105,7 +107,9 @@ M.push({
     return {
       draw: (view, time, alpha) =>
         frame(view, time, alpha, (p, t) => {
-          const ws = scene.places.map((pl, i) => (0.6 + pl.w * 0.6) * (1 + k.breathing! * (2 * env.data.activity(i, t) - 1)));
+          const ws = scene.places.map((pl) => 0.6 + pl.w * 0.6);
+          // The borders pulse together, the same for every place: rhythm, not data.
+          const beat = 1 - k.breathing! * 0.5 * (1 - Math.cos(t * 1.2));
           if (canvas && g && img) {
             const cw = scene.W / VW;
             const ch = scene.H / VH;
@@ -133,120 +137,12 @@ M.push({
                 D[i * 4] = c[0];
                 D[i * 4 + 1] = c[1];
                 D[i * 4 + 2] = c[2];
-                D[i * 4 + 3] = 255 * (edge ? k.border! : k.fill!) * Math.exp(-far * far);
+                D[i * 4 + 3] = 255 * (edge ? k.border! * beat : k.fill!) * Math.exp(-far * far);
               }
             g.putImageData(img, 0, 0);
             p.raster(canvas, scene.W, scene.H);
           }
           scene.places.forEach((pl, i) => p.glow(pl.x, pl.y, 30 + 30 * ws[i]!, pl.c, 0.6));
-        }),
-    };
-  },
-});
-
-M.push({
-  id: 'constellations', group: 'Place motions', label: 'Constellations', about: 'Thin glowing lines draw themselves in to link related places, like a star chart.',
-  data: 'links', columns: ['name', 'category'], extra: 'Without links.csv, places that share a category are linked; with neither, each place links to its two nearest.',
-  knobs: [knob('period', 'Cycle', 5, 20, 0.5, 10, ' s'), knob('drawIn', 'Draw-in', 0.3, 2, 0.05, 0.7, ' s'), knob('twinkle', 'Twinkle', 0, 1, 0.05, 0.4)],
-  create(env) {
-    const { scene, k, frame } = setup(this, env);
-    // Links from data, else nearest two neighbours; targets are faint stars tied to their nearest place.
-    let pairs = env.data.links.map((l) => [l.a, l.b] as [number, number]);
-    if (pairs.length === 0) {
-      const seen = new Set<string>();
-      scene.places.forEach((a, i) =>
-        scene.places.map((b, j) => [j, Math.hypot(a.x - b.x, a.y - b.y)] as const).filter(([j]) => j !== i).sort((x, y) => x[1] - y[1]).slice(0, 2).forEach(([j]) => {
-          const key = i < j ? `${i}-${j}` : `${j}-${i}`;
-          if (!seen.has(key)) seen.add(key), pairs.push([i, j]);
-        }),
-      );
-    }
-    const o = scene.places[0]!;
-    pairs = pairs.sort((x, y) => Math.hypot(scene.places[x[0]]!.x - o.x, scene.places[x[0]]!.y - o.y) - Math.hypot(scene.places[y[0]]!.x - o.x, scene.places[y[0]]!.y - o.y));
-    const stars = scene.targets.slice(0, 60).map((s) => {
-      let best = 0;
-      let bd = Infinity;
-      scene.places.forEach((pl, i) => {
-        const d = Math.hypot(pl.x - s.x, pl.y - s.y);
-        if (d < bd) [bd, best] = [d, i];
-      });
-      return { s, p: best };
-    });
-    return {
-      draw: (view, time, alpha) =>
-        frame(view, time, alpha, (p, t) => {
-          const per = k.period!;
-          const ph = ((t % per) + per) % per;
-          const fade = ph > per - 1.4 ? 1 - (ph - (per - 1.4)) / 1.4 : 1;
-          stars.forEach(({ s }, n) => p.glow(s.x, s.y, 10, [200, 220, 255, 1], (0.3 + k.twinkle! * Math.pow(0.5 + 0.5 * Math.sin(t * 2 + n), 2)) * fade));
-          const all = [...pairs.map(([a, b]) => ({ A: scene.places[a]!, B: scene.places[b]!, c: scene.places[a]!.c, star: false })), ...stars.map(({ s, p: i }) => ({ A: scene.places[i]!, B: s, c: [170, 200, 255, 1] as Rgba, star: true }))];
-          all.forEach((l, i) => {
-            const u = ease((ph - i * 0.2) / k.drawIn!);
-            if (u <= 0) return;
-            const x = l.A.x + (l.B.x - l.A.x) * u;
-            const y = l.A.y + (l.B.y - l.A.y) * u;
-            p.line(l.A.x, l.A.y, x, y, l.c, 0.12 * fade, 14);
-            p.line(l.A.x, l.A.y, x, y, l.c, (l.star ? 0.55 : 0.95) * fade, l.star ? 2 : 3.5);
-            if (u < 1) p.glow(x, y, 22, WHITE, fade);
-          });
-          for (const pl of scene.places) {
-            const r = 22 + 16 * pl.w;
-            p.line(pl.x - r, pl.y, pl.x + r, pl.y, pl.c, 0.9 * fade, 2.5);
-            p.line(pl.x, pl.y - r, pl.x, pl.y + r, pl.c, 0.9 * fade, 2.5);
-          }
-        }),
-    };
-  },
-});
-
-M.push({
-  id: 'comets', group: 'Place motions', label: 'Comet arcs', about: 'Curved trails fly from origin to destination, landing with a small flash. Good for trips and flows.',
-  data: 'flows', columns: ['name', 'volume'], extra: 'Without flows.csv, comets fly between places picked by weight, as an illustration.',
-  knobs: [knob('bend', 'Bend', 0, 0.8, 0.02, 0.3), knob('tail', 'Tail', 0.05, 0.6, 0.01, 0.25), knob('perFlow', 'Comets per flow', 1, 6, 1, 2)],
-  create(env) {
-    const { scene, k, frame, rnd } = setup(this, env);
-    const total = scene.places.reduce((s, p) => s + p.w, 0) || 1;
-    const pick = () => {
-      let r = rnd() * total;
-      for (let i = 0; i < scene.places.length; i++) if ((r -= scene.places[i]!.w) <= 0) return i;
-      return 0;
-    };
-    const flows = env.data.flows.length ? env.data.flows : scene.places.length > 1 ? Array.from({ length: 8 }, () => {
-      const a = pick();
-      let b = pick();
-      for (let n = 0; b === a && n < 20; n++) b = pick();
-      return { from: a, to: b === a ? (a + 1) % scene.places.length : b, volume: 0.5 + rnd() * 0.5 };
-    }) : [];
-    const comets = flows.flatMap((f, n) => Array.from({ length: Math.max(1, Math.round(k.perFlow! * (0.4 + 0.6 * f.volume))) }, (_, j) => ({ a: f.from, b: f.to, per: 3.2 + rnd() * 1.6, off: rnd() * 5 + j * 1.3, s: (n + j) % 2 ? 1 : -1, v: f.volume })));
-    const bez = (A: { x: number; y: number }, C: { x: number; y: number }, B: { x: number; y: number }, u: number) => {
-      const v = 1 - u;
-      return [v * v * A.x + 2 * v * u * C.x + u * u * B.x, v * v * A.y + 2 * v * u * C.y + u * u * B.y] as const;
-    };
-    return {
-      draw: (view, time, alpha) =>
-        frame(view, time, alpha, (p, t) => {
-          for (const c of comets) {
-            const A = scene.places[c.a]!;
-            const B = scene.places[c.b]!;
-            const C = { x: (A.x + B.x) / 2 - (B.y - A.y) * k.bend! * c.s, y: (A.y + B.y) / 2 + (B.x - A.x) * k.bend! * c.s };
-            const ph = (((t + c.off) / c.per) % 1 + 1) % 1;
-            if (ph < 0.7) {
-              const u = easeIO(ph / 0.7);
-              const u0 = Math.max(0, u - k.tail!);
-              const N = 20;
-              let prev = bez(A, C, B, u0);
-              for (let s = 1; s <= N; s++) {
-                const q = bez(A, C, B, u0 + ((u - u0) * s) / N);
-                const f = s / N;
-                p.line(prev[0], prev[1], q[0], q[1], A.c, f * f * 0.95, (1 + 7 * f) * (0.6 + 0.4 * c.v));
-                prev = q;
-              }
-              p.glow(prev[0], prev[1], 26, [255, 245, 230, 1], 1);
-            } else if (ph < 0.9) {
-              const q = (ph - 0.7) / 0.2;
-              p.ring(B.x, B.y, 20 + q * 60, A.c, (1 - q) * 0.9, 4 * (1 - q) + 1);
-            }
-          }
         }),
     };
   },
@@ -294,51 +190,13 @@ M.push({
 });
 
 M.push({
-  id: 'orbiters', group: 'Place motions', label: 'Orbiters', about: 'Small particles circle each place. They speed up when the place gets busier.',
-  data: 'activity', columns: ['weight', 'activity'],
-  knobs: [knob('count', 'How many', 0.3, 3, 0.1, 1, '×'), knob('spread', 'Spread', 0.3, 2.5, 0.05, 1, '×'), knob('trail', 'Trail', 0, 1, 0.05, 1)],
-  create(env) {
-    const { scene, k, frame, rnd } = setup(this, env);
-    const orbs = scene.places.map((pl) => Array.from({ length: Math.round((5 + pl.w * 12) * k.count!) }, () => ({ r: (34 + rnd() * (45 + 80 * pl.w)) * k.spread!, e: 0.55 + rnd() * 0.45, phi: rnd() * Math.PI, th: rnd() * 7, dir: rnd() < 0.85 ? 1 : -1 })));
-    return {
-      draw: (view, time, alpha) =>
-        frame(view, time, alpha, (p, t) => {
-          scene.places.forEach((pl, i) => {
-            const busy = 0.4 + 1.2 * env.data.activity(i, t);
-            p.glow(pl.x, pl.y, 40 + 40 * busy * pl.w, pl.c, 0.35 * busy);
-            for (const o of orbs[i]!) {
-              const om = (150 / o.r) * o.dir * busy * 0.5;
-              const pos = (th: number) => {
-                const cx = o.r * Math.cos(th);
-                const cy = o.r * o.e * Math.sin(th);
-                return [pl.x + cx * Math.cos(o.phi) - cy * Math.sin(o.phi), pl.y + cx * Math.sin(o.phi) + cy * Math.cos(o.phi)] as const;
-              };
-              const th = o.th + om * t;
-              const step = om * 0.035;
-              const n = Math.round(10 * k.trail!);
-              let prev = pos(th - step * n);
-              for (let s = n - 1; s >= 0; s--) {
-                const q = pos(th - step * s);
-                const f = 1 - s / Math.max(1, n);
-                p.line(prev[0], prev[1], q[0], q[1], pl.c, f * 0.8, 1 + 4 * f);
-                prev = q;
-              }
-              p.dot(prev[0], prev[1], 4.5, WHITE, 0.95);
-            }
-          });
-        }),
-    };
-  },
-});
-
-M.push({
-  id: 'spokes', group: 'Place motions', label: 'Spokes', about: 'Lines reach out from a place to everything within a set radius, nearest first.',
-  data: 'targets', columns: ['weight'], extra: 'Without a targets dataset, spokes reach the other places.',
+  id: 'spokes', group: 'Place motions', label: 'Spokes', about: 'Lines reach out from one place at a time to the other places within a set radius, nearest first.',
+  data: 'places', columns: ['weight'],
   knobs: [knob('radius', 'Radius', 0.3, 2.5, 0.05, 1, '×'), knob('period', 'Each place', 2, 12, 0.5, 5.5, ' s'), knob('width', 'Line', 0.3, 3, 0.05, 1, '×')],
   create(env) {
     const { scene, k, frame } = setup(this, env);
     const SR = 430 * k.radius!;
-    const targets = scene.places.map((pl, i) => [...scene.targets, ...scene.places.filter((_, j) => j !== i)].map((q) => ({ q, d: Math.hypot(q.x - pl.x, q.y - pl.y) })).filter((o) => o.d < SR && o.d > 5).sort((a, b) => a.d - b.d));
+    const targets = scene.places.map((pl, i) => scene.places.filter((_, j) => j !== i).map((q) => ({ q, d: Math.hypot(q.x - pl.x, q.y - pl.y) })).filter((o) => o.d < SR && o.d > 5).sort((a, b) => a.d - b.d));
     return {
       draw: (view, time, alpha) =>
         frame(view, time, alpha, (p, t) => {
@@ -367,8 +225,8 @@ M.push({
 });
 
 M.push({
-  id: 'fireflies', group: 'Place motions', label: 'Fireflies', about: 'Sparkles drift and blink around each place. More of them light up when it is livelier.',
-  data: 'activity', columns: ['weight', 'activity'],
+  id: 'fireflies', group: 'Place motions', label: 'Fireflies', about: 'Sparkles drift and blink around each place. More of them gather round heavier places.',
+  data: 'places', columns: ['weight'],
   knobs: [knob('count', 'How many', 40, 600, 10, 240), knob('drift', 'Drift', 0.3, 2.5, 0.05, 1, '×'), knob('blink', 'Blink', 0.3, 3, 0.05, 1, '×')],
   create(env) {
     const { scene, k, frame, rnd } = setup(this, env);
@@ -385,9 +243,7 @@ M.push({
     return {
       draw: (view, time, alpha) =>
         frame(view, time, alpha, (p, t) => {
-          const act = scene.places.map((_, i) => 0.2 + 0.8 * env.data.activity(i, t));
           for (const f of flies) {
-            if (f.rank > act[f.pi]!) continue;
             const pl = scene.places[f.pi]!;
             const x = pl.x + f.rho * Math.sin(t * f.f1 + f.p1) + 22 * Math.sin(t * f.f3 + f.p3);
             const y = pl.y + f.rho * 0.75 * Math.cos(t * f.f2 + f.p2) + 22 * Math.cos(t * f.f3 * 1.3 + f.p3);
@@ -402,14 +258,14 @@ M.push({
 
 M.push({
   id: 'contours', group: 'Place motions', label: 'Contour rise', about: 'Density contours ripple up out of the ground, ring by ring, like a heat map coming alive.',
-  data: 'raster', columns: ['weight'],
+  data: 'places', columns: ['weight'],
   knobs: [knob('levels', 'Levels', 3, 12, 1, 8), knob('spread', 'Smoothing', 0.3, 3, 0.05, 1, '×'), knob('period', 'Rise every', 3, 20, 0.5, 8, ' s')],
   create(env) {
     const { scene, k, frame } = setup(this, env);
     const GW = 128;
     const GH = Math.max(12, Math.round((GW * scene.H) / scene.W));
     const dens = new Float32Array(GW * GH);
-    const sources = [...scene.places.map((p) => ({ x: p.x, y: p.y, w: 1 + 3 * p.w })), ...scene.targets.map((q) => ({ ...q, w: 1 }))];
+    const sources = scene.places.map((p) => ({ x: p.x, y: p.y, w: 1 + 3 * p.w }));
     const sig = 85 * k.spread!;
     let most = 0;
     for (let y = 0; y < GH; y++)
@@ -532,8 +388,8 @@ M.push({
 });
 
 M.push({
-  id: 'sound-ring', group: 'Circular waves', label: 'Sound ring', about: 'A closed waveform wraps each place, like a circular audio visualiser. Livelier places wobble harder.',
-  data: 'activity', columns: ['level', 'weight'], extra: 'With audio files (#150), the level will come from the sound itself.',
+  id: 'sound-ring', group: 'Circular waves', label: 'Sound ring', about: 'A closed waveform wraps each place, like a circular audio visualiser. Heavier places wobble harder.',
+  data: 'places', columns: ['weight'],
   knobs: [knob('layers', 'Layers', 1, 6, 1, 4), knob('amplitude', 'Wobble', 0.2, 2.5, 0.05, 1, '×'), knob('radius', 'Radius', 0.4, 2.5, 0.05, 1, '×')],
   create(env) {
     const { scene, k, frame } = setup(this, env);
@@ -541,7 +397,7 @@ M.push({
       draw: (view, time, alpha) =>
         frame(view, time, alpha, (p, t) => {
           scene.places.forEach((pl, i) => {
-            const lvl = (0.35 + 0.65 * pl.w) * (0.6 + 0.4 * env.data.activity(i, t));
+            const lvl = (0.35 + 0.65 * pl.w) * 0.8;
             const r0 = (40 + 55 * pl.w) * k.radius!;
             for (let L = 0; L < Math.round(k.layers!); L++) {
               const r = r0 + L * 14;
@@ -570,8 +426,8 @@ M.push({
 });
 
 M.push({
-  id: 'spectrum', group: 'Circular waves', label: 'Spectrum bars', about: 'Bars around each place rise and fall like an equaliser. Made for the bird-sound idea, one ring per sound.',
-  data: 'audio', columns: ['sound', 'weight'],
+  id: 'spectrum', group: 'Circular waves', label: 'Spectrum bars', about: 'Bars around each place rise and fall like an equaliser, taller round heavier places.',
+  data: 'places', columns: ['weight'],
   knobs: [knob('bars', 'Bars', 12, 72, 1, 36), knob('width', 'Bar width', 0.3, 2.5, 0.05, 1, '×'), knob('height', 'Height', 0.3, 2.5, 0.05, 1, '×')],
   create(env) {
     const { scene, k, frame } = setup(this, env);
@@ -581,7 +437,7 @@ M.push({
           scene.places.forEach((pl, i) => {
             const n = Math.round(k.bars!);
             const r0 = 34 + 30 * pl.w;
-            const live = 0.5 + 0.5 * env.data.activity(i, t);
+            const live = 0.75;
             for (let b = 0; b < n; b++) {
               const th = (b / n) * TAU;
               const v = Math.pow(Math.abs(Math.sin(b * 1.7 + t * (2.2 + (b % 5) * 0.4) + i) * Math.sin(b * 0.45 - t * 1.1 + i * 3)), 0.8) * live;
@@ -597,7 +453,7 @@ M.push({
 
 M.push({
   id: 'bulge', group: 'Circular waves', label: 'Travelling bulge', about: 'Dots on a ring joined to the centre by spokes. A swell runs around the ring, like a clock hand or a scan.',
-  data: 'places', columns: ['weight', 'heading'],
+  data: 'places', columns: ['weight'],
   knobs: [knob('dots', 'Dots', 6, 40, 1, 16), knob('width', 'Bulge width', 0.3, 3, 0.05, 1, '×'), knob('sweep', 'Sweep', 0.2, 4, 0.05, 1.4), knob('spokes', 'Spokes', 0, 1, 0.05, 0.55)],
   create(env) {
     const { scene, k, frame } = setup(this, env);
@@ -660,7 +516,7 @@ M.push({
 
 // ---- Cultural gravity (#163): places that act on the map ----------------------------
 
-const GX = 'These react to the site’s own streets and buildings, so there is nothing extra to author. Events are optional: without activity.csv, each place swells slowly on its own.';
+const GX = 'These react to the site’s own streets and buildings, so there is nothing extra to author.';
 
 /** How far, in du, a place's motion reaches: about a preview's place spacing and a half. */
 const REACH_DU = 480;
@@ -686,55 +542,123 @@ function pullAt(scene: Scene, mass: (i: number, t: number) => number, x: number,
   return { best, bv, sum };
 }
 
+// The original Cultural Gravity of the Lindholmen table (interactive_map `lindholmen`,
+// animations/cultural-gravity.js), restored (#1149): each place a soft halo in its colour, sized
+// by its weight, with three wavy rings and a bright centre; then a crowd streams in from a ring
+// round each place and falls into it. Stepped, Next first shows the places one by one.
+
+/** Halo radius of a place in du: the original's 200 m well times its weight, on the preview's spacing. */
+const haloOf = (w: number, reach: number) => (95 + 150 * w) * reach;
+
+function wavyRing(p: Painter, x: number, y: number, r: number, phase: number, ring: number, c: Rgba, a: number, widthD: number): void {
+  const amp = Math.max(3, r * 0.07) * (1 + ring * 0.22);
+  const freq = 7 + ring;
+  const speed = 4.2 + ring * 1.1;
+  const pen = p.pen;
+  pen.beginPath();
+  for (let i = 0; i <= 72; i++) {
+    const th = (i / 72) * TAU;
+    const rr = r + amp * Math.sin(th * freq + phase * speed + ring * 1.7) + amp * 0.32 * Math.sin(th * freq * 0.5 - phase * speed * 0.7);
+    const [px, py] = p.x(x + rr * Math.cos(th), y + rr * Math.sin(th));
+    if (i) pen.lineTo(px, py);
+    else pen.moveTo(px, py);
+  }
+  pen.closePath();
+  pen.strokeStyle = css(c, a);
+  pen.lineWidth = Math.max(0.6, p.m(widthD));
+  pen.stroke();
+}
+
+/** One place's halo, rings and centre, `grow` 0 to 1 as it arrives. */
+function halo(p: Painter, pl: Scene['places'][number], i: number, t: number, k: Record<string, number>, grow: number): void {
+  if (grow <= 0) return;
+  const r = haloOf(pl.w, k.reach!) * ease(grow);
+  const [cx, cy] = p.x(pl.x, pl.y);
+  const pr = p.l(r);
+  if (pr > 0.5) {
+    const gr = p.pen.createRadialGradient(cx, cy, 0, cx, cy, pr);
+    const level = Math.min(1, grow) * k.halo!;
+    gr.addColorStop(0, css(pl.c, 0.34 * level));
+    gr.addColorStop(0.6, css(pl.c, 0.13 * level));
+    gr.addColorStop(1, css(pl.c, 0));
+    p.pen.fillStyle = gr;
+    p.pen.beginPath();
+    p.pen.arc(cx, cy, pr, 0, TAU);
+    p.pen.fill();
+  }
+  const phase = t + i * 1.3;
+  const a = Math.min(1, grow);
+  if (k.waves! > 0) {
+    wavyRing(p, pl.x, pl.y, r * 0.62, phase, 0, pl.c, 0.54 * a * k.waves!, 2.2);
+    wavyRing(p, pl.x, pl.y, r * 0.82, phase + 0.3, 1, pl.c, 0.42 * a * k.waves!, 2);
+    wavyRing(p, pl.x, pl.y, r * 1.03, phase + 0.6, 2, pl.c, 0.3 * a * k.waves!, 1.8);
+  }
+  p.glow(pl.x, pl.y, 26 * (0.6 + pl.w), pl.c, 0.75 * a);
+  p.dot(pl.x, pl.y, 6.5 * (0.6 + pl.w * 0.6), pl.c, a);
+  p.dot(pl.x, pl.y, 2.2 * (0.6 + pl.w * 0.6), WHITE, 0.9 * a);
+}
+
 M.push({
-  id: 'gravity-well', group: 'Cultural gravity', label: 'Gravity well', about: 'Heavy places bend the streets and blocks around them. When an event swells a place, the city sinks toward it.',
-  data: 'activity', columns: ['weight', 'activity'], extra: GX, uses: ['streets', 'buildings'],
-  knobs: [knob('bend', 'Bend', 0, 2, 0.05, 0.85), knob('reach', 'Reach', 0.3, 2.5, 0.05, 1, '×'), knob('shrink', 'Blocks shrink', 0, 1, 0.05, 0.6), knob('streets', 'Street glow', 0, 2, 0.05, 1)],
+  id: 'cultural-gravity', group: 'Cultural gravity', label: 'Cultural gravity', about: 'The original Lindholmen animation: each place a soft halo with wavy rings, sized by its weight. Then a crowd streams in from all around and falls into the places, more to the heavier ones.',
+  data: 'places', columns: ['weight', 'category'],
+  extra: 'Turn on “Next shows the places, then starts it” for the original two steps: the places appear one by one, then the crowd starts.',
+  knobs: [knob('count', 'Crowd', 50, 1500, 10, 600), knob('reach', 'Halo size', 0.3, 2.5, 0.05, 1, '×'), knob('waves', 'Wavy rings', 0, 1.5, 0.05, 1), knob('halo', 'Halo', 0, 2, 0.05, 1)],
+  arrive(p, scene, age, k, time) {
+    scene.places.forEach((pl, i) => halo(p, pl, i, time, k, (age - i * ARRIVAL_S) / 0.8));
+  },
   create(env) {
-    const { scene, k, frame } = setup(this, env);
-    const mass = massOf(env, scene);
-    const sig = 210 * k.reach!;
-    const warp = (x: number, y: number, t: number): [number, number] => {
-      let dx = 0, dy = 0, total = 0;
-      for (let i = 0; i < scene.places.length; i++) {
-        const p = scene.places[i]!;
-        const ex = p.x - x, ey = p.y - y;
-        const s = mass(i, t) * k.bend! * Math.exp(-(ex * ex + ey * ey) / (2 * sig * sig));
-        dx += ex * s; dy += ey * s; total += s;
-      }
-      // Close places add up; never pull a point past them, or the streets fold over.
-      const cap = total > 0.6 ? 0.6 / total : 1;
-      return [x + dx * cap, y + dy * cap];
+    const { scene, k, frame, rnd } = setup(this, env);
+    const total = scene.places.reduce((s, pl) => s + pl.w, 0) || 1;
+    type Person = { x: number; y: number; vx: number; vy: number; age: number; life: number; size: number; pi: number };
+    const crowd: Person[] = [];
+    const spawn = (): Person => {
+      let r = rnd() * total;
+      let pi = 0;
+      for (let i = 0; i < scene.places.length; i++) if ((r -= scene.places[i]!.w) <= 0) { pi = i; break; }
+      const pl = scene.places[pi]!;
+      const ring = haloOf(pl.w, k.reach!) * 1.4 * (0.7 + rnd() * 0.6);
+      const th = rnd() * TAU;
+      return { x: pl.x + ring * Math.cos(th), y: pl.y + ring * Math.sin(th), vx: 0, vy: 0, age: 0, life: 3.3 + rnd() * 1.3, size: 1 + rnd() * 0.9, pi };
     };
-    const ground: Rgba = [40, 56, 76, 1];
-    const dim: Rgba = [60, 80, 100, 1];
+    let last: number | null = null;
+    let ramp = 0;
     return {
       draw: (view, time, alpha) =>
         frame(view, time, alpha, (p, t) => {
-          // Blocks as faint footprints over the base map, shrinking as they are pulled in.
-          scene.buildings.forEach(([x, y], n) => {
-            const [a, b] = warp(x, y, t);
-            const { sum } = pullAt(scene, mass, x, y, t);
-            const s = 1 - Math.min(k.shrink!, sum * 0.03);
-            // Only pulled blocks are drawn again: the base map already shows the rest, and light adds up.
-            const shown = Math.min(0.9, sum * 0.08);
-            if (shown < 0.03) return;
-            // The footprint moves with its centre and shrinks around it.
-            p.footprint(scene.footprints[n]!, css(ground, shown), (vx, vy) => [a + (vx - x) * s, b + (vy - y) * s]);
-          });
-          for (const [a0, b0] of scene.edges) {
-            const A = scene.nodes[a0]!, B = scene.nodes[b0]!;
-            let prev = warp(A.x, A.y, t);
-            for (let s = 1; s <= 8; s++) {
-              const x = A.x + ((B.x - A.x) * s) / 8, y = A.y + ((B.y - A.y) * s) / 8;
-              const q = warp(x, y, t);
-              const { best, sum } = pullAt(scene, mass, x, y, t);
-              const g = Math.min(1, Math.max(0, (sum - 0.8) * 0.16)) * k.streets!;
-              p.line(prev[0], prev[1], q[0], q[1], g > 0.25 ? scene.places[best]!.c : dim, Math.min(1, 0.25 + 0.7 * g), 3 + 3 * Math.min(1, g));
-              prev = q;
+          let dt = last === null ? 0 : t - last;
+          last = t;
+          if (dt < 0 || dt > 0.25) dt = 0.016;
+          scene.places.forEach((pl, i) => halo(p, pl, i, t, k, 1));
+          // The crowd ramps up over a couple of seconds, as on the original.
+          ramp = Math.min(1, ramp + dt * 0.7);
+          const most = Math.round(k.count! * ramp);
+          for (let n = 0; n < Math.ceil(720 * ramp * dt) && crowd.length < most; n++) crowd.push(spawn());
+          for (let n = crowd.length - 1; n >= 0; n--) {
+            const q = crowd[n]!;
+            const pl = scene.places[q.pi]!;
+            const R = haloOf(pl.w, k.reach!);
+            let dx = pl.x - q.x;
+            let dy = pl.y - q.y;
+            const d = Math.hypot(dx, dy) || 1;
+            dx /= d;
+            dy /= d;
+            // Faster as they near the place, with a sideways wander.
+            const pull = R * 0.22 * (1 + Math.max(0, (R - d) / R) * 2);
+            const wob = Math.sin(q.age * 9 + n) * 0.38 * R * 0.22;
+            const f = 1 - Math.pow(0.85, dt * 60);
+            q.vx += (dx * pull - dy * wob - q.vx) * f;
+            q.vy += (dy * pull + dx * wob - q.vy) * f;
+            q.x += q.vx * dt;
+            q.y += q.vy * dt;
+            q.age += dt;
+            if (d < 5 || q.age > q.life) {
+              crowd.splice(n, 1);
+              continue;
             }
+            const a = Math.min(1, 1 - q.age / q.life) * 0.95;
+            p.dot(q.x, q.y, q.size * 3.2, pl.c, a);
+            p.dot(q.x, q.y, q.size * 1.35, WHITE, a * 0.7);
           }
-          scene.places.forEach((pl, i) => p.glow(pl.x, pl.y, 30 + 60 * mass(i, t), pl.c, 0.8));
         }),
     };
   },
@@ -742,7 +666,7 @@ M.push({
 
 M.push({
   id: 'pilgrims', group: 'Cultural gravity', label: 'Pilgrims', about: 'Walkers move along the real streets and drift toward whichever place pulls hardest. Places flash as people arrive.',
-  data: 'activity', columns: ['weight', 'activity'], extra: `${GX} Walkers use the street network.`, uses: ['streets'],
+  data: 'places', columns: ['weight'], extra: `${GX} Walkers use the street network.`, uses: ['streets'],
   knobs: [knob('count', 'Walkers', 40, 800, 10, 320), knob('pace', 'Pace', 0.3, 3, 0.05, 1, '×'), knob('follow', 'Follow the pull', 0, 3, 0.05, 1), knob('trail', 'Trail', 0, 3, 0.05, 1, '×')],
   create(env) {
     const { scene, k, frame, rnd } = setup(this, env);
@@ -801,8 +725,8 @@ M.push({
 });
 
 M.push({
-  id: 'lit-blocks', group: 'Cultural gravity', label: 'Lit blocks', about: 'Buildings light up in the colour of the place that pulls them hardest. An event sends a wave of light across the blocks.',
-  data: 'activity', columns: ['weight', 'activity'], extra: GX, uses: ['buildings'],
+  id: 'lit-blocks', group: 'Cultural gravity', label: 'Lit blocks', about: 'Buildings light up in the colour of the place that pulls them hardest, and waves of light roll out across the blocks.',
+  data: 'places', columns: ['weight'], extra: GX, uses: ['buildings'],
   knobs: [knob('reach', 'Reach', 0.3, 3, 0.05, 1, '×'), knob('wave', 'Wave speed', 0, 3, 0.05, 1, '×'), knob('base', 'Brightness', 0, 2, 0.05, 1, '×')],
   create(env) {
     const { scene, k, frame } = setup(this, env);
@@ -933,8 +857,8 @@ M.push({
 });
 
 M.push({
-  id: 'threads', group: 'Cultural gravity', label: 'Threads of belonging', about: 'Every building hangs a thread to the place it belongs to. When an event swells a place, threads switch over to it.',
-  data: 'activity', columns: ['weight', 'activity'], extra: GX, uses: ['buildings'],
+  id: 'threads', group: 'Cultural gravity', label: 'Threads of belonging', about: 'Every building hangs a gently swaying thread to the place that pulls it hardest.',
+  data: 'places', columns: ['weight'], extra: GX, uses: ['buildings'],
   knobs: [knob('opacity', 'Opacity', 0.2, 2, 0.05, 1, '×'), knob('sag', 'Sag', 0, 3, 0.05, 1, '×'), knob('reach', 'Reach', 0.3, 3, 0.05, 1, '×')],
   create(env) {
     const { scene, k, frame } = setup(this, env);
@@ -965,9 +889,10 @@ M.push({
   },
 });
 
+M.push(...CINEMATIC_MOTIONS);
 M.push(...EVENT_EFFECTS);
 
-/** Every place motion, in the preview's order, then the event effects (#830). */
+/** Every place motion, in the gallery's order: place motions, circular waves, cultural gravity, cinematic (#1149), then the event effects (#830). */
 export const PLACE_MOTIONS: readonly PlaceMotionDef[] = M;
 export const PLACE_MOTION_IDS = M.map((m) => m.id);
 export function placeMotion(id: string): PlaceMotionDef | undefined {

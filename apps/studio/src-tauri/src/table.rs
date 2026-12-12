@@ -165,8 +165,8 @@ async fn launch_with(app: &AppHandle, site: PathBuf, lan: bool, playback: Option
     let mut host = shell.host.lock().await;
     stop_locked(app, &mut host).await?;
 
-    // A table in an older site format is refused by the host with a message that names
-    // `mrstudio convert` (#1026); nothing converts it on the way in.
+    // A table in an older site format is refused by the host (mrs_site::format); nothing
+    // converts it on the way in.
 
     // A table changed by a newer MR Studio opens only when someone says so (#509).
     may_open_newer(app, &site).await?;

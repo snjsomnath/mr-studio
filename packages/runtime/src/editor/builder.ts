@@ -552,7 +552,7 @@ function testRecipe(def: TestDataDef, dataset: string): Recipe {
       id: `${look.id}-place`,
       block: 'place',
       on: look.id,
-      props: { motion: 'orbiters', activity: `${dataset}-activity`, flows: `${dataset}-flows`, links: `${dataset}-links`, colours: 'category' },
+      props: { motion: 'cultural-gravity', colours: 'category', reveal: true },
     }];
   }
   // Phase 1.1 (#983): a field with its cut-off slider, sources with their wedges and rings stopped by buildings, people walking.

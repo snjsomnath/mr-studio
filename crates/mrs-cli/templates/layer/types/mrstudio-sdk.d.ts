@@ -490,8 +490,6 @@ declare module "@mrstudio/sdk/glyphs" {
 declare module "@mrstudio/sdk/period" {
     /** How long one step of a period control is. */
     export type PeriodUnit = 'year' | 'month' | 'day' | 'hour';
-    /** How each unit is written, for messages. */
-    export const PERIOD_FORMS: Record<PeriodUnit, string>;
     /** Whether a text is a period of this unit: a real year, month, day or hour. */
     export function isPeriod(value: unknown, unit: PeriodUnit): value is string;
     /** The period `by` steps after (or, negative, before) this one. */
@@ -2920,12 +2918,6 @@ declare module "@mrstudio/sdk/service" {
         base?: string;
         fetch?: Fetch;
     }): ServiceClient;
-    /** What a layer publishes as `busy` for the controller to show while a service works. */
-    export interface BusyState {
-        label: string;
-        /** 0..1, or absent while the service does not say. */
-        progress?: number;
-    }
 }
 declare module "@mrstudio/sdk/blocks/view" {
     import type { CanvasOverlay } from "@mrstudio/sdk/layer";
@@ -5917,8 +5909,6 @@ declare module "@mrstudio/sdk/propagation" {
     import type { XY } from "@mrstudio/sdk/table-space";
     /** Building footprints (areas in table metres) as obstacles for waves and rays. */
     export function obstacles(areas: readonly Area[]): ViewScene;
-    /** Whether a point lies inside a footprint (a source on a roof, a speaker in a hall). */
-    export function insideObstacle(scene: ViewScene, point: Point): boolean;
     /**
      * The scene a source sees: a source inside a footprint stands on its roof (a mast, a speaker on
      * a stage), so that building is left out and the wave starts at its edge.
@@ -6506,8 +6496,6 @@ declare module "@mrstudio/sdk/icon-files" {
     export function fillTemplate(template: string, item: Readonly<Record<string, unknown>> | null | undefined, colour: string): string;
     /** The most fillings of one template kept drawn: past it, new ones draw as plain marks. */
     export const TEMPLATE_FILLINGS = 256;
-    /** Why a table's pictogram is not drawn, once its file has been read; undefined while it is fine or still loading. */
-    export function iconFileProblem(path: string): string | undefined;
     /**
      * Draws a table's pictogram file of radius `r` at x, y in the pen's fill colour. Returns false
      * while the file is loading or when it was refused, so the caller draws a plain mark instead.
@@ -6681,23 +6669,6 @@ declare module "@mrstudio/sdk/places" {
     /** Everything a place motion reads, prepared once per data change. */
     export interface PlaceData {
         places: Place[];
-        /** Liveliness of place `i` at time `t`, 0 to 1: from activity.csv, or a slow ambient swell without it. */
-        activity(i: number, t: number): number;
-        /** Whether `activity` comes from data. */
-        hasActivity: boolean;
-        /** Flows between places, volume rescaled 0 to 1. Empty without flows.csv. */
-        flows: {
-            from: number;
-            to: number;
-            volume: number;
-        }[];
-        /** Relations between places: links.csv, else places sharing a category. */
-        links: {
-            a: number;
-            b: number;
-        }[];
-        /** Points a motion reaches out to (spokes, density): a targets dataset, or none. */
-        targets: Point[];
         streets: StreetNetwork | null;
         /** Building footprints in table metres: the outer ring of each polygon, plus the bounding box. */
         buildings: {
@@ -6711,7 +6682,7 @@ declare module "@mrstudio/sdk/places" {
             width: number;
             height: number;
         };
-        /** Problems an author should see (a flow naming a place that is not there, a weight that is not a number). */
+        /** Problems an author should see (a weight that is not a number). */
         problems: string[];
     }
     /** Which columns the places use. Each is found by name when not given. */
@@ -6722,78 +6693,35 @@ declare module "@mrstudio/sdk/places" {
         /** How places are coloured: one palette colour each, by category, or one slot (`@warm`) for all. */
         colours?: 'each' | 'category' | string;
     }
-    export interface PlaceTables {
-        activity?: PlaceRow[];
-        flows?: PlaceRow[];
-        links?: PlaceRow[];
-    }
     export interface PlaceExtras {
         streets?: Shapes | null;
         buildings?: Shapes | null;
-        targets?: Shapes | null;
     }
-    /** Guesses which columns of the places are the name, weight and category (#160: auto-detection). */
+    /** Guesses which columns of the places are the label, weight and category (#160: auto-detection). */
     export function guessPlaceColumns(rows: readonly PlaceRow[]): {
         name: string | null;
         weight: string | null;
         category: string | null;
     };
-    /**
-     * Builds the places and their tables. `cycle_s` is how long activity.csv takes to play through once.
-     * `tableTime` (#836) is the table time, ms since 1970, while a layer sets one: activity is then read
-     * at it instead of played through, when activity.csv's times are hours of the day (0 to 24) or
-     * dates and times around it.
-     */
-    export function placeData(spots: readonly Spot[], columns: PlaceColumns, tables: PlaceTables, extras: PlaceExtras, palette: ResolvedPalette, frame: {
+    /** Builds the places, with the site's streets and buildings, for a motion. */
+    export function placeData(spots: readonly Spot[], columns: PlaceColumns, extras: PlaceExtras, palette: ResolvedPalette, frame: {
         width: number;
         height: number;
-    }, cycle_s?: number, tableTime?: () => number | null): PlaceData;
+    }): PlaceData;
     /** The data shapes a motion can read, with an example an author can copy. */
     export const PLACE_DATA_HELP: {
         readonly places: {
             readonly file: "places.geojson";
-            readonly what: "Points, one per place. Any GeoJSON, or a CSV with lon and lat columns.";
-            readonly example: "{\"type\":\"Feature\",\n \"geometry\":{\"type\":\"Point\",\"coordinates\":[11.9746,57.6896]},\n \"properties\":{\"name\":\"Library\",\"weight\":0.85}}";
-        };
-        readonly activity: {
-            readonly file: "places.geojson + activity.csv";
-            readonly what: "The same points, plus a value per place over time. Long format: one row per place per time step.";
-            readonly example: "place,time,activity\nLibrary,2026-11-23T08:00,0.2\nLibrary,2026-11-23T09:00,0.7\nStation,2026-11-23T08:00,1.0";
-        };
-        readonly flows: {
-            readonly file: "places.geojson + flows.csv";
-            readonly what: "The places, plus one row per trip or flow between two of them.";
-            readonly example: "from,to,volume\nStation,Library,420\nMarket,Station,180";
-        };
-        readonly links: {
-            readonly file: "places.geojson + links.csv";
-            readonly what: "The places, plus one row per relation. Or skip the file and link places that share a category column.";
-            readonly example: "from,to\nLibrary,School\nLibrary,Station";
-        };
-        readonly targets: {
-            readonly file: "places.geojson + targets.geojson";
-            readonly what: "Hubs, plus the points to reach. The targets can be any point dataset already on the site (shops, stops, trees).";
-            readonly example: "targets.geojson: points, no columns required";
-        };
-        readonly audio: {
-            readonly file: "places.geojson + audio files";
-            readonly what: "The places, with a column naming a sound file (#150). Until audio lands, the bars move by weight and activity.";
-            readonly example: "{\"properties\":{\"name\":\"Park\",\"sound\":\"blackbird.mp3\"}}";
+            readonly what: "Points, one per place, each with a value (weight) and, if you like, a label. Any GeoJSON, or a CSV with lon and lat columns. Nothing else: no extra tables.";
+            readonly example: "{\"type\":\"Feature\",\n \"geometry\":{\"type\":\"Point\",\"coordinates\":[11.9746,57.6896]},\n \"properties\":{\"label\":\"Library\",\"weight\":0.85}}";
         };
         readonly events: {
             readonly file: "events (a feed, or any points with a start and an end)";
             readonly what: "Points with when each thing starts and ends (#830). Give the layer a Time motion that reads start and end, and each effect plays a prelude while its event is coming up, a start moment and a wind-down. Without times each place plays them in turn.";
             readonly example: "{\"properties\":{\"title\":\"Jazz night\",\"start\":\"2026-12-05T19:00\",\"end\":\"2026-12-05T22:00\",\"group\":\"Music\"}}";
         };
-        readonly raster: {
-            readonly file: "places.geojson (density)";
-            readonly what: "Points turned into a density surface. The places and any targets count, each by its weight.";
-            readonly example: "places.geojson + targets.geojson";
-        };
     };
     export type PlaceDataKind = keyof typeof PLACE_DATA_HELP;
-    /** What each column a motion reads means. */
-    export const PLACE_COLUMN_HELP: Record<string, string>;
 }
 declare module "@mrstudio/sdk/place-paint" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
@@ -6810,7 +6738,7 @@ declare module "@mrstudio/sdk/place-paint" {
         value: number;
         unit?: string;
     }
-    export type PlaceMotionGroup = 'Place motions' | 'Circular waves' | 'Cultural gravity' | 'Event effects';
+    export type PlaceMotionGroup = 'Place motions' | 'Circular waves' | 'Cultural gravity' | 'Cinematic' | 'Event effects';
     export interface PlaceMotionDef {
         id: string;
         group: PlaceMotionGroup;
@@ -6824,6 +6752,11 @@ declare module "@mrstudio/sdk/place-paint" {
         /** Site datasets the motion needs besides the places. */
         uses?: ('streets' | 'buildings')[];
         knobs: PlaceKnob[];
+        /**
+         * How the places appear one by one while the motion steps (#341), `age` seconds after the first,
+         * when the motion has its own way (the original Cultural Gravity's halos); else a ring and a glow.
+         */
+        arrive?(p: Painter, scene: Scene, age: number, k: Record<string, number>, time: number): void;
         create(env: PlaceEnv): {
             draw(view: View, time: number, alpha: number): void;
         };
@@ -6945,14 +6878,10 @@ declare module "@mrstudio/sdk/place-paint" {
         buildings: [number, number, number, number][];
         /** Each building's footprint rings, in du, matching `buildings`. */
         footprints: [number, number][][][];
-        targets: {
-            x: number;
-            y: number;
-        }[];
     }
     export function sceneOf(data: PlaceData, u: number): Scene;
     /** Common setup: the scene, the props with defaults, and a painter per frame. */
-    export function setup(def: Pick<PlaceMotionDef, 'knobs'>, env: PlaceEnv): {
+    export function setup(def: Pick<PlaceMotionDef, 'knobs' | 'arrive'>, env: PlaceEnv): {
         scene: Scene;
         k: Record<string, number>;
         frame: (view: View, time: number, alpha: number, body: (p: Painter, t: number) => void) => void;
@@ -6961,8 +6890,8 @@ declare module "@mrstudio/sdk/place-paint" {
     };
     /** Places appearing one after another, `age` seconds after the first: a ring opens out and a glow stays. */
     export function arrivals(p: Painter, scene: Scene, age: number): void;
-    /** Event-driven mass: weight × an envelope that swells when something is on (activity). */
-    export function massOf(env: PlaceEnv, scene: Scene): (i: number, t: number) => number;
+    /** A place's pull: its weight alone (#1149: no activity tables, nothing made up). */
+    export function massOf(_env: PlaceEnv, scene: Scene): (i: number, _t: number) => number;
     export function hexRgba(hex: string): Rgba;
 }
 declare module "@mrstudio/sdk/event-effects" {
@@ -6976,13 +6905,18 @@ declare module "@mrstudio/sdk/event-effects" {
     /** The event effects (#830): the mix first, then the six. */
     export const EVENT_EFFECTS: readonly PlaceMotionDef[];
 }
+declare module "@mrstudio/sdk/place-cinematic" {
+    import type { PlaceMotionDef } from "@mrstudio/sdk/place-paint";
+    /** The eight cinematic motions, for the gallery after the cultural gravity set. */
+    export const CINEMATIC_MOTIONS: readonly PlaceMotionDef[];
+}
 declare module "@mrstudio/sdk/place-motions" {
     import type { PlaceMotionDef } from "@mrstudio/sdk/place-paint";
     export { ARRIVAL_S, PREVIEW_SPACING_DU, SHARED_KNOBS, makeCanvas, placeFit, placeSpacing } from "@mrstudio/sdk/place-paint";
     export type { Fit, PlaceEnv, PlaceGlow, PlaceKnob, PlaceMotionDef, PlaceMotionGroup, PlaceStage } from "@mrstudio/sdk/place-paint";
     /** The sub-steps of a place motion that steps (#341), for the controller's strip. */
     export function placeStepTitles(motion: string): string[];
-    /** Every place motion, in the preview's order, then the event effects (#830). */
+    /** Every place motion, in the gallery's order: place motions, circular waves, cultural gravity, cinematic (#1149), then the event effects (#830). */
     export const PLACE_MOTIONS: readonly PlaceMotionDef[];
     export const PLACE_MOTION_IDS: string[];
     export function placeMotion(id: string): PlaceMotionDef | undefined;
@@ -7174,7 +7108,7 @@ declare module "@mrstudio/sdk/recipe" {
     import type { Arrows, PointShape, TimelinePosition, TimelineProps, TimelineStretch } from "@mrstudio/sdk/marks";
     import { SoundStage } from "@mrstudio/sdk/audio";
     import type { SoundProps } from "@mrstudio/sdk/audio";
-    import type { PlaceExtras, PlaceTables } from "@mrstudio/sdk/places";
+    import type { PlaceExtras } from "@mrstudio/sdk/places";
     import type { PlaceStage } from "@mrstudio/sdk/place-motions";
     import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
     import type { Recipe, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
@@ -7351,20 +7285,15 @@ declare module "@mrstudio/sdk/recipe" {
         trail: boolean;
     }
     /**
-     * A place motion on a points look. `motion` names one of PLACE_MOTIONS; the other files are
-     * site datasets (streets, buildings, targets) or CSV tables (activity, flows, links), each
-     * optional. Every other prop is a knob of the motion (speed, glow and its own).
+     * A place motion on a points look. `motion` names one of PLACE_MOTIONS; the places are the
+     * look's points (a location, a weight and an optional label, #1149), and `streets` and
+     * `buildings` are the site's own datasets. Every other prop is a knob of the motion (speed,
+     * glow and its own).
      */
     export interface PlaceProps {
         motion: string;
         streets: string | null;
         buildings: string | null;
-        targets: string | null;
-        activity: string | null;
-        flows: string | null;
-        links: string | null;
-        /** Seconds activity.csv takes to play through. */
-        cycle_s: number;
         /** One palette colour each, by category, or one slot for all. */
         colours: string;
         /** Next steps it (#341): first the places appear one by one, then the motion starts. */
@@ -7507,13 +7436,11 @@ declare module "@mrstudio/sdk/recipe" {
         /** A place motion (#161-163): `extras` and `tables` are its other files, loaded by whoever draws the recipe. */
         place?: Partial<PlaceProps> & {
             extras?: PlaceExtras;
-            tables?: PlaceTables;
             frame?: {
                 width: number;
                 height: number;
             };
             stage?: () => PlaceStage;
-            tableTime?: () => number | null;
         };
         /** Sound on points (#150). `stage` plays the sounds; whoever draws the recipe owns it and stops it. */
         sound?: Partial<SoundProps> & {
@@ -7584,10 +7511,9 @@ declare module "@mrstudio/sdk/recipe" {
     }, inset: number): Spot[];
     /** The share of each line drawn so far, for a draw-in reveal. */
     export function drawnShare(index: number, count: number, time: number, drawIn: DrawInProps | null): number;
-    /** The files a place motion block reads, by role, for whoever loads them. */
+    /** The site datasets a place motion block reads, by role, for whoever loads them. */
     export function placeFiles(props: Partial<PlaceProps>): {
-        datasets: Partial<Record<'streets' | 'buildings' | 'targets', string>>;
-        tables: Partial<Record<'activity' | 'flows' | 'links', string>>;
+        datasets: Partial<Record<'streets' | 'buildings', string>>;
     };
     /** The motion blocks acting on a look block, as compileLook takes them. */
     export function motionFor(recipe: Pick<Recipe, 'motion'>, look: string, overrides?: Record<string, Record<string, unknown>>): LookMotion;
@@ -7638,8 +7564,6 @@ declare module "@mrstudio/sdk/recipe" {
     export function applyLookExpressions<S extends Shapes>(shapes: S, props: Record<string, unknown> | undefined, vars?: ExpressionScope['vars']): S;
     /** What is wrong with a look's `columns` and `where` (#669), for the editor, the checks and the MCP. */
     export function lookExpressionProblems(block: RecipeBlock): string[];
-    /** The legend a recipe's looks give, for the controller (S2: every colour on the table has its swatch). */
-    export function recipeLegend(looks: readonly CompiledLook[]): LegendItem[];
     /**
      * Each look's legend rows as one legend (#622). When more than one look has a scale (several
      * rows), each scale gets a heading, so a soil-depth ramp and a rock-height ramp read as two
@@ -8082,9 +8006,9 @@ declare module "@mrstudio/sdk/test-data" {
         dataset: string;
     }
     export const TEST_DATA: readonly TestDataDef[];
-    /** One file to bring into the table: `suffix` is added to the dataset name (`-activity`). */
+    /** One file to bring into the table: `suffix` is added to the dataset name (`-links`). */
     export interface TestFile {
-        suffix: '' | '-activity' | '-flows' | '-links' | '-series';
+        suffix: '' | '-links' | '-series';
         filename: string;
         /** The file's text, or for a raster (#983) its bytes. */
         text: string | Uint8Array;

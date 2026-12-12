@@ -24,88 +24,8 @@ export interface Colour {
   tint: number;
 }
 
-/** A connected display, as the desktop app lists it (#188). */
-interface Screen {
-  index: number;
-  name: string | null;
-  model: string | null;
-  kind: 'projector' | 'tv' | null;
-  width: number;
-  height: number;
-  primary: boolean;
-}
-
-/** How a display is listed in the Table and Controller pickers. */
-export function screenLabel(d: Screen): string {
-  const kind = d.kind === 'projector' ? ' · projector' : d.kind === 'tv' ? ' · TV' : d.primary ? ' · main screen' : '';
-  return `${d.index + 1} · ${d.model ?? d.name ?? 'Display'}${kind}`;
-}
-
-
-/** The sliders, in the order the colour pass applies them, with their ranges (colour.rs). */
-const SLIDERS: [keyof Colour, string, number, number, number][] = [
-  ['saturation', 'Saturation', 0, 2.5, 1],
-  ['contrast', 'Contrast', 0.5, 2, 1],
-  ['brightness', 'Brightness', 0.5, 1.5, 1],
-  ['gamma', 'Midtones', 0.5, 2.5, 1],
-  ['temperature', 'Cool · warm', -1, 1, 0],
-  ['tint', 'Green · magenta', -1, 1, 0],
-];
-const NEUTRAL: Colour = { saturation: 1, contrast: 1, brightness: 1, gamma: 1, temperature: 0, tint: 0 };
-
 /** What went wrong, in words: a shell error is a string, ours an Error. */
 const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const same = (a: Colour, b: Colour) => SLIDERS.every(([key]) => Math.abs(a[key] - b[key]) < 1e-6);
-
-// ---- The colour pass, for the preview in the editor --------------------------------------
-
-const fmt = (n: number) => n.toFixed(4);
-
-/** White balance as channel gains, scaled so no channel goes above 1 (as the surfaces do). */
-function gains(temperature: number, tint: number): number[] {
-  const raw = [(1 + 0.25 * temperature) * (1 + 0.1 * tint), 1 - 0.2 * tint, (1 - 0.25 * temperature) * (1 + 0.1 * tint)];
-  const top = Math.max(...raw);
-  return raw.map((g) => g / top);
-}
-
-/** The soft-light grey whose curve puts mid grey where gamma would: black and white stay put. */
-function midtoneGrey(gamma: number): number {
-  const target = Math.pow(0.5, 1 / gamma);
-  const level = target <= 0.5 ? 2 * target - 0.5 : ((target - 0.5) / (Math.SQRT1_2 - 0.5) + 1) / 2;
-  return Math.round(Math.min(1, Math.max(0, level)) * 255);
-}
-
-/**
- * Shows a display's colour pass on `target`, or takes it off with null. The same pass as
- * the shell's on a surface (apps/studio/src-tauri/src/colour.js), so change both together:
- * CSS filter functions for saturation, contrast and brightness, and two blended layers for
- * midtones (soft-light grey) and white balance (multiply by channel gains). No SVG filters:
- * WebKit on the Mac draws those in software and froze over the animated map (#181).
- */
-export function previewColour(target: HTMLElement, s: Colour | null): void {
-  const on = s !== null && !same(s, NEUTRAL);
-  const plain = !s || (s.saturation === 1 && s.contrast === 1 && s.brightness === 1);
-  target.style.filter = on && !plain ? `saturate(${fmt(s!.saturation)}) contrast(${fmt(s!.contrast)}) brightness(${fmt(s!.brightness)})` : '';
-  if (on && getComputedStyle(target).position === 'static') target.style.position = 'relative';
-  const layer = (name: string, blend: string, show: boolean, background: string) => {
-    let node = target.querySelector<HTMLElement>(`:scope > .dt-colour-${name}`);
-    if (!show) {
-      node?.remove();
-      return;
-    }
-    if (!node) {
-      node = el('div', `dt-colour-layer dt-colour-${name}`);
-      node.setAttribute('aria-hidden', 'true');
-      node.style.mixBlendMode = blend;
-      target.append(node);
-    }
-    node.style.background = background;
-  };
-  const grey = s ? midtoneGrey(s.gamma) : 128;
-  layer('midtones', 'soft-light', on && s!.gamma !== 1, `rgb(${grey}, ${grey}, ${grey})`);
-  const [r, g, b] = s ? gains(s.temperature, s.tint).map((v) => Math.round(v * 255)) : [255, 255, 255];
-  layer('balance', 'multiply', on && (s!.temperature !== 0 || s!.tint !== 0), `rgb(${r}, ${g}, ${b})`);
-}
 
 // ---- The tab ------------------------------------------------------------------------------
 

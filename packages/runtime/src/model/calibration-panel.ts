@@ -197,6 +197,12 @@ export class CalibrationPanel {
     if (this.state) this.state = { ...this.state, open: false };
     this.element.hidden = true;
   }
+
+  /** Says what went wrong with a press the host refused, where the fit is otherwise described (#1153). */
+  fail(message: string): void {
+    this.status.textContent = message;
+    this.status.classList.add('is-problem');
+  }
 }
 
 /**
@@ -205,7 +211,9 @@ export class CalibrationPanel {
  */
 export function remoteCalibrationPanel(connection: Connection, options: { compact?: boolean; onChange?: (open: boolean) => void } = {}): CalibrationPanel {
   const send = (command: CalibrationCommand) => void connection.request('calibration.command', command).catch(() => {});
-  const panel = new CalibrationPanel(send, () => void connection.request('calibration.mode', { active: false }).catch(() => {}), options);
+  // A Stop the host refuses says so: a press that does nothing leaves the table dark with no reason (#1153).
+  const stop = () => void connection.request('calibration.mode', { active: false }).catch((error: Error) => panel.fail(`Could not stop calibrating: ${error.message}`));
+  const panel: CalibrationPanel = new CalibrationPanel(send, stop, options);
   let open = false;
   const changed = (next: boolean) => {
     if (next === open) return;

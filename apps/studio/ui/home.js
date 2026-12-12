@@ -718,7 +718,8 @@ function publishTable(site, git) {
   $('publish-files').replaceChildren(...files.slice(0, 12).map((f) => el('li', {}, f)), ...(files.length > 12 ? [el('li', {}, `and ${files.length - 12} more`)] : []));
   const note = /** @type {HTMLInputElement} */ ($('publish-note'));
   note.value = '';
-  note.closest('label').hidden = !files.length;
+  const noteLabel = note.closest('label');
+  if (noteLabel) noteLabel.hidden = !files.length;
   showError(undefined, 'publish-error');
   $('publish-progress').hidden = true;
   $('publish-confirm').textContent = 'Publish';
@@ -1179,6 +1180,8 @@ $('new-form').addEventListener('submit', async (event) => {
     step += 1;
     return drawStep();
   }
+  // The place box can be emptied after its step was passed.
+  if (!place) return showError('Paste a map link or type the coordinates, for example 57.7066, 11.9384.', 'new-error');
   const size = readSize();
   if (!size) return showError('Give a width between 50 and 20 000 metres.', 'new-error');
   $('new-next').disabled = true;

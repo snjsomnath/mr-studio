@@ -19,6 +19,7 @@ import { ribbonBands } from './ribbon-bands.ts';
 import type { Band, Side } from './ribbon-bands.ts';
 import type { Store } from './store.ts';
 import { onPanelRows } from './panel-data.ts';
+import { el } from './dom.ts';
 
 /** Where the model is in the host's pixels, and the host's size. */
 type Measured = { footprint: [number, number][]; surface: { left?: number; top?: number; width: number; height: number } };
@@ -30,13 +31,6 @@ interface Strip {
   el: HTMLElement;
   inner: HTMLElement;
   mounted: { input: PanelInput; widget: WidgetDefinition; handle: WidgetHandle; title: HTMLElement }[];
-}
-
-function el(tag: string, className: string, text?: string): HTMLElement {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 /**

@@ -6,8 +6,9 @@
 import { closestIds, rank, tokens, type Capability } from './capabilities.ts';
 import { checkParams, type Issue, type SiteManifest } from './site.ts';
 import type { LayerEntry } from './core.ts';
-import type { Card, Layer } from './site-types.ts';
+import type { Card, Layer } from '../../sdk/src/site-types.ts';
 import { freeId, groupsOf, place } from './model.ts';
+import { settingsToData, type Analysis } from './analyses.ts';
 
 export interface PlanStep {
   title: string;
@@ -301,37 +302,65 @@ function dedupe<T extends { what: string }>(items: T[]): T[] {
 export interface BuildResult {
   message: string;
   built: string[];
+  /** Layers the table already had that the plan uses as they are (#1114). */
+  reused: string[];
   skipped: { step: string; why: string }[];
   issues: Issue[];
 }
+
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 /**
  * Writes the buildable part of an assessed plan into a manifest (format 4): a layer per step in
  * the library (a set when the step shows layers inside it), the layers at rest, and a guided
  * slideshow of the steps whose cards hold the titles, controller text and notes. A layer the
- * library already has with the same package and settings is reused. Steps that need
+ * table already has is used, not copied, unless a step sets what it lacks (#1114). Steps that need
  * development are skipped.
  */
-export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessment: Assessment, layers: LayerEntry[]): BuildResult {
+export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessment: Assessment, layers: LayerEntry[], analyses: Analysis[] = []): BuildResult {
   const built: string[] = [];
   const skipped: { step: string; why: string }[] = [];
   const issues: Issue[] = [];
   const layerOf = (use: string) => layers.find((l) => (l.origin === 'core' ? l.id : l.use) === use || l.use === use);
   const library = (m.layers ??= {});
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
-  /** A layer drawing `use` with these settings and card: the library's own when it has one. */
-  const layerFor = (use: string, settings: Record<string, unknown> = {}, card?: Card): string => {
+  const reused: string[] = [];
+  /**
+   * A layer drawing `use` with these settings: the table's own when it has one (#1114). A layer
+   * exists once and shows in many places, so a step reuses the table's layer of that package
+   * unless the step asks for settings that layer does not have. Only then is a copy made, and the
+   * reply says why. `card` goes on a layer this makes; a reused layer keeps its own.
+   */
+  const layerFor = (use: string, settings: Record<string, unknown> = {}, card?: Card): { id: string; made: boolean } => {
     const own = library[use] && !library[use]!.package ? use : undefined;
-    if (own) return own;
-    const hit = Object.entries(library).find(([, l]) => l.package === use && same(l.settings, settings) && (!card || same(l.card, card)));
-    if (hit) return hit[0];
+    if (own) return { id: own, made: false };
+    // The analysis's own settings live on the data the layer draws (#1118), so a layer matches when
+    // it holds the step's other settings and the data it draws holds the analysis's.
+    const keys = analyses.find((a) => a.kind === use)?.settings ?? [];
+    const asked = Object.entries(settings);
+    const fits = (l: Layer) =>
+      asked.every(([k, v]) =>
+        keys.includes(k) ? (l.draws ?? []).some((d) => same(m.data?.[d]?.analysis?.settings?.[k], v)) : same(l.settings?.[k], v),
+      );
+    // The layer named like the package first (the table's own "sunlight"), then any other.
+    const hits = Object.entries(library).filter(([, l]) => l.package === use && fits(l));
+    const hit = hits.find(([id]) => id === use) ?? hits[0];
+    if (hit) {
+      if (!reused.includes(hit[0])) reused.push(hit[0]);
+      return { id: hit[0], made: false };
+    }
     const id = freeId(m, use);
     const layer: Layer = { package: use };
-    if (Object.keys(settings).length) layer.settings = settings;
+    if (asked.length) layer.settings = { ...settings };
     if (card) layer.card = card;
+    // Settings of the analysis it draws (Sunlight's date and hour) belong to that data, never to
+    // the layer: the app refuses a layer that holds them (#1118). A step whose values differ from
+    // the table's own gets data of its own, so the table's sun study keeps its time.
+    settingsToData((m.data ??= {}) as Parameters<typeof settingsToData>[0], layer, analyses);
     library[id] = layer;
-    built.push(`${id} (${use})`);
-    return id;
+    const has = Object.keys(library).some((k) => k !== id && library[k]!.package === use);
+    built.push(`${id} (${use}${has ? `, a copy because this step sets ${asked.map(([k]) => k).join(', ')}` : ''})`);
+    return { id, made: true };
   };
 
   for (const rest of assessment.at_rest) {
@@ -339,7 +368,10 @@ export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessmen
       skipped.push({ step: `at rest: ${rest.use}`, why: rest.why ?? 'unknown layer' });
       continue;
     }
-    const id = layerFor(rest.use);
+    // Already At rest (any layer of that package): left as it is, never a second copy (#1114).
+    const resting = (m.at_rest ?? []).some((r) => r.ref === rest.use || library[r.ref]?.package === rest.use);
+    if (resting) continue;
+    const { id } = layerFor(rest.use);
     if (!(m.at_rest ?? []).some((r) => r.ref === id)) place(m, id, 'at_rest');
   }
 
@@ -358,25 +390,28 @@ export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessmen
     const inner = report.with.filter((w) => w.ok);
     if (COMPARERS.includes(report.layer.use)) {
       // A swipe or lens step is a reveal of the layers it compares (at most two), drawn with the step's settings.
-      const members = inner.slice(0, 2).map((w) => layerFor(w.use));
+      const members = inner.slice(0, 2).map((w) => layerFor(w.use).id);
       const shape = report.layer.use === 'swipe' ? 'line' : 'lens';
-      const id = freeId(m, step.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `${shape}-reveal`);
+      const id = freeId(m, slug(step.title) || `${shape}-reveal`);
       (m.groups ??= {})[id] = { kind: 'reveal', members: members.map((r) => ({ ref: r })), settings: { ...checked.cleaned, shape }, card };
       built.push(`${id} (a reveal of ${members.join(' and ')})`);
       if (guided) slides.push(id);
       else place(m, id, 'top');
       return;
     }
-    let ref = layerFor(report.layer.use, checked.cleaned, inner.length ? undefined : card);
-    if (inner.length) {
-      // The step's layer with others shown under it: a set, whose card is the step's.
-      const members = [ref, ...inner.map((w) => layerFor(w.use))];
-      const existing = Object.entries(groupsOf(m)).find(([, g]) => g.kind === 'set' && same(g.members.map((x) => x.ref), members));
+    const main = layerFor(report.layer.use, checked.cleaned, inner.length ? undefined : card);
+    let ref = main.id;
+    // A reused layer keeps its own card, so the step's words go on a set around it: the step's
+    // layer with any others shown under it (a set of one when there are none).
+    const wrap = inner.length > 0 || (!main.made && !same(library[ref]?.card, card));
+    if (wrap) {
+      const members = [ref, ...inner.map((w) => layerFor(w.use).id)];
+      const existing = Object.entries(groupsOf(m)).find(([, g]) => g.kind === 'set' && same(g.members.map((x) => x.ref), members) && same(g.card, card));
       if (existing) ref = existing[0];
       else {
-        const id = freeId(m, `${ref}-set`);
+        const id = freeId(m, inner.length ? `${ref}-set` : slug(step.title) || `${ref}-step`);
         (m.groups ??= {})[id] = { kind: 'set', members: members.map((r) => ({ ref: r })), card };
-        built.push(`${id} (a set of ${members.join(', ')})`);
+        built.push(inner.length ? `${id} (a set of ${members.join(', ')})` : `${id} (the step's words around ${ref})`);
         ref = id;
       }
     }
@@ -396,6 +431,6 @@ export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessmen
     if (!(m.top ?? []).some((t) => t.ref === story)) place(m, story, 'top');
   }
   if (m.groups && !Object.keys(m.groups).length) delete m.groups;
-  const message = `Built ${plan.title}: ${built.length ? built.join(', ') : 'nothing new'}${guided && slides.length ? `, a guided slideshow of ${slides.length} steps` : ''}${skipped.length ? `; skipped ${skipped.map((s) => s.step).join(', ')}` : ''}.`;
-  return { message, built, skipped, issues };
+  const message = `Built ${plan.title}: ${built.length ? built.join(', ') : 'nothing new'}${reused.length ? `; used the table's own ${reused.join(', ')}` : ''}${guided && slides.length ? `, a guided slideshow of ${slides.length} steps` : ''}${skipped.length ? `; skipped ${skipped.map((s) => s.step).join(', ')}` : ''}.`;
+  return { message, built, reused, skipped, issues };
 }

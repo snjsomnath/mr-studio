@@ -11,7 +11,7 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:pa
 import { readLayerDir, type Catalog, type LayerEntry } from './core.ts';
 import { checkSiteShape } from './schema.ts';
 import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
-import type { Group, Layer, SiteJson } from './site-types.ts';
+import type { Group, Layer, SiteJson } from '../../sdk/src/site-types.ts';
 import { asRecipe, checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
 import { contains, freeId, groupsOf, ID, layersOf, MEMBERS } from './model.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
@@ -103,18 +103,80 @@ export function writeSite(dir: string, manifest: SiteManifest, summary?: string)
     lastRead.delete(resolve(dir));
     throw new Error('site.json was changed by MR Studio or someone else while this change was being worked out, so nothing was written. Read the table again and make the change again.');
   }
-  if (summary) {
-    try {
-      mkdirSync(join(dir, '.mrstudio'), { recursive: true });
-      const note = { by: 'mcp', summary: summary.slice(0, 120), at: Math.floor(Date.now() / 1000) };
-      writeFileSync(join(dir, '.mrstudio', 'next-change.json'), JSON.stringify(note) + '\n');
-    } catch {
-      // The history then calls it a change made outside MR Studio.
-    }
-  }
   const text = JSON.stringify(manifest, null, 2) + '\n';
+  // The version is named by what changed, not by what the call set out to do (#1116).
+  if (summary) leaveNote(dir, changeSummary(read, text, summary));
   replaceFile(sitePath(dir), text);
   lastRead.set(resolve(dir), text);
+}
+
+/**
+ * Leaves the note the app's history reads for its next version (#72): who changed site.json and
+ * what. A note the app has not picked up yet is kept and added to, so two changes that land in
+ * one version are both named (#1116).
+ */
+export function leaveNote(dir: string, summary: string): void {
+  try {
+    mkdirSync(join(dir, '.mrstudio'), { recursive: true });
+    const path = join(dir, '.mrstudio', 'next-change.json');
+    const at = Math.floor(Date.now() / 1000);
+    let said: string[] = [];
+    try {
+      const waiting = JSON.parse(readFileSync(path, 'utf8')) as { by?: string; summary?: string; at?: number };
+      if (waiting.by === 'mcp' && typeof waiting.summary === 'string' && typeof waiting.at === 'number' && at - waiting.at <= 30) said = waiting.summary.split('; ');
+    } catch {
+      // No note is waiting.
+    }
+    for (const part of summary.split('; ')) if (!said.includes(part)) said.push(part);
+    writeFileSync(path, JSON.stringify({ by: 'mcp', summary: said.join('; ').slice(0, 120), at }) + '\n');
+  } catch {
+    // The history then calls it a change made outside MR Studio.
+  }
+}
+
+/** Takes back a note left for a change that was then not made. */
+export function dropNote(dir: string): void {
+  try {
+    rmSync(join(dir, '.mrstudio', 'next-change.json'), { force: true });
+  } catch {
+    // Nothing to take back.
+  }
+}
+
+/**
+ * What a write changed, in the history's words, from site.json before and after: every layer
+ * and group made, removed or changed is named. `said` (what the call reported) is used when
+ * only places or settings moved, or the texts cannot be compared.
+ */
+export function changeSummary(before: string | undefined, after: string, said: string): string {
+  let was: Record<string, unknown>;
+  let now: Record<string, unknown>;
+  try {
+    was = JSON.parse(before ?? '') as Record<string, unknown>;
+    now = JSON.parse(after) as Record<string, unknown>;
+  } catch {
+    return said;
+  }
+  const parts: string[] = [];
+  const names = (ids: string[]) => ids.map((id) => `'${id}'`).join(', ');
+  for (const [key, word] of [['layers', 'layer'], ['groups', 'group']] as const) {
+    const a = (was[key] ?? {}) as Record<string, unknown>;
+    const b = (now[key] ?? {}) as Record<string, unknown>;
+    const made = Object.keys(b).filter((id) => !(id in a));
+    const removed = Object.keys(a).filter((id) => !(id in b));
+    const changed = Object.keys(b).filter((id) => id in a && JSON.stringify(a[id]) !== JSON.stringify(b[id]));
+    if (made.length) parts.push(`Made the ${word}${made.length > 1 ? 's' : ''} ${names(made)}`);
+    if (removed.length) parts.push(`Removed the ${word}${removed.length > 1 ? 's' : ''} ${names(removed)}`);
+    if (changed.length) parts.push(`Changed the ${word}${changed.length > 1 ? 's' : ''} ${names(changed)}`);
+  }
+  if (!parts.length) return said;
+  // One layer or group, as the call said: its words say more ("Updated 'wind': card").
+  if (parts.length === 1 && /^Changed the (layer|group) '[^']+'$/.test(parts[0]!)) return said;
+  const placed = ['top', 'base', 'at_rest'].some((key) => JSON.stringify(was[key]) !== JSON.stringify(now[key]));
+  const data = JSON.stringify(was.data) !== JSON.stringify(now.data);
+  if (data) parts.push('changed the data');
+  if (placed && !parts.some((part) => /^(Made|Removed)/.test(part))) parts.push('moved what shows where');
+  return parts.join('; ');
 }
 
 /**
@@ -355,7 +417,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
   // The shape (every key, every type) comes from the app's own types (#537).
   const shape = catalog.siteJsonSchema ? checkSiteShape(manifest, catalog.siteJsonSchema) : [];
 
-  if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) err('format', `this site is in the older site format ${manifest.format}; run \`mrstudio convert <table folder>\` once to bring it to format ${SITE_FORMAT}, then try again`);
+  if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) err('format', `this site is in the older site format ${manifest.format}; convert it once with MR Studio 0.88 (\`mrstudio convert <table folder>\`), the last version that converts, then try again`);
   else if (manifest.format !== SITE_FORMAT) err('format', `must be ${SITE_FORMAT}; this core reads site format ${SITE_FORMAT}`);
   if (typeof manifest.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(manifest.id)) err('id', 'must be lower-case letters, digits and dashes');
   if (typeof manifest.name !== 'string' || !manifest.name.trim()) err('name', 'is required');
@@ -401,7 +463,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     }
     for (const key of ['buildings', 'terrain', 'trees', 'water'] as const) {
       if (typeof (s as unknown as Record<string, { path?: unknown } | undefined>)[key]?.path === 'string')
-        err(`scene.${key}.path`, `the file is known data in the library now: data.${key} { "source": "file", "path", "known": "${key}" }; run \`mrstudio convert\``);
+        err(`scene.${key}.path`, `the file is known data in the library now: data.${key} { "source": "file", "path", "known": "${key}" }; convert the table once with MR Studio 0.88 (\`mrstudio convert\`)`);
     }
     if (!knownOfSite(manifest).has('buildings')) note('data', 'no known buildings yet: kernels such as sunlight and wind will see a flat, empty site. Add GeoJSON footprints with heights (add_files, target buildings).');
   }
@@ -418,7 +480,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
   // The library: data, then layers and groups, each defined once. Then where they sit:
   // Base, At rest, the controller's list (top) and inside groups (docs/authoring-model.md).
   for (const old of ['custom', 'feeds'] as const) {
-    if ((manifest as unknown as Record<string, unknown>)[old] !== undefined) err(old, `'${old}' is from site format 3; run \`mrstudio convert <table folder>\``);
+    if ((manifest as unknown as Record<string, unknown>)[old] !== undefined) err(old, `'${old}' is from site format 3; convert the table once with MR Studio 0.88 (\`mrstudio convert <table folder>\`)`);
   }
   const data = manifest.data && typeof manifest.data === 'object' && !Array.isArray(manifest.data) ? manifest.data : {};
   const siteData = new Set([...Object.keys(data), ...knownOfSite(manifest), ...(manifest.scene?.mesh ? ['mesh'] : [])]);
@@ -631,14 +693,15 @@ export function toolFix(check: ReadyCheck): string {
     return source ? `add_files { target: "${target}", source: "${source}", write: true }` : `add_files { target: "${target}", file: "<path>", write: true }`;
   }
   if (check.id === 'layers:none') return 'edit_layer { action: "add", layer: "<layer id from explore>" }';
-  if (check.id === 'layers:hidden') return 'edit_layer { action: "set", layer: "<id>", button: { hidden: false } } on the layers visitors should press';
-  if (check.id.startsWith('words:') && check.id.endsWith(':name')) return `edit_layer { action: "set", layer: "${layer}", button: { name: "<its name for visitors>" } }`;
-  if (check.id.startsWith('words:')) return `edit_layer { action: "set", layer: "${layer}", button: { description: "<one sentence for visitors>" } }`;
-  if (check.id === 'rest:empty') return 'edit_layer { action: "add", layer: "<a base or ambient layer, e.g. trees>", active: true } with no button';
+  if (check.id === 'layers:hidden') return 'edit_layer { action: "set", layer: "<id>", hidden: false } on the layers visitors should press';
+  if (check.id.startsWith('words:') && check.id.endsWith(':name')) return `edit_layer { action: "set", layer: "${layer}", card: { name: "<its name for visitors>" } }`;
+  if (check.id.startsWith('words:')) return `edit_layer { action: "set", layer: "${layer}", card: { description: "<one sentence for visitors>" } }`;
+  if (check.id === 'rest:empty') return 'edit_layer { action: "add", layer: "<map life, e.g. trees>", where: "at_rest" }';
+  if (check.id.startsWith('icon:')) return `edit_layer { action: "set", layer: "${layer}", card: { icon: "<another icon, e.g. sun, route, tree>" } }`;
   if (check.id === 'table:size') return 'table_settings { set: { table: { width_cm: <the physical table\'s width> } } }';
   if (check.id === 'table:timezone') return 'table_settings { set: { timezone: "Europe/Stockholm" } } (the place\'s IANA zone)';
   if (check.id === 'table:welcome') return 'table_settings { set: { branding: { welcome: "<one line>" } } }';
-  if (check.id.startsWith('controller:')) return 'edit_layer { action: "set", layer: "<id>", button: { side: "left" | "right", group: "<group>" } }';
+  if (check.id.startsWith('controller:')) return 'edit_layer { action: "set", layer: "<id>", side: "<left or right>", labels: ["<a label from table_settings labels>"] }';
   if (fix.kind === 'calibrate') return 'calibrate on the table in the MR Studio app (not from here)';
   return `${check.action} in the MR Studio editor`;
 }
@@ -664,6 +727,69 @@ export function findCli(catalog: Catalog): string | null {
   const app = findApp();
   if (app) candidates.push(process.platform === 'darwin' ? join(app.program, 'Contents', 'MacOS', exe) : join(dirname(app.program), exe));
   return candidates.find((c) => existsSync(c)) ?? null;
+}
+
+// ---- The app's own rules (#1118) ----
+
+/** What the installed app said of a site.json, or why it could not be asked. */
+export type AppCheck = { ran: true; problems: string[]; version: string | null } | { ran: false; why: string };
+
+/**
+ * Asks the app's own rules (`mrstudio check --stdin`: the same reading and checks as opening the
+ * table, no bake) whether it would open `text` as `dir`'s site.json. The MCP server's own checks
+ * are a copy that can drift from the app's; this is the app's word, so a change it would refuse
+ * is never written (#1118).
+ */
+export function appCheck(dir: string, text: string, catalog: Catalog): AppCheck {
+  const cli = findCli(catalog);
+  if (!cli) return { ran: false, why: "MR Studio's command line was not found on this computer" };
+  const read = (out: string): AppCheck | null => {
+    try {
+      const json = JSON.parse(out.trim().split('\n').pop() ?? '') as { problems?: unknown; version?: unknown };
+      if (!Array.isArray(json.problems)) return null;
+      return { ran: true, problems: json.problems.map(String), version: typeof json.version === 'string' ? json.version : null };
+    } catch {
+      return null;
+    }
+  };
+  try {
+    const out = execFileSync(cli, ['check', dir, '--stdin', '--json'], { input: text, encoding: 'utf8', timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, NO_COLOR: '1', RUST_LOG: 'warn', RUST_BACKTRACE: '0' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    return read(out) ?? { ran: false, why: 'the command line gave no answer it could read' };
+  } catch (error) {
+    // A refusal exits with status 1 and still prints its answer.
+    const out = String((error as { stdout?: unknown }).stdout ?? '');
+    const answer = read(out);
+    if (answer) return answer;
+    const err = String((error as { stderr?: unknown }).stderr ?? '');
+    if (/unrecognized subcommand|unexpected argument/i.test(err)) return { ran: false, why: 'the MR Studio app on this computer is older than this check (update it)' };
+    return { ran: false, why: `the command line failed: ${(err || (error as Error).message).trim().split('\n')[0]}` };
+  }
+}
+
+/** A problem as the app words it (`layer 'x': …`, `data.y.path: …`) as an issue with a path. */
+function appIssue(problem: string): Issue {
+  const named = problem.match(/^(layer|group|data|known|labels|base|at_rest|top|scene|table|site\.json)[^:]*: /);
+  const path = named ? named[0].slice(0, -2).replace(/^layer '([^']+)'$/, 'layers.$1').replace(/^group '([^']+)'$/, 'groups.$1') : 'site.json';
+  return { level: 'error', path, message: named ? problem.slice(named[0].length) : problem };
+}
+
+/**
+ * The problems the app would find in `next` that the table on disk does not already have: those
+ * stop a write. Problems already there are the table's, not the change's, so they never block a
+ * fix. When the app cannot be asked, one note says the change was checked by the MCP server's own
+ * rules only.
+ */
+export function appRefusal(dir: string, next: SiteManifest, catalog: Catalog): { errors: Issue[]; notes: Issue[] } {
+  const verdict = appCheck(dir, JSON.stringify(next, null, 2) + '\n', catalog);
+  if (!verdict.ran) return { errors: [], notes: [{ level: 'note', path: 'site.json', message: `Checked with this server's own rules only: ${verdict.why}, so the app could still refuse this change. Run check_table to see.` }] };
+  if (!verdict.problems.length) return { errors: [], notes: [] };
+  let before: string[] = [];
+  if (existsSync(sitePath(dir))) {
+    const now = appCheck(dir, readFileSync(sitePath(dir), 'utf8'), catalog);
+    if (now.ran) before = now.problems;
+  }
+  const had = new Set(before);
+  return { errors: verdict.problems.filter((p) => !had.has(p)).map(appIssue), notes: [] };
 }
 
 /** Runs the CLI with `--json` and reads its answer; a refusal (exit 1) still carries its JSON. */
@@ -917,6 +1043,8 @@ export function createSite(spec: NewSite, catalog: Catalog): { manifest: SiteMan
   if (issues.length) return { manifest, issues, files: [] };
   mkdirSync(join(dir, 'data'), { recursive: true });
   mkdirSync(join(dir, 'requests'), { recursive: true });
+  const app = appRefusal(dir, manifest, catalog);
+  if (app.errors.length) return { manifest, issues: app.errors, files: [] };
   writeSite(dir, manifest);
   const files = ['site.json', 'data/'];
   if (!existsSync(join(dir, 'README.md'))) {
@@ -929,5 +1057,5 @@ export function createSite(spec: NewSite, catalog: Catalog): { manifest: SiteMan
   }
   writeFileSync(join(dir, 'requests', '.gitkeep'), '');
   files.push('requests/');
-  return { manifest, issues: validateManifest(manifest, dir, catalog), files };
+  return { manifest, issues: [...validateManifest(manifest, dir, catalog), ...app.notes], files };
 }

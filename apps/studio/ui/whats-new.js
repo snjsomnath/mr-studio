@@ -17,6 +17,7 @@
   /** The features of a release: every ### heading with its first picture and first sentence. */
   function features(release) {
     const out = [];
+    /** @type {{ title: string, picture: string | null, text: string, release: any } | null} */
     let current = null;
     // Notes for layer writers (#593) are in the full notes, not on Home's tiles.
     let developers = false;

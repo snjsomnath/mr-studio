@@ -30,7 +30,7 @@ import type { Arrows, PointShape, SeriesSweep, TimeReveal, TimelinePosition, Tim
 import { placeData } from './places.ts';
 import { SOUND_DEFAULTS, SoundStage, soundLabel, soundPath } from './audio.ts';
 import type { SoundProps } from './audio.ts';
-import type { PlaceExtras, PlaceTables } from './places.ts';
+import type { PlaceExtras } from './places.ts';
 import { ARRIVAL_S, placeMotion, placeUnit } from './place-motions.ts';
 import type { PlaceGlow, PlaceStage } from './place-motions.ts';
 import { hexRgba } from './place-paint.ts';
@@ -188,27 +188,22 @@ export interface GravityProps {
   trail: boolean;
 }
 /**
- * A place motion on a points look. `motion` names one of PLACE_MOTIONS; the other files are
- * site datasets (streets, buildings, targets) or CSV tables (activity, flows, links), each
- * optional. Every other prop is a knob of the motion (speed, glow and its own).
+ * A place motion on a points look. `motion` names one of PLACE_MOTIONS; the places are the
+ * look's points (a location, a weight and an optional label, #1149), and `streets` and
+ * `buildings` are the site's own datasets. Every other prop is a knob of the motion (speed,
+ * glow and its own).
  */
 export interface PlaceProps {
   motion: string;
   streets: string | null;
   buildings: string | null;
-  targets: string | null;
-  activity: string | null;
-  flows: string | null;
-  links: string | null;
-  /** Seconds activity.csv takes to play through. */
-  cycle_s: number;
   /** One palette colour each, by category, or one slot for all. */
   colours: string;
   /** Next steps it (#341): first the places appear one by one, then the motion starts. */
   reveal: boolean;
   [knob: string]: unknown;
 }
-export const PLACE_DEFAULTS: PlaceProps = { motion: 'ripples', streets: 'streets', buildings: 'buildings', targets: null, activity: null, flows: null, links: null, cycle_s: 24, colours: 'each', reveal: false };
+export const PLACE_DEFAULTS: PlaceProps = { motion: 'ripples', streets: 'streets', buildings: 'buildings', colours: 'each', reveal: false };
 
 export const MOTION_DEFAULTS = {
   pulse: { period_s: 2, size_mm: 14, rings: 2, direction: 1, blocked: false, leak: 0.12 } satisfies PulseProps,
@@ -341,7 +336,7 @@ export interface LookMotion {
   /** `position` holds the sweep where the controller put it (a share of the span), or null to play. */
   timeline?: Partial<TimelineProps> & { position?: TimelinePosition; stretch?: TimelineStretch };
   /** A place motion (#161-163): `extras` and `tables` are its other files, loaded by whoever draws the recipe. */
-  place?: Partial<PlaceProps> & { extras?: PlaceExtras; tables?: PlaceTables; frame?: { width: number; height: number }; stage?: () => PlaceStage; tableTime?: () => number | null };
+  place?: Partial<PlaceProps> & { extras?: PlaceExtras; frame?: { width: number; height: number }; stage?: () => PlaceStage };
   /** Sound on points (#150). `stage` plays the sounds; whoever draws the recipe owns it and stops it. */
   sound?: Partial<SoundProps> & { stage?: SoundStage };
   /**
@@ -1136,17 +1131,14 @@ function streetCrowd(spots: readonly Spot[], paint: PaintScale, o: GravityProps,
 
 // ---- Place motions (#160-163) --------------------------------------------------------
 
-/** The files a place motion block reads, by role, for whoever loads them. */
-export function placeFiles(props: Partial<PlaceProps>): { datasets: Partial<Record<'streets' | 'buildings' | 'targets', string>>; tables: Partial<Record<'activity' | 'flows' | 'links', string>> } {
+/** The site datasets a place motion block reads, by role, for whoever loads them. */
+export function placeFiles(props: Partial<PlaceProps>): { datasets: Partial<Record<'streets' | 'buildings', string>> } {
   const o = { ...PLACE_DEFAULTS, ...props };
   const uses = placeMotion(o.motion)?.uses ?? [];
-  const datasets: Partial<Record<'streets' | 'buildings' | 'targets', string>> = {};
+  const datasets: Partial<Record<'streets' | 'buildings', string>> = {};
   if (o.streets && uses.includes('streets')) datasets.streets = o.streets;
   if (o.buildings && uses.includes('buildings')) datasets.buildings = o.buildings;
-  if (o.targets) datasets.targets = o.targets;
-  const tables: Partial<Record<'activity' | 'flows' | 'links', string>> = {};
-  for (const k of ['activity', 'flows', 'links'] as const) if (o[k]) tables[k] = o[k]!;
-  return { datasets, tables };
+  return { datasets };
 }
 
 function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, palette: ResolvedPalette, mm: number, reveal: TimeReveal | null = null) {
@@ -1155,7 +1147,7 @@ function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, pal
   if (!def || shapes.spots.length === 0) return null;
   // The table in metres; without it, the places' own extent.
   const frame = motion.frame ?? { width: Math.max(1, ...shapes.spots.map((s) => s.point[0])), height: Math.max(1, ...shapes.spots.map((s) => s.point[1])) };
-  const data = placeData(shapes.spots, { colours: o.colours }, motion.tables ?? {}, motion.extras ?? {}, palette, frame, Number(o.cycle_s) || 24, motion.tableTime);
+  const data = placeData(shapes.spots, { colours: o.colours }, motion.extras ?? {}, palette, frame);
   const knobs: Record<string, number> = {};
   for (const [k, v] of Object.entries(o)) if (typeof v === 'number') knobs[k] = v;
   const stage = o.reveal && motion.stage ? motion.stage : undefined;
@@ -1457,11 +1449,6 @@ export function lookExpressionProblems(block: RecipeBlock): string[] {
   }
   if (props.where !== undefined) for (const problem of compileExpression(props.where).problems) out.push(`look '${block.id}' where: ${problem}`);
   return out;
-}
-
-/** The legend a recipe's looks give, for the controller (S2: every colour on the table has its swatch). */
-export function recipeLegend(looks: readonly CompiledLook[]): LegendItem[] {
-  return looks.flatMap((look) => look.legend);
 }
 
 /**

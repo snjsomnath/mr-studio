@@ -26,7 +26,7 @@ const TILE = Buffer.from(
   'base64',
 );
 
-/** Adds a layer to a site format 4 table's library, first on the controller's list, as `mrstudio convert` writes a layer added last. */
+/** Adds a layer to a site format 4 table's library, first on the controller's list, as the editor writes a layer added last. */
 function addTop(json, id, layer) {
   json.layers[id] = layer;
   json.top = [{ ref: id }, ...(json.top ?? [])];
@@ -38,7 +38,7 @@ const SETUPS = {
   controller(json) {
     // The slideshow shows two layers, one after the other (#43): a morning sun study of its own, then
     // the Wind, which is also on the controller (one layer, reused). The morning is Sunlight worked
-    // out for nine o'clock: data of its own, as `mrstudio convert` writes a second sun time.
+    // out for nine o'clock: data of its own, as the editor writes a second sun time.
     json.data['sunlight-2'] = { source: 'analysis', analysis: { kind: 'sunlight', settings: { ...json.data.sunlight.analysis.settings, hour: 9 } } };
     json.layers['morning-sun'] = {
       package: 'sunlight',
@@ -132,6 +132,12 @@ const SETUPS = {
     json.layers.magnifier = { package: 'lens', settings: { dim: 0.8 } };
     json.groups.drawing = { kind: 'set', members: [{ ref: 'plan-main' }, { ref: 'magnifier', place: { on: false } }], card: { name: 'Drawing' } };
     json.top = [{ ref: 'drawing' }, ...(json.top ?? [])];
+  },
+  // Every kind of rail button (#1109): the set above, the sample's layers and slideshow, and a reveal.
+  buttons(json, site) {
+    SETUPS.set(json, site);
+    json.groups.compare = { kind: 'reveal', members: [{ ref: 'mobility' }, { ref: 'coolpaths' }], card: { name: 'Compare' } };
+    json.top = [...json.top.filter((item) => !['mobility', 'coolpaths'].includes(item.ref)), { ref: 'compare' }];
   },
   pages(json, site) {
     fs.cpSync(path.join(root, 'samples', 'map-stage-example', 'layers'), path.join(site, 'layers'), { recursive: true });

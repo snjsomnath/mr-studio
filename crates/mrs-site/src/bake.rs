@@ -174,11 +174,12 @@ pub fn bake(site: &Site) -> Result<(SceneData, BakeStats), SiteError> {
         let heights = site.known_height(KnownKind::Buildings);
         let usual = heights.metres.unwrap_or(KnownKind::Buildings.usual_height_m());
         for feature in features(&path)? {
+            let mut missing = false;
             let height = match heights.read(&feature["properties"]) {
                 _ if !spec.buildings.extrude => 0.0,
                 Some(h) => h,
                 None => {
-                    stats.buildings_without_height += heights.metres.is_none() as usize;
+                    missing = heights.metres.is_none();
                     usual
                 }
             };
@@ -188,7 +189,9 @@ pub fn bake(site: &Site) -> Result<(SceneData, BakeStats), SiteError> {
                 inside |= fill_building(&rings, height as f32, &mut scene);
             }
             if inside {
-                stats.buildings += 1
+                stats.buildings += 1;
+                // Of the buildings on the table, so both numbers count the same ones (#1117).
+                stats.buildings_without_height += missing as usize;
             } else {
                 stats.buildings_outside += 1
             }
@@ -467,12 +470,74 @@ fn resample(source: &[f32], sw: usize, sh: usize, grid: Grid, out: &mut [f32]) {
     }
 }
 
+/// Layers whose picture depends on how tall the buildings are.
+const NEEDS_HEIGHTS: [&str; 4] = ["sunlight", "wind", "isovist", "coolpaths"];
+
+/// What the bake's numbers say is wrong with the table's data for the layers it uses (#1117):
+/// warned, not refused, because the table still opens. Buildings with no height of their own
+/// under a layer that works from heights, a stormwater layer with no soil, and footprints that
+/// fall off the table.
+pub fn data_warnings(site: &Site, stats: &BakeStats) -> Vec<String> {
+    let mut out = Vec::new();
+    let uses = site.uses();
+    let used = |package: &str| uses.iter().any(|(p, _)| p == package);
+    let needing: Vec<&str> = NEEDS_HEIGHTS.iter().copied().filter(|p| used(p)).collect();
+    let extruded = site.manifest.scene.buildings.extrude && site.manifest.scene.mesh.is_none();
+    if extruded && !needing.is_empty() && stats.buildings > 0 && stats.buildings_without_height * 2 > stats.buildings {
+        let usual = KnownKind::Buildings.usual_height_m();
+        out.push(format!(
+            "{} of the {} buildings on the table have no height of their own, so each stands {usual} m tall and {} shows guessed shadows and shelter. Bring in buildings with a height column, or set one height for all of them in the buildings data.",
+            stats.buildings_without_height,
+            stats.buildings,
+            needing.join(", ")
+        ));
+    }
+    if used("stormwater") && stats.soil_fraction == 0.0 {
+        out.push("stormwater is used but the table has no soil map, so open ground soaks up rain alike everywhere. Add one under scene.surfaces with classes \"soil\" (docs/contracts/site.md) for water that pools where the ground is tight.".to_string());
+    }
+    let all = stats.buildings + stats.buildings_outside;
+    if stats.buildings_outside * 2 > all && stats.buildings > 0 {
+        out.push(format!(
+            "{} of {all} building footprints lie outside the table and are not used. Crop the file to the table to keep it small.",
+            stats.buildings_outside
+        ));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn scene(width: u32, height: u32) -> SceneData {
         SceneData::flat(Grid { width, height, cell_m: 1.0, rotation_deg: 0.0 })
+    }
+
+    #[test]
+    fn data_the_layers_would_show_badly_is_warned_about() {
+        let site = Site::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sites/sample")).unwrap();
+        assert!(site.uses().iter().any(|(p, _)| p == "sunlight"), "the sample has a sun study");
+        // As baked, the sample has nothing to warn about.
+        let (_, stats) = site.bake().unwrap();
+        assert!(stats.buildings_without_height <= stats.buildings, "both count the buildings on the table");
+        assert_eq!(data_warnings(&site, &stats), Vec::<String>::new());
+        // Most buildings without a height, and more off the table than on it.
+        let poor = BakeStats {
+            buildings: 100,
+            buildings_without_height: 90,
+            buildings_outside: 150,
+            soil_fraction: stats.soil_fraction,
+            ..Default::default()
+        };
+        let warnings = data_warnings(&site, &poor);
+        assert!(
+            warnings.iter().any(|w| w.starts_with("90 of the 100 buildings on the table have no height") && w.contains("sunlight")),
+            "{warnings:?}"
+        );
+        assert!(warnings.iter().any(|w| w.starts_with("150 of 250 building footprints lie outside")), "{warnings:?}");
+        // A few without a height is ordinary.
+        let fine = BakeStats { buildings: 100, buildings_without_height: 10, soil_fraction: stats.soil_fraction, ..Default::default() };
+        assert!(!data_warnings(&site, &fine).iter().any(|w| w.contains("height")));
     }
 
     #[test]

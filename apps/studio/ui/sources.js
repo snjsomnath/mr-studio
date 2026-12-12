@@ -64,7 +64,7 @@
   const fresh = new Map();
 
   function showError(error) {
-    $('error').textContent = String(error?.message ?? error);
+    $('error').textContent = String(/** @type {any} */ (error)?.message ?? error);
     $('error').hidden = false;
   }
 
@@ -182,7 +182,7 @@
         after?.querySelector('button:not(.primary):not(.quiet)')?.click();
       } catch (error) {
         save.disabled = false;
-        Object.assign(result, { className: 'result bad', textContent: String(error?.message ?? error) });
+        Object.assign(result, { className: 'result bad', textContent: String(/** @type {any} */ (error)?.message ?? error) });
       }
     });
     test.addEventListener('click', async () => {
@@ -193,7 +193,7 @@
         fresh.set(source.id, status);
         await load();
       } catch (error) {
-        Object.assign(result, { className: 'result bad', textContent: String(error?.message ?? error) });
+        Object.assign(result, { className: 'result bad', textContent: String(/** @type {any} */ (error)?.message ?? error) });
       } finally {
         test.disabled = false;
       }

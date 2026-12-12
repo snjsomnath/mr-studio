@@ -23,6 +23,7 @@ import { phoneBadge, phoneCode, refusedScreen, rememberSeat, rememberedSeat } fr
 import { Store } from './store.ts';
 import { collectProblems, Workbench } from './workbench.ts';
 import './style.css';
+import { el } from './dom.ts';
 
 /** How often a screen tells the host someone is touching it (#604), at most. */
 const INPUT_EVERY_MS = 5000;
@@ -40,13 +41,6 @@ window.addEventListener('vite:preloadError', (event) => {
 });
 
 const ROLES: Role[] = ['table', 'tv', 'phone', 'dev', 'guide'];
-
-function el(tag: string, className: string, text?: string): HTMLElement {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 async function main() {
   const app = document.getElementById('app')!;
