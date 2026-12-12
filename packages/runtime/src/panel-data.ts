@@ -45,9 +45,3 @@ export function onPanelRows(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
-
-/** Forgets read datasets, after the author brought in a new version of one. */
-export function forgetPanelRows(): void {
-  entries.clear();
-  for (const listener of listeners) listener();
-}

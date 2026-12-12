@@ -490,8 +490,6 @@ declare module "@mrstudio/sdk/glyphs" {
 declare module "@mrstudio/sdk/period" {
     /** How long one step of a period control is. */
     export type PeriodUnit = 'year' | 'month' | 'day' | 'hour';
-    /** How each unit is written, for messages. */
-    export const PERIOD_FORMS: Record<PeriodUnit, string>;
     /** Whether a text is a period of this unit: a real year, month, day or hour. */
     export function isPeriod(value: unknown, unit: PeriodUnit): value is string;
     /** The period `by` steps after (or, negative, before) this one. */
@@ -2920,12 +2918,6 @@ declare module "@mrstudio/sdk/service" {
         base?: string;
         fetch?: Fetch;
     }): ServiceClient;
-    /** What a layer publishes as `busy` for the controller to show while a service works. */
-    export interface BusyState {
-        label: string;
-        /** 0..1, or absent while the service does not say. */
-        progress?: number;
-    }
 }
 declare module "@mrstudio/sdk/blocks/view" {
     import type { CanvasOverlay } from "@mrstudio/sdk/layer";
@@ -5917,8 +5909,6 @@ declare module "@mrstudio/sdk/propagation" {
     import type { XY } from "@mrstudio/sdk/table-space";
     /** Building footprints (areas in table metres) as obstacles for waves and rays. */
     export function obstacles(areas: readonly Area[]): ViewScene;
-    /** Whether a point lies inside a footprint (a source on a roof, a speaker in a hall). */
-    export function insideObstacle(scene: ViewScene, point: Point): boolean;
     /**
      * The scene a source sees: a source inside a footprint stands on its roof (a mast, a speaker on
      * a stage), so that building is left out and the wave starts at its edge.
@@ -6506,8 +6496,6 @@ declare module "@mrstudio/sdk/icon-files" {
     export function fillTemplate(template: string, item: Readonly<Record<string, unknown>> | null | undefined, colour: string): string;
     /** The most fillings of one template kept drawn: past it, new ones draw as plain marks. */
     export const TEMPLATE_FILLINGS = 256;
-    /** Why a table's pictogram is not drawn, once its file has been read; undefined while it is fine or still loading. */
-    export function iconFileProblem(path: string): string | undefined;
     /**
      * Draws a table's pictogram file of radius `r` at x, y in the pen's fill colour. Returns false
      * while the file is loading or when it was refused, so the caller draws a plain mark instead.
@@ -6792,8 +6780,6 @@ declare module "@mrstudio/sdk/places" {
         };
     };
     export type PlaceDataKind = keyof typeof PLACE_DATA_HELP;
-    /** What each column a motion reads means. */
-    export const PLACE_COLUMN_HELP: Record<string, string>;
 }
 declare module "@mrstudio/sdk/place-paint" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
@@ -7638,8 +7624,6 @@ declare module "@mrstudio/sdk/recipe" {
     export function applyLookExpressions<S extends Shapes>(shapes: S, props: Record<string, unknown> | undefined, vars?: ExpressionScope['vars']): S;
     /** What is wrong with a look's `columns` and `where` (#669), for the editor, the checks and the MCP. */
     export function lookExpressionProblems(block: RecipeBlock): string[];
-    /** The legend a recipe's looks give, for the controller (S2: every colour on the table has its swatch). */
-    export function recipeLegend(looks: readonly CompiledLook[]): LegendItem[];
     /**
      * Each look's legend rows as one legend (#622). When more than one look has a scale (several
      * rows), each scale gets a heading, so a soil-depth ramp and a rock-height ramp read as two

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { buildCapabilities, nearDataset, parsePatterns, rank, withSite, type Capability } from '../src/capabilities.ts';
 import { loadLive, parseRoadmap, plannedKernelsFrom } from '../src/core.ts';
 import { checkPaint, checkRecipe } from '../src/recipe.ts';
-import { checkControlValue, previewPlan, toolFix } from '../src/site.ts';
+import { changeSummary, checkControlValue, dropNote, leaveNote, previewPlan, toolFix } from '../src/site.ts';
 import { FEATURE_CARDS, layerCards } from '../src/suggest.ts';
 import type { Control } from '../../sdk/src/types.ts';
 
@@ -91,6 +91,31 @@ describe('unit', () => {
     const seen = withSite(cap, { data: new Set(Object.keys(entries)), services: new Set(), entries });
     assert.equal(seen.requires[0]!.met, false);
     assert.match(seen.requires[0]!.how, /already has this as 'ecom-buildings'.*table_settings.*"ecom_buildings": \{"path":"data\/ecom\/buildings.geojson"\}/);
+  });
+
+  test('a version is named by what changed, and two changes in one version are both named (#1116)', () => {
+    const table = (layers: Record<string, unknown>, top: string[] = Object.keys(layers)) => JSON.stringify({ layers, top: top.map((ref) => ({ ref })) });
+    const wind = { package: 'wind' };
+    // A new layer is made, not moved.
+    assert.equal(changeSummary(table({ wind }), table({ wind, culture: { draws: ['b'] } }), "Moved 'culture' in the controller's list"), "Made the layer 'culture'");
+    // Every layer a write removed or changed is named.
+    assert.equal(changeSummary(table({ wind, culture: {}, probe: {} }), table({ wind }), "Removed the layer 'culture' and its 1 place"), "Removed the layers 'culture', 'probe'");
+    assert.equal(changeSummary(table({ wind, sun: { package: 'sunlight' } }), table({ wind: { ...wind, card: { name: 'Wind' } }, sun: { package: 'sunlight', side: 'right' } }), "Updated 'wind'"), "Changed the layers 'wind', 'sun'");
+    // One layer, or only a move: the call's own words stand.
+    assert.equal(changeSummary(table({ wind }), table({ wind: { ...wind, card: { name: 'Wind' } } }), "Updated 'wind'"), "Updated 'wind'");
+    assert.equal(changeSummary(table({ wind, sun: {} }), table({ wind, sun: {} }, ['sun', 'wind']), "Moved 'sun' in the controller's list"), "Moved 'sun' in the controller's list");
+    assert.equal(changeSummary(undefined, table({ wind }), 'Created the table'), 'Created the table');
+
+    const dir = mkdtempSync(join(tmpdir(), 'mrs-note-'));
+    const note = () => JSON.parse(readFileSync(join(dir, '.mrstudio', 'next-change.json'), 'utf8'));
+    leaveNote(dir, "Made the layer 'culture'");
+    leaveNote(dir, "Moved 'culture' in the controller's list");
+    leaveNote(dir, "Moved 'culture' in the controller's list");
+    assert.equal(note().summary, "Made the layer 'culture'; Moved 'culture' in the controller's list");
+    assert.equal(note().by, 'mcp');
+    dropNote(dir);
+    assert.equal(existsSync(join(dir, '.mrstudio', 'next-change.json')), false);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   test('controls follow the host rules', () => {
@@ -712,7 +737,19 @@ describe('server over stdio', () => {
     assert.equal(zones.isError, false, zones.text);
     const legend = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers.zones.legend;
     assert.deepEqual(legend.map((r: any) => r.label).sort(), ['homes', 'park', 'shops']);
-    assert.match(zones.structured.summary, /legend has 3 rows/);
+    assert.match(zones.structured.summary, /legend has 3 rows \(/);
+    // A look's "where" decides the rows: values it never draws are not listed (#1113).
+    const some = await call(client, 'save_blocks_layer', { site: 'harbour', id: 'zones-some', layer: { card: { name: 'Homes and parks' }, draws: ['z'], look: [{ id: 'fill', block: 'fill', data: 'z', props: { color: { by: 'use', kind: 'category' }, where: ['in', ['get', 'use'], ['literal', ['homes', 'park']]] } }] } });
+    assert.equal(some.isError, false, some.text);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers['zones-some'].legend.map((r: any) => r.label).sort(), ['homes', 'park']);
+    assert.match(some.structured.summary, /legend has 2 rows \(homes, park\)|legend has 2 rows \(park, homes\)/);
+    assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: 'zones-some' })).isError, false);
+    // A file nothing names is noted by the check, with its path (#1117).
+    writeFileSync(join(dir, 'data', 'zones', 'earlier.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [] }));
+    const spare = await call(client, 'check_table', { site: 'harbour' });
+    const note = spare.structured.issues.find((i: any) => i.level === 'note' && /not used by site\.json/.test(i.message));
+    assert.match(note?.message ?? '', /data\/zones\/earlier\.geojson/);
+    rmSync(join(dir, 'data', 'zones', 'earlier.geojson'));
     // The files tool sees the dataset, its category column and who uses it (#320).
     writeFileSync(join(dir, 'data', 'zones', 'spots.csv'), 'name,lon,lat,visitors\nPier,11.90,57.70,120\n"Old, dock",11.91,57.701,40\n');
     const files = await call(client, 'list_site_files', { site: 'harbour' });

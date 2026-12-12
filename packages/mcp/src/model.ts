@@ -2,7 +2,7 @@
 // groups, each defined once, placed by reference in Base, At rest, the controller's list (`top`)
 // and inside groups. These helpers edit those places; site.ts checks the result.
 
-import type { Group, GroupKind, Layer, Member, TopItem } from './site-types.ts';
+import type { Group, GroupKind, Layer, Member, TopItem } from '../../sdk/src/site-types.ts';
 import type { SiteManifest } from './site.ts';
 
 /** Where an item can sit: Base (always under), At rest, the controller's list, or in a group. */

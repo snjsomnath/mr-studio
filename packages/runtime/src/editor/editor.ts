@@ -150,14 +150,6 @@ export function troubleText(health: NonNullable<LayerState['health']>): string {
   return `Not running: ${health.reason}.${again}`;
 }
 
-/** A red dot on a layer's row while it is in trouble, with why in its tooltip (#259). */
-export function markTrouble(row: HTMLElement, state: LayerState | undefined): void {
-  const health = state?.health;
-  row.classList.toggle('is-trouble', Boolean(health));
-  if (health) row.title = troubleText(health);
-  else if (row.dataset.troubleTitle !== undefined) row.title = row.dataset.troubleTitle;
-}
-
 /** A tab of the ribbon, as layout.ts names it. Not part of what is being edited: opening one changes the ribbon only (#385). */
 type RibbonTab = string;
 /** The dialogs of whole-table and this-computer settings (docs/editor-ui.md, rule 5). */

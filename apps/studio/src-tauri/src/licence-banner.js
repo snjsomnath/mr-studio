@@ -3,8 +3,10 @@
 // window.__MRS_LICENCE_REMINDER__. Hidden for the rest of the session once closed.
 (() => {
   if (window.top !== window) return;
-  const words = window.__MRS_LICENCE_REMINDER__;
-  if (!words) return;
+  const found = window.__MRS_LICENCE_REMINDER__;
+  if (!found) return;
+  /** @type {string} */
+  const words = found;
   const key = 'mrs-licence-reminder-closed';
   try {
     if (sessionStorage.getItem(key) === words) return;

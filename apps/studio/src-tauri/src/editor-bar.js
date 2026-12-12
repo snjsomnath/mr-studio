@@ -19,7 +19,7 @@
   const browserOpen = window.open;
   window.open = function (url, ...rest) {
     try {
-      const target = new URL(url, window.location.href);
+      const target = new URL(url ?? '', window.location.href);
       const view = target.pathname.replace(/^\//, '');
       if (target.origin === window.location.origin && ['table', 'tv', 'dev', 'phone'].includes(view)) {
         window.location.href = '/__shell/window/' + view;
