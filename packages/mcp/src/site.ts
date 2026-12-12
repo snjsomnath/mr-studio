@@ -103,18 +103,80 @@ export function writeSite(dir: string, manifest: SiteManifest, summary?: string)
     lastRead.delete(resolve(dir));
     throw new Error('site.json was changed by MR Studio or someone else while this change was being worked out, so nothing was written. Read the table again and make the change again.');
   }
-  if (summary) {
-    try {
-      mkdirSync(join(dir, '.mrstudio'), { recursive: true });
-      const note = { by: 'mcp', summary: summary.slice(0, 120), at: Math.floor(Date.now() / 1000) };
-      writeFileSync(join(dir, '.mrstudio', 'next-change.json'), JSON.stringify(note) + '\n');
-    } catch {
-      // The history then calls it a change made outside MR Studio.
-    }
-  }
   const text = JSON.stringify(manifest, null, 2) + '\n';
+  // The version is named by what changed, not by what the call set out to do (#1116).
+  if (summary) leaveNote(dir, changeSummary(read, text, summary));
   replaceFile(sitePath(dir), text);
   lastRead.set(resolve(dir), text);
+}
+
+/**
+ * Leaves the note the app's history reads for its next version (#72): who changed site.json and
+ * what. A note the app has not picked up yet is kept and added to, so two changes that land in
+ * one version are both named (#1116).
+ */
+export function leaveNote(dir: string, summary: string): void {
+  try {
+    mkdirSync(join(dir, '.mrstudio'), { recursive: true });
+    const path = join(dir, '.mrstudio', 'next-change.json');
+    const at = Math.floor(Date.now() / 1000);
+    let said: string[] = [];
+    try {
+      const waiting = JSON.parse(readFileSync(path, 'utf8')) as { by?: string; summary?: string; at?: number };
+      if (waiting.by === 'mcp' && typeof waiting.summary === 'string' && typeof waiting.at === 'number' && at - waiting.at <= 30) said = waiting.summary.split('; ');
+    } catch {
+      // No note is waiting.
+    }
+    for (const part of summary.split('; ')) if (!said.includes(part)) said.push(part);
+    writeFileSync(path, JSON.stringify({ by: 'mcp', summary: said.join('; ').slice(0, 120), at }) + '\n');
+  } catch {
+    // The history then calls it a change made outside MR Studio.
+  }
+}
+
+/** Takes back a note left for a change that was then not made. */
+export function dropNote(dir: string): void {
+  try {
+    rmSync(join(dir, '.mrstudio', 'next-change.json'), { force: true });
+  } catch {
+    // Nothing to take back.
+  }
+}
+
+/**
+ * What a write changed, in the history's words, from site.json before and after: every layer
+ * and group made, removed or changed is named. `said` (what the call reported) is used when
+ * only places or settings moved, or the texts cannot be compared.
+ */
+export function changeSummary(before: string | undefined, after: string, said: string): string {
+  let was: Record<string, unknown>;
+  let now: Record<string, unknown>;
+  try {
+    was = JSON.parse(before ?? '') as Record<string, unknown>;
+    now = JSON.parse(after) as Record<string, unknown>;
+  } catch {
+    return said;
+  }
+  const parts: string[] = [];
+  const names = (ids: string[]) => ids.map((id) => `'${id}'`).join(', ');
+  for (const [key, word] of [['layers', 'layer'], ['groups', 'group']] as const) {
+    const a = (was[key] ?? {}) as Record<string, unknown>;
+    const b = (now[key] ?? {}) as Record<string, unknown>;
+    const made = Object.keys(b).filter((id) => !(id in a));
+    const removed = Object.keys(a).filter((id) => !(id in b));
+    const changed = Object.keys(b).filter((id) => id in a && JSON.stringify(a[id]) !== JSON.stringify(b[id]));
+    if (made.length) parts.push(`Made the ${word}${made.length > 1 ? 's' : ''} ${names(made)}`);
+    if (removed.length) parts.push(`Removed the ${word}${removed.length > 1 ? 's' : ''} ${names(removed)}`);
+    if (changed.length) parts.push(`Changed the ${word}${changed.length > 1 ? 's' : ''} ${names(changed)}`);
+  }
+  if (!parts.length) return said;
+  // One layer or group, as the call said: its words say more ("Updated 'wind': card").
+  if (parts.length === 1 && /^Changed the (layer|group) '[^']+'$/.test(parts[0]!)) return said;
+  const placed = ['top', 'base', 'at_rest'].some((key) => JSON.stringify(was[key]) !== JSON.stringify(now[key]));
+  const data = JSON.stringify(was.data) !== JSON.stringify(now.data);
+  if (data) parts.push('changed the data');
+  if (placed && !parts.some((part) => /^(Made|Removed)/.test(part))) parts.push('moved what shows where');
+  return parts.join('; ');
 }
 
 /**

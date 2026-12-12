@@ -19,31 +19,7 @@ import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, build
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../runtime/src/data-formats.ts';
 import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../runtime/src/editor/sort-files.ts';
-import {
-  availableLayers,
-  checkParams,
-  createSite,
-  appRefusal,
-  findCli,
-  installedAppVersion,
-  olderThan,
-  findLayer,
-  listVersions,
-  previewPlan,
-  readSite,
-  restoreVersion,
-  runCli,
-  runCliJson,
-  SITE_FORMAT,
-  validateManifest,
-  validateSiteDir,
-  writeSite,
-  autosaveNote,
-  autosaveOff,
-  type Issue,
-  layerFor,
-  type SiteManifest,
-} from './site.ts';
+import { appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
 import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from './site-types.ts';
 import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
@@ -1291,8 +1267,11 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (crs) args.push('--crs', crs);
       if (layer) args.push('--layer', layer);
       if (variant) args.push('--variant', variant);
+      // The app's history says the MCP brought the data in, not "changed outside MR Studio" (#1116).
+      if (write) leaveNote(at(site), `Brought in ${target.replace(/^data:/, '')}${variant ? ` (${variant})` : ''}${from === 'file' ? '' : ` from ${from === 'osm' ? 'OpenStreetMap' : 'the elevation service'}`}`);
       const run = await runCliJson<ImportReport>(cli, args);
       const report = run.json;
+      if (write && !report?.ok) dropNote(at(site));
       if (!report || report.error) return fail(report?.error ?? `The command line failed: ${run.output.slice(-400)}`, undefined, { code: 'import_failed', next: [] });
       const { preview: _preview, ...rest } = report;
       // The file's columns and values, so a chat client with no file reader can plan a look before
