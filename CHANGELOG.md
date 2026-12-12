@@ -4,6 +4,14 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.95.0 (2026-12-12)
+
+### New
+
+#### The MCP server changes tables through the app (#1143)
+
+Adding, changing, grouping, moving, duplicating, separating and removing a layer or group with Claude, and changing a dataset's name or settings, now go through MR Studio's own command line, so the change is made and checked by the same code as the editor instead of a second copy of the rules. Changing a table therefore needs MR Studio installed on the same computer; without it Claude still reads tables, explores and plans, and says the app is needed when asked to change one. Adding a service whose folder is not in the table yet is refused with what to do, instead of saving a table the app would not open.
+
 ## 0.94.0 (2026-12-12)
 
 ### New
