@@ -7,9 +7,9 @@
 import type { SiteInfo } from '@mrstudio/sdk';
 
 import { el } from '../controls.ts';
-import { keys, mac } from './file-menu.ts';
+import { keys, mac } from './ribbon/file-menu.ts';
 import { icon } from './icons.ts';
-import { typing } from './tree-tools.ts';
+import { typing } from './tree/tree-tools.ts';
 
 export type SurfaceView = 'map' | 'controller' | 'both';
 

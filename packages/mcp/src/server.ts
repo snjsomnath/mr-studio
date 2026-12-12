@@ -18,7 +18,7 @@ import { RECIPE_VOCABULARY, asRecipe, expandLooks, legendFor } from './recipe.ts
 import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, buildFromDataPrompt, compareScenariosPrompt, designExperiencePrompt, planWorkshopPrompt, dashboardPrompt, newProjectPrompt, requestPrompt, serverInstructions } from './prompts.ts';
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../runtime/src/data-formats.ts';
-import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../runtime/src/editor/sort-files.ts';
+import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../runtime/src/editor/data/sort-files.ts';
 import { appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
 import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from '../../sdk/src/site-types.ts';
 import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';

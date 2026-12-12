@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 // The frame's geometry only: the class needs a browser.
 globalThis.ResizeObserver ??= class {} as unknown as typeof ResizeObserver;
-const { frameAngle, frameCorners, moveFrame, returnFrame, scaleFrame, squareUp, turnFrame } = await import('../src/editor/drawing-frame.ts');
+const { frameAngle, frameCorners, moveFrame, returnFrame, scaleFrame, squareUp, turnFrame } = await import('../src/editor/place/drawing-frame.ts');
 
 type Frame = [[number, number], [number, number], [number, number]];
 const near = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]!) < 1e-9);
@@ -29,7 +29,7 @@ test('a quarter turn swaps the frame sides about its middle and keeps its direct
 });
 
 test('Snap to buildings fits a drawing frame to the footprint outlines (#379)', async () => {
-  const { fitFrame, frameScore, outlinePoints } = await import('../src/editor/drawing-snap.ts');
+  const { fitFrame, frameScore, outlinePoints } = await import('../src/editor/place/drawing-snap.ts');
   // A 200 x 100 m drawing of two building outlines, pictured 400 x 200 px (2 px a metre).
   const [W, H] = [400, 200];
   const edges = new Uint8Array(W * H);

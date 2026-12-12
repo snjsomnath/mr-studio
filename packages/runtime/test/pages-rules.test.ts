@@ -6,7 +6,7 @@ import type { ExpressionValue, PanelSpec } from '@mrstudio/sdk';
 
 const x = (expr: unknown[]): ExpressionValue => ({ expr: expr as unknown as ExpressionValue['expr'] });
 
-import { readShow, readTone, setField, writeShow, writeTone } from '../src/editor/pages-rules.ts';
+import { readShow, readTone, setField, writeShow, writeTone } from '../src/editor/pages/pages-rules.ts';
 
 test('a colour by rule reads back as steps and writes the step expression (#788)', () => {
   const tone = x(['step', ['bind', 'shared.load'], 'good', 0.8, 'warn', 1, 'bad']);

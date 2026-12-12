@@ -11,7 +11,7 @@ import type { Connection } from '@mrstudio/sdk';
 
 import { el } from '../controls.ts';
 import { icon } from './icons.ts';
-import { keys } from './file-menu.ts';
+import { keys } from './ribbon/file-menu.ts';
 
 /** Where saving stands, from the host. */
 export interface SaveStatus {

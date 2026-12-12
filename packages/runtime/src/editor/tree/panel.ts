@@ -5,9 +5,9 @@
 
 import { el } from '../../controls.ts';
 import { icon } from '../icons.ts';
-import type { MenuItem } from '../tree-tools.ts';
+import type { MenuItem } from './tree-tools.ts';
 import { setting } from '../settings-list.ts';
-import { contextMenu, renameInline, typing } from '../tree-tools.ts';
+import { contextMenu, renameInline, typing } from './tree-tools.ts';
 import type { Request, Verb } from './arrange.ts';
 import { arrange, changeTo, duplicate, eye, makeGroup, moveBy, moveTo, remove, separate, ungroup, useIn } from './arrange.ts';
 import type { Dragged } from './drag.ts';

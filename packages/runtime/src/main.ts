@@ -63,7 +63,7 @@ async function main() {
     document.body.dataset.role = 'edit';
     document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', 'light');
     (window as { mrsShellControls?: boolean }).mrsShellControls = true;
-    const { newTable } = await import('./editor/new-table.ts');
+    const { newTable } = await import('./editor/setup/new-table.ts');
     newTable(app);
     return;
   }

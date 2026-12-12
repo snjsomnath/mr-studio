@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { columnRoles } from '../src/editor/column-roles.ts';
+import { columnRoles } from '../src/editor/data/column-roles.ts';
 
 test('columns are read by what they hold as a dataset comes in (#52)', () => {
   const rows = [
