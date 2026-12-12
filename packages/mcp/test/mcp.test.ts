@@ -1312,32 +1312,23 @@ describe("the app's own rules decide (#1118)", () => {
     }
   });
 
-  test('when the app would refuse a change, nothing is written', { skip: process.platform === 'win32' }, async () => {
-    const plain = await connect(bundle, work, ['--project', work]);
+  test('when the app would refuse a change, nothing is written', async () => {
+    const client = await connect(bundle, work, ['--project', work]);
     try {
-      assert.equal((await call(plain, 'start_table', { dir: 'refused', name: 'Refused', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' })).isError, false);
-    } finally {
-      await plain.close();
-    }
-    // A stand-in app that refuses any table named "Nope", the way the real one answers.
-    const fake = join(work, 'fake-mrstudio');
-    writeFileSync(
-      fake,
-      `#!/bin/sh\ninput=$(/bin/cat)\ncase "$input" in\n  *Nope*) echo '{"ok":false,"problems":["layer x: is a setting of the data it draws"],"version":"9.9.9"}'; exit 1;;\nesac\necho '{"ok":true,"problems":[],"version":"9.9.9"}'\n`,
-      { mode: 0o755 },
-    );
-    const client = await connect(bundle, work, ['--project', work], { MRSTUDIO_CLI: fake });
-    try {
+      assert.equal((await call(client, 'start_table', { dir: 'refused', name: 'Refused', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' })).isError, false);
       const path = join(work, 'refused', 'site.json');
       const before = readFileSync(path, 'utf8');
-      const no = await call(client, 'table_settings', { site: 'refused', set: { name: 'Nope' } });
+      // The app makes the change and checks it (#1143): a size that is not one is refused in its words.
+      const no = await call(client, 'table_settings', { site: 'refused', set: { extent: 'wide' } });
       assert.equal(no.isError, true, no.text);
       assert.match(no.text, /MR Studio would refuse/);
-      assert.match(JSON.stringify(no.structured ?? no.data), /is a setting of the data it draws/);
       assert.equal(readFileSync(path, 'utf8'), before, 'nothing written');
-      const yes = await call(client, 'table_settings', { site: 'refused', set: { name: 'Fine' } });
+      const yes = await call(client, 'table_settings', { site: 'refused', set: { name: 'Fine', branding: { title: 'Fine table' } } });
       assert.equal(yes.isError, false, yes.text);
-      assert.match(readFileSync(path, 'utf8'), /"Fine"/);
+      const now = JSON.parse(readFileSync(path, 'utf8'));
+      assert.equal(now.name, 'Fine');
+      assert.equal(now.branding.title, 'Fine table');
+      assert.deepEqual(yes.structured?.changed ?? yes.data?.changed, ['name', 'branding']);
     } finally {
       await client.close();
     }

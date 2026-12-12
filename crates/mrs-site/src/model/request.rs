@@ -31,6 +31,10 @@ pub const METHODS: [&str; 16] = [
     "label.update",
 ];
 
+/// The request only `mrstudio table edit` takes: the table's own settings. The editor changes
+/// those through the session's settings requests, which hold them while a table is open.
+pub const TABLE_SET: &str = "table.set";
+
 fn parse<T: serde::de::DeserializeOwned>(p: &Value, key: &str) -> Result<T, String> {
     serde_json::from_value(p[key].clone()).map_err(|e| format!("{key}: {e}"))
 }
@@ -133,9 +137,52 @@ pub fn apply(model: &mut SiteManifest, method: &str, p: &Value) -> Result<(Value
             let order = p["order"].as_u64().map(|o| o as usize);
             label_update(model, text(p, "name")?, side, p["rename"].as_str(), order)?
         }
+        "table.set" => table_set(model, &p["set"])?,
         other => return Err(format!("unknown method '{other}'")),
     };
     Ok((answer, summary))
+}
+
+/// The keys `table.set` leaves alone: what the table is, and its layers and where they sit, which
+/// have requests of their own.
+const NOT_SET: [&str; 7] = ["format", "id", "layers", "groups", "base", "at_rest", "top"];
+
+/// `table.set`: the table's own settings by their site.json key. An object merges into the old
+/// one a level deep (a `null` inside removes that part), anything else replaces, and `null`
+/// removes the key. The whole table is checked afterwards, as after every request.
+fn table_set(model: &mut SiteManifest, set: &Value) -> Result<String, String> {
+    let set = set
+        .as_object()
+        .filter(|s| !s.is_empty())
+        .ok_or("set is an object of settings, such as { \"branding\": { \"title\": \"Harbour 2040\" } }")?;
+    if let Some(key) = set.keys().find(|k| NOT_SET.contains(&k.as_str())) {
+        return Err(format!("'{key}' is not changed here"));
+    }
+    let mut table = serde_json::to_value(&*model).map_err(|e| e.to_string())?;
+    let object = table.as_object_mut().ok_or("the table is not an object")?;
+    for (key, value) in set {
+        match (object.get_mut(key), value) {
+            (_, Value::Null) => {
+                object.remove(key);
+            }
+            (Some(Value::Object(old)), Value::Object(new)) => {
+                for (k, v) in new {
+                    // The base map's own `null`s mean "none" (no labels, no background), so they stay.
+                    if v.is_null() && key != "basemap" {
+                        old.remove(k);
+                    } else {
+                        old.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+            _ => {
+                object.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    *model = serde_json::from_value(table).map_err(|e| e.to_string())?;
+    let keys: Vec<&str> = set.keys().map(String::as_str).collect();
+    Ok(format!("Changed {}", keys.join(", ")))
 }
 
 /// What a run of requests came to.
@@ -167,7 +214,19 @@ pub fn run(dir: &Path, text: &str, requests: &[(String, Value)]) -> Result<Outco
         answers.push(answer);
         summaries.push(summary);
     }
-    let changes = Site::changed_keys(&site.manifest, &model).map_err(|e| vec![e])?;
+    let mut changes: Vec<(String, Option<Value>)> =
+        Site::changed_keys(&site.manifest, &model).map_err(|e| vec![e])?.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+    // `table.set` changes keys outside the layers and where they sit: those it named, when they differ.
+    let whole = |m: &SiteManifest| serde_json::to_value(m).map_err(|e| vec![e.to_string()]);
+    let (old, new) = (whole(&site.manifest)?, whole(&model)?);
+    for (method, params) in requests {
+        for (key, asked) in params["set"].as_object().into_iter().flatten().filter(|_| method == TABLE_SET) {
+            if old.get(key) != new.get(key) && !changes.iter().any(|(k, _)| k == key) {
+                // A key taken out leaves the file, even where the table reads it back as its default.
+                changes.push((key.clone(), new.get(key).filter(|_| !asked.is_null()).cloned()));
+            }
+        }
+    }
     if changes.is_empty() {
         return Ok(Outcome { answers, summaries, text: None });
     }
@@ -176,8 +235,8 @@ pub fn run(dir: &Path, text: &str, requests: &[(String, Value)]) -> Result<Outco
     let object = document.as_object_mut().ok_or_else(|| vec!["site.json is not an object".to_string()])?;
     for (key, value) in changes {
         match value {
-            Some(value) => object.insert(key.to_string(), value),
-            None => object.remove(key),
+            Some(value) => object.insert(key, value),
+            None => object.remove(&key),
         };
     }
     let text = serde_json::to_string_pretty(&document).map_err(|e| vec![e.to_string()])? + "\n";
@@ -235,6 +294,31 @@ mod tests {
         assert_eq!(written["groups"]["tour"]["kind"], "slideshow");
         assert_eq!(written["tv"], json!({ "kept": true, "an_order": ["z", "a"] }), "a key no request touched stays as written");
         assert_eq!(done.summaries.len(), 2);
+    }
+
+    #[test]
+    fn table_settings_merge_a_level_deep_and_leave_the_layers_alone() {
+        let dir = std::env::temp_dir().join("mrs-request-test");
+        let set = json!({ "name": "Renamed", "tv": { "kept": null, "theme": "dark" }, "branding": { "title": "Harbour" } });
+        let done = run(&dir, TABLE, &requests(json!([{ "method": "table.set", "params": { "set": set } }]))).unwrap();
+        let written: Value = serde_json::from_str(done.text.as_deref().unwrap()).unwrap();
+        assert_eq!(written["name"], "Renamed");
+        assert_eq!(written["tv"], json!({ "an_order": ["z", "a"], "theme": "dark" }));
+        assert_eq!(written["branding"]["title"], "Harbour");
+        assert_eq!(done.summaries[0], "Changed name, tv, branding");
+        let gone = run(
+            &dir,
+            done.text.as_deref().unwrap(),
+            &requests(json!([{ "method": "table.set", "params": { "set": { "branding": null } } }])),
+        )
+        .unwrap();
+        assert!(!gone.text.unwrap().contains("branding"));
+        for key in ["layers", "top", "id", "format"] {
+            let refused = run(&dir, TABLE, &requests(json!([{ "method": "table.set", "params": { "set": { key: [] } } }]))).unwrap_err();
+            assert!(refused[0].contains("is not changed here"), "{refused:?}");
+        }
+        let wrong = run(&dir, TABLE, &requests(json!([{ "method": "table.set", "params": { "set": { "extent": "wide" } } }]))).unwrap_err();
+        assert!(!wrong.is_empty());
     }
 
     #[test]

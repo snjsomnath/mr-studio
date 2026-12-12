@@ -695,42 +695,17 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       },
     },
     async ({ site, set }) => {
-      const dir = at(site);
-      let manifest: SiteManifest;
-      try {
-        manifest = readSite(dir);
-      } catch (error) {
-        return fail((error as Error).message);
-      }
-      const next: SiteManifest = structuredClone(manifest);
-      for (const [key, value] of Object.entries(set)) {
+      for (const key of Object.keys(set)) {
         if (['layers', 'groups', 'base', 'at_rest', 'top'].includes(key)) return fail('Use edit_layer (actions add, set, move, remove and group) and design_look to change the layers and where they sit.');
         if (key === 'format' || key === 'id') return fail(`'${key}' cannot be changed here.`);
         if (!editable.includes(key)) {
           return fail(`'${key}' is not a site.json setting in format ${SITE_FORMAT}. Settable: ${editable.join(', ')}.`, undefined, { code: 'unknown_setting', next: ['If the site really needs it, it is a core change: request_feature (action search), then request_feature (action draft) (kind "site-setting").'] });
         }
-        // Any top-level setting by name, checked as a whole by validateManifest below.
-        const bag = next as unknown as Record<string, unknown>;
-        const isPlain = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-        const old = bag[key];
-        if (value === null) delete bag[key];
-        else if (isPlain(value) && isPlain(old)) {
-          const merged: Record<string, unknown> = { ...old };
-          for (const [k, v] of Object.entries(value)) {
-            if (v === null && key !== 'basemap') delete merged[k];
-            else merged[k] = v;
-          }
-          bag[key] = merged;
-        } else bag[key] = value;
       }
-      const issues = validateManifest(next, dir, catalog);
-      const before = new Set(validateManifest(manifest, dir, catalog).filter((i) => i.level === 'error').map((i) => `${i.path}|${i.message}`));
-      const added = issues.filter((i) => i.level === 'error' && !before.has(`${i.path}|${i.message}`));
-      if (added.length) return fail('Not saved: the change would make the site invalid.', { issues: added }, { code: 'would_invalidate', next: ['Fix the values listed and call table_settings again; nothing was written.'] });
-      const app = appRefusal(dir, next, catalog);
-      if (app.errors.length) return fail(`Not saved, nothing was written: MR Studio would refuse this table. ${app.errors.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ')}.`, { saved: false, issues: app.errors }, { code: 'app_would_refuse', next: ['Fix what the app names and call table_settings again; nothing was written.'] });
-      writeSite(dir, next, `Changed ${Object.keys(set).join(', ')}`);
-      return reply(`Saved (${counts(issues)}).${autosaveNote(dir)}`, { issues: [...issues, ...app.notes], changed: Object.keys(set) });
+      // The app merges each setting into the old one a level deep, as this tool always has, and checks the whole table.
+      const out = await editTable(site, () => ({ requests: [{ method: 'table.set', params: { set } }], summary: `Changed ${Object.keys(set).join(', ')}`, message: () => 'Saved.' }));
+      if (!out.isError && out.structuredContent) Object.assign(out.structuredContent, { changed: Object.keys(set) });
+      return out;
     },
   );
 
@@ -846,10 +821,12 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     if (bad.length) return fail(`Not saved, nothing was written. ${bad.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ')}.`, { saved: false, issues: bad }, { code: 'invalid_params', next: ['Fix the issues listed and call the tool again; nothing was written.'] });
     // Asked twice: once without writing, so that what this server knows beyond the app's rules (a
     // file a setting names that is not there) can still refuse the change, then for real.
+    // A change to the table's own settings is held to every check; one to the layers, to theirs.
+    const wide = planned.requests.some((r) => r.method === 'table.set');
     const trial = await tableEdit(dir, planned.requests, catalog, planned.summary, true);
     if (!('why' in trial) && trial.ok && trial.site) {
         const had = new Set(validateManifest(manifest, dir, catalog).filter((i) => i.level === 'error').map((i) => `${i.path}: ${i.message}`));
-        const errors = validateManifest(trial.site, dir, catalog).filter((i) => i.level === 'error' && /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path) && !had.has(`${i.path}: ${i.message}`));
+        const errors = validateManifest(trial.site, dir, catalog).filter((i) => i.level === 'error' && (wide || /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path)) && !had.has(`${i.path}: ${i.message}`));
         if (errors.length) return fail(`Not saved, nothing was written: the change would leave the table invalid. ${errors.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ')}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next: ['Fix the issues listed and call the tool again; nothing was written.'] });
     }
     const done = 'why' in trial || !trial.ok ? trial : await tableEdit(dir, planned.requests, catalog, planned.summary);
@@ -860,7 +837,7 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     }
     if (!done.ok) {
       const problems = done.problems.map((p) => ({ level: 'error' as const, path: 'site.json', message: p }));
-      return fail(`Not saved, nothing was written. ${done.problems.slice(0, 3).join('; ')}.`, { saved: false, issues: problems }, { code: 'app_would_refuse', next: ['Fix what it names and call the tool again; nothing was written.'] });
+      return fail(`Not saved, nothing was written: MR Studio would refuse it. ${done.problems.slice(0, 3).join('; ')}.`, { saved: false, issues: problems }, { code: 'app_would_refuse', next: ['Fix what it names and call the tool again; nothing was written.'] });
     }
     const after = readSite(dir);
     after.layers = layersOf(after);
@@ -1734,15 +1711,14 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       // The app refuses a table whose service folder is missing, so nothing is written until it is there.
       if (cwd && !existsSync(join(at(site), cwd))) return fail(`${cwd} does not exist in the table folder yet. Put the service's code there first, then add the service.`, undefined, { code: 'not_found', next: [`Create ${cwd} with the service's code, then call add_service again.`] });
       if (command && !command.some((a) => a.includes('{port}')) && !Object.values(env ?? {}).some((v) => v.includes('{port}'))) issues.push({ level: 'warning', path: `services.${id}.run.command`, message: 'nothing says {port}; the host picks the port and the service must listen on it' });
-      return editScene(site, (m) => {
+      return editTable(site, (m) => {
         // Without url, cwd and command were checked above.
         const entry: Service = { id, ...(name ? { name } : {}), ...(url ? { url } : { run: { cwd: cwd!, command: command!, ...(venv ? { venv } : {}), ...(requirements ? { requirements } : {}), ...(env && Object.keys(env).length ? { env } : {}), ...(secrets && Object.keys(secrets).length ? { secrets } : {}), ...(start_s ? { start_s } : {}) } }), ...(health ? { health } : {}) };
         const list: Service[] = Array.isArray(m.services) ? m.services : [];
         const at_ = list.findIndex((s) => s?.id === id);
         if (at_ >= 0) list[at_] = entry;
         else list.push(entry);
-        m.services = list;
-        return { message: `${at_ >= 0 ? 'Replaced' : 'Added'} service '${id}'${url ? ` at ${url}` : `, started from ${cwd}`}. Layers reach it with requires.services ["${id}"] and ctx.service("${id}").`, issues };
+        return { requests: [{ method: 'table.set', params: { set: { services: list } } }], summary: `${at_ >= 0 ? 'Replaced' : 'Added'} service '${id}'`, issues, message: () => `${at_ >= 0 ? 'Replaced' : 'Added'} service '${id}'${url ? ` at ${url}` : `, started from ${cwd}`}. Layers reach it with requires.services ["${id}"] and ctx.service("${id}").` };
       });
     },
   );
@@ -1851,15 +1827,14 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         writeFileSync(join(at(site), venuesFile), venuesCsv(known));
       }
       let said = '';
-      const out = editScene(site, (m) => {
+      const out = await editTable(site, (m) => {
         const feed: SiteFeed = { source: source!, ...(preset ? { preset: preset.id } : {}), ...(display_name ? { name: display_name } : {}), ...(path ? { path } : {}), ...(list ? { list } : {}), ...(pages ? { pages } : {}), ...(every_min ? { every_min } : {}), ...(used && Object.keys(used).length ? { mapping: used } : {}), ...(known.length ? { venues: venuesFile } : {}), ...(groups?.length ? { groups } : {}), ...(other_group ? { other_group } : {}), ...(other_colour ? { other_colour } : {}), ...(credit ? { credit } : {}), ...(licence ? { licence } : {}) };
         const had = m.data?.[name]?.source === 'feed';
         if (m.data?.[name] && !had) return `'${name}' is already in the library as ${m.data[name]!.source} data; give the feed another name.`;
-        m.data = { ...(m.data ?? {}), [name]: { source: 'feed', feed: feed as NonNullable<Data['feed']> } };
         const words = counts ? ` The sample has ${counts.items} items: ${counts.on_map} with a place on the map, ${counts.timed} with a time.` : '';
         const needs = preset ? ` '${source}' is ready-made, so it works on any computer without adding it in Sources.` : ` The person needs '${source}' in Sources and keys (a Data feed) on the computer that runs the table.`;
         said = `${had ? 'Replaced' : 'Added'} the feed '${name}' through the source '${source}'.${words}${needs} Layers read it as dataset "${name}".`;
-        return { message: said };
+        return { requests: [{ method: 'table.set', params: { set: { data: { [name]: { source: 'feed', feed } } } } }], summary: `${had ? 'Replaced' : 'Added'} the feed '${name}'`, message: () => said };
       });
       if (out.isError) return out;
       // Things at times get the Events layer (#842); any other feed is styled like a file of points.
