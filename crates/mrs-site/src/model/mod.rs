@@ -13,6 +13,7 @@ pub mod known;
 pub mod label;
 pub mod layer;
 mod placement;
+pub mod request;
 
 pub use data::{Cells, ColumnExpects, ColumnKind, Data, DataSource, Expects, Height, Keep, STOREY_M};
 pub use group::{Group, GroupKind, Member, Place, TableTime};

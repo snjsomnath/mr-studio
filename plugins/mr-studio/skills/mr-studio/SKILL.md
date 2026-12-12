@@ -76,6 +76,16 @@ In a chat app, the MR Studio tools are all you have: there is no file reader or 
 file's columns before you change anything, run `add_files` without `write`, which reports the
 columns and their values. `get_table` with part `files` shows the files already in a table.
 
+With a shell and the MR Studio app installed, the `mrstudio` command line edits a table with the
+editor's own requests, checked by the app's rules before anything is written:
+
+- `mrstudio table show <table folder> --json` lists the data, layers and groups and where each sits.
+- `mrstudio table edit <table folder> --json --request '{ "method": "layer.update", "params": { "layer": "wind", "patch": { "card": { "name": "Wind today" } } } }'`
+  makes one request; a list of requests on standard input is one change, all or nothing.
+  `--dry-run` checks without writing. `mrstudio table methods` lists the requests, and
+  `read_doc "contracts/session"` (Editing) gives each one's parameters.
+- `mrstudio check <table folder>` and `mrstudio validate <table folder>` check the result.
+
 Use `explore` with action `suggest` to find things that fit an idea but that the person might not think to ask
 for. Mention each one in a sentence, and switch it on only after the person says yes.
 

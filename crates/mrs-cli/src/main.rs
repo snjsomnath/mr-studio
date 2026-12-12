@@ -13,6 +13,7 @@ use serde_json::json;
 
 mod layer;
 mod licence;
+mod table;
 
 #[derive(Parser)]
 #[command(name = "mrstudio", version, about = "MR Studio command line")]
@@ -119,6 +120,11 @@ enum Command {
         /// packages/layers here, else the layers inside the installed app beside this program.
         #[arg(long)]
         layers: Option<PathBuf>,
+    },
+    /// Read and edit a table's layers, groups, places and labels with the editor's own requests (#1143).
+    Table {
+        #[command(subcommand)]
+        command: table::TableCommand,
     },
     /// Check a site.json against the app's rules without writing or baking it (#1118). With
     /// `--stdin` the candidate comes from standard input and is read as the site's own, so a change
@@ -348,6 +354,7 @@ async fn main() -> anyhow::Result<()> {
             check_layer_ids(&loaded, layers)
         }
         Command::Check { site, stdin, layers, json } => check(&site, stdin, layers, json),
+        Command::Table { command } => table::run(command),
         Command::Prepare { site } => prepare(&site),
         Command::NewSite { dir, name, lon, lat, width_m, height_m, rotation_deg } => {
             new_site(&dir, name, lon, lat, width_m, height_m, rotation_deg)

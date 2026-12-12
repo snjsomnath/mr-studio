@@ -190,6 +190,12 @@ impl Site {
         Self::from_text(dir, &text)
     }
 
+    /// `text` read as `dir`'s site.json, before `problems` has looked at it: for a tool that makes
+    /// a change and must tell the table's own problems from the change's (`model::request::run`).
+    pub fn read_text(dir: impl AsRef<Path>, text: &str) -> Result<Self, SiteError> {
+        Self::from_text(dir.as_ref(), text)
+    }
+
     /// `text` read as `dir`'s site.json, with the folder's calibration, before any check of what it says.
     fn from_text(dir: &Path, text: &str) -> Result<Self, SiteError> {
         let dir = dir.to_path_buf();

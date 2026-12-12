@@ -32,6 +32,32 @@ const NOTE_FRESH_S: u64 = 30;
 /// The same change from the same surface within this many seconds joins the revision before it.
 const MERGE_S: u64 = 3;
 
+/// Leaves the note at [`NOTE`] for a change about to be written from outside the host: who
+/// (`mcp`, or anything else for a change made outside MR Studio) and what, in words. A note the
+/// app has not picked up yet is kept and added to, so two changes that land in one version are
+/// both named (#1116). A note that cannot be written is no error: the history then words the
+/// change itself.
+pub fn leave_note(dir: &Path, by: &str, summary: &str) {
+    let path = dir.join(NOTE);
+    let at = now();
+    let mut said: Vec<String> = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .filter(|note| note["by"] == by && note["at"].as_u64().is_some_and(|was| at.saturating_sub(was) <= NOTE_FRESH_S))
+        .and_then(|note| note["summary"].as_str().map(|s| s.split("; ").map(str::to_string).collect()))
+        .unwrap_or_default();
+    for part in summary.split("; ") {
+        if !said.iter().any(|s| s == part) {
+            said.push(part.to_string());
+        }
+    }
+    let summary: String = said.join("; ").chars().take(120).collect();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&path, serde_json::json!({ "by": by, "summary": summary, "at": at }).to_string() + "\n");
+}
+
 /// Who made a change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
