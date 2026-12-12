@@ -10,7 +10,7 @@ import { PALETTE_SETS, PALETTE_SLOTS } from '../../sdk/src/palette.ts';
 import { PLACE_MOTION_IDS, placeMotion } from '../../sdk/src/place-motions.ts';
 import { SHARED_KNOBS } from '../../sdk/src/place-paint.ts';
 import { EVENT_TIME_DEFAULTS } from '../../sdk/src/event-time.ts';
-import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe.ts';
+import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, applyLookExpressions, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe.ts';
 import { EXPRESSION_OPERATORS } from '../../sdk/src/expression.ts';
 import { DATA_KINDS, LOOK_PRESETS, guessDataKind, lookPreset, presetProps } from '../../sdk/src/look-presets.ts';
 import type { GeometryKind } from '../../sdk/src/recipe.ts';
@@ -257,6 +257,7 @@ export function legendFor(recipe: Recipe, dir: string, siteData: Record<string, 
   const blocks = (Array.isArray(recipe.look) ? recipe.look : []) as unknown as SdkRecipeBlock[];
   if (blocks.some((block) => block?.block === 'raster')) return null;
   const parts: { block: SdkRecipeBlock; rows: LegendItem[] }[] = [];
+  const params = Object.fromEntries((Array.isArray(recipe.controls) ? recipe.controls : []).filter((c) => c && typeof c.id === 'string').map((c) => [c.id, (c as { default?: unknown }).default]));
   for (const block of blocks) {
     if (!block || !(block.block in LOOK_DEFAULTS)) continue;
     const entry = data.find((d) => d?.id === block.data);
@@ -265,7 +266,10 @@ export function legendFor(recipe: Recipe, dir: string, siteData: Record<string, 
     const geo = readGeo(join(dir, path));
     if (!geo) continue;
     try {
-      const look = compileLook(block, readShapes(geo, frame), resolvePalette(palette ? { set: palette.set ?? undefined, slots: palette.slots } : null), 1);
+      // Only the features the look draws count (#1113): its own columns and "where", with each
+      // control at its starting value, as the table has it when the layer opens.
+      const shapes = applyLookExpressions(readShapes(geo, frame), block.props ?? undefined, { params });
+      const look = compileLook(block, shapes, resolvePalette(palette ? { set: palette.set ?? undefined, slots: palette.slots } : null), 1);
       if (look) parts.push({ block, rows: look.legend });
     } catch {
       // A look the player cannot compile gives no swatch; checkRecipe reports why.

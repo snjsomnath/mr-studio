@@ -712,7 +712,13 @@ describe('server over stdio', () => {
     assert.equal(zones.isError, false, zones.text);
     const legend = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers.zones.legend;
     assert.deepEqual(legend.map((r: any) => r.label).sort(), ['homes', 'park', 'shops']);
-    assert.match(zones.structured.summary, /legend has 3 rows/);
+    assert.match(zones.structured.summary, /legend has 3 rows \(/);
+    // A look's "where" decides the rows: values it never draws are not listed (#1113).
+    const some = await call(client, 'save_blocks_layer', { site: 'harbour', id: 'zones-some', layer: { card: { name: 'Homes and parks' }, draws: ['z'], look: [{ id: 'fill', block: 'fill', data: 'z', props: { color: { by: 'use', kind: 'category' }, where: ['in', ['get', 'use'], ['literal', ['homes', 'park']]] } }] } });
+    assert.equal(some.isError, false, some.text);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers['zones-some'].legend.map((r: any) => r.label).sort(), ['homes', 'park']);
+    assert.match(some.structured.summary, /legend has 2 rows \(homes, park\)|legend has 2 rows \(park, homes\)/);
+    assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: 'zones-some' })).isError, false);
     // The files tool sees the dataset, its category column and who uses it (#320).
     writeFileSync(join(dir, 'data', 'zones', 'spots.csv'), 'name,lon,lat,visitors\nPier,11.90,57.70,120\n"Old, dock",11.91,57.701,40\n');
     const files = await call(client, 'list_site_files', { site: 'harbour' });

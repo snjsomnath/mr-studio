@@ -1239,7 +1239,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           const legend = legendFor(asRecipe(saved, id), at(site), m.data ?? {}, m.palette);
           if (legend?.length) {
             saved.legend = legend;
-            legendNote += ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'}, worked out from the looks and their data.`;
+            legendNote += ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'} (${legend.map((row) => row.label).slice(0, 6).join(', ')}${legend.length > 6 ? ', …' : ''}), worked out from what the looks draw. The labels are the data's own values: give legend yourself ([{ label, color }]) where a visitor would not understand them.`;
           } else if ((saved.look ?? []).some((block) => block?.block === 'raster')) legendNote += ' The table works out the legend from the looks while it shows the layer.';
           else if (legend && (saved.look ?? []).length) legendNote += ' No legend rows: a look in one colour has none. Give legend yourself ([{ label, color }]) if the controller should name it.';
           else if ((saved.look ?? []).length) legendNote += ` No legend yet: no look's data file could be read (${(saved.draws ?? []).join(', ') || 'no draws'}); check the draws name data the table has, or give legend yourself.`;
