@@ -11,7 +11,7 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:pa
 import { readLayerDir, type Catalog, type LayerEntry } from './core.ts';
 import { checkSiteShape } from './schema.ts';
 import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
-import type { Group, Layer, SiteJson } from './site-types.ts';
+import type { Group, Layer, SiteJson } from '../../sdk/src/site-types.ts';
 import { asRecipe, checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
 import { contains, freeId, groupsOf, ID, layersOf, MEMBERS } from './model.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';

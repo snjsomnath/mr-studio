@@ -1,5 +1,6 @@
-// Writes src/site-types.ts, the TypeScript types of site.json, from docs/contracts/site.schema.json
-// (which mrs-site writes from its own types, #537), so the MCP server reads sites typed (#543).
+// Writes packages/sdk/src/site-types.ts, the TypeScript types of site.json, from
+// docs/contracts/site.schema.json (which mrs-site writes from its own types, #537). The MCP server
+// (#543), the runtime's session (state.library) and the editor all read that one file (#1146).
 // `node scripts/site-types.mjs --check` fails when the file is out of date; the tests run it.
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -8,9 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..', '..');
-const out = join(here, '..', 'src', 'site-types.ts');
-// The SDK carries the same types, for the runtime's session (state.library) and the editor.
-const sdkOut = join(root, 'packages', 'sdk', 'src', 'site-types.ts');
+const out = join(root, 'packages', 'sdk', 'src', 'site-types.ts');
 const schema = JSON.parse(readFileSync(join(root, 'docs', 'contracts', 'site.schema.json'), 'utf8'));
 
 const doc = (text, indent) => (text ? `${indent}/** ${String(text).trim().replace(/\*\//g, '*\\/').replace(/\n\s*/g, `\n${indent} * `)} */\n` : '');
@@ -74,7 +73,7 @@ ${defs.join('\n\n')}
 `;
 
 if (process.argv.includes('--check')) {
-  for (const file of [out, sdkOut]) {
+  for (const file of [out]) {
     // A Windows checkout may have turned the line ends into CRLF.
     const saved = readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
     if (saved !== text) {
@@ -84,5 +83,4 @@ if (process.argv.includes('--check')) {
   }
 } else {
   writeFileSync(out, text);
-  writeFileSync(sdkOut, text);
 }

@@ -24,7 +24,7 @@ const meant = (known: readonly string[], key: string): string => {
   const near = didYouMean(known, key, 1)[0];
   return near ? ` (did you mean '${near}'?)` : '';
 };
-import type { Layer, Palette } from './site-types.ts';
+import type { Layer, Palette } from '../../sdk/src/site-types.ts';
 import type { Recipe } from '../../sdk/src/types.ts';
 import { resolvePalette } from '../../sdk/src/palette.ts';
 import { existsSync, readFileSync } from 'node:fs';
