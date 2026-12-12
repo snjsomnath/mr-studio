@@ -84,7 +84,7 @@ pub(crate) fn on_display(app: &AppHandle, display: usize, script: &str) {
 }
 
 /// Saves a display's settings and applies them to what is showing on it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_colour(app: AppHandle, shell: State<'_, Shell>, display: usize, colour: Colour) -> Result<(), String> {
     let colour = colour.clamped();
     let displays = list_displays(&app).map_err(text)?;
@@ -101,7 +101,7 @@ pub(crate) fn set_colour(app: AppHandle, shell: State<'_, Shell>, display: usize
 }
 
 /// Saves how large the controller is drawn on a display and applies it to what is showing there.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_size(app: AppHandle, shell: State<'_, Shell>, display: usize, size: f64) -> Result<(), String> {
     let size = colour::clamp_size(size);
     let displays = list_displays(&app).map_err(text)?;
@@ -117,7 +117,7 @@ pub(crate) fn set_size(app: AppHandle, shell: State<'_, Shell>, display: usize, 
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_preset(shell: State<'_, Shell>, name: String, colour: Colour) -> Result<(), String> {
     let name = name.trim().to_string();
     if name.is_empty() {
@@ -131,7 +131,7 @@ pub(crate) fn save_preset(shell: State<'_, Shell>, name: String, colour: Colour)
     config.write(&shell.colour_path()).map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn delete_preset(shell: State<'_, Shell>, name: String) -> Result<(), String> {
     let mut config = ColourConfig::read(&shell.colour_path());
     config.presets.remove(&name);
@@ -139,7 +139,7 @@ pub(crate) fn delete_preset(shell: State<'_, Shell>, name: String) -> Result<(),
 }
 
 /// Shows or hides the colour test card on a display's surface.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn test_card(app: AppHandle, display: usize, on: bool) {
     on_display(&app, display, &format!("window.__mrsTestCard && window.__mrsTestCard({on});"));
 }
