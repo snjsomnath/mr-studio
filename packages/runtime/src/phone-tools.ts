@@ -1,6 +1,7 @@
 import { lonLatToTable, tableToLonLat } from '@mrstudio/sdk';
 import type { Connection, LayerManifest, Position, SiteInfo, ToolGeometry, ToolSpec } from '@mrstudio/sdk';
 
+import { icon } from './editor/icons.ts';
 import { t } from './i18n.ts';
 import type { Store } from './store.ts';
 
@@ -12,6 +13,7 @@ export const PHONE_SEND_INTERVAL = 80;
 
 const SVG = 'http://www.w3.org/2000/svg';
 const NOUN: Record<ToolSpec['type'], string> = { point: 'Point', line: 'Line', polygon: 'Area' };
+const TOOL_ICON: Record<ToolSpec['type'], string> = { point: 'point', line: 'line', polygon: 'polygon' };
 const HINT: Record<ToolSpec['type'], string> = {
   point: 'Tap or drag on the map. Two fingers move the map.',
   line: 'Tap to add points along the line, then send. Two fingers move the map.',
@@ -508,7 +510,9 @@ export function toolSection(layer: string, manifest: LayerManifest, store: Store
   picker.setAttribute('role', 'radiogroup');
   picker.setAttribute('aria-label', t('Tool'));
   const buttons = tools.map((tool) => {
-    const button = el('button', undefined, tool.label ?? t(NOUN[tool.type]));
+    // An icon over a short name, so five tools fit one row on a small phone (#1013).
+    const button = el('button', 'tool-pick');
+    button.append(icon(tool.freehand ? 'brush' : TOOL_ICON[tool.type], 18), el('span', undefined, tool.label ?? t(NOUN[tool.type])));
     button.type = 'button';
     button.setAttribute('role', 'radio');
     button.addEventListener('click', () => {

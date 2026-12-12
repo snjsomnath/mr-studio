@@ -294,7 +294,8 @@
 
 .profile-animals {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  /* Six to a row where they fit, fewer on an iPhone SE rather than off its edge (#1013). */
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
   gap: 0.5rem;
   margin-bottom: 0.6rem;
 }
