@@ -203,7 +203,7 @@ fn check_table(name: &str, table: &Table, expects: Option<&Expects>) -> Vec<Find
             if let Some(first) = repeats.first() {
                 out.push(Finding::new(
                     "ids.duplicate",
-                    format!("{name}: {} rows repeat an id that another row has (first '{first}')", repeats.len()),
+                    format!("{name}: {} an id that another row has (first '{first}')", count(repeats.len(), "row repeats", "rows repeat")),
                 ));
             }
         }
@@ -215,7 +215,7 @@ fn check_table(name: &str, table: &Table, expects: Option<&Expects>) -> Vec<Find
             if let Some(first) = unread.first() {
                 out.push(Finding::new(
                     "time.unread",
-                    format!("{name}: {} values of '{column}' are not dates or times that can be read (first '{first}'); write them as 2026-12-04 or 2026-12-04T10:30", unread.len()),
+                    format!("{name}: {} of '{column}' {} not a date or time that can be read (first '{first}'); write them as 2026-12-04 or 2026-12-04T10:30", count(unread.len(), "value", "values"), be(unread.len())),
                 ));
             }
         }
@@ -248,7 +248,11 @@ fn check_column(name: &str, column: &str, want: &ColumnExpects, cells: Vec<&Cell
             if let Some(first) = text.first() {
                 out.push(Finding::new(
                     "expects.not_number",
-                    format!("{name}: {} values of '{column}' are not numbers (first '{first}')", text.len()),
+                    format!(
+                        "{name}: {} of '{column}' {} not a number (first '{first}')",
+                        count(text.len(), "value", "values"),
+                        be(text.len())
+                    ),
                 ));
             }
         }
@@ -264,7 +268,11 @@ fn check_column(name: &str, column: &str, want: &ColumnExpects, cells: Vec<&Cell
             if let Some(first) = unread.first() {
                 out.push(Finding::new(
                     "expects.not_time",
-                    format!("{name}: {} values of '{column}' are not dates or times that can be read (first '{first}')", unread.len()),
+                    format!(
+                        "{name}: {} of '{column}' {} not a date or time that can be read (first '{first}')",
+                        count(unread.len(), "value", "values"),
+                        be(unread.len())
+                    ),
                 ));
             }
         }
@@ -282,7 +290,12 @@ fn check_column(name: &str, column: &str, want: &ColumnExpects, cells: Vec<&Cell
             };
             out.push(Finding::new(
                 "expects.out_of_range",
-                format!("{name}: {} values of '{column}' are outside {range}{} (first {first}); check the unit", outside.len(), unit(want)),
+                format!(
+                    "{name}: {} of '{column}' {} outside {range}{} (first {first}); check the unit",
+                    count(outside.len(), "value", "values"),
+                    be(outside.len()),
+                    unit(want)
+                ),
             ));
         }
     }
@@ -344,7 +357,11 @@ fn check_matches(name: &str, table: &Table, expects: &Expects, tables: &BTreeMap
         if let Some(first) = missing.first() {
             out.push(Finding::new(
                 "expects.unmatched",
-                format!("{name}: {} values of '{column}' match no '{other_column}' in {other} (first '{first}')", missing.len()),
+                format!(
+                    "{name}: {} of '{column}' {} no '{other_column}' in {other} (first '{first}')",
+                    count(missing.len(), "value", "values"),
+                    if missing.len() == 1 { "matches" } else { "match" }
+                ),
             ));
         }
     }
@@ -372,8 +389,8 @@ fn check_raster_range(site: &Site, id: &str, name: &str, expects: &Expects) -> V
         out.push(Finding::new(
             "expects.raster_out_of_range",
             format!(
-                "{what} has {} cells outside {}{unit} ({min} to {max}); check the unit",
-                outside.len(),
+                "{what} has {} outside {}{unit} ({min} to {max}); check the unit",
+                count(outside.len(), "cell", "cells"),
                 match (expects.min, expects.max) {
                     (Some(a), Some(b)) => format!("{a} to {b}"),
                     (Some(a), None) => format!("at least {a}"),
@@ -384,6 +401,19 @@ fn check_raster_range(site: &Site, id: &str, name: &str, expects: &Expects) -> V
         ));
     }
     out
+}
+
+/// `n` and the words for one or for many: "1 value is", "3 values are".
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn be(n: usize) -> &'static str {
+    if n == 1 {
+        "is"
+    } else {
+        "are"
+    }
 }
 
 /// A column whose name says it holds dates or times.
@@ -559,20 +589,20 @@ mod tests {
         );
         let found = check_data(&site);
         let say = |code: &str| found.iter().filter(|f| f.code == code).map(|f| f.message.as_str()).collect::<Vec<_>>().join(" | ");
-        assert!(say("ids.duplicate").contains("antennas: 1 rows repeat an id") && say("ids.duplicate").contains("'A2'"), "{found:?}");
+        assert!(say("ids.duplicate").contains("antennas: 1 row repeats an id") && say("ids.duplicate").contains("'A2'"), "{found:?}");
         assert!(
             say("expects.value_not_allowed").contains("antennas: 'kind' has values that are not among macro, small ('pico')"),
             "{found:?}"
         );
         assert_eq!(say("expects.column_missing"), "rays has no column 'power_dbm'; it has 'power'");
         assert!(say("expects.not_number").contains("'strong'"), "{found:?}");
-        assert!(say("expects.out_of_range").contains("1 values of 'power' are outside -150 to 0 dBm (first 12)"), "{found:?}");
+        assert!(say("expects.out_of_range").contains("1 value of 'power' is outside -150 to 0 dBm (first 12)"), "{found:?}");
         assert!(
             say("expects.value_not_allowed").contains("rays: 'band'") && say("expects.value_not_allowed").contains("'x1'"),
             "{found:?}"
         );
         assert!(say("expects.not_time").contains("'yesterday'"), "{found:?}");
-        assert_eq!(say("expects.unmatched"), "rays: 1 values of 'tx' match no 'id' in antennas (first 'A9')");
+        assert_eq!(say("expects.unmatched"), "rays: 1 value of 'tx' matches no 'id' in antennas (first 'A9')");
         assert!(!codes(&found).contains(&"time.unread"), "a declared time column is said once: {found:?}");
     }
 
@@ -598,12 +628,12 @@ mod tests {
         assert!(messages.contains(&"plain: the column 'empty' is empty in every row"), "{messages:?}");
         assert!(messages.iter().any(|m| m.starts_with("plain: 'height' holds numbers written as text")), "{messages:?}");
         assert!(!messages.iter().any(|m| m.contains("'line'")), "whole numbers as text are names: {messages:?}");
-        assert!(messages.iter().any(|m| m.starts_with("plain: 1 rows repeat an id") && m.contains("'1'")), "{messages:?}");
+        assert!(messages.iter().any(|m| m.starts_with("plain: 1 row repeats an id") && m.contains("'1'")), "{messages:?}");
         assert!(
-            messages.iter().any(|m| m.starts_with("plain: 1 values of 'date' are not dates") && m.contains("'4/12/2026'")),
+            messages.iter().any(|m| m.starts_with("plain: 1 value of 'date' is not a date") && m.contains("'4/12/2026'")),
             "{messages:?}"
         );
-        assert!(messages.iter().any(|m| m.starts_with("table: 1 values of 'tid'") && m.contains("'25:00'")), "{messages:?}");
+        assert!(messages.iter().any(|m| m.starts_with("table: 1 value of 'tid'") && m.contains("'25:00'")), "{messages:?}");
         // å/ä/ö and case are folded for "did you mean".
         assert!(messages.contains(&"table has no column 'varde'; it has 'värde'"), "{messages:?}");
         assert!(!messages.iter().any(|m| m.contains("'värde' holds numbers written as text")), "{messages:?}");
