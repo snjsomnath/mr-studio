@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { StreetGraph, byHighway, pointsAlong, specOptions } from '../src/street-network.ts';
-import { buildWalkNetwork, packWalkNetwork, unpackWalkNetwork } from '../src/walk-network.ts';
+import { StreetGraph, byHighway, pointsAlong, specOptions } from '../src/data/street-network.ts';
+import { buildWalkNetwork, packWalkNetwork, unpackWalkNetwork } from '../src/data/walk-network.ts';
 
 const line = (points: [number, number][], highway?: string) => ({ geometry: points, properties: highway ? { highway } : {} }) as never;
 

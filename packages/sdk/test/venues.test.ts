@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findVenue, placeItems, readPosition, readVenues, venueKey, venuesCsv } from '../src/venues.ts';
-import { feedToGeojson } from '../src/feed-map.ts';
+import { findVenue, placeItems, readPosition, readVenues, venueKey, venuesCsv } from '../src/feeds/venues.ts';
+import { feedToGeojson } from '../src/feeds/feed-map.ts';
 
 const venues = readVenues('name,aliases,lon,lat\nGöteborgs Konserthus,Konserthuset|The Concert Hall,11.9806,57.6968\nLiseberg,,11.9925,57.6952\nBroken,,x,57\n');
 

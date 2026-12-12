@@ -76,7 +76,7 @@ export default tseslint.config(
       'packages/runtime/src/present/playback.ts',
       'packages/runtime/src/shared/recipe-player.ts',
       'packages/runtime/src/table/table.ts',
-      'packages/sdk/src/controller-map.ts',
+      'packages/sdk/src/draw/controller-map.ts',
     ],
     rules: { 'max-lines-per-function': 'off' },
   },

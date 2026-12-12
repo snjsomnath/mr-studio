@@ -1,7 +1,7 @@
 // One formatter (#397): decimal comma in Swedish, a point in English; typed numbers read either way.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, formatDistance, formatDecimal, formatUnit, parseNumber, setNumberLanguage } from '../src/format.ts';
+import { formatClock, formatDistance, formatDecimal, formatUnit, parseNumber, setNumberLanguage } from '../src/data/format.ts';
 
 test('English writes a point, Swedish a comma', () => {
   setNumberLanguage('en');

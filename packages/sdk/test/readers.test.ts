@@ -2,8 +2,8 @@
 // iCal calendar and Visit Sweden's schema.org JSON-LD.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectFormat, readRows, listPaths } from '../src/readers.ts';
-import { setTableTimeZone } from '../src/time-read.ts';
+import { detectFormat, readRows, listPaths } from '../src/data/readers.ts';
+import { setTableTimeZone } from '../src/time/time-read.ts';
 
 setTableTimeZone('Europe/Stockholm');
 

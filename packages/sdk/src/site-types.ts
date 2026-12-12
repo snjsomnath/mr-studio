@@ -624,7 +624,7 @@ export interface Label {
  * when missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's
  * variants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so
  * changing the palette recolours them all; every look that follows the style takes the
- * variants (`packages/sdk/src/table-style.ts`). */
+ * variants (`packages/sdk/src/draw/table-style.ts`). */
 export interface Palette {
   set?: string | null;
   slots?: Record<string, string>;

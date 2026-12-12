@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { colormaps } from '../src/colormap.ts';
+import { colormaps } from '../src/draw/colormap.ts';
 import {
   CUE_SECONDS,
   Agent,

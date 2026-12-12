@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventSpan, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn, whatsOnIn } from '../src/event-time.ts';
-import { timeReveal } from '../src/marks.ts';
-import { setTableTimeZone } from '../src/time-read.ts';
+import { eventSpan, eventStrength, eventTimeLabel, inRange, periodRange, whatsOn, whatsOnIn } from '../src/time/event-time.ts';
+import { timeReveal } from '../src/draw/marks.ts';
+import { setTableTimeZone } from '../src/time/time-read.ts';
 
 setTableTimeZone('Europe/Stockholm');
 const T = (iso: string) => Date.parse(iso);
@@ -84,8 +84,8 @@ test('a CSV of events with start and end gets the same envelope and period as a 
 });
 
 test('the time strip counts items per hour by group, marks night and where items start', async () => {
-  const { eventBars } = await import('../src/event-time.ts');
-  const { sunPosition } = await import('../src/solar.ts');
+  const { eventBars } = await import('../src/time/event-time.ts');
+  const { sunPosition } = await import('../src/analysis/solar.ts');
   const range = periodRange('custom', 0, { from: '2026-12-05T12:00', to: '2026-12-06T00:00' });
   const bars = eventBars(
     [

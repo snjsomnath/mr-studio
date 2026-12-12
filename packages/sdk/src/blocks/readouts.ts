@@ -3,7 +3,7 @@
 // `trend`). A layer builds them from its data and hands them to `ctx.publish`.
 // Colours are theme slots 1..6, never hex, so a dashboard stays in one palette.
 
-import { numberLanguage } from '../format.ts';
+import { numberLanguage } from '../data/format.ts';
 import type { Clock } from './series.ts';
 
 export interface FormatOptions {

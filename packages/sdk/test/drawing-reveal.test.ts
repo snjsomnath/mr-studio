@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { apply, batchProgress, formatCorners, growRadius, invert, multiply, openingAt, parseCorners, parseTransform, placement, shapePath, stagedWeight, traceBucket, turnCorners, fitCorners } from '../src/drawing-reveal.ts';
+import { apply, batchProgress, formatCorners, growRadius, invert, multiply, openingAt, parseCorners, parseTransform, placement, shapePath, stagedWeight, traceBucket, turnCorners, fitCorners } from '../src/draw/drawing-reveal.ts';
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 

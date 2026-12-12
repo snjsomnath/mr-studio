@@ -1,6 +1,6 @@
 // The model surface: what a layer may do to the digital twin of the physical model.
 // Contract in docs/contracts/model.md; change them together.
-import type { Colormap } from './colormap.ts';
+import type { Colormap } from './draw/colormap.ts';
 import type { FieldOverlay, FieldOverlayStyle } from './layer.ts';
 import type { FieldFrame } from './types.ts';
 

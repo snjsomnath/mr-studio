@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Spreader, spreadPoints } from '../src/spread.ts';
+import { Spreader, spreadPoints } from '../src/draw/spread.ts';
 
 test('points apart are left where they are', () => {
   const out = spreadPoints([{ key: 'a', x: 0, y: 0, r: 5 }, { key: 'b', x: 50, y: 0, r: 5 }]);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { stepTransition, transitionGain } from '../src/transition.ts';
+import { stepTransition, transitionGain } from '../src/draw/transition.ts';
 
 test('a slide takes its place’s transition, else the slideshow’s, else a 0.7 s fade', () => {
   const show = { settings: { transition: 'dip', transition_s: 2 }, places: [{}, { transition: 'cut' as const }, { transition_s: 30 }] };

@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 
-import { svgProblems } from '../../sdk/src/svg-check.ts';
+import { svgProblems } from '../../sdk/src/draw/svg-check.ts';
 import type { SiteManifest } from './site.ts';
 
 export interface Column {

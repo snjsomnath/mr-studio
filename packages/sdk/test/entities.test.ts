@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { entityChanges, entityFeatures, entityValues, factsOf, pickEntity } from '../src/entities.ts';
+import { entityChanges, entityFeatures, entityValues, factsOf, pickEntity } from '../src/data/entities.ts';
 import type { EntitySet } from '../src/types.ts';
 
 const set: EntitySet = {
@@ -98,7 +98,7 @@ test('a set reads nested properties by a dotted path (#373)', () => {
 });
 
 test('a log lists the picked one’s layers from the top down (#602)', async () => {
-  const { logLayers, materialColour } = await import('../src/entities.ts');
+  const { logLayers, materialColour } = await import('../src/data/entities.ts');
   const row = (id: number, from: number, to: number, what: string, note = '') => ({ properties: { ID: id, top: from, bottom: to, what, note }, geometry: null });
   const logs = {
     features: [row(7, 3, 140, 'BERG', 'KROSSZON 4-5 M'), row(7, 0, 3, 'FYLLN.+JORD'), row(8, 0, 2, 'LERA'), row(7, 0, 0, ''), row(7, 3, 20, 'BERG')],
@@ -115,7 +115,7 @@ test('a log lists the picked one’s layers from the top down (#602)', async () 
 });
 
 test('a card reads a headline in its table colour and compares numbers with the rest (#1045)', async () => {
-  const { tablePalette } = await import('../src/palette.ts');
+  const { tablePalette } = await import('../src/draw/palette.ts');
   const epc = {
     features: [
       { properties: { addr: 'Verkmästaregatan 2', energy_class: 'E', kwh: 146, built: 1997 }, geometry: square(11.93, 57.7) },

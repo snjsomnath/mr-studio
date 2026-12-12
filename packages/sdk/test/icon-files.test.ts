@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { fillTemplate, isIconFile } from '../src/icon-files.ts';
-import { fillIcon } from '../src/marks.ts';
+import { fillTemplate, isIconFile } from '../src/draw/icon-files.ts';
+import { fillIcon } from '../src/draw/marks.ts';
 
 test("a table's own pictogram is an .svg path inside its folder (#674)", () => {
   assert.equal(isIconFile('data/media/icons/bench.svg'), true);

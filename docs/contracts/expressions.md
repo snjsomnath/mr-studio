@@ -5,7 +5,7 @@ A safe formula language in JSON (#669) for the bit of logic a table needs withou
 - pick a colour by thresholds
 - keep only some features
 
-It is data, so it travels in the table's files and the MCP server can write it. It can't loop, call anything, or read anything but the values it's given. Every surface evaluates it the same way (`packages/sdk/src/expression.ts`).
+It is data, so it travels in the table's files and the MCP server can write it. It can't loop, call anything, or read anything but the values it's given. Every surface evaluates it the same way (`packages/sdk/src/data/expression.ts`).
 
 ```jsonc
 ["/", ["get", "kwh"], ["get", "area"]]                         // a building's use per m²

@@ -1,8 +1,8 @@
 // CoolPaths' routing off the page's thread (#492): the shortest and coolest walks, and picking the
 // example walk, search the whole walking network, which takes seconds on a city. The page sends the
 // network once and every edge's sun and PET when they change; the answers are small.
-import { unpackWalkNetwork } from '@mrstudio/sdk/src/walk-network.ts';
-import type { PackedWalkNetwork } from '@mrstudio/sdk/src/walk-network.ts';
+import { unpackWalkNetwork } from '@mrstudio/sdk/src/data/walk-network.ts';
+import type { PackedWalkNetwork } from '@mrstudio/sdk/src/data/walk-network.ts';
 
 import { exampleWalk, route } from './network.ts';
 import type { Network } from './network.ts';

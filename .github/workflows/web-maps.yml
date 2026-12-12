@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/**']
-    paths: ['packages/sdk/src/web-maps.ts', 'scripts/web-maps/**', '.github/workflows/web-maps.yml']
+    paths: ['packages/sdk/src/data/web-maps.ts', 'scripts/web-maps/**', '.github/workflows/web-maps.yml']
 
 jobs:
   check:

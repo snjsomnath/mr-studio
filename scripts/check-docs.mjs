@@ -12,7 +12,7 @@
 // - every site.json setting (the SiteManifest, Table and Branding structs in mrs-site) is in docs/contracts/site.md;
 // - every site.json setting is on a feature card the MCP server suggests, or in NOT_SUGGESTED (packages/mcp/src/suggest.ts);
 // - every MCP tool (packages/mcp/src/server.ts) is in docs/MCP.md;
-// - every SDK module (packages/sdk/src/*.ts) is named in packages/mcp/src/blocks.ts or docs/blocks.md,
+// - every SDK module (packages/sdk/src/**/*.ts) is named in packages/mcp/src/blocks.ts or docs/blocks.md,
 //   so the MCP server can offer it as a building block.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -158,13 +158,18 @@ const blocks = read('packages', 'mcp', 'src', 'blocks.ts') + read('docs', 'block
 const sdk = join(root, 'packages', 'sdk', 'src');
 // Plumbing, not blocks to offer: the layer API, controls, site data helpers, the projector solve, the phones' link (#275), the Ready to present rules (#63).
 const internal = new Set(['index', 'types', 'layer', 'connection', 'frame', 'controls', 'data', 'projector', 'link', 'readiness']);
-for (const file of readdirSync(sdk).filter((f) => f.endsWith('.ts'))) {
+// The modules sit in folders by what they are for (#1144); a block is still named by its file.
+const sdkFiles = readdirSync(sdk, { recursive: true })
+  .map((f) => String(f).replace(/\\/g, '/'))
+  .filter((f) => f.endsWith('.ts') && !f.startsWith('blocks/'));
+for (const path of sdkFiles) {
+  const file = path.split('/').pop();
   const name = file.replace(/\.ts$/, '');
   if (internal.has(name)) continue;
-  const text = readFileSync(join(sdk, file), 'utf8');
+  const text = readFileSync(join(sdk, path), 'utf8');
   const exported = [...text.matchAll(/^export (?:function|class|const) (\w+)/gm)].map((m) => m[1]);
   if (exported.length && !exported.some((e) => blocks.includes(e)) && !blocks.includes(file)) {
-    problems.push(`packages/sdk/src/${file} (${exported.slice(0, 3).join(', ')}) is not a building block the MCP server knows. Add it to packages/mcp/src/blocks.ts or docs/blocks.md.`);
+    problems.push(`packages/sdk/src/${path} (${exported.slice(0, 3).join(', ')}) is not a building block the MCP server knows. Add it to packages/mcp/src/blocks.ts or docs/blocks.md.`);
   }
 }
 

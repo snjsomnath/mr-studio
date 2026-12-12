@@ -23,12 +23,12 @@ import { appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, cr
 import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from '../../sdk/src/site-types.ts';
 import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
-import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
-import { readRows } from '../../sdk/src/readers.ts';
-import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/venues.ts';
-import { categoryCounts } from '../../sdk/src/feed-groups.ts';
-import { FEED_PRESETS, eventsLayer, feedPreset } from '../../sdk/src/feed-presets.ts';
-import { layerOf } from '../../sdk/src/recipe-layer.ts';
+import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feeds/feed-map.ts';
+import { readRows } from '../../sdk/src/data/readers.ts';
+import { placeItems, readVenues, venuesCsv, type Venue } from '../../sdk/src/feeds/venues.ts';
+import { categoryCounts } from '../../sdk/src/feeds/feed-groups.ts';
+import { FEED_PRESETS, eventsLayer, feedPreset } from '../../sdk/src/feeds/feed-presets.ts';
+import { layerOf } from '../../sdk/src/recipe/recipe-layer.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // The package version (the core release it was built with), stamped in by scripts/build.mjs.
