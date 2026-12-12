@@ -106,6 +106,12 @@ test.describe('table and layers', () => {
 
   test('a changed calibration keeps itself without Save, and closing keeps it too (#1133)', async ({ studio }) => {
     const projected = await studio.open('/table?intro=0', { width: 1500, height: 800 });
+    // What the table page said and how often it loaded, for the report when Stop leaves the tool open (#1153).
+    const tableSaid = [];
+    let tableLoads = 0;
+    projected.on('console', (message) => tableSaid.push(`${message.type()}: ${message.text().slice(0, 200)}`));
+    projected.on('pageerror', (error) => tableSaid.push(`error: ${error.message.slice(0, 200)}`));
+    projected.on('load', () => tableLoads++);
     await projected.locator('canvas.table-model').waitFor();
     const remote = await studio.join('dev');
     // A saved calibration with seven points, each where the test projector puts it.
@@ -150,6 +156,10 @@ test.describe('table and layers', () => {
           centre: await tv.locator('.open-layers').getAttribute('class').catch(() => null),
           table: await projected.locator('.table-surface').getAttribute('class').catch(() => null),
           tableUrl: projected.url(),
+          tools: await projected.locator('.calibration').evaluateAll((nodes) => nodes.map((n) => `${n.parentElement?.className} > ${n.className} [${[...n.children].map((c) => c.className).join(', ')}] connected=${n.isConnected}`)),
+          surfaces: await projected.locator('.table-surface').count(),
+          loads: tableLoads,
+          said: tableSaid.slice(-12),
         };
         throw new Error(`${error.message}\nStop calibrating left the tool open: ${JSON.stringify(seen)}`);
       });
