@@ -60,7 +60,7 @@ pub fn run(command: TableCommand) -> anyhow::Result<()> {
             edit_table(&site, &request, dry_run, &by, summary.as_deref(), layers, json)
         }
         TableCommand::Methods => {
-            println!("{}", request::METHODS.join("\n"));
+            println!("{}\n{}", request::METHODS.join("\n"), request::TABLE_SET);
             Ok(())
         }
     }
