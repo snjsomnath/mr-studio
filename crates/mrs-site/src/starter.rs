@@ -212,7 +212,42 @@ pub struct Sheet {
     pub m_per_cm: f64,
     /// Things the person should know, in words.
     pub notes: Vec<String>,
+    /// Where each data file in the pack came from and how to credit it (#1076).
+    pub credits: Vec<Credit>,
     frame: Frame,
+}
+
+/// The terms of one data file the pack carries.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Credit {
+    /// The feature it fills: `buildings` or `streets`.
+    pub feature: &'static str,
+    /// The file in the table it was read from.
+    pub file: String,
+    pub source: Option<String>,
+    pub licence: Option<String>,
+    pub attribution: Option<String>,
+}
+
+impl Credit {
+    /// One line for the README: who it is from, under what terms, and the credit to show.
+    fn line(&self, name: &str) -> String {
+        if self.source.is_none() && self.licence.is_none() && self.attribution.is_none() {
+            return format!(
+                "{name} (`{}`): the table does not say where this came from. Check its source and terms before you pass the pack on.",
+                self.file
+            );
+        }
+        let mut line = format!("{name} (`{}`): {}", self.file, self.source.as_deref().unwrap_or("source not given"));
+        if let Some(licence) = &self.licence {
+            line.push_str(&format!(", {licence}"));
+        }
+        match &self.attribution {
+            Some(credit) => line.push_str(&format!(". Credit it as: {credit}")),
+            None => line.push('.'),
+        }
+        line
+    }
 }
 
 /// Table centimetres to and from the site's local metres and WGS84.
@@ -278,8 +313,35 @@ pub fn sheet(site: &Site, options: &Options) -> Sheet {
         projection: site.projection(),
     };
     let mut notes = Vec::new();
+    let mut credits = Vec::new();
     let wants = |f: Feature| options.features.contains(&f);
     let mut groups = Vec::new();
+    // A file marked not to be shared stays out of the pack, which is made to be handed on (#1076).
+    let sources = crate::data_licences::data_sources(site);
+    let terms = |file: &str| sources.iter().find(|s| s.file.trim_start_matches("./") == file.trim_start_matches("./"));
+    let mut data = |feature: Feature, path: Option<String>, none: &str, groups: &mut Vec<Group>, notes: &mut Vec<String>| {
+        let Some(path) = path else { return notes.push(none.into()) };
+        let found = terms(&path);
+        if found.is_some_and(|s| s.share == Some(crate::data_licences::Share::Restricted)) {
+            return notes.push(format!("{} are left out: '{path}' is marked not to be shared.", feature.name()));
+        }
+        match read_geojson(site, &path) {
+            Some(fc) => {
+                groups.push(from_geojson(feature, &fc, &frame, width_cm / m.extent.width_m));
+                credits.push(Credit {
+                    feature: feature.id(),
+                    file: path,
+                    source: found.and_then(|s| s.source.clone()),
+                    licence: found.and_then(|s| s.licence.clone()),
+                    attribution: found.and_then(|s| s.attribution.clone()),
+                });
+            }
+            None if site.resolve(&path).is_some_and(|p| !p.exists()) => {
+                notes.push(format!("{} are left out: '{path}' is not on this computer.", feature.name()))
+            }
+            None => notes.push(none.into()),
+        }
+    };
 
     if wants(Feature::Table) {
         let ring = rect(0.0, 0.0, width_cm, height_cm);
@@ -293,16 +355,17 @@ pub fn sheet(site: &Site, options: &Options) -> Sheet {
         }
     }
     if wants(Feature::Buildings) {
-        match site.known_path(crate::model::KnownKind::Buildings).and_then(|p| read_geojson(site, p)) {
-            Some(fc) => groups.push(from_geojson(Feature::Buildings, &fc, &frame, width_cm / m.extent.width_m)),
-            None => notes.push("The table has no building footprints yet (Data, Add data or Open data).".into()),
-        }
+        let path = site.known_path(crate::model::KnownKind::Buildings).map(str::to_string);
+        data(Feature::Buildings, path, "The table has no building footprints yet (Data, Add data or Open data).", &mut groups, &mut notes);
     }
     if wants(Feature::Streets) {
-        match streets_path(site).and_then(|p| read_geojson(site, &p)) {
-            Some(fc) => groups.push(from_geojson(Feature::Streets, &fc, &frame, width_cm / m.extent.width_m)),
-            None => notes.push("The table has no street network yet (Insert, Open data, Streets).".into()),
-        }
+        data(
+            Feature::Streets,
+            streets_path(site),
+            "The table has no street network yet (Insert, Open data, Streets).",
+            &mut groups,
+            &mut notes,
+        );
     }
     let (area, source) = projection_area(site, &frame);
     if source == ProjectionSource::Estimate && (wants(Feature::Projection) || options.canvas == Canvas::Projection) {
@@ -364,6 +427,7 @@ pub fn sheet(site: &Site, options: &Options) -> Sheet {
         projection: source,
         m_per_cm: m.extent.width_m / width_cm,
         notes,
+        credits,
         frame,
     }
 }
@@ -918,7 +982,26 @@ fn about(site: &Site, sheet: &Sheet, options: &Options, (pw, ph, ppc): (u32, u32
         "picture": { "width_px": pw, "height_px": ph, "px_per_cm": ppc },
         "projection_area": sheet.projection,
         "features": sheet.groups.iter().map(|g| json!({ "id": g.feature.id(), "name": g.feature.name(), "count": g.shapes.len() })).collect::<Vec<_>>(),
+        "data": sheet.credits,
+        "notes": sheet.notes,
     })
+}
+
+/// Makes the pack from a table folder as it is on this computer. Only what the pack reads has
+/// to be there: other files the table names and this computer lacks (restricted data kept on
+/// one computer, a service's folder) are counted in a note, not refused (#1075).
+pub fn write_from(dir: &Path, options: &Options, out: &Path) -> Result<Written, String> {
+    let (site, missing) = Site::load_partial(dir).map_err(|e| e.to_string())?;
+    let mut written = write(&site, options, out)?;
+    if !missing.is_empty() {
+        written.notes.push(format!(
+            "{} of the table's files {} not on this computer. The pack does not need {}.",
+            missing.len(),
+            if missing.len() == 1 { "is" } else { "are" },
+            if missing.len() == 1 { "it" } else { "them" }
+        ));
+    }
+    Ok(written)
 }
 
 /// Writes the pack as a zip at `out`, with everything inside one folder named after the table.
@@ -1085,6 +1168,15 @@ fn readme(site: &Site, sheet: &Sheet, apps: &std::collections::BTreeSet<App>, (p
         let _ = writeln!(out, "- Note: {note}");
     }
     let _ = writeln!(out, "\n`preview.png` shows everything together. `pack.json` has the same facts for scripts.\n");
+    if !sheet.credits.is_empty() {
+        let _ = writeln!(out, "## Data and credits\n");
+        let _ = writeln!(out, "The shapes in this pack come from the table's data. Keep these credits with anything you make from them.\n");
+        for credit in &sheet.credits {
+            let name = sheet.groups.iter().find(|g| g.feature.id() == credit.feature).map_or(credit.feature, |g| g.feature.name());
+            let _ = writeln!(out, "- {}", credit.line(name));
+        }
+        out.push('\n');
+    }
     if !table_canvas {
         let _ = writeln!(
             out,
@@ -1275,5 +1367,73 @@ mod tests {
         let mut deck = zip::ZipArchive::new(std::io::Cursor::new(pptx)).unwrap();
         assert!(deck.by_name("ppt/media/guides.png").is_ok());
         let _ = std::fs::remove_file(&out);
+    }
+
+    /// A copy of the sample table with its site.json changed, for the cases below.
+    fn changed(name: &str, change: impl FnOnce(&mut Value)) -> std::path::PathBuf {
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sites/sample");
+        let dir = std::env::temp_dir().join(format!("mrs-starter-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        for file in ["buildings.geojson", "streets.geojson"] {
+            std::fs::copy(from.join("data").join(file), dir.join("data").join(file)).unwrap();
+        }
+        let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(from.join("site.json")).unwrap()).unwrap();
+        change(&mut doc);
+        std::fs::write(dir.join("site.json"), serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+        dir
+    }
+
+    fn text_of(zip: &Path, name: &str) -> String {
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(zip).unwrap()).unwrap();
+        let path =
+            (0..archive.len()).map(|i| archive.by_index(i).unwrap().name().unwrap().to_string()).find(|n| n.ends_with(name)).unwrap();
+        let mut text = String::new();
+        archive.by_name(&path).unwrap().read_to_string(&mut text).unwrap();
+        text
+    }
+
+    #[test]
+    fn a_pack_is_made_when_files_it_does_not_read_are_missing() {
+        // #1075: the copy holds only the buildings and streets; every other file the table names is absent.
+        let dir = changed("missing", |_| {});
+        assert!(Site::load(&dir).is_err(), "the table itself is refused, with files missing");
+        let out = dir.join("pack.zip");
+        let written = write_from(&dir, &Options::default(), &out).expect("the pack only reads the frame, buildings and streets");
+        assert!(written.notes.iter().any(|n| n.contains("not on this computer") && n.contains("does not need")), "{:?}", written.notes);
+        assert!(written.files.iter().any(|f| f == "qgis/building-footprints.geojson"));
+        // A table that is wrong in another way is still refused.
+        let broken = changed("broken", |doc| doc["id"] = json!("Not An Id"));
+        assert!(write_from(&broken, &Options::default(), &broken.join("pack.zip")).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(broken);
+    }
+
+    #[test]
+    fn a_pack_says_where_its_data_came_from_and_leaves_out_what_must_not_be_shared() {
+        // #1076: streets carry their terms, buildings are marked to stay on this computer.
+        let dir = changed("credits", |doc| {
+            doc["data_licences"] = json!([
+                { "files": ["data/streets.geojson"], "source": "OpenStreetMap", "licence": "ODbL-1.0", "attribution": "© OpenStreetMap contributors" },
+                { "files": ["data/buildings.geojson"], "source": "A private survey", "licence": "FUK" },
+            ]);
+        });
+        let out = dir.join("pack.zip");
+        let written = write_from(&dir, &Options::default(), &out).unwrap();
+        assert!(!written.files.iter().any(|f| f.contains("building-footprints")), "restricted buildings stay out: {:?}", written.files);
+        assert!(written.notes.iter().any(|n| n.contains("Building footprints are left out")), "{:?}", written.notes);
+        let readme = text_of(&out, "README.md");
+        assert!(readme.contains("## Data and credits"), "{readme}");
+        assert!(readme.contains("OpenStreetMap, ODbL-1.0. Credit it as: © OpenStreetMap contributors"), "{readme}");
+        let about: Value = serde_json::from_str(&text_of(&out, "pack.json")).unwrap();
+        assert_eq!(about["data"][0]["feature"], "streets");
+        assert_eq!(about["data"][0]["attribution"], "© OpenStreetMap contributors");
+        // With nothing said about a file, the README asks the person to check.
+        let plain = changed("unknown", |_| {});
+        let out = plain.join("pack.zip");
+        write_from(&plain, &Options::default(), &out).unwrap();
+        assert!(text_of(&out, "README.md").contains("does not say where this came from"));
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(plain);
     }
 }

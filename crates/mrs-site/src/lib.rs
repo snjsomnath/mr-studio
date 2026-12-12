@@ -153,7 +153,37 @@ impl Site {
         })
     }
 
+    /// Opens a table for something that reads only part of it (a starter pack, #1075). Files that
+    /// are missing on this computer (restricted data kept elsewhere, a service's folder) do not
+    /// stop it: they come back as notes, in the words `problems` uses. Anything else wrong with
+    /// the table still refuses it.
+    pub fn load_partial(dir: impl AsRef<Path>) -> Result<(Self, Vec<String>), SiteError> {
+        let dir = dir.as_ref();
+        match Self::load(dir) {
+            Ok(site) => Ok((site, Vec::new())),
+            Err(SiteError::Invalid(problems)) => {
+                let (missing, rest): (Vec<String>, Vec<String>) = problems.into_iter().partition(|p| p.ends_with("does not exist"));
+                if !rest.is_empty() || missing.is_empty() {
+                    return Err(SiteError::Invalid(missing.into_iter().chain(rest).collect()));
+                }
+                Ok((Self::unchecked(dir)?, missing))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     fn read(dir: &Path) -> Result<Self, SiteError> {
+        let site = Self::unchecked(dir)?;
+        let problems = site.problems();
+        if problems.is_empty() {
+            Ok(site)
+        } else {
+            Err(SiteError::Invalid(problems))
+        }
+    }
+
+    /// The table as written, before `problems` has looked at it.
+    fn unchecked(dir: &Path) -> Result<Self, SiteError> {
         let dir = dir.to_path_buf();
         let path = dir.join("site.json");
         let text = std::fs::read_to_string(&path).map_err(|source| SiteError::Io { path: path.clone(), source })?;
@@ -168,13 +198,7 @@ impl Site {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(source) => return Err(SiteError::Io { path, source }),
         };
-        let site = Self { dir, manifest, calibration };
-        let problems = site.problems();
-        if problems.is_empty() {
-            Ok(site)
-        } else {
-            Err(SiteError::Invalid(problems))
-        }
+        Ok(Self { dir, manifest, calibration })
     }
 
     /// Everything wrong with the manifest, in the user's terms. Empty when valid.

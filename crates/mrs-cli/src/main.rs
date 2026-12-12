@@ -778,8 +778,7 @@ fn starter_pack(
     }
     options.canvas =
         serde_json::from_value(serde_json::Value::from(canvas.to_ascii_lowercase())).map_err(|e| anyhow::anyhow!("--canvas: {e}"))?;
-    let result =
-        mrs_site::Site::load(site).map_err(anyhow::Error::from).and_then(|s| starter::write(&s, &options, out).map_err(anyhow::Error::msg));
+    let result = starter::write_from(site, &options, out).map_err(anyhow::Error::msg);
     match (result, json) {
         (Ok(written), true) => println!("{}", serde_json::to_string(&serde_json::json!({ "ok": true, "path": out, "written": written }))?),
         (Ok(written), false) => {
