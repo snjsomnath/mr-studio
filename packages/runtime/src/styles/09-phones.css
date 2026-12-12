@@ -202,7 +202,20 @@ body[data-role='phone'] .cards-inner:not(.has-open) .layer-title p {
 }
 
 .cards-inner.has-open > .layer-card.is-open .app-icon {
-  display: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.7rem;
+}
+
+.cards-inner.has-open > .layer-card.is-open .app-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cards-inner.has-open > .layer-card.is-open .app-icon::after {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-width: 2px;
 }
 
 .layer-card.is-open .layer-body {
@@ -222,18 +235,66 @@ body[data-role='phone'] .cards-inner:not(.has-open) .layer-title p {
   font-weight: 600;
 }
 
-/* A layer that is off shows what it offers, greyed, and how to turn it on. */
-.layer-body .is-off {
-  opacity: 0.45;
+/*
+ * A layer that is off (#1011): one big "Show on the table" at the top, its controls below as they
+ * are (a tap on them points at the button), and no switch in the header until it is on.
+ */
+.layer-body .is-off > * {
   pointer-events: none;
 }
 
-.phone-off {
+.layer-card.is-open.is-off > header .switch {
+  display: none;
+}
+
+.phone-show {
+  display: grid;
+}
+
+.phone-show[hidden],
+.phone-show > [hidden] {
+  display: none;
+}
+
+.phone-show-button {
+  min-height: 3.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.875rem;
+  font-size: 1.05rem;
+  box-shadow: 0 2px 6px rgb(160 110 0 / 0.25);
+}
+
+.phone-show-held {
   margin: 0;
-  padding: 0.625rem 0.75rem;
-  border-radius: 0.625rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
   background: color-mix(in srgb, var(--accent) 14%, var(--panel));
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.phone-show.is-nudged {
+  animation: phone-nudge 0.45s ease;
+}
+
+@keyframes phone-nudge {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-show.is-nudged {
+    animation: none;
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 .phones-paused,
@@ -535,15 +596,38 @@ body.has-full-map {
   grid-column: 1 / -1;
 }
 
-/* Five tools fit one row on a phone; their names shrink a little rather than wrap. */
+/* Five tools fit one row on a phone, the iPhone SE too (#1013): an icon over a short name. */
 body[data-role='phone'] .tools > .segmented {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(3rem, 1fr));
+}
+
+body[data-role='phone'] .tool-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-height: 3rem;
+  padding: 0.25rem 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1.1;
 }
 
 body[data-role='phone'] .segmented button {
   padding: 0 0.125rem;
   font-size: 0.8125rem;
+}
+
+/* A control's choices wrap onto a second row rather than run into each other on a narrow phone (#1013). */
+body[data-role='phone'] .controls .segmented {
+  flex-wrap: wrap;
+}
+
+body[data-role='phone'] .controls .segmented button {
+  flex: 1 0 auto;
+  padding: 0 0.625rem;
+  white-space: nowrap;
 }
 
 /* No table window open (#412): no layer runs, so its legend and live values wait for one. Said on the
@@ -584,4 +668,251 @@ body[data-role='tv'] .stage-no-table {
 .phone-how .how-part p,
 .phone-how .how-part li {
   font-size: 0.9rem;
+}
+
+/* ---- A layer's page as a full-screen app (#1010), the first visit (#1012), tablets (#1015) ---- */
+
+/* What to do, on the grid only. */
+.phone-intro {
+  margin: 0 1rem 0.25rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+body.has-open-app .phone-intro {
+  display: none;
+}
+
+/* The name badge says it can be changed. */
+.phone-badge-edit {
+  display: grid;
+  place-items: center;
+  margin-left: -0.125rem;
+}
+
+/* Inside a layer the page is the layer: the title, the badge and the language step aside on a phone. */
+@media (max-width: 759.98px) {
+  body[data-role='phone'].has-open-app .controller-header {
+    display: none;
+  }
+}
+
+/* The page's header stays in reach while its controls scroll. */
+body[data-role='phone'] .layer-card.is-open > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--card);
+  border-radius: 0.75rem 0.75rem 0 0;
+}
+
+.app-about {
+  display: grid;
+  justify-items: start;
+  gap: 0.125rem;
+}
+
+.app-about p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+/* A long description takes two lines, and the rest is under More (#1013). */
+.app-about p:not(.is-whole) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.app-about p[hidden],
+.app-about-more[hidden],
+.app-about:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.app-about-more {
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.profile-leave {
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  color: #a1281f;
+}
+
+/* The code screen (#1012): the table's name over the form, and where the code is. */
+.door-place {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.door-place[hidden] {
+  display: none;
+}
+
+.door-where {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--card, #fff);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.door-where svg {
+  flex: none;
+}
+
+/*
+ * A tablet (#1015): the page uses the whole screen. With a layer open, the layers are a narrow
+ * list on the left and the open layer fills the rest, its map beside its controls in landscape.
+ */
+@media (min-width: 760px) {
+  body[data-role='phone'] .controller {
+    max-width: none;
+  }
+
+  body[data-role='phone'] .profile-card {
+    width: min(100%, 30rem);
+    justify-self: center;
+    border-radius: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    grid-template-rows: repeat(var(--app-rows, 1), min-content) 1fr;
+    column-gap: 1.25rem;
+    row-gap: 0.25rem;
+    align-items: start;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > :not(.is-open) {
+    grid-column: 1;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card.is-open {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .phone-group {
+    display: block;
+    margin: 0.75rem 0.5rem 0.125rem;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open, [hidden]) {
+    display: block;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open) > header {
+    padding: 0;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open) .switch,
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open) .app-back {
+    display: none;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open) .app-open {
+    gap: 0.625rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.75rem;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open) .app-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.7rem;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open) .app-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open) .app-icon::after {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-width: 2px;
+  }
+
+  body[data-role='phone'] .cards-inner.has-open > .layer-card:not(.is-open) h2 {
+    font-size: 0.9rem;
+    font-weight: 500;
+  }
+
+  /* On a tablet the open layer's arrow is not needed to reach the others; it still closes the page. */
+  body[data-role='phone'] .layer-card.is-open > header {
+    top: 0;
+  }
+
+  /* Map and controls together, stacked in portrait. */
+  body[data-role='phone'] .layer-body.has-panes .tool-map {
+    max-height: 60vh;
+  }
+}
+
+@media (min-width: 1000px) {
+  /* Landscape: the map fills the pane, the controls sit in a column beside it. */
+  body[data-role='phone'] .layer-body.has-panes {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    align-items: start;
+  }
+
+  body[data-role='phone'] .layer-body.has-panes > * {
+    grid-column: 1 / -1;
+  }
+
+  body[data-role='phone'] .layer-body.has-panes > .tools {
+    grid-column: 1;
+    grid-row: span 6;
+  }
+
+  body[data-role='phone'] .layer-body.has-panes > .controls {
+    grid-column: 2;
+  }
+
+  body[data-role='phone'] .layer-body.has-panes .tool-map {
+    max-height: calc(100dvh - 9rem);
+  }
+}
+
+/* The sketch's buttons under the map: one per row, the words box with its button beside it. */
+body[data-role='phone'] .tool-presses {
+  display: grid;
+}
+
+.tool-presses > .action-words {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+}
+
+.tool-presses > .action-words input {
+  min-width: 0;
+  min-height: 2.75rem;
+}
+
+.tool-presses > .action-words button {
+  padding: 0 0.75rem;
 }

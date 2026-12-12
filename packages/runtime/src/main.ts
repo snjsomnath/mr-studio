@@ -19,7 +19,7 @@ import { LayerManager } from './layer-manager.ts';
 import { followTableTime } from './table-time.ts';
 import { loadSiteModules } from './registry.ts';
 import { fieldCard } from './field-phone.ts';
-import { phoneBadge, phoneCode, refusedScreen, rememberSeat, rememberedSeat } from './phone.ts';
+import { leftTheTable, phoneBadge, phoneCode, refusedScreen, rememberSeat, rememberedSeat } from './phone.ts';
 import { Store } from './store.ts';
 import { collectProblems, Workbench } from './workbench.ts';
 import './style.css';
@@ -124,7 +124,7 @@ async function main() {
     // Refused at the door, or later: the session ended, or this phone joined again in another tab.
     connection.on('refused', (reason: string) => {
       document.querySelector('.connection')?.remove();
-      app.replaceChildren(refusedScreen(reason));
+      app.replaceChildren(refusedScreen(leftTheTable() ? 'left' : reason));
     });
   }
 
@@ -465,6 +465,8 @@ async function main() {
       );
     }
     side.append(header);
+    // What to do, for a first-time visitor (#1012); the grid only, not a layer's page.
+    if (phone) side.append(el('p', 'phone-intro', t('Tap a layer. It shows on the table.')));
     if (phone) side.append(watchingBanner(store), pausedBanner(store), recordingNotice(store, connection));
     const cards = el('div', 'cards');
     if (phone) {

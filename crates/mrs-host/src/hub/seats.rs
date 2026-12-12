@@ -412,6 +412,21 @@ mod tests {
     }
 
     #[test]
+    fn a_visitor_leaves_the_table() {
+        let hub = scratch_hub("phones-leave");
+        let code = hub.session().code;
+        let me = hub.join(Role::Phone, Some(&code), None).unwrap();
+        assert!(hub.request(Role::Tv, 0, "participant.leave", &json!({})).is_err(), "only a phone leaves");
+        let left = hub.request(Role::Phone, me.surface, "participant.leave", &json!({})).unwrap();
+        assert_eq!(left["left"], true);
+        // The seat is free at once (#1014), and the log says the visitor left.
+        assert!(hub.welcome(0)["state"]["participants"].as_array().unwrap().is_empty());
+        assert!(hub.was_released(me.surface));
+        let log = hub.request(Role::Tv, 0, "phones.log", &json!({})).unwrap()["log"].as_array().unwrap().clone();
+        assert_eq!(log.last().unwrap()["what"], "left");
+    }
+
+    #[test]
     fn the_join_url_carries_the_code() {
         let hub = hub(SessionOptions::default());
         let code = hub.session().code.clone();

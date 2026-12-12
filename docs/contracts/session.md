@@ -377,6 +377,7 @@ Requests:
 | Method | Params | Roles | Effect |
 | --- | --- | --- | --- |
 | `participant.profile` | `{ avatar?, name? }` | phone | Changes this phone's animal (one of the list above) or name (trimmed, at most 32 characters; `""` or `null` goes back to the fun name). Broadcasts `state.participants` and returns `{ participant }` (#339) |
+| `participant.leave` | `{}` | phone | The visitor leaves the table (#1014): the seat is freed at once, the phones log says `left`, and the connection is closed as with `phones.release`. Returns `{ left }`, false for a phone that had no seat (watching) |
 | `layer.activate` | `{ layer, active }` | table, tv, dev, phone | Turns a layer on or off. Phones only when `tv.phone_switch` is not false, the layer's `phone_switch` is not false, and no slideshow is showing; the host then broadcasts `phone.switched` (#335), unless `cue: false` (a layer closed to make way) |
 | `layer.intensity` | `{ layer, intensity }` | table, tv, dev | Sets how strongly the layer is drawn, clamped to 0..2. The runtime applies it to the layer's overlays and decorations; layers need no code |
 | `layer.set` | `{ layer, params }` | all (phones only for `phone: true` controls) | Validates, merges, broadcasts |

@@ -25,6 +25,10 @@ import { aboutPage, busyZone, canFullScreen, clockParam, entityZone, followClock
 import type { Card } from './controller-zones.ts';
 import { defaultSideOf, isAmbient, layerButton, phoneControl, phoneMaySwitch, railButtons } from './controls.ts';
 
+/** A tablet's width (#1015): the phone page becomes two panes, the layers beside the open one. Kept in step with 09-phones.css. */
+const WIDE: Pick<MediaQueryList, 'matches' | 'addEventListener' | 'removeEventListener'> =
+  typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)') : { matches: false, addEventListener: () => {}, removeEventListener: () => {} };
+
 export class Controller {
   private cards = new Map<string, Card>();
   private backListened = false;
@@ -274,6 +278,8 @@ export class Controller {
       }
     }
     this.root.replaceChildren(...elements);
+    // A tablet's list of layers beside the open one has a row for each (#1015).
+    if (this.role === 'phone') this.root.style.setProperty('--app-rows', String(Math.max(1, elements.length)));
     this.right?.replaceChildren(...onRight);
     if (this.right || this.role === 'phone') this.shown = this.layoutKey();
     if (this.centre) {
@@ -1030,7 +1036,17 @@ export class Controller {
     const heading = el('h2', undefined, name);
     const about = el('p', undefined, words.description);
     about.hidden = !words.description;
-    title.append(heading, about);
+    // On a phone the page's header is the back arrow, icon, name and switch (#1010); the description sits under it.
+    title.append(heading);
+    if (!phone) title.append(about);
+    // A long description takes two lines on a phone's page, and the rest one tap away (#1013).
+    const more = el('button', 'app-about-more', t('More'));
+    more.type = 'button';
+    more.hidden = true;
+    more.addEventListener('click', () => {
+      about.classList.add('is-whole');
+      more.hidden = true;
+    });
     const back = el('button', 'app-back');
     // On a phone the layers are an app grid (#1006): an icon, the controller's own, with the name under it.
     const badge = el('span', 'app-icon');
@@ -1062,6 +1078,25 @@ export class Controller {
     // Phones turn layers on and off too (#335), unless the table, the layer or a tour holds them back.
     header.append(power);
     card.append(header);
+    // A layer that is off says so with one big button at the top of its page (#1011), or that the
+    // controller turns it on when phones may not; the header's switch shows once it is on.
+    const showSpot = el('div', 'phone-show');
+    const show = el('button', 'action primary phone-show-button');
+    show.type = 'button';
+    show.append(icon('play', 18), el('span', undefined, t('Show on the table')));
+    show.addEventListener('click', () => {
+      power.checked = true;
+      power.dispatchEvent(new Event('change'));
+    });
+    const held = el('p', 'phone-show-held', t('Turned on from the controller'));
+    showSpot.append(show, held);
+    // A tap on the controls of a layer that is off points at the button rather than doing nothing.
+    const nudge = () => {
+      if (store.state.layers[id]?.active) return;
+      showSpot.classList.remove('is-nudged');
+      void showSpot.offsetWidth;
+      showSpot.classList.add('is-nudged');
+    };
 
     const body = el('div', 'layer-body');
     const send = paramSender(connection, id, { minInterval: phone ? PHONE_SEND_INTERVAL : 0, store });
@@ -1097,19 +1132,29 @@ export class Controller {
       return [which, button] as const;
     });
     const showTab = () => {
+      // A tablet has room for the map and the controls side by side (#1015): no tabs there.
+      const both = phone && WIDE.matches;
       for (const [which, button] of tabButtons) button.setAttribute('aria-selected', String(which === tab));
-      if (tools) tools.element.hidden = tab !== 'map' && widgets.length > 0;
-      controls.hidden = tab !== 'controls' && Boolean(tools);
+      if (tools) tools.element.hidden = !both && tab !== 'map' && widgets.length > 0;
+      controls.hidden = !both && tab !== 'controls' && Boolean(tools);
+      tabs.hidden = both;
+      body.classList.toggle('has-panes', both && Boolean(tools) && widgets.length > 0);
     };
-    const off = el('p', 'phone-off', t('Turn it on to see it on the table and use it here.'));
-    off.hidden = true;
+    const onWide = () => showTab();
+    if (phone) WIDE.addEventListener('change', onWide);
+    if (phone) {
+      const aboutBox = el('div', 'app-about');
+      aboutBox.append(about, more);
+      body.append(aboutBox, showSpot);
+      controls.addEventListener('click', nudge);
+      tools?.element.addEventListener('click', nudge);
+    }
     if (phone && tools && widgets.length > 0) body.append(tabs);
     if (tools) body.append(tools.element);
     if (widgets.length > 0) body.append(controls);
     // What's on at the play head (#832), for a layer that publishes it.
     const whatsOn = whatsOnSection({ own: phone });
     body.append(whatsOn.element);
-    if (phone) body.append(off);
     // How this works (#1021) under the layer's controls: open when the table shows it on opening (#1023).
     const phoneHow = phone ? howZone(store, id, manifest, 'details', true) : null;
     const syncPhoneHow = () => phoneHow?.sync(hasHow(store.manifest(manifest.id) ?? manifest, store.state.layers[id]?.button), store.state.site.tv?.show_how !== false);
@@ -1137,6 +1182,7 @@ export class Controller {
     return {
       element: card,
       dispose: () => {
+        if (phone) WIDE.removeEventListener('change', onWide);
         tools?.sync(false);
         stopTv();
         stopLayers();
@@ -1162,9 +1208,14 @@ export class Controller {
           // The grid shows the switch's state as a lit icon; screen readers hear it (#1006).
           const label = state.active ? t('Open {name}, on the table', { name: button.name }) : t('Open {name}', { name: button.name });
           if (open.getAttribute('aria-label') !== label) open.setAttribute('aria-label', label);
-          off.hidden = state.active;
-          off.textContent = power.hidden ? t('This layer is turned on from the controller.') : t('Turn it on to see it on the table and use it here.');
-          for (const part of [tabs, controls, ...(tools ? [tools.element] : [])]) part.classList.toggle('is-off', !state.active);
+          // Off: the big button, or the note when phones may not switch; on: the header's switch.
+          const may = !power.hidden;
+          showSpot.hidden = state.active;
+          show.hidden = !may;
+          held.hidden = may;
+          card.classList.toggle('is-off', !state.active);
+          for (const part of [controls, ...(tools ? [tools.element] : [])]) part.classList.toggle('is-off', !state.active);
+          if (isOpen && !about.classList.contains('is-whole')) requestAnimationFrame(() => (more.hidden = about.hidden || about.scrollHeight <= about.clientHeight + 1));
         } else body.hidden = !state.active;
         for (const w of widgets) {
           w.row.hidden = !isVisible(w.control, state.params) || (phone && Boolean(state.hide?.includes(w.control.id)));

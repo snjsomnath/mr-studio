@@ -53,7 +53,8 @@ test.describe('phones', () => {
     const sunlight = layerCard(phone, 'Sunlight');
     const windCard = layerCard(phone, 'Wind');
     await openApp('Wind');
-    await windCard.getByLabel('Turn Wind on or off').check();
+    // A layer that is off has one big button for it (#1011); the switch shows once it is on.
+    await windCard.getByRole('button', { name: 'Show on the table' }).click();
     // The controller follows, and says a phone did it; the open Sunlight stays, as the two share the table.
     await tv.getByText('Ada turned on Wind').waitFor();
     await sunlight.locator('input.switch:checked').waitFor({ state: 'attached' });
@@ -68,6 +69,25 @@ test.describe('phones', () => {
     await phone.getByRole('button', { name: 'Back to all layers' }).click();
     await phone.getByRole('button', { name: 'Open Sunlight, on the table' }).waitFor();
     await studio.shot(phone, 'phone-grid');
+  });
+
+  test('a layer that is off shows "Show on the table", and a visitor leaves the table (#1011, #1014)', async ({ studio }) => {
+    const { tv } = await controller(studio);
+    const { phone, openApp } = await phoneJoined(studio);
+    await openApp('Wind');
+    const wind = layerCard(phone, 'Wind');
+    // Off: the big button, and no switch in the header until it is on.
+    assert.equal(await wind.locator('input.switch:visible').count(), 0, 'no switch while off');
+    await phone.getByRole('button', { name: 'Show on the table' }).click();
+    await wind.locator('input.switch:checked').waitFor();
+    await phone.getByRole('button', { name: 'Show on the table' }).waitFor({ state: 'hidden' });
+    await tv.getByText('1 phone', { exact: true }).waitFor();
+    // Leave frees the seat at once and says goodbye.
+    await phone.getByRole('button', { name: 'Back to all layers' }).click();
+    await phone.getByRole('button', { name: 'Change your name or animal' }).click();
+    await phone.getByRole('button', { name: 'Leave the table' }).click();
+    await phone.getByText('You left the table. Your seat is free for someone else.').waitFor();
+    await tv.getByText('1 phone', { exact: true }).waitFor({ state: 'hidden' });
   });
 
   test('a time set on a phone moves the controller\'s sun', async ({ studio }) => {

@@ -130,6 +130,23 @@ impl Hub {
                 _ => json!({ "log": self.phone_log.lock().iter().collect::<Vec<_>>() }),
             });
         }
+        if method == "participant.leave" {
+            // A visitor leaves the table (#1014): the seat is free at once, as when the operator lets the phone go.
+            if role != Role::Phone {
+                return Err("only a phone leaves the table".into());
+            }
+            let seated = inner.seats.iter().any(|s| s.participant.surface == surface);
+            if seated {
+                self.note_phone(&inner.seats, surface, "left", json!({}));
+                self.released.lock().push(surface);
+                for seat in inner.seats.iter().filter(|s| s.participant.surface == surface) {
+                    seat.kick.notify_one();
+                }
+                inner.seats.retain(|s| s.participant.surface != surface);
+                self.emit("state.participants", json!({ "participants": inner.participants() }));
+            }
+            return Ok(json!({ "left": seated }));
+        }
         // Paused by the operator (#335), or watching while the table is full (#462), a phone can
         // look at layers but change nothing on the table.
         let watching = role == Role::Phone && inner.watching.iter().any(|w| w.surface == surface);
