@@ -1,0 +1,149 @@
+/* ---- A set shown as a gallery (#1141) ----
+ * A set whose main layer and a supporting layer both have a picture of their own on the
+ * controller (the artwork and its magnifier): the controller shows what the table can't. One
+ * large picture fills the centre on black, the drawing or, while the magnifier is on, the glass.
+ * One slim row under it holds the steps, the main controls and the switches. Settings for
+ * whoever sets up the table, the legend and the magnifier's navigator stay out of this view.
+ */
+/* (Tripled class: it outranks the hero and guest heights in 02-controller.css.) */
+.open-layers.open-layers.open-layers:has(> .layer-open.is-gallery:not([hidden])) {
+  flex: 1 1 auto;
+  height: auto;
+  max-height: none;
+  overflow: hidden;
+  mask-image: none;
+  -webkit-mask-image: none;
+  padding-bottom: 1.25rem;
+}
+
+/* The picture is the view: the dashboard's panels give it their room. */
+.stage:has(> .open-layers > .layer-open.is-gallery:not([hidden])) > .dash {
+  display: none;
+}
+
+.layer-open.is-gallery:not([hidden]) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  column-gap: 1.5rem;
+  row-gap: 1rem;
+  align-items: center;
+}
+
+/* Their parts are laid out by the card itself. */
+.layer-open.is-gallery > .set-main,
+.layer-open.is-gallery > .set-main > .layer-open,
+.layer-open.is-gallery > .set-members,
+.layer-open.is-gallery > .set-members > .set-member,
+.layer-open.is-gallery > .set-members > .set-member > .layer-open:not([hidden]) {
+  display: contents;
+}
+
+:where(.layer-open.is-gallery > *, .layer-open.is-gallery > .set-main > .layer-open > *, .layer-open.is-gallery > .set-members > .set-member > *) {
+  grid-column: 1 / -1;
+}
+
+.layer-open.is-gallery > .layer-open-head {
+  grid-row: 1;
+}
+
+/* The picture: as large as the centre allows. */
+.layer-open.is-gallery .layer-hero {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  align-self: stretch;
+  min-height: 0;
+  margin: 0;
+  container-type: size;
+  --mrs-hero-size: min(100cqw, 100cqh);
+}
+
+.layer-open.is-gallery .mrs-plan {
+  height: 100%;
+  background: #000;
+  border-radius: 1.5rem;
+}
+
+.layer-open.is-gallery .mrs-plan canvas {
+  height: 100%;
+}
+
+.layer-open.is-gallery .mrs-lens {
+  height: 100%;
+}
+
+.layer-open.is-gallery .mrs-lens-glass {
+  width: var(--mrs-hero-size);
+  cursor: grab;
+  touch-action: none;
+}
+
+.layer-open.is-gallery .mrs-lens-glass.is-dragging {
+  cursor: grabbing;
+}
+
+/* The slim row under it: steps, the look, then the switches at the far end. */
+.layer-open.is-gallery .step-strip {
+  grid-row: 3;
+  grid-column: 1;
+  margin: 0;
+  padding: 0.5rem 1rem 0.5rem 0.5rem;
+}
+
+.layer-open.is-gallery .step-strip .step-title,
+.layer-open.is-gallery .step-strip .step-line,
+.layer-open.is-gallery .step-strip .step-source,
+.layer-open.is-gallery .step-strip .step-subs {
+  display: none;
+}
+
+.layer-open.is-gallery .controls-primary {
+  grid-row: 3;
+  grid-column: 2;
+  margin: 0;
+}
+
+.layer-open.is-gallery .controls-primary > .control > .control-label {
+  display: none;
+}
+
+.layer-open.is-gallery > .set-members > .set-member > .control {
+  grid-row: 3;
+  grid-column: 4;
+  border-radius: 999px;
+  padding: 0.625rem 1rem 0.625rem 1.5rem;
+  background: var(--panel-2, rgb(255 255 255 / 0.06));
+  gap: 1rem;
+}
+
+.layer-open.is-gallery > .set-members > .set-member + .set-member > .control {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.layer-open.is-gallery > .set-members > .set-member > .control > .control-label {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+/* Out of this view: for whoever sets up the table, not for visitors. */
+.layer-open.is-gallery .controls-more,
+.layer-open.is-gallery .stage-legend,
+.layer-open.is-gallery .layer-how-inline,
+.layer-open.is-gallery .mrs-lens-nav,
+.layer-open.is-gallery .layer-card.in-set > .controls,
+.layer-open.is-gallery > .set-members > .set-member {
+  border: 0;
+  padding: 0;
+}
+
+.layer-open.is-gallery .controls-more,
+.layer-open.is-gallery .stage-legend,
+.layer-open.is-gallery .layer-how-inline,
+.layer-open.is-gallery .mrs-lens-nav,
+.layer-open.is-gallery .layer-card.in-set > .controls,
+.layer-open.is-gallery .stage-no-table {
+  display: none;
+}
