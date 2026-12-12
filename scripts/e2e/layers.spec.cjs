@@ -139,9 +139,33 @@ test.describe('table and layers', () => {
     // Closing straight after another nudge keeps that one too, as Stop calibrating does on the controller.
     await panel.getByTitle('Right 10 px').click();
     await panel.getByRole('button', { name: 'Stop calibrating' }).click();
-    await projected.locator('.calibration').waitFor({ state: 'detached' });
+    // When Stop does not close the tool, say what both screens show (#1153).
+    await projected
+      .locator('.calibration')
+      .waitFor({ state: 'detached' })
+      .catch(async (error) => {
+        const seen = {
+          panelHidden: await panel.isHidden(),
+          status: await panel.locator('.cp-status').textContent().catch(() => null),
+          centre: await tv.locator('.open-layers').getAttribute('class').catch(() => null),
+          table: await projected.locator('.table-surface').getAttribute('class').catch(() => null),
+          tableUrl: projected.url(),
+        };
+        throw new Error(`${error.message}\nStop calibrating left the tool open: ${JSON.stringify(seen)}`);
+      });
     await until(async () => (await kept()).saved_at !== first, 'closing kept the last nudge', 15_000);
     assert.ok((await kept()).pairs.length >= 6);
+
+    // Calibrate pressed again straight after Stop stays open: the close is not announced twice (#1153).
+    for (let round = 0; round < 3; round++) {
+      await remote.request('calibration.mode', { active: true });
+      await projected.locator('.calibration').waitFor();
+      await panel.getByText(/^Point \d+ of \d+$/).waitFor();
+      await projected.waitForTimeout(500);
+      assert.equal(await projected.locator('.calibration').count(), 1, 'the tool reopened and stayed open');
+      await panel.getByRole('button', { name: 'Stop calibrating' }).click();
+      await projected.locator('.calibration').waitFor({ state: 'detached' });
+    }
     await remote.request('calibration.set', { projector: null });
     remote.close();
   });
