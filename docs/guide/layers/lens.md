@@ -23,7 +23,7 @@ Looking closely at one part of a detailed drawing, and revealing what lies under
 
 ## Tips
 
-- **Glass**, on the controller, hides the glass and everything it shows while the layer stays on; turned on again, the glass comes back where it was.
+- In a layer set (a magnifier over a drawing), the set's card on the controller has an on/off switch for the magnifier. Untick **Starts on** on its place to have the glass come in only when someone asks for it.
 - **Darken the table around the glass** draws eyes to it; turn it down for a subtler look.
 - **Hide the map inside the glass** gives an X-ray a dark background, so what is inside reads clearly.
 - An X-ray reveal holds one or two members: the one on top is the surface, shown around the glass, and the other is what lies underneath, shown through it. Make several layers a **layer set** to show them together on one side. With a surface, lower **Darken the table around the glass** so it stays bright.

@@ -41,5 +41,11 @@
   "90° right": "90° höger",
   "90° left": "90° vänster",
   "Shows a drawing made on its side the right way round. Right is clockwise.": "Visar en ritning som ritats på sidan åt rätt håll. Höger är medurs.",
-  "A proposal's plan drawing, revealed phase by phase over today's place.": "Ett förslags plan, som visas etapp för etapp över dagens plats."
+  "A proposal's plan drawing, revealed phase by phase over today's place.": "Ett förslags plan, som visas etapp för etapp över dagens plats.",
+  "Darken the map behind it": "Mörka kartan bakom",
+  "1 shows the drawing on black, as an artwork; it fades in as the drawing opens.": "1 visar ritningen mot svart, som ett konstverk; det tonas in när ritningen öppnas.",
+  "Credit on the table": "Upphov på bordet",
+  "Who made the drawing, small in the front left corner of the table, such as an artwork's artists.": "Vem som gjort ritningen, litet i bordets främre vänstra hörn, till exempel ett konstverks konstnärer.",
+  "Play button for the phases": "Spelaknapp för etapperna",
+  "Off leaves Back and Next on the controller, so the phases come one at a time, as a guide shows them.": "Av lämnar Bakåt och Nästa på kontrollen, så att etapperna kommer en i taget, som en guide visar dem."
 }

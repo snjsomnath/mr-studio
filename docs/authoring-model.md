@@ -18,7 +18,7 @@ Agreed with Sanjay on 2026-12-05 as the direction, and built on the `authoring-m
 | --- | --- | --- | --- |
 | Data | Material in the table's library. It is never drawn by itself. | A file, a live feed, a map service (WMS), something made by visitors, or the result of an analysis | trees, the EPC register, the Göteborg & Co feed |
 | Layer | One thing drawn on the table: data + look + motion + interaction | The datasets it draws, plus look, motion, interaction, legend, controls and a card | EPC classes by colour |
-| Layer set | A main layer with supporting layers drawn under it at the same time | One main layer and supporting layers, each switchable live | CFD wind with trees under it |
+| Layer set | A main layer with supporting layers drawn under it at the same time | One main layer and supporting layers, each switchable live (a switch per supporting layer in the set's controller card) | CFD wind with trees under it |
 | Arrangement | A rule for how its members share time or space | Layers, layer sets or other arrangements | The Under Chalmers slideshow; X-ray the ground |
 | Label | A category on a top-level item. It never changes how anything plays. | A name, a rail side and an order | Simulations, Underground |
 

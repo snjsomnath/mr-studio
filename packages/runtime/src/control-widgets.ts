@@ -291,8 +291,13 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
       Object.assign(input, { id, type: 'range', min: String(control.min), max: String(control.max), step: String(control.step ?? 'any') });
       // While a finger is on the slider the host's echoes must not move it.
       let held = false;
-      input.addEventListener('pointerdown', () => (held = true));
-      for (const type of ['pointerup', 'pointercancel', 'blur']) input.addEventListener(type, () => (held = false));
+      // Let go anywhere: the pointer may leave the slider mid-drag (#1139).
+      const release = () => (held = false);
+      input.addEventListener('pointerdown', () => {
+        held = true;
+        for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { once: true });
+      });
+      input.addEventListener('blur', release);
       // `shows`: what the layer publishes for this value reads better than the number (#338).
       let shown = '';
       input.addEventListener('input', () => {

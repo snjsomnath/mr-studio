@@ -489,6 +489,52 @@ body[data-role='tv'] .controller .join-address .join-code {
   display: none;
 }
 
+/* The set's card shows the legend once (#1127): the main layer's own stays away. */
+.set-main .stage-legend {
+  display: none;
+}
+
+/* The set's supporting layers (#1126): a switch each, and under a switched-on one with a picture
+   of its own (the magnifier's glass) that picture and its main controls, nothing twice. */
+.set-members:empty {
+  display: none;
+}
+
+.set-members {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+}
+
+.set-member {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.layer-card.in-set {
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+/* A switched-on member's picture takes the place of the main layer's (#1127): the drawing gives
+   way to the magnifier's glass, as on the Lindholmen artwork's controller, so both never compete. */
+.layer-open:has(> .set-members .layer-card.in-set:not([hidden]) > .layer-hero) > .set-main .layer-hero {
+  display: none;
+}
+
+.set-member > .control > .control-label {
+  color: var(--text);
+  font-size: 1.125rem;
+}
+
+.layer-card.in-set > .layer-open-head,
+.layer-card.in-set > .stage-legend,
+.layer-card.in-set > .layer-how-inline,
+.layer-card.in-set > .controls:not(.controls-primary),
+.layer-card.in-set .controls-more {
+  display: none;
+}
+
 .layer-open-head {
   display: flex;
   align-items: center;

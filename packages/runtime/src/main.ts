@@ -1,3 +1,4 @@
+import { reloadOnLostContext } from './context-lost.ts';
 import { Connection, setSiteFeeds } from '@mrstudio/sdk';
 import { reportErrors } from './diagnostics.ts';
 import { meter } from './perf.ts';
@@ -120,6 +121,8 @@ async function main() {
   });
   // Errors in this window reach the app's log (#260), from the moment it is connected.
   reportErrors(connection, (window as { __MRS_WINDOW__?: string }).__MRS_WINDOW__);
+  // A table or TV whose graphics were dropped loads itself again rather than stay blank (#1136).
+  if (role === 'table' || role === 'tv') reloadOnLostContext();
   // How fast this window draws, and what each layer costs (#262).
   if (!phone) meter.start();
   if (phone) {

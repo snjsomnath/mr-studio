@@ -29,6 +29,7 @@ import {
   siteDataUrl,
   stagedWeight,
   tableFrame,
+  tableMm,
   traceDrawing,
 } from '@mrstudio/sdk';
 import type { Affine, HoverRegion, LayerManifest, PanelContext, RolePiece, TraceBatch } from '@mrstudio/sdk';
@@ -71,6 +72,8 @@ const MARK_IN_S = 0.9;
 const MARK_PULSE_S = 2.6;
 /** Width of the low-resolution copy of each phase used for pointing at it. */
 const MASK_W = 256;
+/** Seconds the map takes to go dark behind the drawing, as the original's fade to black. */
+const BACKDROP_S = 0.8;
 /** Seconds a look change (lines, colour) takes from the controller. */
 const LOOK_S = 0.65;
 
@@ -123,6 +126,15 @@ export default defineLayer<Params>({
   manifest: manifest as LayerManifest,
 
   async table(ctx) {
+    // Behind the drawing (#1127): the map goes dark, as it did for the Lindholmen artwork, so the
+    // lines read on black rather than over streets. It fades in as the drawing opens.
+    const backdrop = ctx.map.addDrawing('backdrop', { opacity: 0, resolution: 64 });
+    backdrop.ctx.fillStyle = '#000';
+    backdrop.ctx.fillRect(0, 0, backdrop.width, backdrop.height);
+    backdrop.commit();
+    let dark = 0;
+    // Whether the controller offers Play for the phases, or only Back and Next (#1129).
+    ctx.publish({ steps_play: ctx.params.play !== false });
     const drawing = ctx.map.addDrawing('plan', { opacity: ctx.params.opacity, resolution: 2560 });
     const frame = tableFrame(ctx.site);
     let base: HTMLImageElement | null = null;
@@ -303,6 +315,11 @@ export default defineLayer<Params>({
 
     ctx.onFrame((dt) => {
       clock += dt;
+      const wanted = Math.max(0, Math.min(1, ctx.params.backdrop ?? 0));
+      if (dark !== wanted) {
+        dark = wanted > dark ? Math.min(wanted, dark + dt / BACKDROP_S) : Math.max(wanted, dark - dt / BACKDROP_S);
+        backdrop.setOpacity(dark);
+      }
       if (inFinale() && ctx.params.marks) {
         finaleClock = (finaleClock ?? 0) + dt;
         dirty = true;
@@ -358,8 +375,33 @@ export default defineLayer<Params>({
       dirty = false;
       drawing.clear();
       paint(drawing.ctx, drawing.scale, false);
+      caption(drawing.ctx, drawn);
       drawing.commit();
     });
+
+    /**
+     * Who made the drawing, small in the table's front left corner (#1129), as the Lindholmen
+     * artwork named its artists on the table. It comes in with the drawing.
+     */
+    function caption(g: CanvasRenderingContext2D, drawn: number): void {
+      const text = (ctx.params.caption ?? '').trim();
+      if (!text) return;
+      const { width: w, height: h } = drawing;
+      const mm = tableMm(ctx.site, 1);
+      const front = ctx.site.table?.front ?? 'bottom';
+      // Turned so it reads from the visitors' side, then placed at that side's left corner.
+      const turn = { bottom: 0, top: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }[front];
+      const [x, y] = { bottom: [0, h], top: [w, 0], left: [0, 0], right: [w, h] }[front] as [number, number];
+      g.save();
+      g.translate(x, y);
+      g.rotate(turn);
+      g.globalAlpha = 0.85 * Math.min(1, drawn);
+      g.fillStyle = '#e3dfd5';
+      g.font = `${8 * mm}px system-ui, sans-serif`;
+      g.textBaseline = 'alphabetic';
+      g.fillText(text, 12 * mm, -10 * mm);
+      g.restore();
+    }
 
     /**
      * Paints the drawing as it is now into `g`, in table metres; `scale` is pixels per metre.
@@ -509,6 +551,7 @@ export default defineLayer<Params>({
           describe();
           aim(false);
         }
+        if (changed.includes('play')) ctx.publish({ steps_play: ctx.params.play !== false });
         if (changed.includes('look')) lookFade = { from: lookNow, to: ctx.params.look === 'colour' ? 1 : 0, t: 0 };
         dirty = true;
       },

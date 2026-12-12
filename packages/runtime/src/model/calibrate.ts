@@ -39,6 +39,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
  * sends its presses back as `calibration.command`. K shows the same panel on the table, for a
  * table run without a controller.
  */
+/** How long after the last move a changed calibration is written to calibration.json (#1133). */
+const KEEP_AFTER_MS = 2000;
+
 export class CalibrationTool {
   private readonly surface: HTMLElement;
   private readonly model: ModelView;
@@ -51,6 +54,9 @@ export class CalibrationTool {
   private size: [number, number] = [1, 1];
   private solution: ProjectorCalibration | null = null;
   private problem = '';
+  /** A point was placed, moved or skipped since the tool opened: closing keeps the result (#1133). */
+  private changed = false;
+  private keepTimer: number | null = null;
   private showModel = true;
   private cleanups: (() => void)[] = [];
   private handle: ModelHandle | null = null;
@@ -102,6 +108,7 @@ export class CalibrationTool {
     this.size = [this.surface.clientWidth, this.surface.clientHeight];
     this.targets = proposeLandmarks(this.model.twin, this.site, 6, this.footprints).map((landmark) => ({ ...landmark, image: null }));
     this.restore(this.model.savedCalibration);
+    this.changed = false;
     this.current = Math.max(0, this.targets.findIndex((target) => target.image === null));
 
     // The tool has the surface to itself: other layers and the flat map are hidden while it runs.
@@ -127,6 +134,12 @@ export class CalibrationTool {
   close(): void {
     this.opening = false;
     if (!this.root) return;
+    // Closing never throws a solved calibration away (#1133): it was lost to the next reload,
+    // such as an Update from git, when only Save wrote it.
+    if (this.keepTimer !== null) window.clearTimeout(this.keepTimer);
+    this.keepTimer = null;
+    if (this.changed && this.solution) void this.keep(this.solution).catch(() => {});
+    this.changed = false;
     for (const cleanup of this.cleanups.splice(0).reverse()) cleanup();
     if (this.stateTimer !== null) window.clearTimeout(this.stateTimer);
     this.stateTimer = null;
@@ -263,6 +276,7 @@ export class CalibrationTool {
     const target = this.targets[this.current];
     if (!target) return;
     target.image = [Math.min(this.size[0], Math.max(0, position[0])), Math.min(this.size[1], Math.max(0, position[1]))];
+    this.changed = true;
     this.solve();
   }
 
@@ -357,6 +371,7 @@ export class CalibrationTool {
   private skip(): void {
     const target = this.targets[this.current];
     if (target) target.image = null;
+    this.changed = true;
     this.solve();
     this.go(this.current + 1);
   }
@@ -402,12 +417,22 @@ export class CalibrationTool {
       }
     }
     this.refresh();
+    // A changed, solved calibration keeps itself a moment after the last move (#1133), so a
+    // table that reloads with the tool still open (an Update from git) does not lose it.
+    if (this.changed && this.solution) {
+      if (this.keepTimer !== null) window.clearTimeout(this.keepTimer);
+      this.keepTimer = window.setTimeout(() => {
+        this.keepTimer = null;
+        if (this.root && this.solution) void this.keep(this.solution).catch(() => {});
+      }, KEEP_AFTER_MS);
+    }
   }
 
   private async save(): Promise<void> {
     if (!this.solution) return;
     try {
-      await this.connection.request('calibration.set', { projector: { ...this.solution, saved_at: new Date().toISOString() } });
+      await this.keep(this.solution);
+      this.changed = false;
       this.close();
     } catch (error) {
       this.problem = `Could not save: ${(error as Error).message}`;
@@ -415,9 +440,14 @@ export class CalibrationTool {
     }
   }
 
+  private keep(solution: ProjectorCalibration): Promise<unknown> {
+    return this.connection.request('calibration.set', { projector: { ...solution, saved_at: new Date().toISOString() } });
+  }
+
   private async clear(): Promise<void> {
     try {
       await this.connection.request('calibration.set', { projector: null });
+      this.changed = false;
       this.close();
     } catch (error) {
       this.problem = `Could not clear: ${(error as Error).message}`;
@@ -473,7 +503,8 @@ export class CalibrationTool {
       const camera = this.solution.camera;
       status =
         `${placed} points placed. The fit is off by ${this.solution.error_px} px on average. ` +
-        `The projector is ${this.projectorHeight(camera.position[2])}, with a ${camera.fov_deg.horizontal}° wide image${camera.mirrored ? ', mirrored' : ''}.`;
+        `The projector is ${this.projectorHeight(camera.position[2])}, with a ${camera.fov_deg.horizontal}° wide image${camera.mirrored ? ', mirrored' : ''}. ` +
+        'It is kept on this computer as you go.';
     } else status = `${placed} of at least ${MIN_CALIBRATION_PAIRS} points placed.`;
     const done = this.targets.map((t) => t.image !== null);
     const planKey = `${this.current}|${done.map(Number).join('')}|${this.targets.length}`;

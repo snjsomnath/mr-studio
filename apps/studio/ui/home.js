@@ -607,7 +607,34 @@ function showGit(site, open, actions) {
           if (actions && kept.length) actions.splice(actions.length - 1, 0, [label, () => showSetAside(site)]);
         })
         .catch(() => {});
+      // Update by itself (#1137): this computer takes the newest version on start and on Present.
+      if (actions) {
+        const at = actions.findIndex(([l]) => l.startsWith('Update by itself'));
+        if (at >= 0) actions.splice(at, 1);
+        const label = git.by_itself ? 'Update by itself: turn off' : 'Update by itself on this computer';
+        actions.splice(actions.length - 1, 0, [label, () => setByItself(site, open, actions, !git.by_itself)]);
+      }
       const buttons = [];
+      if (git.by_itself) {
+        const pill = el(
+          'button',
+          { type: 'button', className: 'git-update git-by-itself pill', title: 'Takes the repository’s newest version when MR Studio starts and when a show starts. Press to turn it off.' },
+          'Updates by itself',
+        );
+        pill.addEventListener('click', () => setByItself(site, open, actions, false));
+        buttons.push(pill);
+      }
+      // Updating by itself when Home checks: never over a change made here, and said once when it can't.
+      if (git.by_itself && git.behind && !changed && !git.problem && !gitUpdating.has(site.path)) {
+        gitUpdating.add(site.path);
+        invoke('table_git_update', { path: site.path })
+          .then(() => {
+            showNotice(`“${site.name}” updated itself to the repository's newest version.`);
+            return load();
+          })
+          .catch((e) => showError(e))
+          .finally(() => setTimeout(() => gitUpdating.delete(site.path), 60_000));
+      }
       // Publish (#776): what changed here goes back to the repository.
       if (changed) {
         const publish = el('button', { type: 'button', className: 'git-update git-publish', title: 'Send what changed on this computer to the repository' }, 'Publish to the repository');
@@ -636,6 +663,25 @@ function showGit(site, open, actions) {
       open.after(...buttons);
     })
     .catch(() => {});
+}
+
+/** Tables Home is updating by themselves (#1137), so a check while one runs does not start another. */
+const gitUpdating = new Set();
+
+/** Turns Update by itself on or off for this computer (#1137), then checks the card again. */
+async function setByItself(site, open, actions, on) {
+  showError();
+  try {
+    await invoke('table_git_set_by_itself', { path: site.path, on });
+    showNotice(
+      on
+        ? `“${site.name}” now takes the repository's newest version by itself, when MR Studio starts and when a show starts. A change made on this computer is never updated over.`
+        : `“${site.name}” no longer updates by itself. Update from the repository when you want the newest version.`,
+    );
+    showGit(site, open, actions);
+  } catch (e) {
+    showError(e);
+  }
 }
 
 /** A version pushed while Home is open shows without a restart: checked again when Home comes to

@@ -98,9 +98,12 @@ input[type='checkbox'], input[type='radio'], input[type='range'], progress { acc
 .choices .name { font-weight: 600; }
 .choices .role { margin-left: auto; color: var(--muted); font-size: 12px; }
 .row select { min-width: 200px; flex: 1; }
-.sliders { display: grid; grid-template-columns: auto 1fr 48px; align-items: center; gap: 8px 14px; padding: 4px 0; }
+/* The name above, the slider across the panel: a long name no longer squeezes the track (#1139). */
+.sliders { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; gap: 0 14px; padding: 4px 0; }
+.sliders > label { grid-column: 1 / -1; margin-top: 8px; }
+.sliders > label:first-child { margin-top: 0; }
 .sliders output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
-.sliders input[type='range'] { width: 100%; }
+.sliders input[type='range'] { width: 100%; height: 24px; margin: 0; }
 #layers-block { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 
 /* Phones and startup */
