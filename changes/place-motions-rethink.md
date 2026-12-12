@@ -1,5 +1,8 @@
+---
 bump: minor
 issues: 1149
+---
+
 ### Place motions rethought: the original Cultural Gravity is back, plus eight cinematic ones
 ![Cultural Gravity, Spotlight tour, Lights on at dusk and Ink bloom on the Lindholmen table](docs/screenshots/1149-place-motions.png)
 
