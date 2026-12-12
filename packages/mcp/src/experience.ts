@@ -6,7 +6,7 @@
 import { closestIds, rank, tokens, type Capability } from './capabilities.ts';
 import { checkParams, type Issue, type SiteManifest } from './site.ts';
 import type { LayerEntry } from './core.ts';
-import type { Card, Layer } from './site-types.ts';
+import type { Card, Layer } from '../../sdk/src/site-types.ts';
 import { freeId, groupsOf, place } from './model.ts';
 import { settingsToData, type Analysis } from './analyses.ts';
 

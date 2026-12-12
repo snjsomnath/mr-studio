@@ -5,13 +5,7 @@ import type { Connection } from '@mrstudio/sdk';
 import { t } from './i18n.ts';
 import { avatarOf, nameOf } from './avatars.ts';
 import type { Store } from './store.ts';
-
-function el(tag: string, className: string, text?: string): HTMLElement {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+import { el } from './dom.ts';
 
 /** A QR code as an SVG: dark on white with the quiet zone scanners need. */
 export function qrSvg(text: string): SVGSVGElement {

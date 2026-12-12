@@ -14,6 +14,8 @@
 
 Open `README.md` in the zip first: it has the table's size and scale, and the steps for each program.
 
+The README also lists where the buildings and streets came from and the credit to keep with them, from the table's data terms. A file marked not to be shared is left out of the pack. A pack can be made on a computer that lacks some of the table's other files, such as restricted data kept on one computer: only the buildings and streets are read.
+
 | Program | Files | How it opens |
 | --- | --- | --- |
 | QGIS | One GeoJSON per feature (WGS84) and `guides.png` with a world file | Drag them in: they land in place |

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { fieldsOf, type JsonSchema } from './schema.ts';
 import type { LayerManifest } from '../../sdk/src/types.ts';
-import type { SiteJson } from './site-types.ts';
+import type { SiteJson } from '../../sdk/src/site-types.ts';
 import { parseSdk, type SdkExport } from './devlayer.ts';
 
 import { BLOCKS, type BlockDef } from './blocks.ts';

@@ -614,6 +614,10 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
     for warning in mrs_site::field::check_rasters(&site) {
         println!("Warning: {warning}");
     }
+    // Data the table's own layers will show badly (#1117).
+    for warning in mrs_site::bake::data_warnings(&site, &stats) {
+        println!("Warning: {warning}");
+    }
     if stats.buildings == 0 && site.known_path(mrs_site::model::KnownKind::Buildings).is_some() {
         bail!("no building falls inside the extent; check origin and extent");
     }
@@ -829,8 +833,7 @@ fn starter_pack(
     }
     options.canvas =
         serde_json::from_value(serde_json::Value::from(canvas.to_ascii_lowercase())).map_err(|e| anyhow::anyhow!("--canvas: {e}"))?;
-    let result =
-        mrs_site::Site::load(site).map_err(anyhow::Error::from).and_then(|s| starter::write(&s, &options, out).map_err(anyhow::Error::msg));
+    let result = starter::write_from(site, &options, out).map_err(anyhow::Error::msg);
     match (result, json) {
         (Ok(written), true) => println!("{}", serde_json::to_string(&serde_json::json!({ "ok": true, "path": out, "written": written }))?),
         (Ok(written), false) => {

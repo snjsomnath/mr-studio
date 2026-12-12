@@ -1,4 +1,5 @@
 import { icon } from './editor/icons.ts';
+import { el } from './dom.ts';
 
 /**
  * A list to pick from, with type-ahead (#306): settings that name a dataset, a file, a column
@@ -44,13 +45,6 @@ export interface PickerOptions {
   eager?: boolean;
   pick(value: string): void;
 }
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-};
 
 const split = (value: string): string[] =>
   value

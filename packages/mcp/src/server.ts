@@ -19,32 +19,8 @@ import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, build
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../runtime/src/data-formats.ts';
 import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../runtime/src/editor/sort-files.ts';
-import {
-  availableLayers,
-  checkParams,
-  createSite,
-  appRefusal,
-  findCli,
-  installedAppVersion,
-  olderThan,
-  findLayer,
-  listVersions,
-  previewPlan,
-  readSite,
-  restoreVersion,
-  runCli,
-  runCliJson,
-  SITE_FORMAT,
-  validateManifest,
-  validateSiteDir,
-  writeSite,
-  autosaveNote,
-  autosaveOff,
-  type Issue,
-  layerFor,
-  type SiteManifest,
-} from './site.ts';
-import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from './site-types.ts';
+import { appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
+import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from '../../sdk/src/site-types.ts';
 import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
@@ -1239,7 +1215,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           const legend = legendFor(asRecipe(saved, id), at(site), m.data ?? {}, m.palette);
           if (legend?.length) {
             saved.legend = legend;
-            legendNote += ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'}, worked out from the looks and their data.`;
+            legendNote += ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'} (${legend.map((row) => row.label).slice(0, 6).join(', ')}${legend.length > 6 ? ', …' : ''}), worked out from what the looks draw. The labels are the data's own values: give legend yourself ([{ label, color }]) where a visitor would not understand them.`;
           } else if ((saved.look ?? []).some((block) => block?.block === 'raster')) legendNote += ' The table works out the legend from the looks while it shows the layer.';
           else if (legend && (saved.look ?? []).length) legendNote += ' No legend rows: a look in one colour has none. Give legend yourself ([{ label, color }]) if the controller should name it.';
           else if ((saved.look ?? []).length) legendNote += ` No legend yet: no look's data file could be read (${(saved.draws ?? []).join(', ') || 'no draws'}); check the draws name data the table has, or give legend yourself.`;
@@ -1291,8 +1267,11 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (crs) args.push('--crs', crs);
       if (layer) args.push('--layer', layer);
       if (variant) args.push('--variant', variant);
+      // The app's history says the MCP brought the data in, not "changed outside MR Studio" (#1116).
+      if (write) leaveNote(at(site), `Brought in ${target.replace(/^data:/, '')}${variant ? ` (${variant})` : ''}${from === 'file' ? '' : ` from ${from === 'osm' ? 'OpenStreetMap' : 'the elevation service'}`}`);
       const run = await runCliJson<ImportReport>(cli, args);
       const report = run.json;
+      if (write && !report?.ok) dropNote(at(site));
       if (!report || report.error) return fail(report?.error ?? `The command line failed: ${run.output.slice(-400)}`, undefined, { code: 'import_failed', next: [] });
       const { preview: _preview, ...rest } = report;
       // The file's columns and values, so a chat client with no file reader can plan a look before
@@ -1422,6 +1401,16 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
             if (warned) issues.push({ level: 'warning', path: 'data', message: warned[1]! });
           }
         } else cli.note = 'mrstudio CLI not found; install the MR Studio app or set MRSTUDIO_CLI to also check the scene bake.';
+      }
+      // Files in data/ that nothing in site.json names (#1117): an earlier version left beside the
+      // one in use is shared and committed with the table. A note, not a fault: a code layer may
+      // read a file by its path, and an earlier file is what Undo brings back.
+      if (manifest) {
+        const spare = listSiteFiles(dir, manifest).filter((f) => !f.used_by.length);
+        if (spare.length) {
+          const names = spare.slice(0, 8).map((f) => f.path).join(', ');
+          issues.push({ level: 'note', path: 'data', message: `${spare.length} file${spare.length === 1 ? '' : 's'} in data/ ${spare.length === 1 ? 'is' : 'are'} not used by site.json (${names}${spare.length > 8 ? ', …' : ''}). They travel with the table when it is shared. Tell the person: they can be deleted from the folder once nobody wants to go back to them.` });
+        }
       }
       const errors = issues.filter((i) => i.level === 'error').length;
       const ok = errors === 0 && cli.ok !== false;

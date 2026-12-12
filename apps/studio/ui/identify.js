@@ -1,1 +1,2 @@
-document.getElementById('number').textContent = window.location.hash.slice(1);
+const number = document.getElementById('number');
+if (number) number.textContent = window.location.hash.slice(1);

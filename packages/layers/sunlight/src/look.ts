@@ -118,9 +118,6 @@ export const treeHoursColormap: Colormap = {
   ],
 };
 
-/** The tree shade colour as CSS, for legends. */
-export const TREE_SHADE_CSS = 'rgb(45 205 140)';
-
 /**
  * Sun hours with a design threshold: everything below `share` (0..1 of the scale) is flagged
  * in one flat colour, and the rest keeps the usual ramp, so a rule reads as pass and fail.

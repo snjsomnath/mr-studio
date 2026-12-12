@@ -234,8 +234,3 @@ const ALL: BuiltInTheme[] = [
 export const THEMES: BuiltInTheme[] = ['midnight', 'light', 'minimal-dark', 'minimal-light', 'glass', 'ocean', 'forest', 'sand', 'contrast', 'paper'].map(
   (id) => ALL.find((theme) => theme.id === id)!,
 );
-
-/** The built-in theme with this id, if there is one. */
-export function builtInTheme(id: string | null | undefined): BuiltInTheme | undefined {
-  return THEMES.find((theme) => theme.id === id);
-}

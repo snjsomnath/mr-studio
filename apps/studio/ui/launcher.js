@@ -100,7 +100,7 @@ function renderMap() {
   map.replaceChildren(
     ...screens.displays.map((d) => {
       const role = roles[d.index];
-      const name = role ? ROLES.find(([value]) => value === role)[1].replace(' in one window', '') : '';
+      const name = role ? (ROLES.find(([value]) => value === role)?.[1] ?? '').replace(' in one window', '') : '';
       const screen = el('div', { className: 'screen' }, el('b', {}, String(d.index + 1)), el('span', {}, name));
       screen.dataset.role = role;
       Object.assign(screen.style, {

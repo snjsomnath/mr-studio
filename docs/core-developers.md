@@ -95,7 +95,7 @@ What is written from what, and checked by the tests so neither side drifts alone
 | Written file | From | Rewrite with |
 | --- | --- | --- |
 | `docs/contracts/site.schema.json` | mrs-site's types (#537) | `UPDATE_SCHEMA=1 cargo test -p mrs-site --test schema` |
-| `packages/mcp/src/site-types.ts` | `site.schema.json` (#543) | `pnpm --filter @mrstudio/mcp site-types` |
+| `packages/sdk/src/site-types.ts` (one copy, read by the MCP server too) | `site.schema.json` (#543) | `pnpm --filter @mrstudio/mcp site-types` |
 | `docs/contracts/protocol.schema.json` | the host's types (#538) | `UPDATE_SCHEMA=1 cargo test -p mrs-host --test protocol_schema` |
 | `apps/studio/ui/app-commands.d.ts` | the commands in `apps/studio/src-tauri/build.rs` (#544) | `pnpm --filter @mrstudio/studio app-commands` |
 | `crates/mrs-cli/templates/layer/types/mrstudio-sdk.d.ts` | the SDK's types | `pnpm --filter @mrstudio/sdk types` |
