@@ -2,8 +2,8 @@
 // phones, each a heading and Markdown text. A layer made here has only these; a built-in layer
 // shows its own text until the table writes boxes, which then replace it for this table.
 import type { InfoBox, LayerManifest } from '@mrstudio/sdk';
-import { el } from '../controls.ts';
-import { INFO_TITLES, aboutBoxes, markdown } from '../layer-how.ts';
+import { el } from '../controller/controls.ts';
+import { INFO_TITLES, aboutBoxes, markdown } from '../controller/layer-how.ts';
 import { icon } from './icons.ts';
 import { setting } from './settings-list.ts';
 import { button } from './editor.ts';

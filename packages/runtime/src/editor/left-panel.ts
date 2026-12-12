@@ -2,7 +2,7 @@
 // the Library tab (what it is made of). It connects the tree and the library to the editor: the
 // session's places and library, what each layer package is called, and what a pick opens.
 
-import { el, layerButton } from '../controls.ts';
+import { el, layerButton } from '../controller/controls.ts';
 import { addData, bringIn, takeMedia, takesDrops } from './data/adding.ts';
 import { layerFromDataset, vectorDatasets } from './builder/builder.ts';
 import { ask } from './dialogs.ts';

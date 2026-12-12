@@ -1,6 +1,6 @@
 // Number fields shared by the import's "Show it on the table" step and the layer builder's Look (#94).
 
-import { el } from '../controls.ts';
+import { el } from '../controller/controls.ts';
 
 /** The author's own class edges (#94): numbers, comma separated, low to high. */
 export function stopsInput(stops: number[], onChange: (stops: number[]) => void): HTMLInputElement {

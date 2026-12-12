@@ -1,7 +1,7 @@
 // The editor's dialogs (#540): the whole-table and this-computer settings dialogs (rule 5 of
 // docs/editor-ui.md), the phone preview switch and the small question dialog. Moved from editor.ts
 // as functions of the one editor state; no change in behaviour.
-import { el } from '../controls.ts';
+import { el } from '../controller/controls.ts';
 import { ModelImporter } from './place/model-import.ts';
 import { FetchAll } from './data/fetch-all.ts';
 import { welcomeSettings } from './table-settings.ts';
@@ -10,8 +10,8 @@ import { drawPhone } from './canvas.ts';
 import { renderRibbon } from './ribbon/ribbon-commands.ts';
 import { Editor } from './editor.ts';
 import { button, type DialogId } from './editor.ts';
-import { recordPanel } from '../record.ts';
-import { phonesPanel } from '../join.ts';
+import { recordPanel } from '../present/record.ts';
+import { phonesPanel } from '../phone/join.ts';
 import { guideCard } from './guide-card.ts';
 import { desktop } from './editor.ts';
 

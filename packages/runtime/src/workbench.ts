@@ -7,10 +7,10 @@ import { DashboardView, examplePanel, SCREEN, SIZES, validatePanel, worstCasePan
 import type { DashboardView as View } from '@mrstudio/dashboard';
 import type { Connection, ConnectionTrace, LayerState, PanelSpec, WidgetDefinition } from '@mrstudio/sdk';
 
-import { el } from './controls.ts';
-import { panelInput } from './dashboard.ts';
-import { widgets } from './registry.ts';
-import type { Store } from './store.ts';
+import { el } from './controller/controls.ts';
+import { panelInput } from './controller/dashboard.ts';
+import { widgets } from './shared/registry.ts';
+import type { Store } from './shared/store.ts';
 
 type Tab = 'widgets' | 'values' | 'stage' | 'log' | 'problems';
 const TABS: [Tab, string][] = [

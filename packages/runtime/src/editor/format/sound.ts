@@ -5,7 +5,7 @@
 
 import { SOUND_VOLUME } from '@mrstudio/sdk';
 import type { SiteModel } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { setting } from '../settings-list.ts';
 import type { Editor } from '../editor.ts';
 

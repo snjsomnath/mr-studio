@@ -12,15 +12,15 @@ import { artworkLimit, DATA_SLOTS, GRID, ROTATE_S, SCREEN, SIZES, TEXT, validate
 import type { PropSpec, WidgetDefinition } from '@mrstudio/dashboard';
 import type { PageFollow, PanelSize, PanelSpec } from '@mrstudio/sdk';
 
-import { el, layerButton } from '../../controls.ts';
-import { widgets } from '../../registry.ts';
+import { el, layerButton } from '../../controller/controls.ts';
+import { widgets } from '../../shared/registry.ts';
 import { panelRules } from './pages-panel-rules.ts';
 import { freeId, moved, newPanel, pageBudget, resized } from './pages-model.ts';
 import type { Page } from './pages-model.ts';
 import { setting } from '../settings-list.ts';
 import { siteMedia } from '../data/media-files.ts';
 import { addDrawingButton } from '../builder/drawing-add.ts';
-import { mediaItems } from '../../media.ts';
+import { mediaItems } from '../../shared/media.ts';
 import type { TableSettingsHost } from '../table-settings.ts';
 
 /** What each size is called in the editor. */

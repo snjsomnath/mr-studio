@@ -5,7 +5,7 @@
  * preview and the pack (`GET /api/starter`, crates/mrs-site/src/starter.rs); the app saves it
  * through a save dialog or attaches it to a new email, as Share by email does (#372).
  */
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 
 type Invoke = (cmd: string, args?: object) => Promise<unknown>;
 

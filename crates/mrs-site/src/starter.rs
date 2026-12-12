@@ -292,7 +292,7 @@ fn round(v: f64, by: f64) -> f64 {
     (v * by).round() / by
 }
 
-/// The rules ribbons follow (`packages/runtime/src/ribbon-bands.ts`, present.md Ribbon).
+/// The rules ribbons follow (`packages/runtime/src/table/ribbon-bands.ts`, present.md Ribbon).
 const RIBBON_AUTO_CM: f64 = 9.0;
 const RIBBON_MIN_CM: f64 = 4.0;
 const RIBBON_GAP_CM: f64 = 0.5;

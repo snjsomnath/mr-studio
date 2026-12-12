@@ -586,7 +586,7 @@ A layer must never be silently missing from the table.
 ### Frame budget (#262)
 
 A table should draw 60 frames a second. Each table and controller measures itself
-(packages/runtime/src/perf.ts): frames per second, the longest frame of the last 10 s, the JS
+(packages/runtime/src/shared/perf.ts): frames per second, the longest frame of the last 10 s, the JS
 heap where the browser says, and for each layer the milliseconds its own code takes per frame
 (its frame callbacks and handlers, as the layer manager runs them, averaged over about 30
 frames, with the worst of the last 10 s). The map library's drawing belongs to no layer, so it

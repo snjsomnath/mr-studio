@@ -2,7 +2,7 @@
 // "Labels"): its name, the rail its buttons sit on and its place among the labels. A label never
 // changes how anything plays, so this is all it has.
 
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
 import type { Editor } from '../editor.ts';

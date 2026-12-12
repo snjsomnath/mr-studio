@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clipPolygon } from '../src/canvas-overlay.ts';
+import { clipPolygon } from '../src/table/overlays/canvas-overlay.ts';
 
 test('a draped canvas is clipped as its page canvas was (#1002)', () => {
   assert.equal(clipPolygon(''), null);

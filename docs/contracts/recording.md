@@ -83,7 +83,7 @@ but a spot the visitor places), who sees it (the organisers), for how long (one 
 taking part is voluntary and can be withdrawn at any time, also afterwards, not to photograph
 other people's faces, that under-13s ask a parent or guardian, the contact, and under **Your
 rights** the legal basis (consent, GDPR article 6.1 a), access, removal and IMY. The organiser's
-own `notice` is shown under them. The strings are in `packages/runtime/src/join.ts` and
+own `notice` is shown under them. The strings are in `packages/runtime/src/phone/join.ts` and
 `i18n.ts`; change them only with a new `CONSENT_VERSION` in `crates/mrs-host/src/hub/recording.rs`.
 
 **A record of consent.** Each answer is a log line `{ k: "consent", slot, join, version }`:

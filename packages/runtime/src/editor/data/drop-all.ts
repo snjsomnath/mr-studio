@@ -1,7 +1,7 @@
 import { takesDrops } from './drops.ts';
 import type { SiteInfo } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
-import { ACCEPT } from '../../media.ts';
+import { el } from '../../controller/controls.ts';
+import { ACCEPT } from '../../shared/media.ts';
 import { icon } from '../icons.ts';
 import { choose, type ImportReport } from './importer.ts';
 import { type Guess, type SlotKind, SLOT_WORDS, lookOf, sortFiles, targetsOf } from './sort-files.ts';

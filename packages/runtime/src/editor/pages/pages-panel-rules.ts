@@ -8,7 +8,7 @@ import { PANEL_TONES } from '@mrstudio/dashboard';
 import type { WidgetDefinition } from '@mrstudio/dashboard';
 import type { EntitySet, PanelSpec } from '@mrstudio/sdk';
 
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { COMPARE, newSteps, readShow, readTone, setField, TONE_NAMES, writeShow, writeTone } from './pages-rules.ts';
 import type { Compare, ShowRule, Tone, ToneRule } from './pages-rules.ts';
 import { setting } from '../settings-list.ts';

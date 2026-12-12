@@ -1,7 +1,7 @@
 // The editor's ribbon as drawn, and what its commands do (#392, #540): the facts each command reads,
 // the handlers, the help, theme and diagnostics tools. The commands and layout themselves are data in
 // commands.ts, layout.ts and ribbon-layout.ts. Moved from editor.ts as functions of the one editor state.
-import { el, visibleControls } from '../../controls.ts';
+import { el, visibleControls } from '../../controller/controls.ts';
 import { datasetShapes, paletteDialog } from '../builder/builder.ts';
 import { copyLook, hasLook, pasteLook } from '../format/many.ts';
 import { paletteTheme, paletteThemeChoice } from '../palette-theme.ts';

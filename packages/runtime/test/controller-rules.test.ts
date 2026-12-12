@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isAmbient, isAtRest, parseValue, phoneControl, phoneMaySwitch, railButtons, visibleControls } from '../src/controls.ts';
-import type { Store } from '../src/store.ts';
-import { canJoin, chosenLayers } from '../src/two-layers.ts';
+import { isAmbient, isAtRest, parseValue, phoneControl, phoneMaySwitch, railButtons, visibleControls } from '../src/controller/controls.ts';
+import type { Store } from '../src/shared/store.ts';
+import { canJoin, chosenLayers } from '../src/controller/two-layers.ts';
 
-import { groupItem } from '../src/store.ts';
+import { groupItem } from '../src/shared/store.ts';
 
 type Layer = { layer: string; active?: boolean; by?: string; rest?: 'base' | 'at_rest'; button?: { side?: 'left' | 'right'; order?: number; group?: string; hidden?: boolean } };
 type Manifest = { id: string; category?: string; alongside?: boolean; combine?: boolean; phone_switch?: boolean };

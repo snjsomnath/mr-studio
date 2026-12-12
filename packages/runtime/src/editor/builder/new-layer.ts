@@ -6,10 +6,10 @@
 import { FEED_PRESETS, TEST_DATA, WEB_MAPS, type WebMap, WEB_MAP_THEMES, knownNeeds, webMapCovers } from '@mrstudio/sdk';
 import type { AnalysisReadiness, KnownKind, LayerManifest, Shapes, SiteFeed, TestDataDef } from '@mrstudio/sdk';
 
-import { el, isAmbient } from '../../controls.ts';
-import { MEDIA_KINDS, SOURCE_KINDS, fileTitle, mediaItems, onMediaChanged, onlineSources, titleOf, valueOf } from '../../media.ts';
-import type { MediaItem, SourceItem } from '../../media.ts';
-import type { Store } from '../../store.ts';
+import { el, isAmbient } from '../../controller/controls.ts';
+import { MEDIA_KINDS, SOURCE_KINDS, fileTitle, mediaItems, onMediaChanged, onlineSources, titleOf, valueOf } from '../../shared/media.ts';
+import type { MediaItem, SourceItem } from '../../shared/media.ts';
+import type { Store } from '../../shared/store.ts';
 import { icon } from '../icons.ts';
 import { targetFor } from '../data/importer.ts';
 

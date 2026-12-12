@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FAULT_LIMIT, FAULT_QUIET_MS, FaultCount, noticeSlow } from '../src/layer-faults.ts';
+import { FAULT_LIMIT, FAULT_QUIET_MS, FaultCount, noticeSlow } from '../src/shared/layer-faults.ts';
 
 test('a layer that throws on every frame reaches the limit; an occasional throw never does', () => {
   const faults = new FaultCount();

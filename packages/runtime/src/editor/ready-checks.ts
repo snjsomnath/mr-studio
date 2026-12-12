@@ -3,7 +3,7 @@
 // behaviour.
 import { knownNeeds, readiness } from '@mrstudio/sdk';
 import type { ReadyCheck } from '@mrstudio/sdk';
-import { defaultSideOf, el, isAmbient, layerButton } from '../controls.ts';
+import { defaultSideOf, el, isAmbient, layerButton } from '../controller/controls.ts';
 import { targetFor } from './data/importer.ts';
 import { ask, openDialog } from './dialogs.ts';
 import type { Editor } from './editor.ts';

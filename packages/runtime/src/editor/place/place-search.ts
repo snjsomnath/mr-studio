@@ -1,4 +1,4 @@
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { parsePlace } from './place.ts';
 
 /** A place found by its name or address. */

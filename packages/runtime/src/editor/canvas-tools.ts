@@ -6,7 +6,7 @@
  */
 import type { SiteInfo } from '@mrstudio/sdk';
 
-import { el } from '../controls.ts';
+import { el } from '../controller/controls.ts';
 import { keys, mac } from './ribbon/file-menu.ts';
 import { icon } from './icons.ts';
 import { typing } from './tree/tree-tools.ts';

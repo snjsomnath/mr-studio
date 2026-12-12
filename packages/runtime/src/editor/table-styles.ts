@@ -6,7 +6,7 @@
 
 import { PALETTE_SETS, STYLE_STEPS, resolvePalette } from '@mrstudio/sdk';
 import type { PaletteSet, SitePalette, StyleVariants } from '@mrstudio/sdk';
-import { el } from '../controls.ts';
+import { el } from '../controller/controls.ts';
 import { PALETTE_THEME, paletteThemeChoice } from './palette-theme.ts';
 import { setting } from './settings-list.ts';
 import type { Editor } from './editor.ts';

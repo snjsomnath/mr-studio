@@ -1,8 +1,8 @@
 /** The Interaction tab of the layer builder (#38, #542, from builder.ts): what a visitor can do with the layer. */
 import { LOOK_DEFAULTS, profileColumns, columnCategories, columnNumbers } from '@mrstudio/sdk';
 import type { Recipe, GeometryKind, RecipeBlock, RecipeData } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
-import { dataUrl, loadData } from '../../recipe-player.ts';
+import { el } from '../../controller/controls.ts';
+import { dataUrl, loadData } from '../../shared/recipe-player.ts';
 import { icon } from '../icons.ts';
 import { KIND_ICON, field, niceStep, tidy, toggle, vectorDatasets } from './builder.ts';
 import type { BuilderContext } from './builder.ts';

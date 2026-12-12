@@ -4,7 +4,7 @@
  * declaration (commands-list.ts) and runs the same handler, so a command has one name, one
  * tooltip and one behaviour wherever it is pressed.
  */
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { COMMANDS } from './commands-list.ts';
 import type { CommandId } from './commands-list.ts';
 import type { Command } from './commands.ts';

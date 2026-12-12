@@ -3,7 +3,7 @@
 // model.ts (the rows), arrange.ts (the commands) and drag.ts (drops); this file draws them and
 // turns clicks, keys and drags into those commands.
 
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import type { MenuItem } from './tree-tools.ts';
 import { setting } from '../settings-list.ts';

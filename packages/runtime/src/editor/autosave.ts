@@ -9,7 +9,7 @@
  */
 import type { Connection } from '@mrstudio/sdk';
 
-import { el } from '../controls.ts';
+import { el } from '../controller/controls.ts';
 import { icon } from './icons.ts';
 import { keys } from './ribbon/file-menu.ts';
 

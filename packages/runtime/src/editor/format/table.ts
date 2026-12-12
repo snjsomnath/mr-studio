@@ -6,7 +6,7 @@
 // only pick this row at a tab, and there is no dialog for them.
 
 import type { TableSound } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
 import { field, group } from '../table-settings.ts';
@@ -235,7 +235,7 @@ function openingSection(ed: Editor, send: (patch: object) => void): HTMLElement 
   listen.type = 'button';
   listen.title = 'Play the opening music on this computer';
   listen.addEventListener('click', () => {
-    void Promise.all([import('../../ui-sounds.ts'), import('../../opening-time.ts')]).then(([{ playOpening, openingSoundOf, uiVolume }, { openingLength }]) =>
+    void Promise.all([import('../../present/ui-sounds.ts'), import('../../present/opening/opening-time.ts')]).then(([{ playOpening, openingSoundOf, uiVolume }, { openingLength }]) =>
       playOpening(openingSoundOf({ sound: { intro: sound.value } }), Math.max(0.35, uiVolume(store.state.site.display as { sounds?: number } | null)), openingLength({ intro_length: length.value })),
     );
   });

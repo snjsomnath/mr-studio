@@ -1,5 +1,5 @@
 import { okCancel } from '../platform.ts';
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { PlaceMap } from '../place/place-map.ts';
 import { type Detail, ScaleFields } from '../place/place-scale.ts';

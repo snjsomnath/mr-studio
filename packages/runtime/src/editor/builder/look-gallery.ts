@@ -6,7 +6,7 @@
 
 import { DATA_KINDS, carriesMeaning, categorySlots, guessDataKind, looksFor, lookPreset, paletteHex, rampColour, schemeFor } from '@mrstudio/sdk';
 import type { DataClues, DataKind, GeometryKind, LookColumn, LookPreset, Paint, RecipeBlock, ResolvedPalette } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { button } from './builder.ts';
 import { setting } from '../settings-list.ts';
 

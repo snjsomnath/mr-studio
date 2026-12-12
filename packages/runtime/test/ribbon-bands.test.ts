@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { pixelsPerCm, ribbonBands, sidesByPreference } from '../src/ribbon-bands.ts';
+import { pixelsPerCm, ribbonBands, sidesByPreference } from '../src/table/ribbon-bands.ts';
 
 // A 100 x 60 cm model drawn 1000 x 600 px (10 px per cm) at the top of a 1000 x 800 window: 20 cm free below.
 const footprint: [number, number][] = [[0, 0], [1000, 0], [1000, 600], [0, 600]];

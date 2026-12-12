@@ -4,7 +4,7 @@
 // or reveal the name on the visitor's switch. The same tab serves layers and groups.
 
 import type { LayerManifest } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { LAYER_ICONS, icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
 import type { Card } from '../tree/model.ts';

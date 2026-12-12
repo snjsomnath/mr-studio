@@ -1,7 +1,7 @@
 /** The Motion tab of a layer drawn by blocks (#542, from builder.ts): how marks move, sound and gather on the table. */
 import { EVENT_PERIODS, EVENT_TIME_DEFAULTS, LISTEN_KEY, SHARED_KNOBS, MOTIONS_FOR, MOTION_DEFAULTS, profileColumns, timeColumns, seriesColumns, EVENT_EFFECT_IDS, PLACE_DATA_HELP, PLACE_MOTIONS, eventEffectFor, placeMotion, soundColumns, soundPath } from '@mrstudio/sdk';
 import type { GeometryKind, RecipeBlock } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { KIND_ICON, KIND_LABEL, button, field, segmented, slider, toggle, vectorDatasets } from './builder.ts';
 import type { BuilderContext } from './builder.ts';

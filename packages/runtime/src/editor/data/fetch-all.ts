@@ -1,6 +1,6 @@
 import type { SiteInfo } from '@mrstudio/sdk';
 
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { TARGETS } from './importer.ts';
 import type { ImportReport } from './importer.ts';
