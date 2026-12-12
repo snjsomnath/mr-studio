@@ -4,7 +4,7 @@ import { el } from '../../controller/controls.ts';
 import { ACCEPT } from '../../shared/media.ts';
 import { icon } from '../icons.ts';
 import { choose, type ImportReport } from './importer.ts';
-import { type Guess, type SlotKind, SLOT_WORDS, lookOf, sortFiles, targetsOf } from './sort-files.ts';
+import { type Guess, type SlotKind, SLOT_WORDS, lookOf, sortFiles, targetsOf } from '@mrstudio/sdk/src/data/sort-files.ts';
 
 /** What the drop needs from the guide around it. */
 export interface DropHost {

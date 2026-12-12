@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Look, datasetName, guessKind, lookOf, nameHint, sortFiles, targetsOf } from '../src/editor/data/sort-files.ts';
+import { type Look, datasetName, guessKind, lookOf, nameHint, sortFiles, targetsOf } from '../src/data/sort-files.ts';
 
 const look = (shape: Partial<Look>): Look => ({ points: 0, lines: 0, areas: 0, raster: false, columns: {}, ...shape });
 
