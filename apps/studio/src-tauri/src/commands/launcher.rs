@@ -71,6 +71,7 @@ pub(crate) fn launcher_state(app: AppHandle, shell: State<'_, Shell>) -> Result<
     });
     let running = shell.running.lock().clone();
     let mut sites = sites::discover(&settings.sites, &shell.sites_folders, &shell.resources.join("sites"));
+    sites::local_names(&mut sites, &settings.names);
     // The sites opened last come first; the rest keep their order.
     let recency = |s: &SiteEntry| settings.recent.iter().position(|p| p == &s.path).unwrap_or(usize::MAX);
     sites.sort_by_key(recency);
@@ -192,6 +193,30 @@ pub(crate) fn duplicate_table(shell: State<'_, Shell>, path: PathBuf) -> Result<
     Ok(target)
 }
 
+/// Rename… on a Home card (#1048). A table of this computer's own gets the name in its site.json.
+/// A table that follows a git repository keeps its site.json as it is: the name is this
+/// computer's only (`Settings::names`), so there is nothing to publish and Update keeps it.
+/// An empty name, or the published one, gives such a table its published name back.
+#[tauri::command(async)]
+pub(crate) fn rename_table(app: AppHandle, shell: State<'_, Shell>, path: PathBuf, name: String) -> Result<(), String> {
+    let path = sites::canonical(path);
+    if path.starts_with(sites::canonical(shell.resources.clone())) {
+        return Err("The examples come with MR Studio. Duplicate one to have a copy to rename.".into());
+    }
+    let follows = git_tables::follows(&path);
+    // The editor and the displays hold the open table's site.json; its name changes there.
+    let open = shell.running.lock().as_ref().is_some_and(|r| sites::canonical(r.site.clone()) == path);
+    if !follows && open && (app.get_webview_window(EDITOR).is_some() || is_presenting(&app)) {
+        return Err("This table is open. Rename it in the editor (Table › Place), or close it first.".into());
+    }
+    let mut settings = shell.settings();
+    let renamed = sites::rename(&path, &name, follows, &mut settings.names).map_err(text)?;
+    settings.write(&shell.settings_path()).map_err(text)?;
+    tracing::info!("renamed {} ({renamed:?})", path.display());
+    recent_menu::refresh(&app);
+    Ok(())
+}
+
 /// Deletes a table from Home (#184): its folder goes to the Trash (Mac, Linux) or the Recycle
 /// Bin (Windows), where it can be got back. Home asks first. Refused for an example that comes
 /// with the app, for a folder without site.json, and for the table that is open in the editor
@@ -223,6 +248,7 @@ pub(crate) async fn delete_table(app: AppHandle, shell: State<'_, Shell>, path: 
     let mut settings = shell.settings();
     settings.sites.retain(|p| sites::canonical(p.clone()) != path);
     settings.recent.retain(|p| sites::canonical(p.clone()) != path);
+    settings.names.remove(&path);
     if settings.site.as_ref().is_some_and(|p| sites::canonical(p.clone()) == path) {
         settings.site = None;
     }

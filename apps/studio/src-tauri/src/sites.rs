@@ -16,6 +16,13 @@ pub struct SiteEntry {
     pub problem: Option<String>,
     /// When its site.json last changed, in milliseconds since 1970: "Edited 10 minutes ago".
     pub edited: Option<u64>,
+    /// The name in its site.json when this computer shows another (#1048): a table that follows
+    /// a git repository, renamed on Home. `name` is then the one this computer shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published_name: Option<String>,
+    /// It follows a git repository (#570): Rename on Home names it on this computer only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repository: bool,
 }
 
 /// What Home shows on a table's card besides its name, found in the background (#131).
@@ -166,10 +173,82 @@ fn packages_in(folder: &Path) -> Vec<PathBuf> {
 pub fn describe(path: PathBuf, source: &'static str) -> SiteEntry {
     let fallback = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let edited = edited(&path);
+    let repository = path.join(".git").exists();
     match Site::load(&path) {
-        Ok(site) => SiteEntry { id: site.manifest.id.clone(), name: site.manifest.name.clone(), path, source, problem: None, edited },
-        Err(e) => SiteEntry { id: fallback.clone(), name: fallback, path, source, problem: Some(e.to_string()), edited },
+        Ok(site) => SiteEntry {
+            id: site.manifest.id.clone(),
+            name: site.manifest.name.clone(),
+            path,
+            source,
+            problem: None,
+            edited,
+            published_name: None,
+            repository,
+        },
+        Err(e) => SiteEntry {
+            id: fallback.clone(),
+            name: fallback,
+            path,
+            source,
+            problem: Some(e.to_string()),
+            edited,
+            published_name: None,
+            repository,
+        },
     }
+}
+
+/// The names this computer gives tables (#1048, `Settings::names`) in place of their own, which
+/// stay as `published_name`. A name that is the same as the table's own is no rename.
+pub fn local_names(entries: &mut [SiteEntry], names: &std::collections::BTreeMap<PathBuf, String>) {
+    for entry in entries.iter_mut().filter(|e| e.problem.is_none()) {
+        if let Some(name) = names.get(&entry.path).map(|n| n.trim()).filter(|n| !n.is_empty() && *n != entry.name) {
+            entry.published_name = Some(std::mem::replace(&mut entry.name, name.to_string()));
+        }
+    }
+}
+
+/// Where a rename from Home goes (#1048).
+#[derive(Debug, PartialEq)]
+pub enum Renamed {
+    /// Into the table's own site.json: a table of this computer's own.
+    Own,
+    /// Only into this computer's list of names: a table that follows a git repository, whose
+    /// site.json belongs to everyone who gets it.
+    HereOnly,
+}
+
+/// Renames a table: in its site.json, or, for a table that follows a repository, only in `names`.
+/// Clearing the name, or giving its own back, takes a local name away again.
+pub fn rename(
+    path: &Path,
+    name: &str,
+    follows_repository: bool,
+    names: &mut std::collections::BTreeMap<PathBuf, String>,
+) -> anyhow::Result<Renamed> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let file = path.join("site.json");
+    let mut site: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&file).map_err(|_| anyhow::anyhow!("{} is not a table folder (it has no site.json).", path.display()))?,
+    )?;
+    let own = site["name"].as_str().unwrap_or_default().trim().to_string();
+    if follows_repository {
+        if name.is_empty() || name == own {
+            names.remove(path);
+        } else {
+            anyhow::ensure!(name.chars().count() <= 80, "Keep the name under 80 letters.");
+            names.insert(path.to_path_buf(), name);
+        }
+        return Ok(Renamed::HereOnly);
+    }
+    anyhow::ensure!(!name.is_empty(), "Give the table a name.");
+    anyhow::ensure!(name.chars().count() <= 80, "Keep the name under 80 letters.");
+    names.remove(path);
+    if name != own {
+        site["name"] = name.into();
+        std::fs::write(&file, serde_json::to_string_pretty(&site)? + "\n")?;
+    }
+    Ok(Renamed::Own)
 }
 
 /// The one spelling of a folder's path that is stored and compared, so a folder reached
@@ -203,6 +282,48 @@ mod tests {
         assert_eq!((sample.name.as_str(), sample.source, &sample.problem), ("Sample district", "added", &None));
         assert!(found.iter().any(|s| s.problem.is_some()), "the broken site is listed with its problem");
         std::fs::remove_dir_all(&broken).unwrap();
+    }
+
+    #[test]
+    fn a_repository_table_is_renamed_here_only_and_its_own_table_in_site_json() {
+        let root = std::env::temp_dir().join(format!("mrs-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let json = "{\n  \"format\": 4,\n  \"id\": \"chalmers\",\n  \"name\": \"Chalmers\"\n}\n";
+        std::fs::write(root.join("site.json"), json).unwrap();
+        let mut names = std::collections::BTreeMap::new();
+
+        // Following a repository: site.json is left as it is, the name is kept here.
+        assert_eq!(rename(&root, "  Chalmers   (ECOM) ", true, &mut names).unwrap(), Renamed::HereOnly);
+        assert_eq!(std::fs::read_to_string(root.join("site.json")).unwrap(), json);
+        assert_eq!(names.get(&root).map(String::as_str), Some("Chalmers (ECOM)"));
+        let mut entries = vec![SiteEntry {
+            path: root.clone(),
+            id: "chalmers".into(),
+            name: "Chalmers".into(),
+            source: "sites folder",
+            problem: None,
+            edited: None,
+            published_name: None,
+            repository: true,
+        }];
+        local_names(&mut entries, &names);
+        assert_eq!((entries[0].name.as_str(), entries[0].published_name.as_deref()), ("Chalmers (ECOM)", Some("Chalmers")));
+        // Its own name again, or none, takes the local name away.
+        rename(&root, "Chalmers", true, &mut names).unwrap();
+        assert!(names.is_empty());
+        rename(&root, "Other", true, &mut names).unwrap();
+        rename(&root, "", true, &mut names).unwrap();
+        assert!(names.is_empty());
+
+        // A table of its own: the name goes into site.json, keys kept in their order.
+        names.insert(root.clone(), "stale".into());
+        assert_eq!(rename(&root, "Campus 2030", false, &mut names).unwrap(), Renamed::Own);
+        assert!(names.is_empty());
+        assert_eq!(std::fs::read_to_string(root.join("site.json")).unwrap(), json.replace("\"Chalmers\"", "\"Campus 2030\""));
+        assert!(rename(&root, "  ", false, &mut names).is_err());
+        assert!(rename(&root.join("missing"), "X", false, &mut names).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

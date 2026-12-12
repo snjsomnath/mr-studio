@@ -24,6 +24,7 @@ fn main() {
         "remove_site",
         "delete_table",
         "duplicate_table",
+        "rename_table",
         "import_table",
         "take_opened_file",
         "update_waiting_now",

@@ -23,9 +23,17 @@ pub(crate) struct Recent {
     pub path: PathBuf,
 }
 
-/// The recent tables that are still there, newest first, named as in their site.json.
-pub(crate) fn recent(paths: &[PathBuf]) -> Vec<Recent> {
-    paths.iter().filter(|p| p.join("site.json").is_file()).map(|path| Recent { name: name_of(path), path: path.clone() }).collect()
+/// The recent tables that are still there, newest first, named as in their site.json or by the
+/// name this computer gives them (#1048, `Settings::names`).
+pub(crate) fn recent(paths: &[PathBuf], names: &std::collections::BTreeMap<PathBuf, String>) -> Vec<Recent> {
+    paths
+        .iter()
+        .filter(|p| p.join("site.json").is_file())
+        .map(|path| Recent {
+            name: names.get(path).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| name_of(path)),
+            path: path.clone(),
+        })
+        .collect()
 }
 
 /// The table's own name, or its folder's when site.json has none.
@@ -46,7 +54,8 @@ pub(crate) fn asked_for(args: &[String]) -> Option<PathBuf> {
 /// Draws the Dock menu or the jump list again from the saved list. Cheap; call it after the
 /// list changes (a table opened, removed or deleted) and once at start.
 pub(crate) fn refresh(app: &AppHandle) {
-    let list = recent(&app.state::<Shell>().settings().recent);
+    let settings = app.state::<Shell>().settings();
+    let list = recent(&settings.recent, &settings.names);
     #[cfg(target_os = "macos")]
     {
         let app = app.clone();
@@ -276,7 +285,7 @@ mod tests {
         std::fs::create_dir_all(&unnamed).unwrap();
         std::fs::write(named.join("site.json"), r#"{ "name": "The harbour" }"#).unwrap();
         std::fs::write(unnamed.join("site.json"), "{}").unwrap();
-        let list = recent(&[root.join("gone"), named.clone(), unnamed.clone()]);
+        let list = recent(&[root.join("gone"), named.clone(), unnamed.clone()], &Default::default());
         assert_eq!(list, vec![Recent { name: "The harbour".into(), path: named }, Recent { name: "Old town".into(), path: unnamed }]);
         std::fs::remove_dir_all(&root).unwrap();
     }

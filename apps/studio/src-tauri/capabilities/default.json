@@ -16,6 +16,7 @@
     "allow-remove-site",
     "allow-delete-table",
     "allow-duplicate-table",
+    "allow-rename-table",
     "allow-import-table",
     "allow-take-opened-file",
     "allow-update-waiting-now",

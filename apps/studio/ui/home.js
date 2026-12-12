@@ -86,6 +86,49 @@ function confirmDelete(site, bytes) {
 }
 
 /**
+ * Rename… on a card (#1048). A table of this computer's own is renamed in its site.json. A table
+ * that follows a repository is renamed on this computer only: its published name stays, so there
+ * is nothing to publish and an Update keeps the name here.
+ */
+function renameTable(site) {
+  const dialog = $('rename-dialog');
+  const input = $('rename-name');
+  const published = site.published_name ?? site.name;
+  $('rename-title').textContent = `Rename “${site.name}”`;
+  input.value = site.name;
+  input.required = !site.repository;
+  $('rename-hint').textContent = site.repository
+    ? `This table follows a repository. The new name shows on this computer only: “${published}” stays its name in the repository and for everyone else, and there is nothing to publish.`
+    : 'The table’s own name: the editor, the screens and a shared copy show it. Its folder keeps its name.';
+  const back = $('rename-published');
+  back.hidden = !site.published_name;
+  back.textContent = `Use “${published}” again`;
+  showError(undefined, 'rename-error');
+  const send = async (name) => {
+    $('rename-confirm').disabled = true;
+    try {
+      await invoke('rename_table', { path: site.path, name });
+      dialog.close();
+      await load();
+      showNotice(site.repository && name.trim() && name.trim() !== published ? `“${name.trim()}” on this computer. Its name in the repository stays “${published}”.` : `Renamed “${name.trim() || published}”.`);
+    } catch (e) {
+      showError(e, 'rename-error');
+    }
+    $('rename-confirm').disabled = false;
+  };
+  $('rename-form').onsubmit = (event) => {
+    event.preventDefault();
+    if (input.value.trim() === site.name) return dialog.close();
+    void send(input.value);
+  };
+  back.onclick = () => void send('');
+  $('rename-cancel').onclick = () => dialog.close();
+  dialog.showModal();
+  input.focus();
+  input.select();
+}
+
+/**
  * A card's menu (#709), at (x, y): its actions in a list, the dangerous one apart. Escape, a click
  * elsewhere or a choice closes it, and the focus goes back to `back`.
  * @param {[string, () => void, string?][]} actions
@@ -147,7 +190,15 @@ async function load(fresh) {
         'button',
         { type: 'button', className: 'open', disabled: !!site.problem, title: site.problem ? '' : `Open in the editor\n${site.path}` },
         picture,
-        el('span', { className: 'text' }, el('b', {}, site.name), facts, el('small', { className: 'path' }, site.path)),
+        el(
+          'span',
+          { className: 'text' },
+          el('b', {}, site.name),
+          // Renamed on this computer (#1048): the name everyone else sees, small.
+          ...(site.published_name ? [el('small', { className: 'published', title: 'Its name in the repository, for everyone who gets it' }, `Published as “${site.published_name}”`)] : []),
+          facts,
+          el('small', { className: 'path' }, site.path),
+        ),
         el('span', { className: 'tag' }, example ? 'Example' : ''),
       );
       open.addEventListener('click', () => openTable(site.path));
@@ -156,6 +207,8 @@ async function load(fresh) {
       // The card's other actions live in its ⋯ menu and on right-click (#709); a click opens the table.
       /** @type {[string, () => void, string?][]} */
       const actions = [];
+      // Rename (#1048): your own tables; an example is duplicated first.
+      if (!site.problem && !example) actions.push(['Rename…', () => renameTable(site)]);
       if (!site.problem) {
         // Duplicate (#99): a copy to change, the way to start from an example or from another table.
         actions.push([
@@ -185,7 +238,7 @@ async function load(fresh) {
       actions.push(['Show in folder', () => void invoke('table_reveal', { path: site.path }).catch(showError)]);
       // Your own tables can be deleted, after a confirmation; the examples come with the app (#184).
       if (!example) actions.push(['Delete…', () => confirmDelete(site, facts.dataset.size), 'danger']);
-      const more = el('button', { type: 'button', className: 'card-more', title: 'More: duplicate, open read-only, delete…' }, '⋯');
+      const more = el('button', { type: 'button', className: 'card-more', title: 'More: rename, duplicate, open read-only, delete…' }, '⋯');
       more.setAttribute('aria-label', `More for ${site.name}`);
       more.setAttribute('aria-haspopup', 'menu');
       more.addEventListener('click', (event) => {

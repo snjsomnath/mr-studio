@@ -268,6 +268,11 @@ pub struct Settings {
     pub seen_notes: Option<String>,
     /// The sites opened last, newest first.
     pub recent: Vec<PathBuf>,
+    /// Names this computer shows for tables that follow a git repository (#1048), by folder.
+    /// Renaming such a table on Home changes only this, never its site.json, so there is nothing
+    /// to publish and an Update keeps the name.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub names: std::collections::BTreeMap<PathBuf, String>,
     /// Open in operator mode (#394): the last table presented, the operator window in place of
     /// the editor, and a PIN to leave. For the exhibition computer.
     pub operator_start: bool,

@@ -220,6 +220,7 @@ fn main() -> anyhow::Result<()> {
             remove_site,
             delete_table,
             duplicate_table,
+            rename_table,
             identify,
             start,
             open_site,

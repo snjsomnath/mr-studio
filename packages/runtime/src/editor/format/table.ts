@@ -70,7 +70,13 @@ export function tablePane(ed: Editor, tab?: TableTab): HTMLElement[] {
   body.dataset.tab = now;
   const place = placeForm(ed);
   place.setShown(now === 'place');
-  if (now === 'place') body.append(place.element, timeSection(ed, send));
+  if (now === 'place') {
+    // A table from a repository (#1048): its name here is the published one, everyone's.
+    if (ed.autosave.status.repository) {
+      body.append(el('p', 'ed-hint fp-published-name', 'This table follows a repository: the name here is everyone’s, and changing it is a change to publish. To call it something else on this computer only, use Rename on its card on Home.'));
+    }
+    body.append(place.element, timeSection(ed, send));
+  }
   else if (now === 'room') body.append(...roomSection(ed, send));
   else if (now === 'opening') body.append(openingSection(ed, send));
   else body.append(soundSection(ed, send));
