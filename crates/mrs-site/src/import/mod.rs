@@ -24,6 +24,16 @@ mod media;
 mod raster;
 mod read;
 mod tables;
+
+/// A file's bytes as text, as Add data reads them (UTF-8, else Windows-1252). For the data checks (#985).
+pub(crate) fn decode_text(bytes: &[u8]) -> Result<(String, bool), &'static str> {
+    read::decode(bytes)
+}
+
+/// A CSV's rows of fields, as Add data reads them. For the data checks (#985).
+pub(crate) fn csv_rows(text: &str, separator: char) -> Vec<Vec<String>> {
+    read::parse_csv(text, separator)
+}
 #[cfg(test)]
 mod tests;
 

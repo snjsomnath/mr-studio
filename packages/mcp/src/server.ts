@@ -1000,7 +1000,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
     {
       title: 'Change a dataset',
       description:
-        "Change a dataset of the library by id: its name, credit and licence, and for data an analysis works out (Sunlight, Wind, Stormwater, Cool paths, Isovist) its settings, which every layer drawing it shares (Sunlight's date and hour, Wind's speed). settings merge (null removes one) and are checked against the analysis's controls. Where data comes from is changed by bringing it in again (add_files).",
+        "Change a dataset of the library by id: its name, credit and licence, and for data an analysis works out (Sunlight, Wind, Stormwater, Cool paths, Isovist) its settings, which every layer drawing it shares (Sunlight's date and hour, Wind's speed). settings merge (null removes one) and are checked against the analysis's controls. Where data comes from is changed by bringing it in again (add_files). expects is the dataset's data contract (#985), as a handover states it: columns by name with type (number, text, time), unit, min, max, values, matches ('antennas.id') and optional; for a GeoTIFF unit, min and max. check_table then warns about every miss; null removes it.",
       inputSchema: {
         site: SITE,
         id: z.string().describe('Data id, from get_table'),
@@ -1008,9 +1008,32 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         credit: z.string().nullable().optional(),
         licence: z.string().nullable().optional(),
         settings: z.record(z.string(), z.unknown()).optional(),
+        expects: z
+          .object({
+            columns: z
+              .record(
+                z.string(),
+                z.object({
+                  type: z.enum(['number', 'text', 'time']).optional(),
+                  unit: z.string().optional(),
+                  min: z.number().optional(),
+                  max: z.number().optional(),
+                  values: z.array(z.string()).optional(),
+                  matches: z.string().optional().describe('<dataset>.<column> every value must be found in'),
+                  optional: z.boolean().optional(),
+                }),
+              )
+              .optional(),
+            unit: z.string().optional(),
+            min: z.number().optional(),
+            max: z.number().optional(),
+          })
+          .nullable()
+          .optional()
+          .describe('The data contract: what the data is expected to hold'),
       },
     },
-    async ({ site, id, name, credit, licence, settings }) =>
+    async ({ site, id, name, credit, licence, settings, expects }) =>
       editScene(site, (m) => {
         const data = (m.data ?? {})[id];
         if (!data) return `No data '${id}'.${didYouMeanLine(Object.keys(m.data ?? {}), id)}`;
@@ -1018,6 +1041,8 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           if (v === null || v === '') delete data[k];
           else if (v !== undefined) data[k] = v.trim();
         }
+        if (expects === null) delete data.expects;
+        else if (expects !== undefined) data.expects = expects;
         let issues: Issue[] = [];
         if (settings) {
           const analysis = data.analysis;

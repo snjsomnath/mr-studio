@@ -39,6 +39,8 @@ MR Studio never assumes a file comes in right. Everything is checked when it com
 | Add data, columns | Each column's type (number, text, date) and its values or range, shown before anything is saved. Buildings without heights, points without positions |
 | Add data, GeoTIFF | It covers the table at all (refused if not), and how much of it. Its range of values |
 | Table check, rasters | A GeoTIFF or frame with no values on the table, or that covers under half of it. A single value everywhere. A nodata value the file does not declare (-9999 drawn as data). Frames of one folder on far apart ranges (mixed units) |
+| Table check, GeoJSON and CSV | A column empty in every row. Measures written as text ("12.5"). Ids that repeat in an `id` column. Values of a date or time column (`date`, `time`, `*_at`, `tid`…) that do not read |
+| Table check, data contracts | With a dataset's `expects` (what a handover says it holds, docs/contracts/site.md): a missing column with "did you mean" (case, `_`, å/ä/ö), values of the wrong type, outside the range of their unit, or not among the allowed values, ids that match nothing in the dataset they refer to (rays `tx` against antennas `id`), and a raster's cells outside its range |
 | Table check, layers drawn from data | Every block and setting the player knows, with "did you mean" for near misses. Datasets and files that exist. Columns a look or motion names that the data does not have ("no column 'land_use' (did you mean 'landuse'?)"). Sounds a Sound by area names that are not in `data/sounds/` |
 
 ## What a good file looks like

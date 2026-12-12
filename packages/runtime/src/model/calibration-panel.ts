@@ -25,6 +25,11 @@ export interface CalibrationState {
   done: boolean[];
   /** True once enough corners give a camera: Save and the model check can be used. */
   solved: boolean;
+  /**
+   * True when the solved camera cannot be a real projector over this table (#1135): a far, narrow,
+   * shifted fit from points nearly all at one height. It is shown but not kept, and Save is off.
+   */
+  refused?: boolean;
   showModel: boolean;
   /** True when the tool runs in a preview window, not on the projected table. */
   preview: boolean;
@@ -186,7 +191,7 @@ export class CalibrationPanel {
     );
     this.status.textContent = state.status;
     this.status.classList.toggle('is-problem', state.problem);
-    this.saveButton.disabled = !state.solved;
+    this.saveButton.disabled = !state.solved || state.refused === true;
     this.modelButton.disabled = !state.solved;
     this.modelButton.textContent = state.showModel ? 'Hide the model' : 'Show the model';
     this.note.textContent = state.preview ? 'The tool is open in a preview window. To calibrate the real projector, open it on the projected table.' : '';

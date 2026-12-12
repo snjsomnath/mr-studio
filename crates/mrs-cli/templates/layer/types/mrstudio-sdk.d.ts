@@ -734,6 +734,11 @@ declare module "@mrstudio/sdk/site-types" {
         /** Who made it, shown by every layer that draws it. */
         credit?: string | null;
         licence?: string | null;
+        /** What the data is expected to hold (#985): the columns a handover promises, their kind,
+         * unit, range and allowed values, ids that must match another dataset, and for a GeoTIFF or a
+         * folder of frames the range of its values. `mrstudio validate` and `check_table` warn about
+         * every miss; the table still opens. */
+        expects?: Expects | null;
     }
     /** Where a dataset comes from. */
     export type DataSource = 'file' | 'feed' | 'service' | 'visitors' | 'analysis';
@@ -852,6 +857,34 @@ declare module "@mrstudio/sdk/site-types" {
         kind: string;
         settings?: Record<string, unknown>;
     }
+    /** A dataset's data contract (#985): what a handover says it holds. */
+    export interface Expects {
+        /** For GeoJSON and CSV: the columns, by name. */
+        columns?: Record<string, ColumnExpects>;
+        /** For a GeoTIFF or a folder of frames: the unit of its values, as people write it (`dBm`). */
+        unit?: string | null;
+        /** For a GeoTIFF or a folder of frames: the lowest and highest plausible value. */
+        min?: number | null;
+        max?: number | null;
+    }
+    /** One column of a data contract. Every column is required unless `optional`. */
+    export interface ColumnExpects {
+        /** What its values are. Numbers written as text are warned about under `number`. */
+        type?: ColumnKind | null;
+        /** Its unit, as people write it (`dBm`, `m`); said in the warnings. */
+        unit?: string | null;
+        /** The lowest and highest plausible value. */
+        min?: number | null;
+        max?: number | null;
+        /** The only values it may hold. */
+        values?: string[];
+        /** Every value is an id in another dataset's column, as `<dataset>.<column>`: `antennas.id`. */
+        matches?: string | null;
+        /** It may be missing from the file. */
+        optional?: boolean;
+    }
+    /** What a column's values are. */
+    export type ColumnKind = 'number' | 'text' | 'time';
     export interface Basemap {
         background?: string;
         /** A MapLibre style URL, or null for no basemap. */
@@ -5304,6 +5337,57 @@ declare module "@mrstudio/sdk/projector" {
         view: number[];
         projection: number[];
     };
+    /** The part of the site a calibration has to show, as a box in the local frame. */
+    export interface ModelBox {
+        min: Vec3;
+        max: Vec3;
+    }
+    /** Something wrong with a solved projector. `refuse`: not kept or saved. `warn`: kept, with a word of caution. */
+    export interface ProjectorProblem {
+        code: 'projector.hidden' | 'projector.below' | 'projector.far' | 'projector.narrow' | 'projector.shifted' | 'projector.error';
+        level: 'refuse' | 'warn';
+        message: string;
+    }
+    /** A projector further from the model than this many times the model's size is not a real projector. */
+    export const PROJECTOR_MAX_DISTANCE = 10;
+    /** A real projector's picture is wider than this (degrees); a narrower one is a fit that ran off to a far camera. */
+    export const PROJECTOR_MIN_FOV_DEG = 10;
+    /** A real lens shifts its picture by at most about one picture; more is a fit that ran off. */
+    export const PROJECTOR_MAX_LENS_SHIFT = 2;
+    /** An average error above this many pixels is worth a second look. */
+    export const PROJECTOR_WARN_ERROR_PX = 10;
+    /** What to do about a fit that ran off, said once for every reason. */
+    export const PROJECTOR_ADVICE = "Place points at different heights spread across the table (roof corners of tall buildings near the edges, and the ground), each light on the corner it names. If the twin has no buildings, or roofs at other heights than the model, add the buildings first.";
+    /** The box around the model points of a calibration's pairs. */
+    export function modelBoxOf(pairs: CalibrationPair[]): ModelBox | null;
+    /**
+     * The near and far clipping distances that keep all of `box` in view through the camera, measured
+     * along the optical axis. The straight-line distance to the model is not that depth when the lens is
+     * shifted: a far, shifted camera then cut the whole twin away and the table went blank (#1135).
+     * Null when the model is behind the camera.
+     */
+    export function projectorDepthRange(camera: ProjectorCamera, box: ModelBox): {
+        near: number;
+        far: number;
+    } | null;
+    /**
+     * Whether the model can be seen through a calibration: some of `box` in front of the camera and
+     * inside its picture. Null when it can, else why not, in words for people.
+     */
+    export function projectorHidesModel(matrix: number[], image: {
+        width: number;
+        height: number;
+    }, box: ModelBox): string | null;
+    /**
+     * Checks a solved projector against what real projectors over a table can be (#1135): in front of
+     * the model and above it, no further than ten model sizes, a picture wider than 10°, a lens shift
+     * under two pictures. A fit from points nearly all at one height can match them well and still be
+     * none of these, a far, nearly flat camera that shows nothing. `box` is the model the projector
+     * lights, by default the box around the pairs' model points.
+     */
+    export function checkProjector(calibration: Pick<ProjectorCalibration, 'matrix' | 'image' | 'pairs'> & {
+        error_px?: number;
+    }, box?: ModelBox | null): ProjectorProblem[];
 }
 declare module "@mrstudio/sdk/blocks/series" {
     /** The value of a series at a decimal position. */

@@ -231,6 +231,138 @@ export function projectorMatrices(camera: ProjectorCamera, image: { width: numbe
   return { view, projection };
 }
 
+// ---- Checking a fit (#1135) -------------------------------------------------
+
+/** The part of the site a calibration has to show, as a box in the local frame. */
+export interface ModelBox {
+  min: Vec3;
+  max: Vec3;
+}
+
+/** Something wrong with a solved projector. `refuse`: not kept or saved. `warn`: kept, with a word of caution. */
+export interface ProjectorProblem {
+  code: 'projector.hidden' | 'projector.below' | 'projector.far' | 'projector.narrow' | 'projector.shifted' | 'projector.error';
+  level: 'refuse' | 'warn';
+  message: string;
+}
+
+/** A projector further from the model than this many times the model's size is not a real projector. */
+export const PROJECTOR_MAX_DISTANCE = 10;
+/** A real projector's picture is wider than this (degrees); a narrower one is a fit that ran off to a far camera. */
+export const PROJECTOR_MIN_FOV_DEG = 10;
+/** A real lens shifts its picture by at most about one picture; more is a fit that ran off. */
+export const PROJECTOR_MAX_LENS_SHIFT = 2;
+/** An average error above this many pixels is worth a second look. */
+export const PROJECTOR_WARN_ERROR_PX = 10;
+
+/** What to do about a fit that ran off, said once for every reason. */
+export const PROJECTOR_ADVICE =
+  'Place points at different heights spread across the table (roof corners of tall buildings near the edges, and the ground), each light on the corner it names. If the twin has no buildings, or roofs at other heights than the model, add the buildings first.';
+
+/** The box around the model points of a calibration's pairs. */
+export function modelBoxOf(pairs: CalibrationPair[]): ModelBox | null {
+  if (pairs.length === 0) return null;
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const { model } of pairs) {
+    for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i]!, model[i]!);
+      max[i] = Math.max(max[i]!, model[i]!);
+    }
+  }
+  return { min, max };
+}
+
+function boxCorners(box: ModelBox): Vec3[] {
+  const corners: Vec3[] = [];
+  for (const x of [box.min[0], box.max[0]]) for (const y of [box.min[1], box.max[1]]) for (const z of [box.min[2], box.max[2]]) corners.push([x, y, z]);
+  return corners;
+}
+
+/**
+ * The near and far clipping distances that keep all of `box` in view through the camera, measured
+ * along the optical axis. The straight-line distance to the model is not that depth when the lens is
+ * shifted: a far, shifted camera then cut the whole twin away and the table went blank (#1135).
+ * Null when the model is behind the camera.
+ */
+export function projectorDepthRange(camera: ProjectorCamera, box: ModelBox): { near: number; far: number } | null {
+  const forward = camera.rotation[2];
+  const depths = boxCorners(box).map((p) => (p[0] - camera.position[0]) * forward[0] + (p[1] - camera.position[1]) * forward[1] + (p[2] - camera.position[2]) * forward[2]);
+  const deepest = Math.max(...depths);
+  if (!(deepest > 0) || !Number.isFinite(deepest)) return null;
+  const span = deepest - Math.min(...depths);
+  const margin = Math.max(1, span * 0.05);
+  return { near: Math.max(Math.min(...depths) - margin, deepest * 1e-3, 0.05), far: deepest + margin };
+}
+
+/**
+ * Whether the model can be seen through a calibration: some of `box` in front of the camera and
+ * inside its picture. Null when it can, else why not, in words for people.
+ */
+export function projectorHidesModel(matrix: number[], image: { width: number; height: number }, box: ModelBox): string | null {
+  let camera: ProjectorCamera;
+  try {
+    camera = decomposeProjector(matrix, image);
+  } catch {
+    return 'the calibration is not a camera';
+  }
+  if (![camera.fx, camera.fy, ...camera.position].every(Number.isFinite)) return 'the calibration is not a camera';
+  if (!projectorDepthRange(camera, box)) return 'the calibration puts the model behind the projector';
+  // A grid over the box, top and bottom: one point in front of the lens and inside the picture is enough.
+  const m = normaliseScale(matrix);
+  const steps = 6;
+  for (const z of [box.min[2], box.max[2]]) {
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; j <= steps; j++) {
+        const p: Vec3 = [box.min[0] + ((box.max[0] - box.min[0]) * i) / steps, box.min[1] + ((box.max[1] - box.min[1]) * j) / steps, z];
+        const [u, v, depth] = projectPoint(m, p);
+        if (depth > 0 && u >= 0 && u <= image.width && v >= 0 && v <= image.height) return null;
+      }
+    }
+  }
+  return 'the calibration puts the model outside the projector\'s picture';
+}
+
+/**
+ * Checks a solved projector against what real projectors over a table can be (#1135): in front of
+ * the model and above it, no further than ten model sizes, a picture wider than 10°, a lens shift
+ * under two pictures. A fit from points nearly all at one height can match them well and still be
+ * none of these, a far, nearly flat camera that shows nothing. `box` is the model the projector
+ * lights, by default the box around the pairs' model points.
+ */
+export function checkProjector(calibration: Pick<ProjectorCalibration, 'matrix' | 'image' | 'pairs'> & { error_px?: number }, box: ModelBox | null = modelBoxOf(calibration.pairs)): ProjectorProblem[] {
+  const problems: ProjectorProblem[] = [];
+  const { matrix, image } = calibration;
+  if (!box) return problems;
+  const hidden = projectorHidesModel(matrix, image, box);
+  if (hidden) {
+    problems.push({ code: 'projector.hidden', level: 'refuse', message: `The fit cannot be right: ${hidden}.` });
+    return problems;
+  }
+  const camera = decomposeProjector(matrix, image);
+  const summary = describeProjector(matrix, image);
+  const size = Math.max(1, Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]));
+  const centre: Vec3 = [0, 1, 2].map((i) => (box.min[i]! + box.max[i]!) / 2) as Vec3;
+  const distance = Math.hypot(camera.position[0] - centre[0], camera.position[1] - centre[1], camera.position[2] - centre[2]);
+  if (camera.position[2] < box.min[2]) {
+    problems.push({ code: 'projector.below', level: 'refuse', message: 'The fit puts the projector under the table.' });
+  }
+  if (distance > PROJECTOR_MAX_DISTANCE * size) {
+    problems.push({ code: 'projector.far', level: 'refuse', message: `The fit puts the projector ${Math.round(distance / size)} times the model's size away; a real one is a few times at most.` });
+  }
+  if (summary.fov_deg.horizontal < PROJECTOR_MIN_FOV_DEG) {
+    problems.push({ code: 'projector.narrow', level: 'refuse', message: `The fit gives a picture only ${summary.fov_deg.horizontal < 1 ? 'under 1' : summary.fov_deg.horizontal}° wide; a projector's is wider than ${PROJECTOR_MIN_FOV_DEG}°.` });
+  }
+  const shift = Math.max(Math.abs(summary.lens_shift.x), Math.abs(summary.lens_shift.y));
+  if (shift > PROJECTOR_MAX_LENS_SHIFT) {
+    problems.push({ code: 'projector.shifted', level: 'refuse', message: `The fit shifts the picture by ${shift.toFixed(1)} pictures; a lens shifts it by about one at most.` });
+  }
+  if (typeof calibration.error_px === 'number' && calibration.error_px > PROJECTOR_WARN_ERROR_PX) {
+    problems.push({ code: 'projector.error', level: 'warn', message: `The points are off by ${calibration.error_px} px on average: one may be on the wrong corner.` });
+  }
+  return problems;
+}
+
 // ---- Refinement -----------------------------------------------------------
 
 /** Rotates the camera by a small rotation vector, given in camera axes. */

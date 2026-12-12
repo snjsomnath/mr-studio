@@ -256,6 +256,11 @@ export interface Data {
   /** Who made it, shown by every layer that draws it. */
   credit?: string | null;
   licence?: string | null;
+  /** What the data is expected to hold (#985): the columns a handover promises, their kind,
+   * unit, range and allowed values, ids that must match another dataset, and for a GeoTIFF or a
+   * folder of frames the range of its values. `mrstudio validate` and `check_table` warn about
+   * every miss; the table still opens. */
+  expects?: Expects | null;
 }
 
 /** Where a dataset comes from. */
@@ -386,6 +391,37 @@ export interface Analysis {
   kind: string;
   settings?: Record<string, unknown>;
 }
+
+/** A dataset's data contract (#985): what a handover says it holds. */
+export interface Expects {
+  /** For GeoJSON and CSV: the columns, by name. */
+  columns?: Record<string, ColumnExpects>;
+  /** For a GeoTIFF or a folder of frames: the unit of its values, as people write it (`dBm`). */
+  unit?: string | null;
+  /** For a GeoTIFF or a folder of frames: the lowest and highest plausible value. */
+  min?: number | null;
+  max?: number | null;
+}
+
+/** One column of a data contract. Every column is required unless `optional`. */
+export interface ColumnExpects {
+  /** What its values are. Numbers written as text are warned about under `number`. */
+  type?: ColumnKind | null;
+  /** Its unit, as people write it (`dBm`, `m`); said in the warnings. */
+  unit?: string | null;
+  /** The lowest and highest plausible value. */
+  min?: number | null;
+  max?: number | null;
+  /** The only values it may hold. */
+  values?: string[];
+  /** Every value is an id in another dataset's column, as `<dataset>.<column>`: `antennas.id`. */
+  matches?: string | null;
+  /** It may be missing from the file. */
+  optional?: boolean;
+}
+
+/** What a column's values are. */
+export type ColumnKind = 'number' | 'text' | 'time';
 
 export interface Basemap {
   background?: string;

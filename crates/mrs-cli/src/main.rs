@@ -585,6 +585,10 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
     for warning in mrs_site::field::check_rasters(&site) {
         println!("Warning: {warning}");
     }
+    // What the GeoJSON and CSV datasets hold, against their contracts (#985).
+    for finding in mrs_site::datacheck::check_data(&site) {
+        println!("Warning: {}", finding.message);
+    }
     // Data the table's own layers will show badly (#1117).
     for warning in mrs_site::bake::data_warnings(&site, &stats) {
         println!("Warning: {warning}");

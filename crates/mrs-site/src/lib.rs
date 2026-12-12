@@ -6,6 +6,7 @@ pub mod bake;
 pub mod create;
 mod crs;
 mod data_licences;
+pub mod datacheck;
 pub mod detail;
 pub mod elevation;
 pub mod field;
