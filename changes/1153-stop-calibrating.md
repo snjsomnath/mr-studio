@@ -1,6 +1,6 @@
 ---
 bump: patch
-issues: [1153]
+issues: 1153
 ---
 
 ### Calibrate pressed straight after Stop stays open
