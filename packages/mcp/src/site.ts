@@ -792,6 +792,53 @@ export function appRefusal(dir: string, next: SiteManifest, catalog: Catalog): {
   return { errors: verdict.problems.filter((p) => !had.has(p)).map(appIssue), notes: [] };
 }
 
+/** One of the editor's editing requests (docs/contracts/session.md, Editing). */
+export interface EditRequest {
+  method: string;
+  params: Record<string, unknown>;
+}
+
+/** What `mrstudio table edit --json` answers. */
+export interface TableEdit {
+  ok: boolean;
+  written?: boolean;
+  changed?: boolean;
+  answers?: { method: string; summary: string; id?: string }[];
+  summary?: string;
+  problems: string[];
+  version?: string;
+}
+
+/**
+ * Makes editing requests on a table through the app's own command line (#1143): the same code
+ * and the same rules as the editor, all of the requests or none. `why` says why it could not be
+ * asked at all (no app on this computer, or one too old to have the command).
+ */
+export function tableEdit(dir: string, requests: EditRequest[], catalog: Catalog, summary?: string): Promise<TableEdit | { why: string }> {
+  const cli = findCli(catalog);
+  if (!cli) return Promise.resolve({ why: 'missing' });
+  const args = ['table', 'edit', dir, '--json', '--by', 'mcp', ...(summary ? ['--summary', summary.slice(0, 120)] : [])];
+  // The core layers of the checkout this server reads, when it reads one; else the app's own.
+  if (catalog.root && existsSync(join(catalog.root, 'packages', 'layers'))) args.push('--layers', join(catalog.root, 'packages', 'layers'));
+  return new Promise((done) => {
+    const child = execFile(cli, args, { timeout: 60_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, NO_COLOR: '1', RUST_LOG: 'warn', RUST_BACKTRACE: '0' } }, (error, stdout, stderr) => {
+      try {
+        const json = JSON.parse(stdout.trim().split('\n').pop() ?? '') as TableEdit;
+        if (typeof json.ok === 'boolean' && Array.isArray(json.problems)) {
+          // What it wrote is what this server last saw, so its next write does not mistake it for someone else's.
+          if (json.written && existsSync(sitePath(dir))) lastRead.set(resolve(dir), readFileSync(sitePath(dir), 'utf8'));
+          return done(json);
+        }
+      } catch {
+        // No answer to read: say why below.
+      }
+      if (/unrecognized subcommand|unexpected argument/i.test(stderr)) return done({ why: 'old' });
+      done({ why: (stderr || error?.message || 'no answer').trim().split('\n')[0]! });
+    });
+    child.stdin?.end(JSON.stringify(requests));
+  });
+}
+
 /** Runs the CLI with `--json` and reads its answer; a refusal (exit 1) still carries its JSON. */
 /** `T` is the answer's shape as the command documents it; it is read, not checked. */
 export function runCliJson<T>(cli: string, args: string[], timeoutMs = 300_000): Promise<{ ok: boolean; json: T | null; output: string }> {

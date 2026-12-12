@@ -19,9 +19,9 @@ import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, build
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../sdk/src/data/data-formats.ts';
 import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../sdk/src/data/sort-files.ts';
-import { appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
-import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from '../../sdk/src/site-types.ts';
-import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
+import { type EditRequest, appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, tableEdit, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
+import type { Card, Data, Group, Layer, Member, Place, Service } from '../../sdk/src/site-types.ts';
+import { dataUsers, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, spotsOf, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feeds/feed-map.ts';
 import { readRows } from '../../sdk/src/data/readers.ts';
@@ -818,6 +818,47 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     return reply(`${result.message} Site is ${counts(issues)}.${checked}${autosaveNote(dir)}`, { scene: sceneLines(manifest), issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note'), ...app.notes] });
   }
 
+  /** A place as the editor's requests name one. */
+  const placeOf = (where: Where, index?: number) => ({ in: typeof where === 'string' ? where : where.group, ...(index === undefined ? {} : { index }) });
+
+  /**
+   * Changes the table's layers and where they sit with the editor's own requests, through the
+   * app's command line (#1143): the app's code makes the change and the app's rules check it, so
+   * this server holds no copy of either. `plan` reads the table and says which requests to make
+   * and how to word the result (a string says what is wrong before anything is asked).
+   */
+  async function editTable(site: string, plan: (manifest: SiteManifest) => string | { requests: EditRequest[]; message: (ids: (string | undefined)[]) => string; id?: (ids: (string | undefined)[]) => string | undefined }): Promise<Content> {
+    const dir = at(site);
+    let manifest: SiteManifest;
+    try {
+      manifest = readSite(dir);
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+    if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) {
+      return fail(`This site is in the older site format ${manifest.format}.`, undefined, { code: 'old_site_format', next: [`Convert it once with MR Studio 0.88, the last version that converts (\`mrstudio convert <table folder>\`), then try again.`] });
+    }
+    manifest.layers = layersOf(manifest);
+    const planned = plan(manifest);
+    if (typeof planned === 'string') return fail(planned, undefined, { code: 'not_found', next: ['Call get_table for the library and where each item sits, or explore (action layers) for layers to add.'] });
+    const done = await tableEdit(dir, planned.requests, catalog);
+    if ('why' in done) {
+      if (done.why === 'missing') return fail('Not saved, nothing was written: changing a table needs the MR Studio app on this computer, which was not found.', { saved: false }, { code: 'needs_app', recoverable: false, next: ['Install MR Studio (or set MRSTUDIO_CLI to its mrstudio command line), then try again. Reading a table, exploring and planning work without it.'] });
+      if (done.why === 'old') return fail('Not saved, nothing was written: the MR Studio app on this computer is older than this server.', { saved: false }, { code: 'needs_app', recoverable: false, next: ['Update MR Studio, then try again.'] });
+      return fail(`Not saved, nothing was written: MR Studio's command line failed (${done.why}).`, { saved: false }, { code: 'needs_app', next: ['Try again; if it keeps failing, check the MR Studio app starts.'] });
+    }
+    if (!done.ok) {
+      const problems = done.problems.map((p) => ({ level: 'error' as const, path: 'site.json', message: p }));
+      return fail(`Not saved, nothing was written. ${done.problems.slice(0, 3).join('; ')}.`, { saved: false, issues: problems }, { code: 'app_would_refuse', next: ['Fix what it names and call the tool again; nothing was written.'] });
+    }
+    const after = readSite(dir);
+    after.layers = layersOf(after);
+    const ids = (done.answers ?? []).map((a) => a.id);
+    const issues = validateManifest(after, dir, catalog);
+    const made = planned.id?.(ids);
+    return reply(`${planned.message(ids)} Site is ${counts(issues)}. MR Studio would open it.${autosaveNote(dir)}`, { ...(made ? { id: made } : {}), scene: sceneLines(after), issues: issues.filter((i) => i.level !== 'note') });
+  }
+
   /** Card fields, merged: null removes one. A string says what is wrong. */
   const SOUND = z
   .object({
@@ -1084,27 +1125,23 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       },
     },
     async ({ site, id, to, from, position, also }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         if (!itemIds(m).includes(id)) return notFound(m, id);
         const dest = whereOf(m, to);
         if (noPlace(dest)) return dest.error;
         const spots = spotsOf(m, id);
-        let entry: Partial<Member & TopItem> = {};
-        if (!also && spots.length) {
-          const source = from === undefined ? undefined : whereOf(m, from);
-          if (noPlace(source)) return source.error;
-          const leaving = source === undefined ? spots : spots.filter((s) => whereText(s.where) === whereText(source));
-          if (source === undefined && spots.length > 1) return `'${id}' sits in ${placesText(m, id)}; say which with from.`;
-          if (!leaving.length) return `'${id}' is not in ${whereText(source!)}.`;
-          const old = leaving[0]!.list[leaving[0]!.i]!;
-          // Moving within one list keeps its place settings and labels.
-          if (whereText(leaving[0]!.where) === whereText(dest)) entry = { ...old };
-          unplace(m, id, leaving[0]!.where);
-        }
-        delete (entry as { ref?: string }).ref;
-        const refused = place(m, id, dest, position, entry);
-        if (refused) return refused;
-        return { message: `${also ? 'Also showed' : 'Moved'} '${id}' in ${whereText(dest)}.` };
+        const source = from === undefined ? undefined : whereOf(m, from);
+        if (noPlace(source)) return source.error;
+        const said = (words: string) => ({ message: () => `${words} '${id}' in ${whereText(dest)}.` });
+        // Shown in a second place too, or placed for the first time.
+        if (also || !spots.length) return { requests: [{ method: 'group.move', params: { ref: id, to: placeOf(dest, position), ...(also && spots.length ? { from: placeOf(spots[0]!.where), reuse: true } : {}) } }], ...said(also ? 'Also showed' : 'Moved') };
+        const leaving = source === undefined ? spots : spots.filter((s) => whereText(s.where) === whereText(source));
+        if (source === undefined && spots.length > 1) return `'${id}' sits in ${placesText(m, id)}; say which with from.`;
+        if (!leaving.length) return `'${id}' is not in ${whereText(source!)}.`;
+        const was = leaving[0]!;
+        // position counts in the list once the item has left it; the request counts before it leaves.
+        const index = position !== undefined && whereText(was.where) === whereText(dest) && position > was.i ? position + 1 : position;
+        return { requests: [{ method: 'group.move', params: { ref: id, from: placeOf(was.where, was.i), to: placeOf(dest, index) } }], ...said('Moved') };
       }),
   );
 
@@ -1117,7 +1154,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       inputSchema: { site: SITE, id: z.string(), copy: z.enum(['duplicate', 'separate']), from: WHERE.optional() },
     },
     async ({ site, id, copy, from }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         if (!itemIds(m).includes(id)) return notFound(m, id);
         const source = from === undefined ? undefined : whereOf(m, from);
         if (noPlace(source)) return source.error;
@@ -1126,13 +1163,12 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         if (source !== undefined && !spot) return `'${id}' is not in ${whereText(source)}.`;
         const name = itemName(m, id);
         if (copy === 'duplicate') {
-          const made = duplicateItem(m, id, spot);
-          return { message: `Duplicated ${name} as '${made}'.`, id: made };
+          const key = groupsOf(m)[id] ? 'group' : 'layer';
+          return { requests: [{ method: `${key}.duplicate`, params: { [key]: id, ...(spot ? { at: placeOf(spot.where, spot.i) } : {}) } }], message: ([made]) => `Duplicated ${name} as '${made}'.`, id: ([made]) => made };
         }
         if (!spot) return spots.length > 1 ? `'${id}' sits in ${placesText(m, id)}; say which with from.` : `'${id}' is used in one place only; there is nothing to make separate.`;
         if (spots.length < 2) return `'${id}' is used in one place only; there is nothing to make separate.`;
-        const made = separateItem(m, id, spot);
-        return { message: `Made ${name} in ${whereText(spot.where)} separate, as '${made}'.`, id: made };
+        return { requests: [{ method: 'group.separate', params: { ref: id, at: placeOf(spot.where, spot.i) } }], message: ([made]) => `Made ${name} in ${whereText(spot.where)} separate, as '${made}'.`, id: ([made]) => made };
       }),
   );
 
@@ -1144,16 +1180,20 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       inputSchema: { site: SITE, id: z.string(), from: WHERE.optional() },
     },
     async ({ site, id, from }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         if (!itemIds(m).includes(id)) return notFound(m, id);
         if (from !== undefined) {
           const where = whereOf(m, from);
           if (noPlace(where)) return where.error;
-          if (!unplace(m, id, where)) return `'${id}' is not in ${whereText(where)}.`;
-          return { message: `Took '${id}' out of ${whereText(where)}; it stays in the library.` };
+          const spots = spotsOf(m, id).filter((s) => whereText(s.where) === whereText(where));
+          if (!spots.length) return `'${id}' is not in ${whereText(where)}.`;
+          // From the end, so the places named stay right.
+          const requests = [...spots].sort((a, b) => b.i - a.i).map((s) => ({ method: 'place.remove', params: { ref: id, at: placeOf(s.where, s.i) } }));
+          return { requests, message: () => `Took '${id}' out of ${whereText(where)}; it stays in the library.` };
         }
-        const { places } = removeItem(m, id);
-        return { message: `Removed '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
+        const places = spotsOf(m, id).length;
+        const request = groupsOf(m)[id] ? { method: 'group.remove', params: { group: id, everywhere: true, members: 'keep' } } : { method: 'layer.remove', params: { layer: id, everywhere: true } };
+        return { requests: [request], message: () => `Removed '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
       }),
   );
 
@@ -1627,7 +1667,8 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (!url && (!cwd || !command?.length)) return fail('A program the host starts needs both cwd and command.', undefined, { code: 'invalid_params', next: [] });
       if (url && !/^https?:\/\//.test(url)) return fail('url must start with http:// or https://.', undefined, { code: 'invalid_params', next: [] });
       const issues: Issue[] = [];
-      if (cwd && !existsSync(join(at(site), cwd))) issues.push({ level: 'warning', path: `services.${id}.run.cwd`, message: `${cwd} does not exist in the site yet; put the service's code there` });
+      // The app refuses a table whose service folder is missing, so nothing is written until it is there.
+      if (cwd && !existsSync(join(at(site), cwd))) return fail(`${cwd} does not exist in the table folder yet. Put the service's code there first, then add the service.`, undefined, { code: 'not_found', next: [`Create ${cwd} with the service's code, then call add_service again.`] });
       if (command && !command.some((a) => a.includes('{port}')) && !Object.values(env ?? {}).some((v) => v.includes('{port}'))) issues.push({ level: 'warning', path: `services.${id}.run.command`, message: 'nothing says {port}; the host picks the port and the service must listen on it' });
       return editScene(site, (m) => {
         // Without url, cwd and command were checked above.

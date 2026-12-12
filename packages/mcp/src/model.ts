@@ -96,7 +96,7 @@ export function place(m: SiteManifest, ref: string, where: Where, index?: number
 }
 
 /** Takes `ref` out of every place, or only out of `where`. Returns how many places it left. */
-export function unplace(m: SiteManifest, ref: string, where?: Where): number {
+function unplace(m: SiteManifest, ref: string, where?: Where): number {
   const same = (a: Where, b: Where) => (typeof a === 'string' || typeof b === 'string' ? a === b : a.group === b.group);
   const spots = spotsOf(m, ref).filter((s) => !where || same(s.where, where));
   // From the end, so indexes stay right.
@@ -131,49 +131,3 @@ export function placesText(m: SiteManifest, id: string): string {
 export function itemName(m: SiteManifest, id: string): string {
   return (layersOf(m)[id]?.card?.name ?? groupsOf(m)[id]?.card?.name ?? id) as string;
 }
-
-/** Copies `id` and, for a group, its members under new ids; an item met twice is copied once. */
-function copyDeep(m: SiteManifest, id: string, done: Map<string, string>): string {
-  const known = done.get(id);
-  if (known) return known;
-  const copy = freeId(m, id);
-  done.set(id, copy);
-  const layer = layersOf(m)[id];
-  if (layer) (m.layers ??= {})[copy] = structuredClone(layer);
-  const group = groupsOf(m)[id];
-  if (group) {
-    // Hold the id while the members are copied.
-    (m.groups ??= {})[copy] = { ...structuredClone(group), members: [] };
-    m.groups[copy]!.members = (group.members ?? []).map((member) => ({ ...structuredClone(member), ref: copyDeep(m, member.ref, done) }));
-  }
-  return copy;
-}
-
-/**
- * Duplicate: a deep copy under new ids, named "<name> copy", placed just after the item in
- * `spot` (its first place without one). A group's copy holds copies of its members, so editing
- * the copy never changes the original. Same as the host's layer.duplicate and group.duplicate.
- */
-export function duplicateItem(m: SiteManifest, id: string, spot?: Spot): string {
-  const copy = copyDeep(m, id, new Map());
-  const card = (layersOf(m)[copy] ?? groupsOf(m)[copy])!.card;
-  if (card?.name) card.name = `${card.name} copy`;
-  const at = spot ?? spotsOf(m, id)[0];
-  if (at) at.list.splice(at.i + 1, 0, { ...structuredClone(at.list[at.i]!), ref: copy });
-  return copy;
-}
-
-/**
- * Make separate: the item in `spot` becomes a copy of its own under a new id; its other places
- * keep the original. A group's copy shares its members. Same as the host's group.separate.
- */
-export function separateItem(m: SiteManifest, id: string, spot: Spot): string {
-  const copy = freeId(m, id);
-  const layer = layersOf(m)[id];
-  if (layer) (m.layers ??= {})[copy] = structuredClone(layer);
-  const group = groupsOf(m)[id];
-  if (group) (m.groups ??= {})[copy] = structuredClone(group);
-  spot.list[spot.i]!.ref = copy;
-  return copy;
-}
-

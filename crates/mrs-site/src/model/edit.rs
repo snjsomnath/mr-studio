@@ -598,8 +598,9 @@ pub fn place_remove(m: &mut SiteManifest, r: &str, at: &At) -> Done {
 
 /// `group.remove`: deletes a group from the library and every place. Its members go with it,
 /// deeper ones too, unless something else still uses them. Refused while the group itself is
-/// used in more than one place, unless `everywhere`.
-pub fn group_remove(m: &mut SiteManifest, id: &str, everywhere: bool) -> Done {
+/// used in more than one place, unless `everywhere`. With `keep_members` only the group goes
+/// and its members stay in the library.
+pub fn group_remove(m: &mut SiteManifest, id: &str, everywhere: bool, keep_members: bool) -> Done {
     if !m.groups.contains_key(id) {
         return Err(format!("there is no group '{id}'"));
     }
@@ -612,6 +613,12 @@ pub fn group_remove(m: &mut SiteManifest, id: &str, everywhere: bool) -> Done {
             at.len(),
             list.join(", ")
         ));
+    }
+    if keep_members {
+        // Only the group goes: what it held stays in the library (`members: "keep"`).
+        remove_ref(m, id);
+        m.groups.remove(id);
+        return Ok(format!("Removed {name}"));
     }
     let mut gone = vec![id.to_string()];
     let mut n = 0;
@@ -988,10 +995,15 @@ mod tests {
         let members: Vec<&str> = m.groups[&copy].members.iter().map(|x| x.r#ref.as_str()).collect();
         assert_eq!(members, ["wind-2", "trees-2"]);
         // Remove the original set: wind goes, trees stays (At rest uses it).
-        group_remove(&mut m, &set, false).unwrap();
+        group_remove(&mut m, &set, false, false).unwrap();
         assert!(!m.layers.contains_key("wind"));
         assert!(m.layers.contains_key("trees"));
         assert!(!m.groups.contains_key(&set));
+        // Remove the copy keeping its members: only the group goes.
+        group_remove(&mut m, &copy, false, true).unwrap();
+        assert!(!m.groups.contains_key(&copy));
+        assert!(m.layers.contains_key("wind-2") && m.layers.contains_key("trees-2"));
+        assert_eq!(top(&m), ["sun"]);
         // Take trees out of At rest: it stays in the library.
         place_remove(&mut m, "trees", &at("at_rest", None)).unwrap();
         assert!(m.at_rest.is_empty() && m.layers.contains_key("trees"));

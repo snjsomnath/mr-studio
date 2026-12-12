@@ -14,8 +14,11 @@ test('a guide page rebuilds Help only; a contract runs everything', () => {
   assert.deepEqual(scope(['docs/contracts/site.schema.json']), all);
 });
 
-test('Rust crates skip the MCP server; the desktop shell skips the browsers', () => {
+test('The host and engine skip the MCP server; the desktop shell skips the browsers', () => {
   assert.deepEqual(scope(['crates/mrs-host/src/lib.rs']), { ...none, rust: true, browser: true, app: true });
+  // The MCP server edits tables through the command line, so the table's rules and the CLI test it too (#1143).
+  assert.deepEqual(scope(['crates/mrs-site/src/model/edit.rs']), { ...none, rust: true, mcp: true, browser: true, app: true });
+  assert.deepEqual(scope(['crates/mrs-cli/src/table.rs']), { ...none, rust: true, mcp: true, browser: true, app: true });
   assert.deepEqual(scope(['apps/studio/src-tauri/src/main.rs']), { ...none, rust: true, app: true });
 });
 

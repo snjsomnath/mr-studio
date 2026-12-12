@@ -178,6 +178,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # The server changes a table through the app's command line (#1143), so its tests need one.
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p mrs-cli
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @mrstudio/mcp typecheck
       - run: pnpm --filter @mrstudio/mcp test

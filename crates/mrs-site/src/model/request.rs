@@ -119,7 +119,7 @@ pub fn apply(model: &mut SiteManifest, method: &str, p: &Value) -> Result<(Value
             answer = json!({ "id": id });
             summary
         }
-        "group.remove" => group_remove(model, text(p, "group")?, p["everywhere"].as_bool() == Some(true))?,
+        "group.remove" => group_remove(model, text(p, "group")?, p["everywhere"].as_bool() == Some(true), p["members"] == "keep")?,
         "place.set" => place_set(model, &parse(p, "at")?, &p["patch"])?,
         "place.remove" => place_remove(model, text(p, "ref")?, &parse(p, "at")?)?,
         "label.update" => {

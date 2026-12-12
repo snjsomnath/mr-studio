@@ -416,7 +416,7 @@ Requests:
 | `group.ungroup` | `{ group }` | tv, dev | Puts its members where it was and removes it |
 | `group.move` | `{ ref, from?, to, reuse? }` | tv, dev | Moves a layer or group from one place to another. With `reuse`, it stays where it was too: the same item in two places, so an edit changes both |
 | `group.separate` | `{ ref, at }` | tv, dev | Makes the item at that place a copy of its own, so editing it no longer changes the others. Returns `{ id }` |
-| `group.remove` | `{ group, everywhere? }` | tv, dev | Removes a group with the members only it uses. Refused while it is in two or more places unless `everywhere` |
+| `group.remove` | `{ group, everywhere?, members? }` | tv, dev | Removes a group with the members only it uses, or with `members: "keep"` only the group (its members stay in the library). Refused while it is in two or more places unless `everywhere` |
 | `group.duplicate` | `{ group, at? }` | tv, dev | A deep copy (its members copied too), placed right after the original. Returns `{ id }` |
 | `place.set` | `{ at, patch }` | tv, dev | The settings of one place: a member's `on`, `opacity`, `volume`, `seconds`, `transition`, `transition_s`, `then`, `time` and `switchable`; a controller entry's `labels`, `side` and `hidden` |
 | `place.remove` | `{ ref, at }` | tv, dev | Takes the item out of that place only; it stays in the library |
