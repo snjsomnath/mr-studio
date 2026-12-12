@@ -129,7 +129,7 @@
     if (sendingLayers) return;
     sendingLayers = true;
     while (layerQueue.size) {
-      const [id, intensity] = layerQueue.entries().next().value;
+      const [id, intensity] = /** @type {[any, any]} */ (layerQueue.entries().next().value);
       layerQueue.delete(id);
       try {
         await invoke('set_layer_intensity', { layer: id, intensity });

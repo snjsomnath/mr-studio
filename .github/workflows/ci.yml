@@ -68,6 +68,9 @@ jobs:
       # No style sheet keeps rules for class names nothing uses (#546).
       - name: No unused CSS
         run: node scripts/unused-css.mjs
+      # No package exports a name that nothing uses (#1147).
+      - name: No unused exports
+        run: node scripts/unused-exports.mjs
       # No new file over 1,500 lines, no big pictures on main; lines per package in the summary (#738).
       - name: Size guard
         if: github.event_name == 'pull_request'

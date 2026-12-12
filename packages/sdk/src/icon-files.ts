@@ -113,11 +113,6 @@ function load(path: string): IconFile {
   return entry;
 }
 
-/** Why a table's pictogram is not drawn, once its file has been read; undefined while it is fine or still loading. */
-export function iconFileProblem(path: string): string | undefined {
-  return files.get(path)?.problem;
-}
-
 /** Splits `rgba(r, g, b, a)` into the opaque colour and its alpha, so a fade does not make new tints. */
 function opaque(style: unknown): [string, number] {
   const text = typeof style === 'string' ? style : '#fff';

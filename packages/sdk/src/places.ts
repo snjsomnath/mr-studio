@@ -273,21 +273,6 @@ export const PLACE_DATA_HELP = {
 } as const;
 export type PlaceDataKind = keyof typeof PLACE_DATA_HELP;
 
-/** What each column a motion reads means. */
-export const PLACE_COLUMN_HELP: Record<string, string> = {
-  weight: 'weight · number. Size and strength. Any range, rescaled to 0–1.',
-  name: 'name · text. Joins rows in the CSV files to points.',
-  activity: 'activity · number over time (activity.csv). Speed or liveliness; without it places breathe slowly on their own.',
-  category: 'category · text. Optional. Colours places by group, and links them when there is no links.csv.',
-  volume: 'volume · number (flows.csv). Comet size and how often comets fly.',
-  heading: 'heading · degrees. Optional. Where the bulge points.',
-  sound: 'sound · file name. Optional (#150).',
-  level: 'level · number over time (activity.csv). How hard the ring wobbles.',
-  start: 'start · date and time. When the event starts; read by the layer’s Time motion.',
-  end: 'end · date and time. When it ends; without it the Time motion gives it a default length.',
-  group: 'group · text. The kind of event (a feed’s groups, #826): Each kind its own picks the effect by it, and the place takes its colour.',
-};
-
 /** The hour of the day (0 to 24) of an instant, at the table. */
 let hourFormat: { zone: string; format: Intl.DateTimeFormat } | null = null;
 function hourOfDay(ms: number): number {

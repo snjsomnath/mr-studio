@@ -1,4 +1,4 @@
-import { byHighway, readStreetGraph, readSiteGeometry } from '@mrstudio/sdk';
+import { readStreetGraph, readSiteGeometry } from '@mrstudio/sdk';
 import type { SiteInfo, StreetGraph, StreetGraphSpec } from '@mrstudio/sdk';
 
 /**
@@ -15,9 +15,6 @@ const BUS_ROADS = new Set([...MAJOR_ROADS, 'tertiary', 'tertiary_link']);
 
 /** Pieces of street network shorter than this in all are left out: a car there could only turn round and round. */
 export const SHORTEST_PIECE_M = 250;
-
-/** Whether cars drive on a street: any street, unless its OpenStreetMap class says it is not for cars. */
-export const forCars = byHighway(MOTOR_ROADS);
 
 /** The streets cars drive, as plain data for the SDK's data worker (#484). */
 export const CAR_STREETS: StreetGraphSpec = { include: { highway: [...MOTOR_ROADS] }, major: { highway: [...MAJOR_ROADS], unclassed: false }, shortestPieceM: SHORTEST_PIECE_M };

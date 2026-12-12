@@ -8,7 +8,10 @@
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "moduleDetection": "force",
-    "strict": false,
+    "strict": true,
+    // Plain scripts with no annotations: parameters without a type stay loose. Everything else
+    // strict checks (a value that can be null, a wrong argument) is on (#1147).
+    "noImplicitAny": false,
     "skipLibCheck": true
   },
   "include": ["ui/*.js", "ui/*.d.ts", "src-tauri/src/*.js"]
