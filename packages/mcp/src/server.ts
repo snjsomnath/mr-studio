@@ -21,7 +21,7 @@ import { DATA_FORMATS } from '../../sdk/src/data/data-formats.ts';
 import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../sdk/src/data/sort-files.ts';
 import { type EditRequest, appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, tableEdit, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
 import type { Data, Layer, Service } from '../../sdk/src/site-types.ts';
-import { dataUsers, freeId, groupsOf, ID, itemIds, itemName, layersOf, listAt, placesText, removeItem, spotsOf, whereText, type Where } from './model.ts';
+import { dataUsers, freeId, groupsOf, ID, itemIds, itemName, layersOf, listAt, placesText, spotsOf, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feeds/feed-map.ts';
 import { readRows } from '../../sdk/src/data/readers.ts';
@@ -1318,18 +1318,18 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       },
     },
     async ({ site, id, layer }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         const old = layersOf(m)[id];
         if (old?.package) return `'${id}' is drawn by its package ('${old.package}'), not by blocks; give another id.`;
         if (layer === null) {
           if (!old) return `There is no layer '${id}' drawn by blocks.`;
-          const { places } = removeItem(m, id);
-          return { message: `Removed the layer '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
+          const places = spotsOf(m, id).length;
+          return { requests: [{ method: 'layer.remove', params: { layer: id, everywhere: true } }], message: () => `Removed the layer '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
         }
         if (!old && groupsOf(m)[id]) return `'${id}' is a group; give the layer another id.`;
         if ('package' in layer) return 'A layer drawn by blocks has no package; add a core layer with edit_layer (action add).';
         // As the caller gave it, with looks named by preset made into blocks as the editor's Look gallery makes them;
-        // editScene checks the whole site before it is written.
+        // the app checks the whole table before it is written.
         const expanded = expandLooks({ ...layer } as unknown as Layer, at(site), m.data ?? {});
         if (expanded.unknown.length) return `There is no look '${expanded.unknown[0]}'${didYouMeanLine(RECIPE_VOCABULARY.looks.map((l) => l.id), expanded.unknown[0]!)} (or it draws another geometry). The looks are in read_doc "schema/recipe" under looks; "auto" picks one for the kind of data.`;
         const saved = expanded.layer;
@@ -1343,9 +1343,15 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           else if (legend && (saved.look ?? []).length) legendNote += ' No legend rows: a look in one colour has none. Give legend yourself ([{ label, color }]) if the controller should name it.';
           else if ((saved.look ?? []).length) legendNote += ` No legend yet: no look's data file could be read (${(saved.draws ?? []).join(', ') || 'no draws'}); check the draws name data the table has, or give legend yourself.`;
         }
-        m.layers![id] = saved;
+        // A legend row given as the replies suggest ({ label, color }) gets the id the app asks of every row.
+        if (Array.isArray(saved.legend)) saved.legend = saved.legend.map((row, n) => (row && typeof row === 'object' && !row.id ? { ...row, id: `row-${n + 1}` } : row));
+        // A layer saved again is replaced whole, never merged with what it was.
+        const change = old ? replacing(old as unknown as Record<string, unknown>, saved as unknown as Record<string, unknown>, true) : undefined;
+        const requests: EditRequest[] = !change
+          ? [{ method: 'layer.create', params: { id, layer: saved } }]
+          : [...(change.first ? [{ method: 'layer.update', params: { layer: id, patch: change.first } }] : []), { method: 'layer.update', params: { layer: id, patch: change.then } }];
         const placed = spotsOf(m, id).length;
-        return { message: `Saved the layer '${id}'.${placed ? ` It shows in ${placesText(m, id)}.` : ` Place it with edit_layer { action: "move", layer: "${id}", to: "top" }.`}${legendNote}` };
+        return { requests, summary: `Saved the layer '${id}'`, message: () => `Saved the layer '${id}'.${placed ? ` It shows in ${placesText(m, id)}.` : ` Place it with edit_layer { action: "move", layer: "${id}", to: "top" }.`}${legendNote}` };
       }),
   );
 
