@@ -4,6 +4,56 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.91.1 (2026-12-12)
+
+### Fixes
+
+#### Starter packs name their data's credits, and work without the table's other files (#1075, #1076)
+
+A starter pack is now made even when the computer lacks files the pack never reads, such as restricted data kept on one computer or a service's folder. The pack only needs the table's frame, buildings and streets, and says in a note how many other files were not there.
+
+The pack's `README.md` has a new part, **Data and credits**: where the buildings and the streets came from, their licence and the credit to keep with anything made from them (for example "© OpenStreetMap contributors"). `pack.json` has the same under `data`. A file marked not to be shared is left out of the pack, and when the table does not say where a file came from, the README asks you to check before passing the pack on.
+
+#### The MCP's legend follows the look, and the table check speaks up about poor data (#1113, #1116, #1117)
+
+A legend worked out for a layer made through the MCP now lists only what the look draws: a look that keeps three kinds of building gets three rows, not every kind in the file, and a number ramp spans the drawn features. The reply names the rows and says how to give friendlier labels.
+
+`mrstudio validate`, and so the MCP's check_table, now warn when most buildings have no height under a layer that works from heights (Sunlight, Wind, Isovist, Cool paths), when Stormwater is used with no soil map, and when most footprints fall off the table. The count of buildings without a height now counts the buildings on the table. check_table also notes files in `data/` that the table no longer uses.
+
+Versions the MCP makes are now named by what changed: a new layer reads "Made the layer", every layer a change touched or removed is named, two changes that land in one version are both named, and data brought in with add_files is credited to the MCP instead of reading "Changed outside MR Studio".
+
+#### Tighter checks behind the scenes (#1147)
+
+Nothing on screen changes. The app's own windows (Home, Settings, Colour, Sources) are now checked for missing values before they ship, which caught one real case: creating a table from Home with no place chosen now says so instead of failing without a message. Names that nothing used were removed, CI now refuses new ones, and the architecture notes say which of the three back-end channels a new feature should use.
+
+#### Calibrate pressed straight after Stop stays open (#1153)
+
+When a controller stopped the projector calibration, the table announced the close a second time. Pressing **Calibrate** again straight away could meet that late message and shut the tool that had just opened, leaving the controller without its panel. The table now only announces a close made on the table itself (Esc, Save, Use flat table).
+
+A **Stop calibrating** that the host refuses now says so on the controller's panel instead of doing nothing.
+
+## 0.91.0 (2026-12-12)
+
+### New
+
+#### Claude saves only what the app opens (#1118, #1122)
+
+The MCP server now asks MR Studio's own rules before it writes a table, with the new `mrstudio check` command, so a change the app would refuse is turned down with the app's reason and nothing is written. It used to check against its own copy of the rules, which had drifted: building an experience with a sun study for a set day saved a table the app would not open. That is fixed too, and the day and hour now go on the sun study's data. With an older MR Studio that has no `mrstudio check`, the server says it checked with its own rules only.
+
+### Fixes
+
+#### Claude's motion blocks are checked before they are saved (#1112)
+
+A motion that points at a dataset instead of the look it moves is now refused, with the look it probably meant ("did you mean on: …"), because the table could not run it. Settings a place motion does not have, or a street network given as true instead of a dataset, are warned about with the settings it does take.
+
+#### Claude uses the layers a table already has (#1114)
+
+When Claude builds a guided tour into a table, it now uses the table's own sun study, sketch and trees instead of adding copies such as sunlight-2 next to them, and leaves what is already At rest as it is. Each step's words go on its slide. A copy is made only when a step needs settings the table's layer does not have, and Claude says so. Before building, Claude can show which layers it will use and which it will make.
+
+#### Claude's fixes and suggestions work as written (#1115)
+
+When the MCP server tells Claude how to fix something or suggests a feature, the call it gives now exists and takes those arguments. Before, it could name tools that were removed, a "button" setting instead of the card, or "pick another icon in the editor" when Claude can do that itself. After making a layer from your data, it no longer asks Claude to place a layer it already placed, and a one-colour look says it has no legend rows instead of claiming the data could not be read.
+
 ## 0.90.1 (2026-12-12)
 
 ### Fixes

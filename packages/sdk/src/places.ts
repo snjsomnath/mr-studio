@@ -142,13 +142,3 @@ export const PLACE_DATA_HELP = {
   events: { file: 'events (a feed, or any points with a start and an end)', what: 'Points with when each thing starts and ends (#830). Give the layer a Time motion that reads start and end, and each effect plays a prelude while its event is coming up, a start moment and a wind-down. Without times each place plays them in turn.', example: '{"properties":{"title":"Jazz night","start":"2026-12-05T19:00","end":"2026-12-05T22:00","group":"Music"}}' },
 } as const;
 export type PlaceDataKind = keyof typeof PLACE_DATA_HELP;
-
-/** What each column a motion reads means. */
-export const PLACE_COLUMN_HELP: Record<string, string> = {
-  weight: 'weight · number. The value: size and strength. Any range, rescaled to 0–1; without it every place counts the same.',
-  name: 'label · text. Optional. Names the place on the controller and phones (also found as name or title).',
-  category: 'category · text. Optional. Places with the same category share a colour.',
-  start: 'start · date and time. When the event starts; read by the layer’s Time motion.',
-  end: 'end · date and time. When it ends; without it the Time motion gives it a default length.',
-  group: 'group · text. The kind of event (a feed’s groups, #826): Each kind its own picks the effect by it, and the place takes its colour.',
-};

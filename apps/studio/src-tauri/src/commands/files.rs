@@ -379,12 +379,8 @@ pub(crate) async fn starter_pack(app: AppHandle, options: mrs_site::starter::Opt
         chosen
     };
     let (site, out) = (running.site.clone(), target.clone());
-    let written = tokio::task::spawn_blocking(move || {
-        let site = mrs_site::Site::load(&site).map_err(|e| e.to_string())?;
-        mrs_site::starter::write(&site, &options, &out)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let written =
+        tokio::task::spawn_blocking(move || mrs_site::starter::write_from(&site, &options, &out)).await.map_err(|e| e.to_string())??;
     tracing::info!("starter pack of '{}' to {} ({} bytes)", running.name, target.display(), written.bytes);
     let size = megabytes(written.bytes);
     let message = if how == "email" {

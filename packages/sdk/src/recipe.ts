@@ -1451,11 +1451,6 @@ export function lookExpressionProblems(block: RecipeBlock): string[] {
   return out;
 }
 
-/** The legend a recipe's looks give, for the controller (S2: every colour on the table has its swatch). */
-export function recipeLegend(looks: readonly CompiledLook[]): LegendItem[] {
-  return looks.flatMap((look) => look.legend);
-}
-
 /**
  * Each look's legend rows as one legend (#622). When more than one look has a scale (several
  * rows), each scale gets a heading, so a soil-depth ramp and a rock-height ramp read as two

@@ -19,31 +19,8 @@ import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, build
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../runtime/src/data-formats.ts';
 import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../runtime/src/editor/sort-files.ts';
-import {
-  availableLayers,
-  checkParams,
-  createSite,
-  findCli,
-  installedAppVersion,
-  olderThan,
-  findLayer,
-  listVersions,
-  previewPlan,
-  readSite,
-  restoreVersion,
-  runCli,
-  runCliJson,
-  SITE_FORMAT,
-  validateManifest,
-  validateSiteDir,
-  writeSite,
-  autosaveNote,
-  autosaveOff,
-  type Issue,
-  layerFor,
-  type SiteManifest,
-} from './site.ts';
-import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from './site-types.ts';
+import { appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
+import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from '../../sdk/src/site-types.ts';
 import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feed-map.ts';
@@ -595,7 +572,20 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     },
     async ({ site, ...plan }) => {
       const a = assessFor(plan as ExperiencePlan, site);
-      return reply(`${a.summary}\nNext: ${a.next.join(' ')}`, a);
+      // With a table, say what building would use as it is and what it would make (#1114),
+      // worked out on a copy: nothing is written.
+      let would = '';
+      const dir = site ? at(site) : null;
+      if (dir && existsSync(join(dir, 'site.json'))) {
+        try {
+          const dry = buildExperience(structuredClone(readSite(dir)), plan as ExperiencePlan, a, availableLayers(catalog, dir), catalog.analyses);
+          Object.assign(a, { would_use: dry.reused, would_make: dry.built });
+          would = `\nBuilding would use the table's own ${dry.reused.join(', ') || 'nothing'} and make ${dry.built.join(', ') || 'nothing new'}.`;
+        } catch {
+          // A table that cannot be read is reported by check_table; the plan still stands.
+        }
+      }
+      return reply(`${a.summary}${would}\nNext: ${a.next.join(' ')}`, a);
     },
   );
 
@@ -611,13 +601,13 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const a = assessFor(plan as ExperiencePlan, site);
       let result: BuildResult | undefined;
       const out = editScene(site, (m) => {
-        result = buildExperience(m, plan as ExperiencePlan, a, availableLayers(catalog, at(site)));
+        result = buildExperience(m, plan as ExperiencePlan, a, availableLayers(catalog, at(site)), catalog.analyses);
         if (!result.built.length && !m.layers?.length) return 'Nothing in this plan can be built yet; see plan_experience for the gaps.';
         return { message: result.message, issues: result.issues };
       });
       const sc = out.structuredContent as Record<string, unknown> | undefined;
       if (sc && result) {
-        Object.assign(sc, { verdict: a.verdict, built: result.built, skipped: result.skipped, gaps: a.gaps, setup: a.setup });
+        Object.assign(sc, { verdict: a.verdict, built: result.built, reused: result.reused, skipped: result.skipped, gaps: a.gaps, setup: a.setup });
         if (sc.ok && a.gaps.length) {
           sc.next = [`Show the person the ${a.gaps.length} gap${a.gaps.length === 1 ? '' : 's'}; with their yes, look for an existing issue with request_feature (action search), then draft a request for each with request_feature (action draft).`];
           (out.content[0] as { text: string }).text += `\nGaps: ${a.gaps.map((g) => `${g.for} (${g.kind})`).join('; ')}`;
@@ -737,8 +727,10 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       const before = new Set(validateManifest(manifest, dir, catalog).filter((i) => i.level === 'error').map((i) => `${i.path}|${i.message}`));
       const added = issues.filter((i) => i.level === 'error' && !before.has(`${i.path}|${i.message}`));
       if (added.length) return fail('Not saved: the change would make the site invalid.', { issues: added }, { code: 'would_invalidate', next: ['Fix the values listed and call table_settings again; nothing was written.'] });
+      const app = appRefusal(dir, next, catalog);
+      if (app.errors.length) return fail(`Not saved, nothing was written: MR Studio would refuse this table. ${app.errors.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ')}.`, { saved: false, issues: app.errors }, { code: 'app_would_refuse', next: ['Fix what the app names and call table_settings again; nothing was written.'] });
       writeSite(dir, next, `Changed ${Object.keys(set).join(', ')}`);
-      return reply(`Saved (${counts(issues)}).${autosaveNote(dir)}`, { issues, changed: Object.keys(set) });
+      return reply(`Saved (${counts(issues)}).${autosaveNote(dir)}`, { issues: [...issues, ...app.notes], changed: Object.keys(set) });
     },
   );
 
@@ -818,8 +810,12 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     const issues = validateManifest(manifest, dir, catalog);
     const errors = issues.filter((i) => i.level === 'error' && /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path));
     if (errors.length) return fail(`Not saved, nothing was written: the change would leave the table invalid. ${why(errors)}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next });
+    // The app's own rules have the last word: its check is the one that opens the table (#1118).
+    const app = appRefusal(dir, manifest, catalog);
+    if (app.errors.length) return fail(`Not saved, nothing was written: MR Studio would refuse this table. ${why(app.errors)}.`, { saved: false, issues: app.errors }, { code: 'app_would_refuse', next });
     writeSite(dir, manifest, result.message.replace(/\.$/, ''));
-    return reply(`${result.message} Site is ${counts(issues)}.${autosaveNote(dir)}`, { scene: sceneLines(manifest), issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note')] });
+    const checked = app.notes.length ? '' : ' MR Studio would open it.';
+    return reply(`${result.message} Site is ${counts(issues)}.${checked}${autosaveNote(dir)}`, { scene: sceneLines(manifest), issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note'), ...app.notes] });
   }
 
   /** Card fields, merged: null removes one. A string says what is wrong. */
@@ -973,7 +969,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         }
         const top = (m.top ?? []).find((t) => t.ref === id);
         if (labels !== undefined || side !== undefined || hidden !== undefined) {
-          if (!top) return `'${id}' is not on the controller's list; move_layer it to "top" first.`;
+          if (!top) return `'${id}' is not on the controller's list; put it there first with edit_layer { action: "move", layer: "${id}", to: "top" }.`;
           if (labels === null || (labels && !labels.length)) delete top.labels;
           else if (labels) top.labels = labels;
           if (side === null) delete top.side;
@@ -1208,7 +1204,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           return { message: `Removed the layer '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
         }
         if (!old && groupsOf(m)[id]) return `'${id}' is a group; give the layer another id.`;
-        if ('package' in layer) return 'A layer drawn by blocks has no package; use add_layer for a core layer.';
+        if ('package' in layer) return 'A layer drawn by blocks has no package; add a core layer with edit_layer (action add).';
         // As the caller gave it, with looks named by preset made into blocks as the editor's Look gallery makes them;
         // editScene checks the whole site before it is written.
         const expanded = expandLooks({ ...layer } as unknown as Layer, at(site), m.data ?? {});
@@ -1219,13 +1215,14 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           const legend = legendFor(asRecipe(saved, id), at(site), m.data ?? {}, m.palette);
           if (legend?.length) {
             saved.legend = legend;
-            legendNote += ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'}, worked out from the looks and their data.`;
+            legendNote += ` The controller's legend has ${legend.length} row${legend.length === 1 ? '' : 's'} (${legend.map((row) => row.label).slice(0, 6).join(', ')}${legend.length > 6 ? ', …' : ''}), worked out from what the looks draw. The labels are the data's own values: give legend yourself ([{ label, color }]) where a visitor would not understand them.`;
           } else if ((saved.look ?? []).some((block) => block?.block === 'raster')) legendNote += ' The table works out the legend from the looks while it shows the layer.';
-          else if ((saved.look ?? []).length) legendNote += ' No legend yet: the looks\' data could not be read; save again once the data is in the site, or give legend yourself.';
+          else if (legend && (saved.look ?? []).length) legendNote += ' No legend rows: a look in one colour has none. Give legend yourself ([{ label, color }]) if the controller should name it.';
+          else if ((saved.look ?? []).length) legendNote += ` No legend yet: no look's data file could be read (${(saved.draws ?? []).join(', ') || 'no draws'}); check the draws name data the table has, or give legend yourself.`;
         }
         m.layers![id] = saved;
         const placed = spotsOf(m, id).length;
-        return { message: `Saved the layer '${id}'.${placed ? ` It shows in ${placesText(m, id)}.` : ' Place it with move_layer (to "top").'}${legendNote}` };
+        return { message: `Saved the layer '${id}'.${placed ? ` It shows in ${placesText(m, id)}.` : ` Place it with edit_layer { action: "move", layer: "${id}", to: "top" }.`}${legendNote}` };
       }),
   );
 
@@ -1270,8 +1267,11 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (crs) args.push('--crs', crs);
       if (layer) args.push('--layer', layer);
       if (variant) args.push('--variant', variant);
+      // The app's history says the MCP brought the data in, not "changed outside MR Studio" (#1116).
+      if (write) leaveNote(at(site), `Brought in ${target.replace(/^data:/, '')}${variant ? ` (${variant})` : ''}${from === 'file' ? '' : ` from ${from === 'osm' ? 'OpenStreetMap' : 'the elevation service'}`}`);
       const run = await runCliJson<ImportReport>(cli, args);
       const report = run.json;
+      if (write && !report?.ok) dropNote(at(site));
       if (!report || report.error) return fail(report?.error ?? `The command line failed: ${run.output.slice(-400)}`, undefined, { code: 'import_failed', next: [] });
       const { preview: _preview, ...rest } = report;
       // The file's columns and values, so a chat client with no file reader can plan a look before
@@ -1401,6 +1401,16 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
             if (warned) issues.push({ level: 'warning', path: 'data', message: warned[1]! });
           }
         } else cli.note = 'mrstudio CLI not found; install the MR Studio app or set MRSTUDIO_CLI to also check the scene bake.';
+      }
+      // Files in data/ that nothing in site.json names (#1117): an earlier version left beside the
+      // one in use is shared and committed with the table. A note, not a fault: a code layer may
+      // read a file by its path, and an earlier file is what Undo brings back.
+      if (manifest) {
+        const spare = listSiteFiles(dir, manifest).filter((f) => !f.used_by.length);
+        if (spare.length) {
+          const names = spare.slice(0, 8).map((f) => f.path).join(', ');
+          issues.push({ level: 'note', path: 'data', message: `${spare.length} file${spare.length === 1 ? '' : 's'} in data/ ${spare.length === 1 ? 'is' : 'are'} not used by site.json (${names}${spare.length > 8 ? ', …' : ''}). They travel with the table when it is shared. Tell the person: they can be deleted from the folder once nobody wants to go back to them.` });
+        }
       }
       const errors = issues.filter((i) => i.level === 'error').length;
       const ok = errors === 0 && cli.ok !== false;
@@ -2072,7 +2082,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       const moved = await inner('move_layer', { site, id, to: 'top' }, extra);
       if (moved.isError) return moved;
       Object.assign(sc(saved), { placed: true, scene: sc(moved).scene });
-      saved.content[0]!.text = `${firstText(saved)}\nPut on the controller as ${id}.`;
+      saved.content[0]!.text = `${firstText(saved).replace(/ Place it with edit_layer \{[^}]*\}\./, '')}\nPut on the controller as ${id}.`;
       return saved;
     },
   );

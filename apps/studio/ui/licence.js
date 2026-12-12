@@ -13,7 +13,8 @@
 
   async function loadLicence() {
     const s = await invoke('licence_state');
-    document.querySelector('[role=tab][data-tab="licence"]').hidden = !s.shown;
+    const tab = /** @type {HTMLElement | null} */ (document.querySelector('[role=tab][data-tab="licence"]'));
+    if (tab) tab.hidden = !s.shown;
     $('licence-title').textContent = s.title;
     $('licence-detail').textContent = s.detail + (s.licence?.note ? ` ${s.licence.note}` : '');
     const pill = $('licence-pill');

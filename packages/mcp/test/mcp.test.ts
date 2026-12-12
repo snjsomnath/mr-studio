@@ -14,7 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { buildCapabilities, nearDataset, parsePatterns, rank, withSite, type Capability } from '../src/capabilities.ts';
 import { loadLive, parseRoadmap, plannedKernelsFrom } from '../src/core.ts';
 import { checkPaint, checkRecipe } from '../src/recipe.ts';
-import { checkControlValue, previewPlan } from '../src/site.ts';
+import { checkControlValue, previewPlan, toolFix } from '../src/site.ts';
+import { FEATURE_CARDS, layerCards } from '../src/suggest.ts';
 import type { Control } from '../../sdk/src/types.ts';
 
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -711,7 +712,19 @@ describe('server over stdio', () => {
     assert.equal(zones.isError, false, zones.text);
     const legend = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers.zones.legend;
     assert.deepEqual(legend.map((r: any) => r.label).sort(), ['homes', 'park', 'shops']);
-    assert.match(zones.structured.summary, /legend has 3 rows/);
+    assert.match(zones.structured.summary, /legend has 3 rows \(/);
+    // A look's "where" decides the rows: values it never draws are not listed (#1113).
+    const some = await call(client, 'save_blocks_layer', { site: 'harbour', id: 'zones-some', layer: { card: { name: 'Homes and parks' }, draws: ['z'], look: [{ id: 'fill', block: 'fill', data: 'z', props: { color: { by: 'use', kind: 'category' }, where: ['in', ['get', 'use'], ['literal', ['homes', 'park']]] } }] } });
+    assert.equal(some.isError, false, some.text);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers['zones-some'].legend.map((r: any) => r.label).sort(), ['homes', 'park']);
+    assert.match(some.structured.summary, /legend has 2 rows \(homes, park\)|legend has 2 rows \(park, homes\)/);
+    assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: 'zones-some' })).isError, false);
+    // A file nothing names is noted by the check, with its path (#1117).
+    writeFileSync(join(dir, 'data', 'zones', 'earlier.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [] }));
+    const spare = await call(client, 'check_table', { site: 'harbour' });
+    const note = spare.structured.issues.find((i: any) => i.level === 'note' && /not used by site\.json/.test(i.message));
+    assert.match(note?.message ?? '', /data\/zones\/earlier\.geojson/);
+    rmSync(join(dir, 'data', 'zones', 'earlier.geojson'));
     // The files tool sees the dataset, its category column and who uses it (#320).
     writeFileSync(join(dir, 'data', 'zones', 'spots.csv'), 'name,lon,lat,visitors\nPier,11.90,57.70,120\n"Old, dock",11.91,57.701,40\n');
     const files = await call(client, 'list_site_files', { site: 'harbour' });
@@ -1257,4 +1270,211 @@ test('a web map setting takes a built-in map id, or your own service, and names 
   assert.equal(wrong.ok, false);
   assert.match(wrong.message ?? '', /sgu-soil/);
   assert.doesNotMatch(wrong.message ?? '', /data$/, 'WFS entries are not offered for a WMS map');
+});
+
+// The MCP asks the app's own rules (`mrstudio check`) before it writes, so what it saves is what the app opens (#1118).
+describe("the app's own rules decide (#1118)", () => {
+  const appCli = resolve(pkg, '..', '..', 'target', 'debug', process.platform === 'win32' ? 'mrstudio.exe' : 'mrstudio');
+  let work: string;
+  before(() => {
+    assert.ok(existsSync(bundle), 'run the build first');
+    work = mkdtempSync(join(tmpdir(), 'mrstudio-rules-'));
+  });
+  after(() => rmSync(work, { recursive: true, force: true }));
+
+  test('a sunlight step with a time writes that time on the data, and building twice adds nothing', async () => {
+    // The real app's rules when it is built here (cargo build -p mrs-cli); otherwise this server's own.
+    const client = await connect(bundle, work, ['--project', work], existsSync(appCli) ? { MRSTUDIO_CLI: appCli } : {});
+    try {
+      const made = await call(client, 'start_table', { dir: 'sun-1118', name: 'Sun', lat: 57.49, lon: 12.07, width_m: 600, height_m: 400, timezone: 'Europe/Stockholm' });
+      assert.equal(made.isError, false, made.text);
+      const plan = { title: 'Sun', goal: 'Shadows in winter', steps: [{ title: 'Winter noon', use: 'sunlight', params: { date: '2026-12-21', hour: 12 } }, { title: 'Ideas', use: 'sketch' }] };
+      const b = await call(client, 'plan_experience', { site: 'sun-1118', build: true, ...plan });
+      assert.equal(b.isError, false, b.text);
+      const site = JSON.parse(readFileSync(join(work, 'sun-1118', 'site.json'), 'utf8'));
+      // The table's own sun study keeps its time; the step's layer draws data of its own.
+      const sun = Object.values(site.layers).filter((l: any) => l.package === 'sunlight') as any[];
+      for (const l of sun) assert.ok(l.settings?.date === undefined && l.settings?.hour === undefined, 'the date and hour belong to the data');
+      const step = sun.filter((l) => (l.draws ?? []).some((d: string) => site.data[d]?.analysis?.settings?.date === '2026-12-21'));
+      assert.equal(step.length, 1, JSON.stringify(site.layers));
+      assert.deepEqual(site.data[step[0].draws.at(-1)].analysis.settings, { date: '2026-12-21', hour: 12 });
+      const again = await call(client, 'plan_experience', { site: 'sun-1118', build: true, ...plan });
+      assert.deepEqual(again.structured.built, []);
+      const check = await call(client, 'check_table', { site: 'sun-1118' });
+      assert.equal(check.isError, false, check.text);
+    } finally {
+      await client.close();
+    }
+  });
+
+  test('when the app would refuse a change, nothing is written', { skip: process.platform === 'win32' }, async () => {
+    const plain = await connect(bundle, work, ['--project', work]);
+    try {
+      assert.equal((await call(plain, 'start_table', { dir: 'refused', name: 'Refused', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' })).isError, false);
+    } finally {
+      await plain.close();
+    }
+    // A stand-in app that refuses any table named "Nope", the way the real one answers.
+    const fake = join(work, 'fake-mrstudio');
+    writeFileSync(
+      fake,
+      `#!/bin/sh\ninput=$(/bin/cat)\ncase "$input" in\n  *Nope*) echo '{"ok":false,"problems":["layer x: is a setting of the data it draws"],"version":"9.9.9"}'; exit 1;;\nesac\necho '{"ok":true,"problems":[],"version":"9.9.9"}'\n`,
+      { mode: 0o755 },
+    );
+    const client = await connect(bundle, work, ['--project', work], { MRSTUDIO_CLI: fake });
+    try {
+      const path = join(work, 'refused', 'site.json');
+      const before = readFileSync(path, 'utf8');
+      const no = await call(client, 'table_settings', { site: 'refused', set: { name: 'Nope' } });
+      assert.equal(no.isError, true, no.text);
+      assert.match(no.text, /MR Studio would refuse/);
+      assert.match(JSON.stringify(no.structured ?? no.data), /is a setting of the data it draws/);
+      assert.equal(readFileSync(path, 'utf8'), before, 'nothing written');
+      const yes = await call(client, 'table_settings', { site: 'refused', set: { name: 'Fine' } });
+      assert.equal(yes.isError, false, yes.text);
+      assert.match(readFileSync(path, 'utf8'), /"Fine"/);
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+// A plan uses the layers the table already has, and leaves At rest as it is (#1114).
+test('plan_experience uses the table\'s own layers instead of copying them (#1114)', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'mrstudio-reuse-'));
+  const client = await connect(bundle, work, ['--project', work]);
+  try {
+    assert.equal((await call(client, 'start_table', { dir: 'kb', name: 'Kb', lat: 57.49, lon: 12.07, width_m: 600, height_m: 400, timezone: 'Europe/Stockholm' })).isError, false);
+    const path = join(work, 'kb', 'site.json');
+    const before = JSON.parse(readFileSync(path, 'utf8'));
+    for (const use of ['sunlight', 'sketch', 'trees']) if (!before.layers[use]) assert.equal((await call(client, 'add_layer', { site: 'kb', use })).isError, false);
+    const m0 = JSON.parse(readFileSync(path, 'utf8'));
+    if (!(m0.at_rest ?? []).some((r: any) => m0.layers[r.ref]?.package === 'trees')) assert.equal((await call(client, 'edit_layer', { site: 'kb', action: 'move', layer: 'trees', to: 'at_rest' })).isError, false);
+    const start = JSON.parse(readFileSync(path, 'utf8'));
+    const restingTrees = (s: any) => (s.at_rest ?? []).filter((r: any) => s.layers[r.ref]?.package === 'trees').length;
+    assert.equal(restingTrees(start), 1, JSON.stringify(start.at_rest));
+
+    const plan = { title: 'Probe tour', goal: 'Test reuse', at_rest: ['trees'], steps: [{ title: 'Sol', use: 'sunlight' }, { title: 'Rita', use: 'sketch' }] };
+    const dry = await call(client, 'plan_experience', { site: 'kb', ...plan });
+    assert.deepEqual(dry.structured.would_use.sort(), ['sketch', 'sunlight'], dry.text);
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), start, 'a dry run writes nothing');
+
+    const b = await call(client, 'plan_experience', { site: 'kb', build: true, ...plan });
+    assert.equal(b.isError, false, b.text);
+    const site = JSON.parse(readFileSync(path, 'utf8'));
+    const count = (p: string) => Object.values(site.layers).filter((l: any) => l.package === p).length;
+    assert.equal(count('sunlight'), 1, 'no sunlight-2');
+    assert.equal(count('sketch'), 1, 'no sketch-2');
+    assert.equal(count('trees'), 1, 'no trees-2');
+    assert.equal(restingTrees(site), 1, 'one trees At rest');
+    assert.deepEqual(b.structured.reused.sort(), ['sketch', 'sunlight']);
+    // Each step's words are on its slide: a set around the table's own layer.
+    const story = Object.values(site.groups).find((g: any) => g.kind === 'slideshow') as any;
+    const slides = story.members.map((x: any) => site.groups[x.ref]);
+    assert.deepEqual(slides.map((g: any) => g.card.name), ['Sol', 'Rita']);
+    assert.deepEqual(slides.map((g: any) => g.members.map((x: any) => x.ref)), [['sunlight'], ['sketch']]);
+    // Building again changes nothing.
+    const again = await call(client, 'plan_experience', { site: 'kb', build: true, ...plan });
+    assert.deepEqual(again.structured.built, []);
+
+    // A step that sets what the table's layer lacks gets a copy, and says why.
+    const copy = await call(client, 'plan_experience', { site: 'kb', build: true, title: 'Days', goal: 'x', steps: [{ title: 'Sun hours', use: 'sunlight', params: { mode: 'day' } }] });
+    assert.equal(copy.isError, false, copy.text);
+    assert.match(copy.text, /a copy because this step sets mode/);
+  } finally {
+    await client.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+/** The tool and top-level keys of a hint such as `edit_layer { action: "set", card: { icon: "x" } }`. */
+function hintCalls(text: string): { tool: string; keys: string[] }[] {
+  const out: { tool: string; keys: string[] }[] = [];
+  for (const m of text.matchAll(/\b([a-z_]+) \{/g)) {
+    // The object's own level only: nested objects, arrays and strings left out.
+    let flat = '';
+    let depth = 0;
+    let quote = false;
+    for (let i = m.index! + m[0].length - 1; i < text.length; i++) {
+      const c = text[i]!;
+      if (c === '"' && depth === 1) quote = !quote;
+      if (!quote && (c === '{' || c === '[')) depth++;
+      if (depth === 1 && !quote) flat += c;
+      if (!quote && (c === '}' || c === ']') && --depth === 0) break;
+    }
+    out.push({ tool: m[1]!, keys: [...flat.matchAll(/[{,]\s*([a-z_]+):/g)].map((k) => k[1]!) });
+  }
+  return out;
+}
+
+// Every fix and suggestion a reply gives is a call the model can make as written (#1115).
+test('hints and suggestions name listed tools with arguments they take (#1115)', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'mrstudio-hints-'));
+  const plain = await connect(bundle, work, [], { MRSTUDIO_DEVELOPER: '0' });
+  try {
+    const { tools } = await plain.listTools();
+    const props = new Map(tools.map((t) => [t.name, Object.keys((t.inputSchema as any).properties ?? {})]));
+    const ok = (tool: string, keys: string[], where: string) => {
+      assert.ok(props.has(tool), `${where}: ${tool} is not a listed tool`);
+      for (const k of keys) assert.ok(props.get(tool)!.includes(k), `${where}: ${tool} has no ${k} (it takes ${props.get(tool)!.join(', ')})`);
+    };
+    // The readiness checks the editor shows, each with the call that fixes it.
+    const checks = ['data:buildings', 'layers:none', 'layers:hidden', 'words:wind:name', 'words:wind:about', 'icon:wind', 'rest:empty', 'table:size', 'table:timezone', 'table:welcome', 'controller:one-side', 'controller:crowded'];
+    for (const id of checks) {
+      const fix = toolFix({ id, level: 'should', text: '', action: 'x', fix: id.startsWith('icon:') || id.startsWith('words:') ? { kind: 'layer', id: 'wind' } : { kind: 'table' } } as any);
+      assert.doesNotMatch(fix, /in the MR Studio editor/, `${id}: ${fix}`);
+      const calls = hintCalls(fix);
+      assert.ok(calls.length, `${id}: ${fix}`);
+      for (const c of calls) ok(c.tool, c.keys, id);
+    }
+    // Every feature card's enable, including the generated layer cards.
+    const caps = buildCapabilities(loadLive(resolve(pkg, '..', '..')));
+    for (const card of [...FEATURE_CARDS, ...layerCards(caps)]) {
+      if ('tool' in card.enable) ok(card.enable.tool, Object.keys(card.enable.arguments), card.id);
+    }
+  } finally {
+    await plain.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('design_look says what it did, not a fix it already made (#1115)', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'mrstudio-look-'));
+  const client = await connect(bundle, work, ['--project', work]);
+  try {
+    assert.equal((await call(client, 'start_table', { dir: 't', name: 'T', lat: 57.7, lon: 11.97, width_m: 500, height_m: 300, timezone: 'Europe/Stockholm' })).isError, false);
+    // The dataset written as add_files would (that needs the command line, which CI does not have).
+    mkdirSync(join(work, 't', 'data'), { recursive: true });
+    writeFileSync(join(work, 't', 'data', 'places.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [0, 1, 2].map((i) => ({ type: 'Feature', properties: { name: `P${i}` }, geometry: { type: 'Point', coordinates: [11.97 + i * 0.001, 57.7] } })) }));
+    const sitePath = join(work, 't', 'site.json');
+    const m = JSON.parse(readFileSync(sitePath, 'utf8'));
+    (m.data ??= {}).places = { source: 'file', path: 'data/places.geojson' };
+    writeFileSync(sitePath, JSON.stringify(m, null, 2));
+    const look = await call(client, 'design_look', { site: 't', id: 'places', layer: { draws: ['places'], look: [{ id: 'dots', block: 'points', data: 'places', props: { color: '@accent' } }], card: { name: 'Places' } } });
+    assert.equal(look.isError, false, look.text);
+    assert.doesNotMatch(look.text, /Place it with/, 'design_look places it itself');
+    assert.match(look.text, /No legend rows: a look in one colour has none/, 'the data was read; one colour has no rows');
+  } finally {
+    await client.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('a motion that cannot run is caught: data instead of on, unknown props (#1112)', () => {
+  const recipe = {
+    id: 'probe',
+    data: [{ id: 'platser', dataset: 'platser' }],
+    look: [{ id: 'p', block: 'points', data: 'platser', props: { color: '@accent' } }],
+    motion: [{ id: 'm', block: 'place', data: 'platser', props: { motion: 'tours', streets: true, made_up: 42, groups: 2 } }],
+  } as any;
+  const issues = checkRecipe(recipe, 'layers.probe');
+  const on = issues.find((i) => i.path === 'layers.probe.motion[0].on');
+  assert.equal(on?.level, 'error');
+  assert.match(on!.message, /did you mean on: "p"/);
+  assert.equal(issues.find((i) => i.path.endsWith('props.made_up'))?.level, 'warning');
+  assert.match(issues.find((i) => i.path.endsWith('props.streets'))!.message, /id of a dataset/);
+  assert.ok(!issues.some((i) => i.path.endsWith('props.groups')), 'groups is a knob of tours');
+  // As the editor writes it, it passes.
+  const good = { ...recipe, motion: [{ id: 'm', block: 'place', on: 'p', props: { motion: 'pilgrims', streets: 'streets', speed: 1.2 } }] };
+  assert.deepEqual(checkRecipe(good, 'layers.probe').filter((i) => i.path.includes('motion')), []);
 });

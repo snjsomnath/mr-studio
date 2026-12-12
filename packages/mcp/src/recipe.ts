@@ -7,9 +7,10 @@ import { isIconFile } from '../../sdk/src/icon-files.ts';
 import { didYouMean } from './capabilities.ts';
 import { ARROWS, ICON_NAMES as MARK_ICONS, POINT_SHAPES } from '../../sdk/src/marks.ts';
 import { PALETTE_SETS, PALETTE_SLOTS } from '../../sdk/src/palette.ts';
-import { PLACE_MOTION_IDS } from '../../sdk/src/place-motions.ts';
+import { PLACE_MOTION_IDS, placeMotion } from '../../sdk/src/place-motions.ts';
+import { SHARED_KNOBS } from '../../sdk/src/place-paint.ts';
 import { EVENT_TIME_DEFAULTS } from '../../sdk/src/event-time.ts';
-import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe.ts';
+import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, applyLookExpressions, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe.ts';
 import { EXPRESSION_OPERATORS } from '../../sdk/src/expression.ts';
 import { DATA_KINDS, LOOK_PRESETS, guessDataKind, lookPreset, presetProps } from '../../sdk/src/look-presets.ts';
 import type { GeometryKind } from '../../sdk/src/recipe.ts';
@@ -23,7 +24,7 @@ const meant = (known: readonly string[], key: string): string => {
   const near = didYouMean(known, key, 1)[0];
   return near ? ` (did you mean '${near}'?)` : '';
 };
-import type { Layer, Palette } from './site-types.ts';
+import type { Layer, Palette } from '../../sdk/src/site-types.ts';
 import type { Recipe } from '../../sdk/src/types.ts';
 import { resolvePalette } from '../../sdk/src/palette.ts';
 import { existsSync, readFileSync } from 'node:fs';
@@ -173,13 +174,31 @@ export function checkRecipe(recipe: Recipe, at: string): Issue[] {
     if (typeof block?.block !== 'string') return;
     const known = RECIPE_VOCABULARY.motion[block.block];
     if (!known) return err(`${here}.block`, `'${block.block}' is not a motion block; the motions are ${Object.keys(MOTION_DEFAULTS).join(', ')}`);
+    // A motion moves a look: the player runs it only on the look its `on` names (#1112).
+    if (typeof block.on !== 'string') {
+      const data = (block as { data?: unknown }).data;
+      const drawing = (Array.isArray(recipe.look) ? recipe.look : []).filter((l) => l?.id && (data == null || l.data === data)).map((l) => l!.id);
+      const hint = drawing.length ? ` (did you mean on: "${drawing[0]}"${drawing.length > 1 ? `, or ${drawing.slice(1).map((d) => `"${d}"`).join(', ')}` : ''}?)` : '';
+      err(`${here}.on`, `a motion moves a look: give on, the id of the look it moves${data != null ? `, not data` : ''}${hint}`);
+    }
     const look = typeof block.on === 'string' ? kinds.get(block.on) : undefined;
     if (look && !(MOTIONS_FOR[look] as readonly string[]).includes(block.block)) err(`${here}.block`, `'${block.block}' does not act on a ${look} look; a ${look} look takes ${MOTIONS_FOR[look].join(', ')}`);
     const props = block.props ?? {};
     if (!props || typeof props !== 'object' || Array.isArray(props)) return err(`${here}.props`, 'must be an object');
     if (block.block === 'place') {
-      if (props.motion !== undefined && !PLACE_MOTION_IDS.includes(String(props.motion))) err(`${here}.props.motion`, `'${props.motion}' is not a place motion; they are ${PLACE_MOTION_IDS.join(', ')}`);
-      return; // A place motion's other props are its own knobs.
+      if (props.motion !== undefined && !PLACE_MOTION_IDS.includes(String(props.motion))) return err(`${here}.props.motion`, `'${props.motion}' is not a place motion; they are ${PLACE_MOTION_IDS.join(', ')}`);
+      // Its props are the place block's, the knobs every motion has, and the chosen motion's own (#1112).
+      const def = placeMotion(String(props.motion ?? 'ripples'));
+      const own = [...known, 'effects', 'effects_by', ...SHARED_KNOBS.map((k) => k.key), ...(def?.knobs ?? []).map((k) => k.key)];
+      for (const [key, value] of Object.entries(props)) {
+        // Warned, not refused: the player ignores a prop it does not know, and older tables may carry one.
+        if (!own.includes(key)) warn(`${here}.props.${key}`, `the ${def?.id ?? 'place'} motion has no '${key}'${meant(own, key)}; its props are ${own.join(', ')}`);
+        else if (['streets', 'buildings', 'targets', 'activity', 'flows', 'links'].includes(key) && value !== null && typeof value !== 'string') warn(`${here}.props.${key}`, `is the id of a dataset the layer reads (or null), not ${JSON.stringify(value)}`);
+        else if (def?.knobs.some((k) => k.key === key) || SHARED_KNOBS.some((k) => k.key === key) || key === 'cycle_s') {
+          if (typeof value !== 'number' || !Number.isFinite(value)) warn(`${here}.props.${key}`, 'is a number');
+        }
+      }
+      return;
     }
     for (const key of Object.keys(props)) if (!known.includes(key)) err(`${here}.props.${key}`, `a ${block.block} motion has no '${key}'${meant(known, key)}; its props are ${known.join(', ')}`);
   });
@@ -238,6 +257,7 @@ export function legendFor(recipe: Recipe, dir: string, siteData: Record<string, 
   const blocks = (Array.isArray(recipe.look) ? recipe.look : []) as unknown as SdkRecipeBlock[];
   if (blocks.some((block) => block?.block === 'raster')) return null;
   const parts: { block: SdkRecipeBlock; rows: LegendItem[] }[] = [];
+  const params = Object.fromEntries((Array.isArray(recipe.controls) ? recipe.controls : []).filter((c) => c && typeof c.id === 'string').map((c) => [c.id, (c as { default?: unknown }).default]));
   for (const block of blocks) {
     if (!block || !(block.block in LOOK_DEFAULTS)) continue;
     const entry = data.find((d) => d?.id === block.data);
@@ -246,7 +266,10 @@ export function legendFor(recipe: Recipe, dir: string, siteData: Record<string, 
     const geo = readGeo(join(dir, path));
     if (!geo) continue;
     try {
-      const look = compileLook(block, readShapes(geo, frame), resolvePalette(palette ? { set: palette.set ?? undefined, slots: palette.slots } : null), 1);
+      // Only the features the look draws count (#1113): its own columns and "where", with each
+      // control at its starting value, as the table has it when the layer opens.
+      const shapes = applyLookExpressions(readShapes(geo, frame), block.props ?? undefined, { params });
+      const look = compileLook(block, shapes, resolvePalette(palette ? { set: palette.set ?? undefined, slots: palette.slots } : null), 1);
       if (look) parts.push({ block, rows: look.legend });
     } catch {
       // A look the player cannot compile gives no swatch; checkRecipe reports why.

@@ -127,6 +127,21 @@ enum Command {
         #[arg(long)]
         layers: Option<PathBuf>,
     },
+    /// Check a site.json against the app's rules without writing or baking it (#1118). With
+    /// `--stdin` the candidate comes from standard input and is read as the site's own, so a change
+    /// can be checked before it is written. Exits with status 1 when the app would refuse it.
+    Check {
+        site: PathBuf,
+        /// Read the candidate site.json from standard input instead of the site folder.
+        #[arg(long)]
+        stdin: bool,
+        /// Folder with the core layer packages, as for validate.
+        #[arg(long)]
+        layers: Option<PathBuf>,
+        /// Print `{ "ok", "problems", "version" }`.
+        #[arg(long)]
+        json: bool,
+    },
     /// Bake the scene and write the rasters to `<site>/scene/` for inspection.
     Prepare { site: PathBuf },
     /// Create a new site package with a valid site.json.
@@ -340,6 +355,7 @@ async fn main() -> anyhow::Result<()> {
             let (loaded, _) = validate(&site)?;
             check_layer_ids(&loaded, layers)
         }
+        Command::Check { site, stdin, layers, json } => check(&site, stdin, layers, json),
         Command::Prepare { site } => prepare(&site),
         Command::NewSite { dir, name, lon, lat, width_m, height_m, rotation_deg } => {
             new_site(&dir, name, lon, lat, width_m, height_m, rotation_deg)
@@ -470,6 +486,46 @@ fn core_layers_dir(given: Option<PathBuf>) -> Option<PathBuf> {
 /// as `./layers/<name>` (Site::load checks those); a layer drawn by blocks has no package. The app
 /// leaves an unknown one out without a word, so validate says it.
 fn check_layer_ids(site: &Site, layers: Option<PathBuf>) -> anyhow::Result<()> {
+    let (problems, core_found) = layer_id_problems(site, layers);
+    if !core_found {
+        println!("Note: no core layers folder was found, so core layer ids were not checked (pass --layers).");
+    }
+    if !problems.is_empty() {
+        bail!("the scene names layers that do not exist:\n  {}", problems.join("\n  "));
+    }
+    Ok(())
+}
+
+/// `mrstudio check`: the app's own reading and rules (`Site::check_text`) and the core layer ids,
+/// with no bake, so it answers fast enough to run before every write the MCP server makes (#1118).
+fn check(dir: &Path, stdin: bool, layers: Option<PathBuf>, json: bool) -> anyhow::Result<()> {
+    use std::io::Read;
+    let text = if stdin {
+        let mut text = String::new();
+        std::io::stdin().read_to_string(&mut text).context("reading site.json from standard input")?;
+        text
+    } else {
+        std::fs::read_to_string(dir.join("site.json")).with_context(|| format!("reading {}", dir.join("site.json").display()))?
+    };
+    let problems = match Site::check_text(dir, &text) {
+        Ok(site) => layer_id_problems(&site, layers).0,
+        Err(problems) => problems,
+    };
+    if json {
+        println!("{}", json!({ "ok": problems.is_empty(), "problems": problems, "version": env!("CARGO_PKG_VERSION") }));
+    } else if problems.is_empty() {
+        println!("The app would open it.");
+    } else {
+        println!("The app would refuse it:\n  {}", problems.join("\n  "));
+    }
+    if !problems.is_empty() {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// The scene's layers whose package is not a core layer, and whether the core layers were found.
+fn layer_id_problems(site: &Site, layers: Option<PathBuf>) -> (Vec<String>, bool) {
     let core: Option<Vec<String>> = core_layers_dir(layers).map(|dir| {
         let mut ids: Vec<String> = std::fs::read_dir(&dir)
             .map(|entries| {
@@ -496,13 +552,8 @@ fn check_layer_ids(site: &Site, layers: Option<PathBuf>) -> anyhow::Result<()> {
             }
         }
     }
-    if core.is_none() {
-        println!("Note: no core layers folder was found, so core layer ids were not checked (pass --layers).");
-    }
-    if !problems.is_empty() {
-        bail!("the scene names layers that do not exist:\n  {}", problems.join("\n  "));
-    }
-    Ok(())
+    let found = core.is_some();
+    (problems, found)
 }
 
 fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
@@ -561,6 +612,10 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
     println!("  baked in {:.0} ms", started.elapsed().as_secs_f64() * 1e3);
     // Rasters of values that look wrong (#985): warned, not refused.
     for warning in mrs_site::field::check_rasters(&site) {
+        println!("Warning: {warning}");
+    }
+    // Data the table's own layers will show badly (#1117).
+    for warning in mrs_site::bake::data_warnings(&site, &stats) {
         println!("Warning: {warning}");
     }
     if stats.buildings == 0 && site.known_path(mrs_site::model::KnownKind::Buildings).is_some() {
@@ -778,8 +833,7 @@ fn starter_pack(
     }
     options.canvas =
         serde_json::from_value(serde_json::Value::from(canvas.to_ascii_lowercase())).map_err(|e| anyhow::anyhow!("--canvas: {e}"))?;
-    let result =
-        mrs_site::Site::load(site).map_err(anyhow::Error::from).and_then(|s| starter::write(&s, &options, out).map_err(anyhow::Error::msg));
+    let result = starter::write_from(site, &options, out).map_err(anyhow::Error::msg);
     match (result, json) {
         (Ok(written), true) => println!("{}", serde_json::to_string(&serde_json::json!({ "ok": true, "path": out, "written": written }))?),
         (Ok(written), false) => {

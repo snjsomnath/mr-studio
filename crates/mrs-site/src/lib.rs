@@ -2,7 +2,7 @@
 //! Contract in `docs/contracts/site.md`.
 
 pub mod autosave;
-mod bake;
+pub mod bake;
 pub mod convert;
 pub mod create;
 mod crs;
@@ -153,13 +153,49 @@ impl Site {
         })
     }
 
+    /// Opens a table for something that reads only part of it (a starter pack, #1075). Files that
+    /// are missing on this computer (restricted data kept elsewhere, a service's folder) do not
+    /// stop it: they come back as notes, in the words `problems` uses. Anything else wrong with
+    /// the table still refuses it.
+    pub fn load_partial(dir: impl AsRef<Path>) -> Result<(Self, Vec<String>), SiteError> {
+        let dir = dir.as_ref();
+        match Self::load(dir) {
+            Ok(site) => Ok((site, Vec::new())),
+            Err(SiteError::Invalid(problems)) => {
+                let (missing, rest): (Vec<String>, Vec<String>) = problems.into_iter().partition(|p| p.ends_with("does not exist"));
+                if !rest.is_empty() || missing.is_empty() {
+                    return Err(SiteError::Invalid(missing.into_iter().chain(rest).collect()));
+                }
+                Ok((Self::unchecked(dir)?, missing))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     fn read(dir: &Path) -> Result<Self, SiteError> {
-        let dir = dir.to_path_buf();
+        let site = Self::unchecked(dir)?;
+        let problems = site.problems();
+        if problems.is_empty() {
+            Ok(site)
+        } else {
+            Err(SiteError::Invalid(problems))
+        }
+    }
+
+    /// The table as written, before `problems` has looked at it.
+    fn unchecked(dir: &Path) -> Result<Self, SiteError> {
         let path = dir.join("site.json");
         let text = std::fs::read_to_string(&path).map_err(|source| SiteError::Io { path: path.clone(), source })?;
+        Self::from_text(dir, &text)
+    }
+
+    /// `text` read as `dir`'s site.json, with the folder's calibration, before any check of what it says.
+    fn from_text(dir: &Path, text: &str) -> Result<Self, SiteError> {
+        let dir = dir.to_path_buf();
+        let path = dir.join("site.json");
         // Format 4 only: an older table is converted once with `mrstudio convert` (see `convert`).
         let parse = |message: String| SiteError::Parse { path: path.clone(), message };
-        let document: serde_json::Value = serde_json::from_str(&text).map_err(|e| parse(e.to_string()))?;
+        let document: serde_json::Value = serde_json::from_str(text).map_err(|e| parse(e.to_string()))?;
         convert::check_format(&document).map_err(parse)?;
         let manifest: SiteManifest = serde_json::from_value(document).map_err(|e| parse(e.to_string()))?;
         let path = dir.join("calibration.json");
@@ -168,12 +204,25 @@ impl Site {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(source) => return Err(SiteError::Io { path, source }),
         };
-        let site = Self { dir, manifest, calibration };
+        Ok(Self { dir, manifest, calibration })
+    }
+
+    /// What the app would refuse in `text` as `dir`'s site.json, without writing it (#1118): the
+    /// same reading and the same rules as `Site::load`, so the MCP server can check a change
+    /// before it writes instead of keeping its own copy of the rules. `Ok` when the app would
+    /// open it; the problems in the user's terms otherwise.
+    pub fn check_text(dir: impl AsRef<Path>, text: &str) -> Result<Self, Vec<String>> {
+        let site = Self::from_text(dir.as_ref(), text).map_err(|e| match e {
+            SiteError::Parse { path, message } => {
+                vec![format!("{}: {message}", path.file_name().map_or("site.json".into(), |n| n.to_string_lossy()))]
+            }
+            other => vec![other.to_string()],
+        })?;
         let problems = site.problems();
         if problems.is_empty() {
             Ok(site)
         } else {
-            Err(SiteError::Invalid(problems))
+            Err(problems)
         }
     }
 
@@ -694,6 +743,24 @@ mod tests {
 
     fn problems_with(site: &Site, needle: &str) -> bool {
         site.problems().iter().any(|p| p.contains(needle))
+    }
+
+    #[test]
+    fn check_text_answers_as_opening_would() {
+        // The MCP server asks this before it writes (#1118): the same answer as Site::load, for text not yet saved.
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sites/sample");
+        let text = std::fs::read_to_string(dir.join("site.json")).unwrap();
+        assert!(Site::check_text(&dir, &text).is_ok());
+
+        // Sunlight's day on the layer, as the MCP once wrote it: the app refuses it.
+        let mut json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let layers = json["layers"].as_object_mut().unwrap();
+        layers.insert("sun-x".into(), serde_json::json!({ "package": "sunlight", "settings": { "date": "2026-12-21" } }));
+        let problems = Site::check_text(&dir, &json.to_string()).expect_err("refused");
+        assert!(problems.iter().any(|p| p.contains("'date' is a setting of the")), "{problems:?}");
+
+        let broken = Site::check_text(&dir, "{").expect_err("refused");
+        assert!(broken[0].starts_with("site.json:"), "{broken:?}");
     }
 
     #[test]

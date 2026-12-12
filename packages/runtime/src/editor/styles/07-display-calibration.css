@@ -184,14 +184,6 @@
   font-weight: 600;
 }
 
-/* The colour pass previewed on the editor's map (#181). */
-.dt-colour-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 1000;
-  pointer-events: none;
-}
-
 /* The ribbon stays put (#182): a group's name never widens it, so changing the selection moves nothing. */
 .ed-group-name {
   width: 0;
