@@ -94,4 +94,43 @@ test.describe('layer set', () => {
     }
     assert.ok(after > before, `the glass moved right (${before} to ${after})`);
   });
+
+  test('a phase grows in without sending the whole drawing to the graphics card each frame (#1150)', async ({ studio }) => {
+    const projected = await studio.open('/table?intro=0', { width: 1280, height: 720 });
+    await projected.locator('canvas.maplibregl-canvas').waitFor({ state: 'attached', timeout: 60_000 });
+    // Parts moving by role (the sample's routes) are drawn as they move, every frame, so they are still here.
+    const remote = await studio.join('dev');
+    await remote.request('layer.set', { layer: 'plan-main', params: { motion: 'none' } });
+    const { tv, press } = await controller(studio);
+    await press('Drawing', true);
+    await tv.locator('.set-main .mrs-plan').waitFor();
+    await projected.waitForTimeout(2500);
+    // Every picture sent to the graphics card from now on, by its width.
+    await projected.evaluate(() => {
+      window.__uploads = [];
+      for (const name of ['texImage2D', 'texSubImage2D']) {
+        const original = WebGL2RenderingContext.prototype[name];
+        WebGL2RenderingContext.prototype[name] = function (...args) {
+          const source = args.find((a) => a && typeof a === 'object' && 'width' in a);
+          window.__uploads.push(source ? source.width : 0);
+          return original.apply(this, args);
+        };
+      }
+    });
+    const before = await projected.screenshot();
+    for (let i = 0; i < 2; i++) {
+      await tv.locator('.layer-open:not([hidden]) button[aria-label="Next step"]:visible:enabled').first().click({ timeout: 5000 });
+      if (i === 1) {
+        await projected.waitForTimeout(350);
+        await studio.shot(projected, 'table-phase-growing');
+      }
+      await projected.waitForTimeout(1500);
+    }
+    const after = await projected.screenshot();
+    assert.notDeepEqual(after, before, 'the phases came in on the table');
+    // A drawing is 2560 pixels wide: before, each frame of a phase growing sent all of it again.
+    const whole = await projected.evaluate(() => window.__uploads.filter((w) => w >= 2048).length);
+    assert.ok(whole <= 2, `the whole drawing was sent ${whole} times while two phases grew`);
+    remote.close();
+  });
 });

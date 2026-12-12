@@ -117,8 +117,9 @@ ctx.onFrame((dt) => {
 ```
 
 Anything that moves every frame draws through `ctx.map.addSprites` (many small pictures from one
-atlas, placed from a `Float32Array`) or `ctx.map.addStrokes` (lines with a width and alpha per point),
-not through a canvas or `addDrawing` (#609). Both are drawn by the graphics card in one draw per
+atlas, placed from a `Float32Array`), `ctx.map.addPictures` (large pictures faded, cut to a circle or
+lit, #1150) or `ctx.map.addStrokes` (lines with a width and alpha per point),
+not through a canvas or `addDrawing` (#609). They are drawn by the graphics card in a few draws per
 layer, which is what keeps the presented table smooth in WebKit on a Mac. A sprite's picture is a
 canvas the layer draws once. Contract: docs/contracts/layer.md.
 

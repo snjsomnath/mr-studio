@@ -1,5 +1,5 @@
 import { fitTable, revealPath, revealPolygon, sameReveal, tableFrame, tableMmPx, lonLatToTable } from '@mrstudio/sdk';
-import type { CanvasOverlay, DrawingOverlay, Colormap, FieldOverlay, FieldOverlayStyle, FlowOverlay, FlowOverlayStyle, MapHandle, ModelHandle, PixelRect, RevealShape, Shape, ShapeOverlay, SiteInfo, SpriteImage, SpriteOverlay, SpriteStyle, StrokeOverlay, TablePicture, TablePointer, DisplayQuality } from '@mrstudio/sdk';
+import type { CanvasOverlay, DrawingOverlay, Colormap, FieldOverlay, FieldOverlayStyle, FlowOverlay, FlowOverlayStyle, MapHandle, ModelHandle, PictureOverlay, PixelRect, RevealShape, Shape, ShapeOverlay, SiteInfo, SpriteImage, SpriteOverlay, SpriteStyle, StrokeOverlay, TablePicture, TablePointer, DisplayQuality } from '@mrstudio/sdk';
 import maplibregl, { SMOOTH_CANVAS } from './maplibre';
 
 type DetailRenderer = (g: CanvasRenderingContext2D, scale: number) => void;
@@ -11,6 +11,7 @@ import { MapFieldOverlay } from './field-overlay.ts';
 import { MapFlowOverlay } from './flow-overlay.ts';
 import { MapSpriteOverlay } from './sprite-overlay.ts';
 import { MapStrokeOverlay } from './stroke-overlay.ts';
+import { MapPictureOverlay } from './picture-overlay.ts';
 import { ModelView } from './model/view.ts';
 import { drawOpening, drawOpeningBorder, PHASES } from './opening.ts';
 import type { Opening } from './opening.ts';
@@ -262,6 +263,24 @@ export class TableView {
       addSprites: (id: string, images: SpriteImage[], style?: SpriteStyle): SpriteOverlay => {
         const name = `sprites:${instance}:${id}`;
         const overlay = new MapSpriteOverlay(this.map, name, this.site, images, style);
+        add(name, overlay);
+        overlay.setGain(this.shown(instance, drawn));
+        overlay.setClip(this.clips.get(instance) ?? null);
+        drawn.cut.add(overlay);
+        drawn.overlays.add(overlay);
+        drawn.marks.add(overlay);
+        track(() => {
+          drawn.overlays.delete(overlay);
+          drawn.marks.delete(overlay);
+          drawn.cut.delete(overlay);
+          overlay.remove();
+          forget(name);
+        });
+        return overlay;
+      },
+      addPictures: (id: string, style?: { opacity?: number }): PictureOverlay => {
+        const name = `pictures:${instance}:${id}`;
+        const overlay = new MapPictureOverlay(this.map, name, this.site, style);
         add(name, overlay);
         overlay.setGain(this.shown(instance, drawn));
         overlay.setClip(this.clips.get(instance) ?? null);

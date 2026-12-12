@@ -32,10 +32,10 @@ import {
   tableMm,
   traceDrawing,
 } from '@mrstudio/sdk';
-import type { Affine, HoverRegion, LayerManifest, PanelContext, RolePiece, TraceBatch } from '@mrstudio/sdk';
+import type { Affine, HoverRegion, LayerManifest, PanelContext, PictureItem, RolePiece, SpriteImage, TraceBatch } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
-import { datasetOf, loadPicture, orderedPhases, paintPiece, rasterise } from './drawing.ts';
+import { datasetOf, loadPicture, orderedPhases, rasterise } from './drawing.ts';
 import type { Params, Piece } from './drawing.ts';
 import { planHero } from './hero.ts';
 
@@ -44,6 +44,8 @@ interface Phase {
   colour: string;
   /** Pictured only where it paints (#1142). */
   piece: Piece | null;
+  /** Its picture's index on the graphics card (#1150), -1 without one. */
+  index: number;
   /** 0 hidden to 1 shown, moving towards `target`. */
   shown: number;
   target: number;
@@ -112,10 +114,19 @@ export default defineLayer<Params>({
     let dark = 0;
     // Whether the controller offers Play for the phases, or only Back and Next (#1129).
     ctx.publish({ steps_play: ctx.params.play !== false });
+    // The pictures stay on the graphics card (#1150): a fade, the turn to colour or a growing
+    // circle only draws them again. Only what is drawn as it moves (the trace, parts moving by
+    // role, the finale's marks) and the caption are painted, on the drawing above them.
+    const pictures = ctx.map.addPictures('plan', { opacity: ctx.params.opacity });
     const drawing = ctx.map.addDrawing('plan', { opacity: ctx.params.opacity, resolution: 2560 });
     const frame = tableFrame(ctx.site);
     let base: Piece | null = null;
     let colourImage: ImageBitmap | null = null;
+    /** The base and colour pictures' indices on the graphics card, -1 without one. */
+    let baseIndex = -1;
+    let colourIndex = -1;
+    /** Whether the drawing above the pictures showed something moving at the last frame. */
+    let topMoving = true;
     let trace: TraceBatch[] = [];
     let phases: Phase[] = [];
     let glow = 0;
@@ -223,8 +234,16 @@ export default defineLayer<Params>({
         const { piece, box, mask } = parts[k]!;
         const bounds = box ? boundsOf(box) : null;
         const middle: [number, number] = bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : [drawing.width / 2, drawing.height / 2];
-        return { name, colour: colourOf(group), piece, shown: 0, target: 0, from: 0, bounds, middle, mask, pieces: pieces[k] ?? null, motion: 0 };
+        return { name, colour: colourOf(group), piece, index: -1, shown: 0, target: 0, from: 0, bounds, middle, mask, pieces: pieces[k] ?? null, motion: 0 };
       });
+      // Each picture goes to the graphics card once.
+      const images: SpriteImage[] = [];
+      const upload = (image: ImageBitmap | null | undefined) => (image ? images.push(image) - 1 : -1);
+      baseIndex = upload(base?.image);
+      colourIndex = upload(colourImage);
+      for (const p of phases) p.index = upload(p.piece?.image);
+      pictures.setImages(images);
+      topMoving = true;
       const back = invert(place);
       regions = phases.flatMap((p, k) =>
         p.mask
@@ -358,11 +377,23 @@ export default defineLayer<Params>({
       }
       if (!dirty) return;
       dirty = false;
+      pictures.draw(items(drawing.scale));
+      // The drawing is sent again only while something on it moves, and once more as it stops.
+      const moving = topMoves(drawn);
+      if (!moving && !topMoving) return;
+      topMoving = moving;
       drawing.clear();
-      paint(drawing.ctx, drawing.scale, false);
+      paintTop(drawing.ctx, drawing.scale);
       caption(drawing.ctx, drawn);
       drawing.commit();
     });
+
+    /** Whether the drawing above the pictures changes from frame to frame now. */
+    function topMoves(drawn: number): boolean {
+      const tracing = ctx.params.opening === 'trace' && drawn < 1 && Boolean(base) && lookNow < 1;
+      const captioning = drawn < 1 && Boolean((ctx.params.caption ?? '').trim());
+      return tracing || captioning || finaleClock !== null || phases.some((p) => p.pieces && (p.shown > 0 || p.target > 0));
+    }
 
     /**
      * Who made the drawing, small in the table's front left corner (#1129), as the Lindholmen
@@ -389,98 +420,121 @@ export default defineLayer<Params>({
     }
 
     /**
-     * Paints the drawing as it is now into `g`, in table metres; `scale` is pixels per metre.
-     * The table's drawing, and a magnifier's sharp picture (`sharp`, #351), are both painted here.
+     * The pictures as they show now, for the graphics card (#1150) and for a magnifier's sharp
+     * picture: what lies outside every phase (faint under the trace, faded in, or there), its
+     * colour version, then each phase, growing inside a circle with a ring at its edge, and
+     * lit when it lands or is pointed at. `scale` is the drawing's pixels per metre.
      */
-    function paint(g: CanvasRenderingContext2D, scale: number, sharp: boolean): void {
+    function items(scale: number): PictureItem[] {
       const { width: w, height: h } = drawing;
       const colour = lookNow;
       const drawn = drawnNow;
-    // The drawing as it is placed: its unit square drawn through the placement.
-    const placed = (draw: () => void) => {
-      g.save();
-      g.transform(...place);
-      draw();
-      g.restore();
-    };
-    // What lies outside every phase: traced in, faded in, or there; then turned to colour.
-    if (base && colour < 1) {
-      if (ctx.params.opening === 'trace' && drawn < 1) {
-        placed(() => {
-          g.globalAlpha = drawn * 0.22;
-          paintPiece(g, base!);
-        });
-        drawTrace(g, trace, drawn, { dash: diagonal * 0.11, minWidth: 0.8 / scale });
-      } else {
-        placed(() => {
-          g.globalAlpha = (ctx.params.opening === 'fade' ? drawn : 1) * (1 - colour);
-          paintPiece(g, base!);
-        });
+      const out: PictureItem[] = [];
+      const piece = (index: number, box: [number, number, number, number], alpha: number, extra: Partial<PictureItem> = {}) => {
+        const [u0, v0, u1, v1] = box;
+        if (index >= 0 && alpha > 0) out.push({ image: index, place: multiply(place, [u1 - u0, 0, 0, v1 - v0, u0, v0]), alpha: Math.min(1, alpha), ...extra } as PictureItem);
+      };
+      if (base && colour < 1) {
+        const alpha = ctx.params.opening === 'trace' && drawn < 1 ? drawn * 0.22 : (ctx.params.opening === 'fade' ? drawn : 1) * (1 - colour);
+        piece(baseIndex, base.box, alpha);
+      }
+      if (colourImage && colour > 0) piece(colourIndex, [0, 0, 1, 1], colour);
+      const reach = Math.hypot(w, h) / 2;
+      const fadeIn = ctx.params.opening === 'none' ? 1 : drawn;
+      phases.forEach((p, k) => {
+        if (p.shown <= 0 || !p.piece) return;
+        const rising = p.target === 1 && p.shown < 1 && k === newest;
+        const lit = hover.level(`phase-${k}`);
+        if (p.pieces) {
+          // Moving by role, it is drawn above (paintTop); pointed at, its picture still lights.
+          piece(p.index, p.piece.box, 0.3 * lit, { blend: 'add' });
+          return;
+        }
+        if (rising) {
+          // Coming in: the faint phase, and the full one inside a circle growing from its start.
+          const progress = (p.shown - p.from) / Math.max(1e-6, 1 - p.from);
+          const from: [number, number] = ctx.params.grow === 'phase' ? p.middle : [w / 2, h / 2];
+          const radius = ctx.params.grow === 'phase' && p.bounds ? growRadius(from, p.bounds) : reach;
+          const r = ease(progress) * radius;
+          piece(p.index, p.piece.box, p.from * fadeIn);
+          piece(p.index, p.piece.box, fadeIn, { circle: [from[0], from[1], r] });
+          out.push({ ring: [from[0], from[1], r], width: 6 / scale, blur: 24 / scale, colour: '#fff', alpha: 0.55 });
+        } else {
+          piece(p.index, p.piece.box, (p.shown + (1 - p.shown) * lit) * fadeIn);
+        }
+        // The newest phase glows once it has landed, and a phase pointed at glows while it is held.
+        const landed = k === newest && glow > 0 && glow < GLOW_S && p.target === 1 ? 0.45 * Math.sin((glow / GLOW_S) * Math.PI) : 0;
+        piece(p.index, p.piece.box, Math.max(landed, 0.3 * lit), { blend: 'add' });
+      });
+      return out;
+    }
+
+    /** Draws `items` into a canvas in table metres, as the graphics card does; `scale` is pixels per metre. */
+    function paintItems(g: CanvasRenderingContext2D, list: PictureItem[], images: (ImageBitmap | null)[], scale: number): void {
+      for (const item of list) {
+        g.save();
+        if ('image' in item) {
+          const image = images[item.image];
+          if (!image) {
+            g.restore();
+            continue;
+          }
+          g.globalAlpha = item.alpha;
+          if (item.blend === 'add') g.globalCompositeOperation = 'lighter';
+          if (item.circle) {
+            g.beginPath();
+            g.arc(item.circle[0], item.circle[1], Math.max(0, item.circle[2]), 0, Math.PI * 2);
+            g.clip();
+          }
+          g.transform(...item.place);
+          g.drawImage(image, 0, 0, 1, 1);
+        } else {
+          g.globalAlpha = item.alpha;
+          g.strokeStyle = item.colour;
+          g.lineWidth = item.width;
+          g.shadowColor = item.colour;
+          g.shadowBlur = item.blur * scale;
+          g.beginPath();
+          g.arc(item.ring[0], item.ring[1], item.ring[2], 0, Math.PI * 2);
+          g.stroke();
+        }
+        g.restore();
       }
     }
-    if (colourImage && colour > 0) {
-      placed(() => {
-        g.globalAlpha = colour;
-        g.drawImage(colourImage!, 0, 0, 1, 1);
-      });
+
+    /** The pictures by their index on the graphics card, for `paintItems`. */
+    function imageList(): (ImageBitmap | null)[] {
+      const list: (ImageBitmap | null)[] = [];
+      if (baseIndex >= 0) list[baseIndex] = base?.image ?? null;
+      if (colourIndex >= 0) list[colourIndex] = colourImage;
+      for (const p of phases) if (p.index >= 0) list[p.index] = p.piece?.image ?? null;
+      return list;
     }
-    const reach = Math.hypot(w, h) / 2;
-    const fadeIn = ctx.params.opening === 'none' ? 1 : drawn;
-    phases.forEach((p, k) => {
-      if (p.shown <= 0 || (!p.piece && !p.pieces)) return;
-      const rising = p.target === 1 && p.shown < 1 && k === newest;
-      const progress = rising ? (p.shown - p.from) / Math.max(1e-6, 1 - p.from) : 1;
-      const from: [number, number] = ctx.params.grow === 'phase' ? p.middle : [w / 2, h / 2];
-      const radius = ctx.params.grow === 'phase' && p.bounds ? growRadius(from, p.bounds) : reach;
-      const lit = hover.level(`phase-${k}`);
-      if (p.pieces) {
+
+    /**
+     * What is drawn above the pictures as it moves, in table metres; `scale` is pixels per metre:
+     * the trace, phases whose parts move by role (#300) and the finale's marks.
+     */
+    function paintTop(g: CanvasRenderingContext2D, scale: number): void {
+      const drawn = drawnNow;
+      if (base && lookNow < 1 && ctx.params.opening === 'trace' && drawn < 1) drawTrace(g, trace, drawn, { dash: diagonal * 0.11, minWidth: 0.8 / scale });
+      const fadeIn = ctx.params.opening === 'none' ? 1 : drawn;
+      phases.forEach((p, k) => {
+        if (p.shown <= 0 || !p.pieces) return;
         // Moving by role: its parts come to life over role_s, then keep their steady motion.
+        const lit = hover.level(`phase-${k}`);
         const progress = Math.min(1, p.motion / Math.max(0.1, ctx.params.role_s));
         const weight = Math.min(1, (p.target >= 1 ? Math.max(p.shown, progress > 0 ? 1 : 0) : p.shown) + (1 - p.shown) * lit) * fadeIn;
         const style = { weight, glowPx: drawing.width * scale * 0.01, minWidth: 0.8 / scale, dash: [diagonal * 0.011, diagonal * 0.008] as [number, number] };
         for (const piece of p.pieces) drawRolePiece(g, piece, roleFrame(piece.role, progress, clock, piece.index, piece.count), style);
-      } else {
-        g.save();
-        if (rising) {
-          // Coming in: the faint phase, and the full one inside a circle growing from its start.
-          placed(() => {
-            g.globalAlpha = p.from * fadeIn;
-            paintPiece(g, p.piece!);
-          });
-          g.beginPath();
-          g.arc(from[0], from[1], ease(progress) * radius, 0, Math.PI * 2);
-          g.clip();
-          g.globalAlpha = fadeIn;
-        } else {
-          g.globalAlpha = Math.min(1, (p.shown + (1 - p.shown) * lit) * fadeIn);
-        }
-        placed(() => paintPiece(g, p.piece!));
-        g.restore();
-        if (rising) {
-          const r = ease(progress) * radius;
-          g.save();
-          g.strokeStyle = 'rgb(255 255 255 / 0.55)';
-          g.lineWidth = 6 / scale;
-          g.shadowColor = '#fff';
-          g.shadowBlur = 24;
-          g.beginPath();
-          g.arc(from[0], from[1], r, 0, Math.PI * 2);
-          g.stroke();
-          g.restore();
-        }
-      }
-      // The newest phase glows once it has landed, and a phase pointed at glows while it is held.
-      const landed = !p.pieces && k === newest && glow > 0 && glow < GLOW_S && p.target === 1 ? 0.45 * Math.sin((glow / GLOW_S) * Math.PI) : 0;
-      const shine = Math.max(landed, 0.3 * lit);
-      if (shine > 0) {
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        g.globalAlpha = shine;
-        placed(() => paintPiece(g, p.piece!));
-        g.restore();
-      }
-    });
-    if (finaleClock !== null) drawMarks(g, scale, finaleClock);
+      });
+      if (finaleClock !== null) drawMarks(g, scale, finaleClock);
+    }
+
+    /** The drawing as it shows now into `g`, in table metres: a magnifier's sharp picture (#351). */
+    function paint(g: CanvasRenderingContext2D, scale: number): void {
+      paintItems(g, items(scale), imageList(), scale);
+      paintTop(g, scale);
     }
 
     /**
@@ -524,7 +578,7 @@ export default defineLayer<Params>({
       });
     }
 
-    ctx.map.addDetail((g, scale) => paint(g, scale, true));
+    ctx.map.addDetail((g, scale) => paint(g, scale));
     // The pictures go as soon as the layer closes, not when the page next tidies up (#1142).
     ctx.onCleanup(() => {
       loading++;
@@ -538,7 +592,10 @@ export default defineLayer<Params>({
 
     return {
       update(changed) {
-        if (changed.includes('opacity')) drawing.setOpacity(ctx.params.opacity);
+        if (changed.includes('opacity')) {
+          drawing.setOpacity(ctx.params.opacity);
+          pictures.setOpacity(ctx.params.opacity);
+        }
         if (['dataset', 'colour', 'corners', 'turn', 'opening'].some((key) => changed.includes(key))) void load();
         else if (['reveal', 'finale', 'start', 'earlier', 'later'].some((key) => changed.includes(key))) {
           describe();
@@ -547,6 +604,7 @@ export default defineLayer<Params>({
         if (changed.includes('play')) ctx.publish({ steps_play: ctx.params.play !== false });
         if (changed.includes('look')) lookFade = { from: lookNow, to: ctx.params.look === 'colour' ? 1 : 0, t: 0 };
         dirty = true;
+        topMoving = true;
       },
       step() {
         aim(true);
