@@ -515,7 +515,7 @@ mod tests {
 
     #[test]
     fn data_the_layers_would_show_badly_is_warned_about() {
-        let site = Site::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sites/sample")).unwrap();
+        let site = Site::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sites/sample")).unwrap();
         assert!(site.uses().iter().any(|(p, _)| p == "sunlight"), "the sample has a sun study");
         // As baked, the sample has nothing to warn about.
         let (_, stats) = site.bake().unwrap();
