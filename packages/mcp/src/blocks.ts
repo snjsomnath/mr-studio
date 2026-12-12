@@ -107,7 +107,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'place-motions', group: 'visual', name: 'Place motions',
-    description: 'A gallery of 22 looping animations for places (pulses, circular waves, cultural gravity, lit blocks) driven by a table of places, plus seven event effects (#830: light-cones, paint, snow, crowd-wave, festoon, tours, and event-mix with effects {kind: effect} by effects_by) that follow a Time motion with start and end: a prelude while an event is coming up, a start moment and a wind-down.',
+    description: 'A gallery of 27 looping animations for a list of places, each from only a location, a value (weight) and an optional label (#1149: no activity, flows or links tables): pulses, circular waves, the original Cultural Gravity (halos and a crowd falling in; reveal: true steps it, places first), lit blocks, and eight cinematic ones (spotlight, shockwave, dusk, fog, long-exposure, focus, ink, heartbeat), plus seven event effects (#830: light-cones, paint, snow, crowd-wave, festoon, tours, and event-mix with effects {kind: effect} by effects_by) that follow a Time motion with start and end: a prelude while an event is coming up, a start moment and a wind-down.',
     usage: "a Motion block of a layer drawn by blocks, or placeMotion(id) from @mrstudio/sdk",
     detect: 'export const PLACE_MOTIONS',
   },
@@ -437,7 +437,7 @@ export const BLOCKS: BlockDef[] = [
   },
   {
     id: 'table-time', group: 'interaction', name: 'One table time',
-    description: "While a layer with an end_column timeline (an Events layer) is on, the instant at its play head is the table's time (#836): Sunlight and Cool paths that are on move to that day and hour, with their own play switched off, and a place motion's activity.csv (Cultural gravity's walkers) is read at that hour. The guide scrubs one strip and everything on the table moves together; Sunlight's hour can still be set by hand while the events stand still. Any layer with clock: hour (and clock: date) controls follows it.",
+    description: "While a layer with an end_column timeline (an Events layer) is on, the instant at its play head is the table's time (#836): Sunlight and Cool paths that are on move to that day and hour, with their own play switched off. The guide scrubs one strip and everything on the table moves together; Sunlight's hour can still be set by hand while the events stand still. Any layer with clock: hour (and clock: date) controls follows it.",
     usage: "No code: put an Events layer (timeline with end_column) on with Sunlight or Cool paths. A site layer follows by giving its hour control clock: 'hour' and its date control clock: 'date'.",
     detect: 'export function followTableTime',
   },
