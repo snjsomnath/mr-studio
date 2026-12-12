@@ -631,14 +631,15 @@ export function toolFix(check: ReadyCheck): string {
     return source ? `add_files { target: "${target}", source: "${source}", write: true }` : `add_files { target: "${target}", file: "<path>", write: true }`;
   }
   if (check.id === 'layers:none') return 'edit_layer { action: "add", layer: "<layer id from explore>" }';
-  if (check.id === 'layers:hidden') return 'edit_layer { action: "set", layer: "<id>", button: { hidden: false } } on the layers visitors should press';
-  if (check.id.startsWith('words:') && check.id.endsWith(':name')) return `edit_layer { action: "set", layer: "${layer}", button: { name: "<its name for visitors>" } }`;
-  if (check.id.startsWith('words:')) return `edit_layer { action: "set", layer: "${layer}", button: { description: "<one sentence for visitors>" } }`;
-  if (check.id === 'rest:empty') return 'edit_layer { action: "add", layer: "<a base or ambient layer, e.g. trees>", active: true } with no button';
+  if (check.id === 'layers:hidden') return 'edit_layer { action: "set", layer: "<id>", hidden: false } on the layers visitors should press';
+  if (check.id.startsWith('words:') && check.id.endsWith(':name')) return `edit_layer { action: "set", layer: "${layer}", card: { name: "<its name for visitors>" } }`;
+  if (check.id.startsWith('words:')) return `edit_layer { action: "set", layer: "${layer}", card: { description: "<one sentence for visitors>" } }`;
+  if (check.id === 'rest:empty') return 'edit_layer { action: "add", layer: "<map life, e.g. trees>", where: "at_rest" }';
+  if (check.id.startsWith('icon:')) return `edit_layer { action: "set", layer: "${layer}", card: { icon: "<another icon, e.g. sun, route, tree>" } }`;
   if (check.id === 'table:size') return 'table_settings { set: { table: { width_cm: <the physical table\'s width> } } }';
   if (check.id === 'table:timezone') return 'table_settings { set: { timezone: "Europe/Stockholm" } } (the place\'s IANA zone)';
   if (check.id === 'table:welcome') return 'table_settings { set: { branding: { welcome: "<one line>" } } }';
-  if (check.id.startsWith('controller:')) return 'edit_layer { action: "set", layer: "<id>", button: { side: "left" | "right", group: "<group>" } }';
+  if (check.id.startsWith('controller:')) return 'edit_layer { action: "set", layer: "<id>", side: "<left or right>", labels: ["<a label from table_settings labels>"] }';
   if (fix.kind === 'calibrate') return 'calibrate on the table in the MR Studio app (not from here)';
   return `${check.action} in the MR Studio editor`;
 }
