@@ -95,25 +95,6 @@ export function place(m: SiteManifest, ref: string, where: Where, index?: number
   return null;
 }
 
-/** Takes `ref` out of every place, or only out of `where`. Returns how many places it left. */
-function unplace(m: SiteManifest, ref: string, where?: Where): number {
-  const same = (a: Where, b: Where) => (typeof a === 'string' || typeof b === 'string' ? a === b : a.group === b.group);
-  const spots = spotsOf(m, ref).filter((s) => !where || same(s.where, where));
-  // From the end, so indexes stay right.
-  for (const spot of [...spots].sort((a, b) => b.i - a.i)) spot.list.splice(spot.i, 1);
-  for (const key of ['base', 'at_rest', 'top'] as const) if (Array.isArray(m[key]) && !m[key]!.length) delete m[key];
-  return spots.length;
-}
-
-/** Removes a layer or a group from the library and from every place it sits. */
-export function removeItem(m: SiteManifest, id: string): { places: number } {
-  const places = unplace(m, id);
-  if (layersOf(m)[id]) delete m.layers![id];
-  if (groupsOf(m)[id]) delete m.groups![id];
-  if (m.groups && !Object.keys(m.groups).length) delete m.groups;
-  return { places };
-}
-
 /** What uses a data id: the layers that draw or read it. */
 export function dataUsers(m: SiteManifest, data: string): string[] {
   return Object.entries(layersOf(m))

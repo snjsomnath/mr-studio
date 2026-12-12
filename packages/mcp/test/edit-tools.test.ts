@@ -133,3 +133,40 @@ describe('edit tools through the app', { skip }, () => {
     assert.ok(site().layers.trees && site().layers.wind);
   });
 });
+
+describe('design_look through the app', { skip }, () => {
+  test('a blocks layer is saved, saved again whole, and removed', async () => {
+    const work = mkdtempSync(join(tmpdir(), 'mrs-design-look-'));
+    const dir = join(work, 'table');
+    cpSync(join(root, 'sites', 'sample'), dir, { recursive: true });
+    const client = new Client({ name: 'test', version: '0.0.0' });
+    const env = { PATH: dirname(process.execPath), MRSTUDIO_CLI: cli, MRSTUDIO_REPO: 'example/not-a-repo', MRSTUDIO_GITHUB_API: 'http://127.0.0.1:9', MRSTUDIO_NO_GH: '1' };
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [bundle, '--project', work], cwd: work, env, stderr: 'ignore' }));
+    const look = async (args: Record<string, unknown>) => (await client.callTool({ name: 'design_look', arguments: { site: dir, ...args } })) as Result;
+    const text = (r: Result) => r.content.map((c) => c.text).join('\n');
+    const site = () => JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
+    try {
+      const first = { draws: ['trees'], look: [{ id: 'dots', block: 'points', data: 'trees', props: { color: '#22aa55', radius_mm: 2 } }], card: { name: 'Tree dots', description: 'Every tree' }, legend: [{ label: 'Tree', color: '#22aa55' }] };
+      const saved = await look({ id: 'tree-dots', layer: first, place: false });
+      assert.ok(!saved.isError, text(saved));
+      assert.match(text(saved), /Saved the layer 'tree-dots'/);
+      assert.equal(site().layers['tree-dots'].card.description, 'Every tree');
+
+      // Saved again without the description and the legend: neither stays behind.
+      const second = { draws: ['trees'], look: [{ id: 'dots', block: 'points', data: 'trees', props: { color: '#118844', radius_mm: 3 } }], card: { name: 'Tree dots' }, legend: [{ label: 'A tree', color: '#118844' }] };
+      const again = await look({ id: 'tree-dots', layer: second, place: false });
+      assert.ok(!again.isError, text(again));
+      const now = site().layers['tree-dots'];
+      assert.deepEqual(now.card, { name: 'Tree dots' });
+      assert.deepEqual(now.look[0].props, { color: '#118844', radius_mm: 3 });
+      assert.deepEqual(now.legend, [{ id: 'row-1', label: 'A tree', color: '#118844' }], 'a row given without an id gets one');
+
+      const gone = await look({ id: 'tree-dots', layer: null });
+      assert.ok(!gone.isError, text(gone));
+      assert.equal(site().layers['tree-dots'], undefined);
+    } finally {
+      await client.close();
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+});
