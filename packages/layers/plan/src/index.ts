@@ -35,14 +35,15 @@ import {
 import type { Affine, HoverRegion, LayerManifest, PanelContext, RolePiece, TraceBatch } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
-import { datasetOf, loadImage, orderedPhases, picture } from './drawing.ts';
-import type { Params } from './drawing.ts';
+import { datasetOf, loadPicture, orderedPhases, paintPiece, rasterise } from './drawing.ts';
+import type { Params, Piece } from './drawing.ts';
 import { planHero } from './hero.ts';
 
 interface Phase {
   name: string;
   colour: string;
-  image: HTMLImageElement;
+  /** Pictured only where it paints (#1142). */
+  piece: Piece | null;
   /** 0 hidden to 1 shown, moving towards `target`. */
   shown: number;
   target: number;
@@ -71,11 +72,17 @@ const MARK_STAGGER_S = 0.18;
 const MARK_IN_S = 0.9;
 const MARK_PULSE_S = 2.6;
 /** Width of the low-resolution copy of each phase used for pointing at it. */
-const MASK_W = 256;
 /** Seconds the map takes to go dark behind the drawing, as the original's fade to black. */
 const BACKDROP_S = 0.8;
 /** Seconds a look change (lines, colour) takes from the controller. */
 const LOOK_S = 0.65;
+
+/** Lets go of pictures no longer shown (#1142). */
+function release(base: Piece | null, colour: ImageBitmap | null, pieces: (Piece | null)[]): void {
+  base?.image.close();
+  colour?.close();
+  for (const piece of pieces) piece?.image.close();
+}
 
 const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 
@@ -90,36 +97,6 @@ function colourOf(group: Element): string {
     }
   }
   return '#9aa4b2';
-}
-
-/** Where a phase paints, from a low-resolution copy: its bounds in the drawing's unit square, and the copy. */
-function measure(image: HTMLImageElement, aspect: number): { box: [number, number, number, number] | null; mask: ImageData | null } {
-  const w = MASK_W;
-  const h = Math.max(1, Math.round(MASK_W / Math.max(0.05, aspect)));
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  if (!g) return { box: null, mask: null };
-  g.drawImage(image, 0, 0, w, h);
-  let mask: ImageData;
-  try {
-    mask = g.getImageData(0, 0, w, h);
-  } catch {
-    return { box: null, mask: null };
-  }
-  let [x0, y0, x1, y1] = [w, h, -1, -1];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if ((mask.data[(y * w + x) * 4 + 3] ?? 0) > 16) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-    }
-  }
-  return { box: x1 < 0 ? null : [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h], mask };
 }
 
 export default defineLayer<Params>({
@@ -137,8 +114,8 @@ export default defineLayer<Params>({
     ctx.publish({ steps_play: ctx.params.play !== false });
     const drawing = ctx.map.addDrawing('plan', { opacity: ctx.params.opacity, resolution: 2560 });
     const frame = tableFrame(ctx.site);
-    let base: HTMLImageElement | null = null;
-    let colourImage: HTMLImageElement | null = null;
+    let base: Piece | null = null;
+    let colourImage: ImageBitmap | null = null;
     let trace: TraceBatch[] = [];
     let phases: Phase[] = [];
     let glow = 0;
@@ -208,8 +185,12 @@ export default defineLayer<Params>({
       const width = Math.max(1, Math.round(Math.min(4096, across * drawing.scale * Math.min(1, budget))));
       const height = Math.max(1, Math.round(Math.min(4096, down * drawing.scale * Math.min(1, budget))));
       const groups = svg ? orderedPhases(svg) : [];
-      const [nextBase, ...images] = svg ? await Promise.all([picture(svg, null, width, height), ...groups.map(({ group }) => picture(svg!, group.getAttribute('data-mrs-phase'), width, height))]) : [null];
-      const nextColour = await loadImage(ctx.params.colour ? siteDataUrl(ctx.site, ctx.params.colour) : null);
+      // One part at a time, so only one full copy of the drawing is being pictured at once (#1142).
+      const nextBase = svg ? (await rasterise(svg, null, width, height)).piece : null;
+      const parts: Awaited<ReturnType<typeof rasterise>>[] = [];
+      for (const { group } of groups) parts.push(await rasterise(svg!, group.getAttribute('data-mrs-phase'), width, height));
+      // The colour version at the size it is drawn at, not as it was exported (#1142).
+      const nextColour = await loadPicture(ctx.params.colour ? siteDataUrl(ctx.site, ctx.params.colour) : null, width);
       // The lines to trace are those outside every phase, as the base picture has them.
       let nextTrace: TraceBatch[] = [];
       if (svg && ctx.params.opening === 'trace') {
@@ -227,18 +208,22 @@ export default defineLayer<Params>({
         const toTable = multiply(nextPlace, [1 / (vw || 1), 0, 0, 1 / (vh || 1), -(vx ?? 0) / (vw || 1), -(vy ?? 0) / (vh || 1)]);
         pieces = groups.map(({ group }) => rolePieces(group, toTable, roleOfName(elementName(group)) ?? 'shape'));
       }
-      if (mine !== loading) return;
+      if (mine !== loading) {
+        release(nextBase, nextColour, parts.map((part) => part.piece));
+        return;
+      }
+      release(base, colourImage, phases.map((p) => p.piece));
       place = nextPlace;
       diagonal = Math.hypot(across, down);
       base = nextBase ?? null;
       colourImage = nextColour;
       trace = nextTrace;
-      const aspect = across / Math.max(1e-6, down);
       phases = groups.map(({ group, name }, k) => {
-        const { box, mask } = measure(images[k]!, aspect);
+        // A phase that paints nothing keeps its step, with nothing to picture.
+        const { piece, box, mask } = parts[k]!;
         const bounds = box ? boundsOf(box) : null;
         const middle: [number, number] = bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : [drawing.width / 2, drawing.height / 2];
-        return { name, colour: colourOf(group), image: images[k]!, shown: 0, target: 0, from: 0, bounds, middle, mask, pieces: pieces[k] ?? null, motion: 0 };
+        return { name, colour: colourOf(group), piece, shown: 0, target: 0, from: 0, bounds, middle, mask, pieces: pieces[k] ?? null, motion: 0 };
       });
       const back = invert(place);
       regions = phases.flatMap((p, k) =>
@@ -423,13 +408,13 @@ export default defineLayer<Params>({
       if (ctx.params.opening === 'trace' && drawn < 1) {
         placed(() => {
           g.globalAlpha = drawn * 0.22;
-          g.drawImage(base!, 0, 0, 1, 1);
+          paintPiece(g, base!);
         });
         drawTrace(g, trace, drawn, { dash: diagonal * 0.11, minWidth: 0.8 / scale });
       } else {
         placed(() => {
           g.globalAlpha = (ctx.params.opening === 'fade' ? drawn : 1) * (1 - colour);
-          g.drawImage(base!, 0, 0, 1, 1);
+          paintPiece(g, base!);
         });
       }
     }
@@ -442,7 +427,7 @@ export default defineLayer<Params>({
     const reach = Math.hypot(w, h) / 2;
     const fadeIn = ctx.params.opening === 'none' ? 1 : drawn;
     phases.forEach((p, k) => {
-      if (p.shown <= 0) return;
+      if (p.shown <= 0 || (!p.piece && !p.pieces)) return;
       const rising = p.target === 1 && p.shown < 1 && k === newest;
       const progress = rising ? (p.shown - p.from) / Math.max(1e-6, 1 - p.from) : 1;
       const from: [number, number] = ctx.params.grow === 'phase' ? p.middle : [w / 2, h / 2];
@@ -460,7 +445,7 @@ export default defineLayer<Params>({
           // Coming in: the faint phase, and the full one inside a circle growing from its start.
           placed(() => {
             g.globalAlpha = p.from * fadeIn;
-            g.drawImage(p.image, 0, 0, 1, 1);
+            paintPiece(g, p.piece!);
           });
           g.beginPath();
           g.arc(from[0], from[1], ease(progress) * radius, 0, Math.PI * 2);
@@ -469,7 +454,7 @@ export default defineLayer<Params>({
         } else {
           g.globalAlpha = Math.min(1, (p.shown + (1 - p.shown) * lit) * fadeIn);
         }
-        placed(() => g.drawImage(p.image, 0, 0, 1, 1));
+        placed(() => paintPiece(g, p.piece!));
         g.restore();
         if (rising) {
           const r = ease(progress) * radius;
@@ -491,7 +476,7 @@ export default defineLayer<Params>({
         g.save();
         g.globalCompositeOperation = 'lighter';
         g.globalAlpha = shine;
-        placed(() => g.drawImage(p.image, 0, 0, 1, 1));
+        placed(() => paintPiece(g, p.piece!));
         g.restore();
       }
     });
@@ -540,6 +525,14 @@ export default defineLayer<Params>({
     }
 
     ctx.map.addDetail((g, scale) => paint(g, scale, true));
+    // The pictures go as soon as the layer closes, not when the page next tidies up (#1142).
+    ctx.onCleanup(() => {
+      loading++;
+      release(base, colourImage, phases.map((p) => p.piece));
+      base = null;
+      colourImage = null;
+      phases = [];
+    });
 
     await load();
 

@@ -72,6 +72,7 @@ export function lensHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
       waiting = document.createElement('p');
       waiting.textContent = ctx.say('Waiting for the table');
       glassBox.append(view.canvas, waiting);
+      dragGlass(glassBox);
       root.append(glassBox, nav);
       stopWatching = ctx.view.watch((picture) => {
         latest?.close();
@@ -107,6 +108,39 @@ export function lensHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
       },
     });
   };
+
+  /**
+   * Dragging on the glass itself moves it (#1141), as a map is dragged: what is under the finger
+   * follows it, so the glass travels the other way. The controller then needs no navigator.
+   */
+  function dragGlass(box: HTMLElement) {
+    let from: [number, number] | null = null;
+    box.addEventListener('pointerdown', (event) => {
+      from = [event.clientX, event.clientY];
+      box.setPointerCapture(event.pointerId);
+      box.classList.add('is-dragging');
+    });
+    box.addEventListener('pointermove', (event) => {
+      if (!from || box.clientWidth < 2) return;
+      // The glass shows the circle's width of table, so one glass width is one circle.
+      const across = (2 * circleOf(ctx.params, width_m, height_m)) / box.clientWidth;
+      const [x0, y0] = local ?? [ctx.params.x, ctx.params.y];
+      const dx = ((event.clientX - from[0]) * across) / width_m;
+      const dy = ((event.clientY - from[1]) * across) / height_m;
+      from = [event.clientX, event.clientY];
+      const at: [number, number] = [Math.min(1, Math.max(0, x0 - dx)), Math.min(1, Math.max(0, y0 - dy))];
+      local = at;
+      ctx.setParams({ x: Number(at[0].toFixed(4)), y: Number(at[1].toFixed(4)), pinned: true });
+      pad?.redraw();
+    });
+    const end = () => {
+      from = null;
+      local = null;
+      box.classList.remove('is-dragging');
+    };
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', end);
+  }
 
   build();
   const resize = new ResizeObserver(() => drawGlass());

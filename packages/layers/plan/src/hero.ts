@@ -5,8 +5,8 @@
 import { siteDataUrl } from '@mrstudio/sdk';
 import type { PanelContext, PanelHandlers } from '@mrstudio/sdk';
 
-import { datasetOf, loadImage, orderedPhases, picture } from './drawing.ts';
-import type { Params } from './drawing.ts';
+import { datasetOf, loadPicture, orderedPhases, paintPiece, rasterise } from './drawing.ts';
+import type { Params, Piece } from './drawing.ts';
 
 const STYLE = `
 .mrs-plan { position: relative; border-radius: 1.125rem; overflow: hidden; user-select: none;
@@ -33,9 +33,15 @@ export function planHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
   ground();
   const g = canvas.getContext('2d')!;
 
-  let base: HTMLImageElement | null = null;
-  let colourImage: HTMLImageElement | null = null;
-  let phases: { name: string; image: HTMLImageElement; shown: number }[] = [];
+  let base: Piece | null = null;
+  let colourImage: ImageBitmap | null = null;
+  let phases: { name: string; piece: Piece | null; shown: number }[] = [];
+  /** Lets go of pictures no longer shown (#1142). */
+  const release = (b: Piece | null, c: ImageBitmap | null, pieces: (Piece | null)[]) => {
+    b?.image.close();
+    c?.close();
+    for (const piece of pieces) piece?.image.close();
+  };
   let aspect = ctx.site.extent.width_m / Math.max(1e-6, ctx.site.extent.height_m);
   let colour = 0;
   const lit = new Map<string, number>();
@@ -68,17 +74,25 @@ export function planHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
     if (svg?.querySelector('parsererror') || svg?.documentElement.localName !== 'svg') svg = null;
     const box = (svg?.documentElement.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number);
     const nextAspect = box.length === 4 && box.every(Number.isFinite) && box[3]! > 0 ? box[2]! / box[3]! : aspect;
-    // Pictured at about the size it is shown at, on a sharp screen.
-    const width = Math.round(Math.min(2400, Math.max(800, canvas.clientWidth * 2)));
+    // Pictured at about the size it is shown at, on a sharp screen, and no larger (#1142): the
+    // controller shows the whole drawing, so it needs far fewer pixels than the table.
+    const ratio = Math.min(2, globalThis.devicePixelRatio || 1);
+    const width = Math.round(Math.min(1600, Math.max(640, canvas.clientWidth * ratio)));
     const height = Math.max(1, Math.round(width / nextAspect));
     const groups = svg ? orderedPhases(svg) : [];
-    const [nextBase, ...images] = svg ? await Promise.all([picture(svg, null, width, height), ...groups.map(({ group }) => picture(svg!, group.getAttribute('data-mrs-phase'), width, height))]) : [null];
-    const nextColour = await loadImage(ctx.params.colour ? siteDataUrl(ctx.site, ctx.params.colour) : null);
-    if (mine !== loading) return;
+    const nextBase = svg ? (await rasterise(svg, null, width, height)).piece : null;
+    const pieces: (Piece | null)[] = [];
+    for (const { group } of groups) pieces.push((await rasterise(svg!, group.getAttribute('data-mrs-phase'), width, height)).piece);
+    const nextColour = await loadPicture(ctx.params.colour ? siteDataUrl(ctx.site, ctx.params.colour) : null, width);
+    if (mine !== loading) {
+      release(nextBase, nextColour, pieces);
+      return;
+    }
+    release(base, colourImage, phases.map((p) => p.piece));
     aspect = nextAspect;
-    base = nextBase ?? null;
+    base = nextBase;
     colourImage = nextColour;
-    phases = groups.map(({ name }, k) => ({ name, image: images[k]!, shown: target().shown(k) }));
+    phases = groups.map(({ name }, k) => ({ name, piece: pieces[k] ?? null, shown: target().shown(k) }));
     colour = target().colour;
     request();
   }
@@ -119,25 +133,34 @@ export function planHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
     const bh = scale;
     const x = (w - bw) / 2;
     const y = (h - bh) / 2;
+    // The drawing's unit square onto the box it is shown in.
+    const inBox = (draw: () => void) => {
+      g.save();
+      g.transform(bw, 0, 0, bh, x, y);
+      draw();
+      g.restore();
+    };
     if (base) {
       g.globalAlpha = 1 - colour;
-      g.drawImage(base, x, y, bw, bh);
+      inBox(() => paintPiece(g, base!));
     }
     if (colourImage && colour > 0) {
       g.globalAlpha = colour;
       g.drawImage(colourImage, x, y, bw, bh);
     }
     for (const p of phases) {
+      if (!p.piece) continue;
+      const piece = p.piece;
       const l = lit.get(p.name) ?? 0;
       const alpha = Math.min(1, p.shown + (1 - p.shown) * l);
       if (alpha <= 0) continue;
       g.globalAlpha = alpha;
-      g.drawImage(p.image, x, y, bw, bh);
+      inBox(() => paintPiece(g, piece));
       if (l > 0) {
         g.save();
         g.globalCompositeOperation = 'lighter';
         g.globalAlpha = 0.3 * l;
-        g.drawImage(p.image, x, y, bw, bh);
+        inBox(() => paintPiece(g, piece));
         g.restore();
       }
     }
@@ -152,6 +175,10 @@ export function planHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
     observer.disconnect();
     if (frame) cancelAnimationFrame(frame);
     loading++;
+    release(base, colourImage, phases.map((p) => p.piece));
+    base = null;
+    colourImage = null;
+    phases = [];
   });
   loadedKey = `${ctx.params.dataset}|${ctx.params.colour}`;
   void load();

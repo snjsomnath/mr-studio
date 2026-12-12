@@ -52,4 +52,46 @@ test.describe('layer set', () => {
     await tv.locator('.set-member', { hasText: 'Magnifier' }).waitFor();
     assert.equal(await tv.locator('.set-member > .control input.switch').isChecked(), false);
   });
+
+  test('a drawing with its magnifier is a gallery: one large picture, the glass dragged where it is (#1141)', async ({ studio }) => {
+    await devSurface(studio);
+    const { tv, press } = await controller(studio);
+    await press('Drawing', true);
+    const card = tv.locator('.open-layers > .layer-open.is-gallery');
+    await card.waitFor();
+    const centre = await tv.locator('.open-layers').boundingBox();
+    // Off: the whole drawing, nearly as tall as the centre, and one slim row under it.
+    const drawing = await card.locator('.set-main .mrs-plan').boundingBox();
+    assert.ok(drawing.height > centre.height * 0.6, `the drawing fills the centre (${Math.round(drawing.height)} of ${Math.round(centre.height)} px)`);
+    for (const away of ['.controls-more', '.stage-legend', '.layer-how-inline']) {
+      assert.equal(await card.locator(away).evaluateAll((all) => all.filter((e) => e.checkVisibility()).length), 0, `${away} stays out of the gallery`);
+    }
+    const strip = await card.locator('.set-main .step-strip').boundingBox();
+    const toggle = card.locator('.set-member > .control input.switch');
+    const switchBox = await card.locator('.set-member > .control').boundingBox();
+    assert.ok(Math.abs(strip.y + strip.height / 2 - (switchBox.y + switchBox.height / 2)) < 24, 'the steps and the Magnifier switch share one row');
+    assert.ok(strip.y > drawing.y + drawing.height - 4, 'the row is under the picture');
+    await studio.shot(tv, 'tv-gallery-drawing');
+    // On: the glass alone, as large as the centre allows, with no navigator beside it.
+    await toggle.click({ force: true });
+    const glass = card.locator('.mrs-lens-glass');
+    await glass.waitFor();
+    await tv.locator('.set-member .mrs-lens-glass p').waitFor({ state: 'hidden' });
+    const box = await glass.boundingBox();
+    assert.ok(box.height > centre.height * 0.6, `the glass fills the centre (${Math.round(box.height)} of ${Math.round(centre.height)} px)`);
+    assert.equal(await card.locator('.mrs-lens-nav').isVisible(), false, 'no navigator: the glass itself is dragged');
+    await studio.shot(tv, 'tv-gallery-glass');
+    // Dragged to the left, the glass travels right over the table, as a map is dragged.
+    const before = (await studio.join('dev')).state.layers.magnifier.params.x;
+    await tv.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await tv.mouse.down();
+    await tv.mouse.move(box.x + box.width / 2 - box.width / 4, box.y + box.height / 2, { steps: 6 });
+    await tv.mouse.up();
+    let after = before;
+    for (let i = 0; i < 50 && after === before; i++) {
+      await tv.waitForTimeout(100);
+      after = (await studio.join('dev')).state.layers.magnifier.params.x;
+    }
+    assert.ok(after > before, `the glass moved right (${before} to ${after})`);
+  });
 });

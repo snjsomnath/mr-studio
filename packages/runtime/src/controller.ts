@@ -316,6 +316,11 @@ export class Controller {
           return [row];
         });
         slot.replaceChildren(...rows);
+        // A gallery (#1141): the main layer and a supporting one both have a picture of their own
+        // (the artwork and its magnifier), so the controller shows one of them large, as the
+        // Lindholmen artwork's controller did, with the controls in one slim row under it.
+        const hero = (ref: string | undefined) => Boolean(ref && this.cards.get(ref)?.body?.querySelector(':scope > .layer-hero'));
+        host.classList.toggle('is-gallery', hero(group.members[0]) && group.members.slice(1).some(hero));
       }
       // A reveal is one card too: the layers it shows sit inside its drawing's card as short rows,
       // their name and controls only. The reveal's legend speaks for them all; their own Close,
