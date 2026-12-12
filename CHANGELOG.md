@@ -4,6 +4,23 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.92.0 (2026-12-12)
+
+### New
+
+#### Place motions rethought: the original Cultural Gravity is back, plus eight cinematic ones (#1149)
+![Cultural Gravity, Spotlight tour, Lights on at dusk and Ink bloom on the Lindholmen table](docs/screenshots/1149-place-motions.png)
+
+The original Cultural Gravity from the Lindholmen table is back: each place gets a soft halo with wavy rings, sized by its weight, and a crowd streams in and falls into the places. With "Next shows the places, then starts it" on, it plays the original two steps. Eight new cinematic motions join it: **Spotlight tour**, **Shockwave reveal**, **Lights on at dusk**, **Fog lifts**, **Long exposure**, **Focus pull**, **Ink bloom** and **Heartbeat**.
+
+Every place motion now needs only a list of points with a location, a value and, if you like, a label. Activity, flows and links tables are gone, and nothing is made up when they're missing. Constellations, Gravity well, Comet arcs and Orbiters were removed because they didn't make sense on the table.
+
+### Fixes
+
+#### The format 3 converter is gone (#1124)
+
+Every table is on site format 4 now, so `mrstudio convert` and the format 3 reader behind it are removed. A table in an older format is still refused, and the message says to convert it once with MR Studio 0.88, the last version that converts.
+
 ## 0.91.1 (2026-12-12)
 
 ### Fixes
