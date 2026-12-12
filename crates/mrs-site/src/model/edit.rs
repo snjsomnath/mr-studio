@@ -263,7 +263,7 @@ fn settings_to_data(m: &mut SiteManifest, layer: &mut Layer) {
                 a.settings.extend(moved);
             }
         }
-        None => crate::convert::analysis_data(&mut m.data, layer),
+        None => analysis_data(&mut m.data, layer),
     }
 }
 
@@ -763,6 +763,36 @@ pub fn label_update(
         }
     }
     Ok(format!("Changed the label {}", rename.unwrap_or(name)))
+}
+
+/// A layer drawn by an analysis's package (Sunlight, Wind…) draws that analysis's computed data:
+/// the settings that make the result move from the layer to the data, so every layer drawing it
+/// follows them. Layers with the same analysis settings draw the same data.
+fn analysis_data(data: &mut std::collections::BTreeMap<String, crate::model::Data>, layer: &mut crate::model::Layer) {
+    let Some(analysis) = layer.package.as_deref().and_then(crate::model::analysis::get) else {
+        return;
+    };
+    if !layer.draws.is_empty() {
+        return;
+    }
+    let settings: serde_json::Map<String, serde_json::Value> =
+        analysis.settings.iter().filter_map(|k| layer.settings.remove(k).map(|v| (k.clone(), v))).collect();
+    let same = data.iter().find(|(_, d)| d.analysis.as_ref().is_some_and(|a| a.kind == analysis.kind && a.settings == settings));
+    let id = match same {
+        Some((id, _)) => id.clone(),
+        None => {
+            let mut id = analysis.kind.clone();
+            let mut n = 2;
+            while data.contains_key(&id) {
+                id = format!("{}-{n}", analysis.kind);
+                n += 1;
+            }
+            let made = crate::model::data::Analysis { kind: analysis.kind.clone(), settings };
+            data.insert(id.clone(), Data { analysis: Some(made), ..crate::model::Data::empty(crate::model::DataSource::Analysis) });
+            id
+        }
+    };
+    layer.draws.push(id);
 }
 
 #[cfg(test)]

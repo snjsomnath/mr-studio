@@ -8,7 +8,7 @@ The server writes `site.json`, never layer code. When a project needs a new laye
 
 ## What it offers
 
-**Tools.** Since 0.76 (#863) a client sees eleven task tools, plus `read_doc`: about 30 KB of definitions instead of 82 KB. Each one calls the same checks as before. They speak site format 4, the [authoring model](authoring-model.md): a data library, a layer library, groups, and places (Base, At rest, the controller's list). A table in an older format is refused, with the `mrstudio convert` command that brings it up.
+**Tools.** Since 0.76 (#863) a client sees eleven task tools, plus `read_doc`: about 30 KB of definitions instead of 82 KB. Each one calls the same checks as before. They speak site format 4, the [authoring model](authoring-model.md): a data library, a layer library, groups, and places (Base, At rest, the controller's list). A table in an older format is refused, saying to convert it once with MR Studio 0.88, the last version with `mrstudio convert`.
 
 | Tool | Does |
 | --- | --- |
