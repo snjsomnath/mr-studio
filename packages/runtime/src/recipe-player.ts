@@ -160,17 +160,6 @@ function siteFile(name: string, site: Pick<SiteInfo, 'data' | 'feeds'>): string 
   return dataUrl({ id: name, dataset: name }, site) ?? (/\.[a-z0-9]+$/i.test(name) ? `/site/${name}` : null);
 }
 
-/** Forgets a loaded file, after the author brought in a new version of it. */
-export function forgetData(url?: string): void {
-  if (url) {
-    files.delete(url);
-    tables.delete(url);
-  } else {
-    files.clear();
-    tables.clear();
-  }
-}
-
 /**
  * The table side of a layer drawn by blocks. `current` reads the layer's manifest as it is now;
  * `watch` calls back when it is saved again.

@@ -2,7 +2,7 @@
 // selection offers, why a command is greyed, and the host request each one sends. Every move in
 // the tree, a drag included, comes down to one of these requests, so each is one undo.
 
-import type { At, GroupKind, Kind, Row, Slot, TableModel } from './model.ts';
+import type { At, GroupKind, Row, Slot, TableModel } from './model.ts';
 import { holds, kindWord, refsIn } from './model.ts';
 
 /** A host request: its method and params. */
@@ -177,10 +177,4 @@ export function duplicate(row: Row): Request {
 export function separate(row: Row): Verb {
   const why = row.uses > 1 ? '' : 'It is used in one place only';
   return { id: 'group.separate', label: 'Make separate', why, ...(why ? {} : { request: { method: 'group.separate', params: { ref: row.ref, at: row.at } } }) };
-}
-
-/** The kind a set of picked rows has in common, for the Format pane's view of several picked. */
-export function sharedKind(picked: readonly Row[]): Kind | null {
-  const kinds = new Set(picked.map((r) => r.kind));
-  return kinds.size === 1 ? picked[0]!.kind : null;
 }

@@ -150,10 +150,3 @@ export function serviceClient(id: string, options: { base?: string; fetch?: Fetc
     },
   };
 }
-
-/** What a layer publishes as `busy` for the controller to show while a service works. */
-export interface BusyState {
-  label: string;
-  /** 0..1, or absent while the service does not say. */
-  progress?: number;
-}

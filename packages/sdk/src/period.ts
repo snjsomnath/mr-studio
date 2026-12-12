@@ -12,9 +12,6 @@ const FORMS: Record<PeriodUnit, RegExp> = {
   hour: /^(\d{4})-(\d{2})-(\d{2})T(\d{2})$/,
 };
 
-/** How each unit is written, for messages. */
-export const PERIOD_FORMS: Record<PeriodUnit, string> = { year: 'YYYY', month: 'YYYY-MM', day: 'YYYY-MM-DD', hour: 'YYYY-MM-DDTHH' };
-
 /** The moment a period starts, in UTC, or null when the text is not a period of that unit. */
 function start(value: unknown, unit: PeriodUnit): Date | null {
   if (typeof value !== 'string') return null;

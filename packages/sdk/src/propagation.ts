@@ -28,11 +28,6 @@ export function obstacles(areas: readonly Area[]): ViewScene {
   );
 }
 
-/** Whether a point lies inside a footprint (a source on a roof, a speaker in a hall). */
-export function insideObstacle(scene: ViewScene, point: Point): boolean {
-  return insideBuilding(scene, point);
-}
-
 /**
  * The scene a source sees: a source inside a footprint stands on its roof (a mast, a speaker on
  * a stage), so that building is left out and the wave starts at its edge.
