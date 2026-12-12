@@ -719,6 +719,12 @@ describe('server over stdio', () => {
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).layers['zones-some'].legend.map((r: any) => r.label).sort(), ['homes', 'park']);
     assert.match(some.structured.summary, /legend has 2 rows \(homes, park\)|legend has 2 rows \(park, homes\)/);
     assert.equal((await call(client, 'remove_layer', { site: 'harbour', id: 'zones-some' })).isError, false);
+    // A file nothing names is noted by the check, with its path (#1117).
+    writeFileSync(join(dir, 'data', 'zones', 'earlier.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [] }));
+    const spare = await call(client, 'check_table', { site: 'harbour' });
+    const note = spare.structured.issues.find((i: any) => i.level === 'note' && /not used by site\.json/.test(i.message));
+    assert.match(note?.message ?? '', /data\/zones\/earlier\.geojson/);
+    rmSync(join(dir, 'data', 'zones', 'earlier.geojson'));
     // The files tool sees the dataset, its category column and who uses it (#320).
     writeFileSync(join(dir, 'data', 'zones', 'spots.csv'), 'name,lon,lat,visitors\nPier,11.90,57.70,120\n"Old, dock",11.91,57.701,40\n');
     const files = await call(client, 'list_site_files', { site: 'harbour' });

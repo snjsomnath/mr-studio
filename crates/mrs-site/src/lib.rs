@@ -2,7 +2,7 @@
 //! Contract in `docs/contracts/site.md`.
 
 pub mod autosave;
-mod bake;
+pub mod bake;
 pub mod convert;
 pub mod create;
 mod crs;

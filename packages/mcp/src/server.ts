@@ -1423,6 +1423,16 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           }
         } else cli.note = 'mrstudio CLI not found; install the MR Studio app or set MRSTUDIO_CLI to also check the scene bake.';
       }
+      // Files in data/ that nothing in site.json names (#1117): an earlier version left beside the
+      // one in use is shared and committed with the table. A note, not a fault: a code layer may
+      // read a file by its path, and an earlier file is what Undo brings back.
+      if (manifest) {
+        const spare = listSiteFiles(dir, manifest).filter((f) => !f.used_by.length);
+        if (spare.length) {
+          const names = spare.slice(0, 8).map((f) => f.path).join(', ');
+          issues.push({ level: 'note', path: 'data', message: `${spare.length} file${spare.length === 1 ? '' : 's'} in data/ ${spare.length === 1 ? 'is' : 'are'} not used by site.json (${names}${spare.length > 8 ? ', …' : ''}). They travel with the table when it is shared. Tell the person: they can be deleted from the folder once nobody wants to go back to them.` });
+        }
+      }
       const errors = issues.filter((i) => i.level === 'error').length;
       const ok = errors === 0 && cli.ok !== false;
       const summary = `${manifest?.name ?? site}: ${counts(issues)}${cli.ran ? `; mrstudio validate ${cli.ok ? 'passed' : 'failed'}` : ''}.`;

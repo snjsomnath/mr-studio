@@ -614,6 +614,10 @@ fn validate(dir: &Path) -> anyhow::Result<(Site, mrs_engine::SceneData)> {
     for warning in mrs_site::field::check_rasters(&site) {
         println!("Warning: {warning}");
     }
+    // Data the table's own layers will show badly (#1117).
+    for warning in mrs_site::bake::data_warnings(&site, &stats) {
+        println!("Warning: {warning}");
+    }
     if stats.buildings == 0 && site.known_path(mrs_site::model::KnownKind::Buildings).is_some() {
         bail!("no building falls inside the extent; check origin and extent");
     }
