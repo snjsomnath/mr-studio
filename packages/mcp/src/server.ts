@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { changelogVersions, loadCatalog, type Catalog, type CoreOptions, type LayerEntry } from './core.ts';
 import { buildCapabilities, closestIds, didYouMeanLine, parsePatterns, rank, withSite, type Capability } from './capabilities.ts';
-import { assessExperience, buildExperience, type BuildResult, type ExperiencePlan } from './experience.ts';
+import { assessExperience, buildExperience, buildRequests, type BuildResult, type ExperiencePlan } from './experience.ts';
 import { DEV_KINDS, DUPLICATE_AT, KIND_ALIASES, searchIssues, submitDevDraft, writeDevDraft, type DevKind, type DevRequest, type SubmitOutcome } from './devrequests.ts';
 import { checkLayerPackage, searchSdk } from './devlayer.ts';
 import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
@@ -19,7 +19,7 @@ import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, build
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../sdk/src/data/data-formats.ts';
 import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../sdk/src/data/sort-files.ts';
-import { type EditRequest, appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, tableEdit, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
+import { type EditRequest, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, tableEdit, type Issue, type SiteManifest, validateManifest, validateSiteDir } from './site.ts';
 import type { Data, Layer, Service } from '../../sdk/src/site-types.ts';
 import { dataUsers, freeId, groupsOf, ID, itemIds, itemName, layersOf, listAt, placesText, spotsOf, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
@@ -600,10 +600,12 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     async ({ site, ...plan }) => {
       const a = assessFor(plan as ExperiencePlan, site);
       let result: BuildResult | undefined;
-      const out = editScene(site, (m) => {
-        result = buildExperience(m, plan as ExperiencePlan, a, availableLayers(catalog, at(site)), catalog.analyses);
-        if (!result.built.length && !m.layers?.length) return 'Nothing in this plan can be built yet; see plan_experience for the gaps.';
-        return { message: result.message, issues: result.issues };
+      const out = await editTable(site, (m) => {
+        // Worked out on a copy; the app then makes the same changes itself.
+        const before = structuredClone(m);
+        const built = (result = buildExperience(m, plan as ExperiencePlan, a, availableLayers(catalog, at(site)), catalog.analyses));
+        if (!built.built.length && !m.layers?.length) return 'Nothing in this plan can be built yet; see plan_experience for the gaps.';
+        return { requests: buildRequests(before, m), summary: `Built ${(plan as ExperiencePlan).title}`, issues: built.issues, message: () => built.message };
       });
       const sc = out.structuredContent as Record<string, unknown> | undefined;
       if (sc && result) {
@@ -760,37 +762,6 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       ...Object.entries(groupsOf(m)).map(([id, g]) => `group ${id} (${g.kind}): ${g.members.map((x) => x.ref).join(', ') || 'empty'}`),
       `library: ${Object.entries(layersOf(m)).map(([id, l]) => `${id} (${l.package ?? 'blocks'})`).join(', ') || 'empty'}`,
     ];
-  }
-
-  function editScene(site: string, edit: (manifest: SiteManifest) => string | { message: string; issues?: Issue[] }): Content {
-    const dir = at(site);
-    let manifest: SiteManifest;
-    try {
-      manifest = readSite(dir);
-    } catch (error) {
-      return fail((error as Error).message);
-    }
-    if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) {
-      return fail(`This site is in the older site format ${manifest.format}.`, undefined, { code: 'old_site_format', next: [`Convert it once with MR Studio 0.88, the last version that converts (\`mrstudio convert <table folder>\`), then try again.`] });
-    }
-    manifest.layers = layersOf(manifest);
-    const result = edit(manifest);
-    if (typeof result === 'string') return fail(result, undefined, { code: 'not_found', next: ['Call get_table for the library and where each item sits, or explore (action layers) for layers to add.'] });
-    // A refusal never repeats the success line it would have had (#321): say what was refused and why.
-    const next = ['Fix the issues listed and call the tool again; nothing was written.'];
-    // Name the errors themselves, never the success line or notes the change would have had (#858).
-    const why = (list: Issue[]) => list.filter((i) => i.level === 'error').slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ');
-    const bad = result.issues?.filter((i) => i.level === 'error') ?? [];
-    if (bad.length) return fail(`Not saved, nothing was written. ${why(bad)}.`, { saved: false, issues: bad }, { code: 'invalid_params', next });
-    const issues = validateManifest(manifest, dir, catalog);
-    const errors = issues.filter((i) => i.level === 'error' && /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path));
-    if (errors.length) return fail(`Not saved, nothing was written: the change would leave the table invalid. ${why(errors)}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next });
-    // The app's own rules have the last word: its check is the one that opens the table (#1118).
-    const app = appRefusal(dir, manifest, catalog);
-    if (app.errors.length) return fail(`Not saved, nothing was written: MR Studio would refuse this table. ${why(app.errors)}.`, { saved: false, issues: app.errors }, { code: 'app_would_refuse', next });
-    writeSite(dir, manifest, result.message.replace(/\.$/, ''));
-    const checked = app.notes.length ? '' : ' MR Studio would open it.';
-    return reply(`${result.message} Site is ${counts(issues)}.${checked}${autosaveNote(dir)}`, { scene: sceneLines(manifest), issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note'), ...app.notes] });
   }
 
   /** A place as the editor's requests name one. */
