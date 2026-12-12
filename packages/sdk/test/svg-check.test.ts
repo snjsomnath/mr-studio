@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { svgProblems, SVG_MAX_BYTES } from '../src/svg-check.ts';
+import { svgProblems, SVG_MAX_BYTES } from '../src/draw/svg-check.ts';
 
 const ok = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>@keyframes p { 50% { opacity: .5 } } .a { animation: p 1s infinite; fill: var(--mrs-accent) }</style><defs><linearGradient id="g"><stop offset="0"/></linearGradient></defs><rect class="a" width="10" height="10" fill="url(#g)" data-bind-width="shared.w"/><use href="#g"/><animate attributeName="r" dur="1s"/></svg>';
 

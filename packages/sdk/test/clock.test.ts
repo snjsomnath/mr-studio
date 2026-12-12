@@ -1,7 +1,7 @@
 // The play head (#373): every view works out the same time from the host's anchor.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockAt, clockControl } from '../src/clock.ts';
+import { clockAt, clockControl } from '../src/time/clock.ts';
 import type { LayerManifest } from '../src/types.ts';
 
 const hour = { min: 0, max: 24, clock: 'hour' as const };

@@ -2201,7 +2201,7 @@
       ]
     },
     "Palette": {
-      "description": "The table style (Design › Table styles): one of the built-in sets the SDK knows (`night`\nwhen missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's\nvariants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so\nchanging the palette recolours them all; every look that follows the style takes the\nvariants (`packages/sdk/src/table-style.ts`).",
+      "description": "The table style (Design › Table styles): one of the built-in sets the SDK knows (`night`\nwhen missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's\nvariants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so\nchanging the palette recolours them all; every look that follows the style takes the\nvariants (`packages/sdk/src/draw/table-style.ts`).",
       "type": "object",
       "properties": {
         "set": {

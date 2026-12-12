@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { loops, soundLevel } from '../src/sound.ts';
-import type { MixNow, Sounding } from '../src/sound.ts';
+import { loops, soundLevel } from '../src/sound/sound.ts';
+import type { MixNow, Sounding } from '../src/sound/sound.ts';
 
 const file = { play: { file: 'wind.mp3' }, volume: 0.8 };
 const quiet: MixNow = { mix: null, open: false, idle: false, muted: false };

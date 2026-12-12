@@ -1,9 +1,9 @@
 // Field mapping (#822): guessed from names and values, then rows become points on the table.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guessMapping, mapRows, itemsToGeojson, fieldsOf, feedToGeojson, setSiteFeeds, feedAt, mappingHasTimes } from '../src/feed-map.ts';
-import { readRows } from '../src/readers.ts';
-import { setTableTimeZone } from '../src/time-read.ts';
+import { guessMapping, mapRows, itemsToGeojson, fieldsOf, feedToGeojson, setSiteFeeds, feedAt, mappingHasTimes } from '../src/feeds/feed-map.ts';
+import { readRows } from '../src/data/readers.ts';
+import { setTableTimeZone } from '../src/time/time-read.ts';
 
 setTableTimeZone('Europe/Stockholm');
 
@@ -76,7 +76,7 @@ test('a feed read by its address is mapped as the site says', () => {
 });
 
 test('the first page is the address the host asks for', async () => {
-  const { feedFirstPage } = await import('../src/feed-map.ts');
+  const { feedFirstPage } = await import('../src/feeds/feed-map.ts');
   assert.equal(feedFirstPage('https://api.goteborg.com', { path: '/v1/events?lang=en&page=7', pages: { by: 'page', param: 'page', size_param: 'per_page', size: 100 } }), 'https://api.goteborg.com/v1/events?lang=en&page=1&per_page=100');
   assert.equal(feedFirstPage('https://api.goteborg.com/v1/events?per_page=1', { path: '/v1/events?lang=sv' }), 'https://api.goteborg.com/v1/events?lang=sv');
   assert.equal(feedFirstPage('https://api.example.org/v2', { path: 'events' }), 'https://api.example.org/v2/events');

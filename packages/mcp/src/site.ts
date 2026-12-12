@@ -15,7 +15,7 @@ import type { Group, Layer, SiteJson } from '../../sdk/src/site-types.ts';
 import { asRecipe, checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
 import { contains, freeId, groupsOf, ID, layersOf, MEMBERS } from './model.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
-import { WEB_MAPS } from '../../sdk/src/web-maps.ts';
+import { WEB_MAPS } from '../../sdk/src/data/web-maps.ts';
 import type { Control, Recipe as SdkRecipe, LayerCategory } from '../../sdk/src/types.ts';
 
 export const SITE_FORMAT = 4;

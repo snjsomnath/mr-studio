@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { dataQueryProblems, isDataQuery, rowsOf, runDataQuery } from '../src/data-query.ts';
-import type { DataQuery } from '../src/data-query.ts';
+import { dataQueryProblems, isDataQuery, rowsOf, runDataQuery } from '../src/data/data-query.ts';
+import type { DataQuery } from '../src/data/data-query.ts';
 
 const rows = rowsOf(
   ['building,year,hour,kwh,use', 'Kårhuset,2020,8,120,school', 'Kårhuset,2021,9,80,school', 'Library,2020,8,200,public', 'Library,2021,10,40,public', 'Depot,2021,12,,store'].join('\n'),

@@ -1,20 +1,20 @@
 // What a layer drawn by blocks may say, taken from the SDK the recipe player draws with
-// (packages/sdk/src/recipe.ts, palette.ts, marks.ts, place-motions.ts) and the controller's
+// (packages/sdk/src/recipe/recipe.ts, palette.ts, marks.ts, place-motions.ts) and the controller's
 // icon set. The bundle carries the vocabulary of the commit it was built from, so the server
 // refuses exactly what the player would ignore or draw wrongly (#321).
 
-import { isIconFile } from '../../sdk/src/icon-files.ts';
+import { isIconFile } from '../../sdk/src/draw/icon-files.ts';
 import { didYouMean } from './capabilities.ts';
-import { ARROWS, ICON_NAMES as MARK_ICONS, POINT_SHAPES } from '../../sdk/src/marks.ts';
-import { PALETTE_SETS, PALETTE_SLOTS } from '../../sdk/src/palette.ts';
-import { PLACE_MOTION_IDS, placeMotion } from '../../sdk/src/place-motions.ts';
-import { SHARED_KNOBS } from '../../sdk/src/place-paint.ts';
-import { EVENT_TIME_DEFAULTS } from '../../sdk/src/event-time.ts';
-import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, applyLookExpressions, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe.ts';
-import { EXPRESSION_OPERATORS } from '../../sdk/src/expression.ts';
-import { DATA_KINDS, LOOK_PRESETS, guessDataKind, lookPreset, presetProps } from '../../sdk/src/look-presets.ts';
-import type { GeometryKind } from '../../sdk/src/recipe.ts';
-import { profileColumns } from '../../sdk/src/recipe-scales.ts';
+import { ARROWS, ICON_NAMES as MARK_ICONS, POINT_SHAPES } from '../../sdk/src/draw/marks.ts';
+import { PALETTE_SETS, PALETTE_SLOTS } from '../../sdk/src/draw/palette.ts';
+import { PLACE_MOTION_IDS, placeMotion } from '../../sdk/src/motions/place-motions.ts';
+import { SHARED_KNOBS } from '../../sdk/src/motions/place-paint.ts';
+import { EVENT_TIME_DEFAULTS } from '../../sdk/src/time/event-time.ts';
+import { LOOK_DEFAULTS, MOTION_DEFAULTS, MOTIONS_FOR, applyLookExpressions, compileLook, lookExpressionProblems, lookLegend } from '../../sdk/src/recipe/recipe.ts';
+import { EXPRESSION_OPERATORS } from '../../sdk/src/data/expression.ts';
+import { DATA_KINDS, LOOK_PRESETS, guessDataKind, lookPreset, presetProps } from '../../sdk/src/recipe/look-presets.ts';
+import type { GeometryKind } from '../../sdk/src/recipe/recipe.ts';
+import { profileColumns } from '../../sdk/src/recipe/recipe-scales.ts';
 import { readShapes, type GeoJsonCollection } from '../../sdk/src/blocks/sources.ts';
 import type { TableFrame } from '../../sdk/src/blocks/geo.ts';
 import type { LegendItem, RecipeBlock as SdkRecipeBlock } from '../../sdk/src/types.ts';
@@ -26,7 +26,7 @@ const meant = (known: readonly string[], key: string): string => {
 };
 import type { Layer, Palette } from '../../sdk/src/site-types.ts';
 import type { Recipe } from '../../sdk/src/types.ts';
-import { resolvePalette } from '../../sdk/src/palette.ts';
+import { resolvePalette } from '../../sdk/src/draw/palette.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ICON_NAMES as BUTTON_ICONS } from '../../runtime/src/editor/icons.ts';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readTime, readTimeRange, combineDateTime, readTimeColumn, describeTime, setTableTimeZone, tableTimeZone } from '../src/time-read.ts';
+import { readTime, readTimeRange, combineDateTime, readTimeColumn, describeTime, setTableTimeZone, tableTimeZone } from '../src/time/time-read.ts';
 
 const SE = { zone: 'Europe/Stockholm' };
 const utc = (s: string) => Date.parse(s);

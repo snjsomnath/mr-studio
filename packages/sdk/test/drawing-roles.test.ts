@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { phaseNumber, phaseTitle, roleFrame, roleMoves, roleOfName } from '../src/drawing-roles.ts';
+import { phaseNumber, phaseTitle, roleFrame, roleMoves, roleOfName } from '../src/draw/drawing-roles.ts';
 
 test('parts of a drawing are given roles by their names, in English and Swedish', () => {
   // The Chalmers demo's Campus Vision names.

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { HoverRegions, areaRegion, circleRegion, maskRegion } from '../src/blocks/interaction.ts';
 import type { PointerSample } from '../src/blocks/interaction.ts';
-import { otherSide, revealContains, revealPolygon, revealUniform, sameReveal } from '../src/reveal.ts';
+import { otherSide, revealContains, revealPolygon, revealUniform, sameReveal } from '../src/draw/reveal.ts';
 
 const sample = (id: string, point: [number, number], time: number, phase: PointerSample['phase'] = 'move', source: PointerSample['source'] = 'mouse'): PointerSample => ({
   id,

@@ -3,7 +3,7 @@
 // listed as a warning (it is someone else's server: it must not fail our builds).
 // Usage: node --experimental-strip-types scripts/web-maps/check.mjs [--strict]
 import { appendFileSync } from 'node:fs';
-import { WEB_MAPS } from '../../packages/sdk/src/web-maps.ts';
+import { WEB_MAPS } from '../../packages/sdk/src/data/web-maps.ts';
 import { testBox, testWms, testWfs, pool } from './ows.mjs';
 
 const box = testBox(null);

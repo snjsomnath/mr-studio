@@ -1,10 +1,10 @@
 // Ready-made feeds (#833): Göteborg & Co, from the Sources connection to the Events layer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FEED_PRESETS, eventsLayer, feedPreset } from '../src/feed-presets.ts';
-import { feedToGeojson } from '../src/feed-map.ts';
-import { EVENT_EFFECT_IDS } from '../src/event-effects.ts';
-import { setTableTimeZone } from '../src/time-read.ts';
+import { FEED_PRESETS, eventsLayer, feedPreset } from '../src/feeds/feed-presets.ts';
+import { feedToGeojson } from '../src/feeds/feed-map.ts';
+import { EVENT_EFFECT_IDS } from '../src/motions/event-effects.ts';
+import { setTableTimeZone } from '../src/time/time-read.ts';
 
 setTableTimeZone('Europe/Stockholm');
 
@@ -39,7 +39,7 @@ test('the Events layer: dots by group, spaced out, through the next 7 days, an e
 });
 
 test('points just off the table come in to its edge, with how far away they are (#834)', async () => {
-  const { edgeSpots } = await import('../src/recipe.ts');
+  const { edgeSpots } = await import('../src/recipe/recipe.ts');
   const spot = (id: string, x: number, y: number) => ({ id, point: [x, y] as [number, number], properties: { name: id } });
   const table = { width: 1250, height: 750 };
   const out = edgeSpots([spot('on', 600, 300), spot('east', 1250 + 376, 300), spot('far', -900, 300), spot('corner', -30, -40)], 500, table, 10);

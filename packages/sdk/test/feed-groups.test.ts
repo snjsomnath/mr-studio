@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { categoryCounts, groupOf, inSeason } from '../src/feed-groups.ts';
-import { itemsToGeojson, mapRows } from '../src/feed-map.ts';
-import { paintScale } from '../src/recipe.ts';
-import { resolvePalette } from '../src/palette.ts';
+import { categoryCounts, groupOf, inSeason } from '../src/feeds/feed-groups.ts';
+import { itemsToGeojson, mapRows } from '../src/feeds/feed-map.ts';
+import { paintScale } from '../src/recipe/recipe.ts';
+import { resolvePalette } from '../src/draw/palette.ts';
 
 const groups = [
   { name: 'Christmas', colour: '@cat3', match: ['Jul', 'Christmas markets'], season: '11-15/01-06' },
@@ -48,7 +48,7 @@ test('without groups nothing is added', () => {
 });
 
 test("a layer's feed credits come with no setup (#831)", async () => {
-  const { feedCredits } = await import('../src/feed-map.ts');
+  const { feedCredits } = await import('../src/feeds/feed-map.ts');
   const feeds = { events: { source: 'gbg', credit: 'Source: goteborg.com/Göteborg & Co' }, open: { source: 'x', credit: 'Malmö stad', licence: 'CC BY 4.0' }, bare: { source: 'y' } };
   assert.deepEqual(feedCredits({ data: [{ dataset: 'events' }, { dataset: 'open' }, { dataset: 'bare' }, { dataset: 'buildings' }, { dataset: 'events' }] }, feeds), ['Source: goteborg.com/Göteborg & Co', 'Malmö stad (CC BY 4.0)']);
   assert.deepEqual(feedCredits(undefined, feeds), []);

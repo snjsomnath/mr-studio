@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { compileExpression, evaluateExpression, EXPRESSION_LIMITS, EXPRESSION_OPERATORS, isExpressionValue } from '../src/expression.ts';
+import { compileExpression, evaluateExpression, EXPRESSION_LIMITS, EXPRESSION_OPERATORS, isExpressionValue } from '../src/data/expression.ts';
 
 const item = { kwh: 1200, area: 400, use: 'school', name: 'Kårhuset', ecom: { kwh: 9 }, empty: '' };
 const vars = { params: { year: 2030 }, shared: { import_kw: 12.5 }, site: { name: 'Chalmers' } };
@@ -89,7 +89,7 @@ test('what an expression reads, the operators listed, and {expr} values', () => 
 });
 
 test("a look's own columns and where rule (#669)", async () => {
-  const { applyLookExpressions, lookExpressionProblems } = await import('../src/recipe.ts');
+  const { applyLookExpressions, lookExpressionProblems } = await import('../src/recipe/recipe.ts');
   const spot = (properties: Record<string, unknown>) => ({ id: 0, point: { x: 0, y: 0 }, properties }) as never;
   const shapes = { areas: [], paths: [], spots: [spot({ kwh: 1200, area: 400, year: 1990 }), spot({ kwh: 300, area: 300, year: 2015 }), spot({ kwh: 50, area: 0, year: 2020 })] };
   const props = { columns: { per_m2: ['/', ['get', 'kwh'], ['get', 'area']], high: ['>', ['get', 'per_m2'], 2] }, where: ['>=', ['get', 'year'], ['bind', 'params.from']] };

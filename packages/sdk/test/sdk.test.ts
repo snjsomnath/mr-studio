@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { lut, colormaps, stretch } from '../src/colormap.ts';
+import { lut, colormaps, stretch } from '../src/draw/colormap.ts';
 import { isVisible, unavailableReason } from '../src/controls.ts';
-import { clearSegment, FacadeGlow, facadeEdges, FlowField, ribbonLight, Streamlines, traceStreamline, Tracers } from '../src/flow.ts';
+import { clearSegment, FacadeGlow, facadeEdges, FlowField, ribbonLight, Streamlines, traceStreamline, Tracers } from '../src/draw/flow.ts';
 import { parseFrame, sample } from '../src/frame.ts';
 import type { FieldFrame } from '../src/types.ts';
-import { lonLatToTable, siteProjection, tableToLonLat } from '../src/geo.ts';
-import { sunPosition } from '../src/solar.ts';
-import { along, geojsonPolygons, insidePolygon, nearestAlong, seededRandom, STRAY_REACH, tableReach, tableSpace, track } from '../src/table-space.ts';
-import { formatHour, zonedTimeToUtc } from '../src/time.ts';
+import { lonLatToTable, siteProjection, tableToLonLat } from '../src/data/geo.ts';
+import { sunPosition } from '../src/analysis/solar.ts';
+import { along, geojsonPolygons, insidePolygon, nearestAlong, seededRandom, STRAY_REACH, tableReach, tableSpace, track } from '../src/draw/table-space.ts';
+import { formatHour, zonedTimeToUtc } from '../src/time/time.ts';
 import type { SiteInfo } from '../src/types.ts';
 
 test('wall-clock time converts to UTC across daylight saving', () => {

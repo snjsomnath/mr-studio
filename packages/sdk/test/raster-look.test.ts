@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { resolvePalette } from '../src/palette.ts';
-import { contourLines, cutStrokes, rasterPicture, rasterProps } from '../src/raster-look.ts';
+import { resolvePalette } from '../src/draw/palette.ts';
+import { contourLines, cutStrokes, rasterPicture, rasterProps } from '../src/draw/raster-look.ts';
 import type { FieldFrame } from '../src/types.ts';
 
 /** A 10 by 1 field of 0 to 9 m, with one cell of no data. */
@@ -98,7 +98,7 @@ test('cut-offs read from controls as numbers, and an empty one hides nothing', (
 });
 
 test('two scales in one layer read as two legends, each under its heading (#622)', async () => {
-  const { lookLegend } = await import('../src/recipe.ts');
+  const { lookLegend } = await import('../src/recipe/recipe.ts');
   const palette = resolvePalette();
   const depth = rasterPicture(field(), rasterProps({ unit: 'm of soil', legend: 'Soil depth' }), palette).legend;
   const rock = rasterPicture(field(), rasterProps({ unit: 'm above sea', color: { by: 'value', kind: 'number', ramp: 'ice', classes: 'continuous' } }), palette).legend;

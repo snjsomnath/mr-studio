@@ -6,7 +6,7 @@
 // Copyright (c) 2026 Nodal Works AB. These type definitions are licensed under the MIT License
 // (https://opensource.org/license/mit), unlike the rest of MR Studio.
 
-declare module "@mrstudio/sdk/colormap" {
+declare module "@mrstudio/sdk/draw/colormap" {
     /** A colour ramp: stops at positions 0..1 with RGBA 0..255. */
     export interface Colormap {
         stops: [position: number, r: number, g: number, b: number, a: number][];
@@ -44,7 +44,7 @@ declare module "@mrstudio/sdk/colormap" {
     export function stretch(colormap: Colormap, fraction: number): Colormap;
 }
 declare module "@mrstudio/sdk/blocks/scale" {
-    import type { Colormap } from "@mrstudio/sdk/colormap";
+    import type { Colormap } from "@mrstudio/sdk/draw/colormap";
     /** Red, green, blue 0..255 and alpha 0..1. */
     export type Rgba = readonly [r: number, g: number, b: number, a: number];
     /** Parses `#rgb`, `#rrggbb`, `#rrggbbaa` and `rgb()/rgba()`. Unknown input is mid grey. */
@@ -90,7 +90,7 @@ declare module "@mrstudio/sdk/blocks/scale" {
     /** Legend rows for named classes, in the order given. */
     export function categoryLegend(colours: Record<string, string | Rgba>, labels?: Record<string, string>): LegendEntry[];
 }
-declare module "@mrstudio/sdk/format" {
+declare module "@mrstudio/sdk/data/format" {
     /**
      * One formatter for numbers, units, times and dates (#397), used by the Format pane, dialogs, the
      * table's ribbons, the controller and the phones. Visitors' screens follow the session's language
@@ -127,7 +127,7 @@ declare module "@mrstudio/sdk/format" {
     /** A typed number, with a decimal point or comma and any spaces between thousands: null when it is none. */
     export function parseNumber(text: string): number | null;
 }
-declare module "@mrstudio/sdk/palette" {
+declare module "@mrstudio/sdk/draw/palette" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
     /** The slots every set fills. */
     export const PALETTE_SLOTS: readonly ["accent", "focus", "warm", "cool", "green", "warning", "neutral", "cat1", "cat2", "cat3", "cat4", "cat5", "cat6", "cat7", "cat8"];
@@ -226,7 +226,7 @@ declare module "@mrstudio/sdk/palette" {
      */
     export function projectionWarning(hex: string): string | null;
 }
-declare module "@mrstudio/sdk/schemes" {
+declare module "@mrstudio/sdk/draw/schemes" {
     export interface CategoryScheme {
         id: string;
         label: string;
@@ -252,9 +252,9 @@ declare module "@mrstudio/sdk/schemes" {
      */
     export function pickScheme(setting: string | null | undefined, values: readonly unknown[]): CategoryScheme | null;
 }
-declare module "@mrstudio/sdk/recipe-scales" {
+declare module "@mrstudio/sdk/recipe/recipe-scales" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    import type { ResolvedPalette } from "@mrstudio/sdk/draw/palette";
     /** A colour: `@slot`, `#rrggbb`, or driven by a column. */
     export type Paint = string | PaintBy;
     export interface PaintBy {
@@ -341,8 +341,8 @@ declare module "@mrstudio/sdk/recipe-scales" {
         kind: 'number' | 'category';
     }>(columns: readonly T[], rows: readonly Props[]): T[];
 }
-declare module "@mrstudio/sdk/entities" {
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+declare module "@mrstudio/sdk/data/entities" {
+    import type { ResolvedPalette } from "@mrstudio/sdk/draw/palette";
     import type { EntityChange, EntityFact, EntityLog, EntitySet, Params, Position, ToolGeometry } from "@mrstudio/sdk/types";
     /** `params.entities` as the host keeps it: set, then entity, then control. Only changed values are there. */
     export type EntityOverrides = Record<string, Record<string, Record<string, unknown>>>;
@@ -442,7 +442,7 @@ declare module "@mrstudio/sdk/entities" {
     /** The colour a log draws a material in. */
     export function materialColour(material: string): string;
 }
-declare module "@mrstudio/sdk/glyphs" {
+declare module "@mrstudio/sdk/draw/glyphs" {
     import type { EntitySet, Params } from "@mrstudio/sdk/types";
     /** Where one bar or ring of a glyph reads its value, as a map panel's colour rule does. */
     export interface GlyphValue {
@@ -487,7 +487,7 @@ declare module "@mrstudio/sdk/glyphs" {
     /** The colours of a glyph's values: each own colour, else the data slot in turn, through `slot`. */
     export function glyphColours(glyph: EntityGlyph, slot: (n: number) => string): string[];
 }
-declare module "@mrstudio/sdk/period" {
+declare module "@mrstudio/sdk/time/period" {
     /** How long one step of a period control is. */
     export type PeriodUnit = 'year' | 'month' | 'day' | 'hour';
     /** Whether a text is a period of this unit: a real year, month, day or hour. */
@@ -1064,7 +1064,7 @@ declare module "@mrstudio/sdk/site-types" {
      * when missing), the slots this table overrides, by slot name, as `#rrggbb`, and the style's
      * variants where this table changes them. Layers refer to slots (`@accent`, `@cat3`), so
      * changing the palette recolours them all; every look that follows the style takes the
-     * variants (`packages/sdk/src/table-style.ts`). */
+     * variants (`packages/sdk/src/draw/table-style.ts`). */
     export interface Palette {
         set?: string | null;
         slots?: Record<string, string>;
@@ -1142,7 +1142,7 @@ declare module "@mrstudio/sdk/site-types" {
     /** Whether a file may leave this computer with the table. */
     export type Share = 'open' | 'attribution' | 'restricted';
 }
-declare module "@mrstudio/sdk/voices" {
+declare module "@mrstudio/sdk/sound/voices" {
     /** A value fixed, or mapped from a published one: `params.x` or `shared.x`, from a range to a range. */
     export type VoiceValue = number | VoiceBinding;
     export interface VoiceBinding {
@@ -1218,7 +1218,7 @@ declare module "@mrstudio/sdk/voices" {
         private start;
     }
 }
-declare module "@mrstudio/sdk/expression" {
+declare module "@mrstudio/sdk/data/expression" {
     /** An expression: a literal, or `[operator, ...arguments]`. */
     export type Expression = number | string | boolean | null | readonly [string, ...unknown[]];
     /** What an expression reads: the feature or row it is about, and the layer's live values. */
@@ -1270,7 +1270,7 @@ declare module "@mrstudio/sdk/expression" {
     /** Evaluates an expression once: for a value read now and then, not per feature. */
     export function evaluateExpression(expr: unknown, scope?: ExpressionScope): unknown;
 }
-declare module "@mrstudio/sdk/sound" {
+declare module "@mrstudio/sdk/sound/sound" {
     /** What a layer plays: a sound file in the library, a column naming a file per feature, or a built-in. */
     export type SoundPlay = {
         file: string;
@@ -1509,7 +1509,7 @@ declare module "@mrstudio/sdk/blocks/sources" {
         unmatched: S[];
     };
 }
-declare module "@mrstudio/sdk/time" {
+declare module "@mrstudio/sdk/time/time" {
     /** Minutes that `timeZone` is ahead of UTC at the given instant. */
     export function zoneOffsetMinutes(utcMs: number, timeZone: string): number;
     /**
@@ -1520,7 +1520,7 @@ declare module "@mrstudio/sdk/time" {
     /** Formats decimal hours as HH:MM. */
     export function formatHour(hour: number): string;
 }
-declare module "@mrstudio/sdk/time-read" {
+declare module "@mrstudio/sdk/time/time-read" {
     /** What a text was read as. */
     export type TimeKind = 'instant' | 'date' | 'time' | 'year' | 'number';
     export interface TimeRead {
@@ -1595,7 +1595,7 @@ declare module "@mrstudio/sdk/time-read" {
         lang?: 'en' | 'sv';
     }): string;
 }
-declare module "@mrstudio/sdk/readers" {
+declare module "@mrstudio/sdk/data/readers" {
     export type RowFormat = 'json' | 'geojson' | 'csv' | 'ical' | 'jsonld';
     export type ReadRow = Record<string, unknown>;
     export interface RowsRead {
@@ -1638,7 +1638,7 @@ declare module "@mrstudio/sdk/readers" {
     /** schema.org Events anywhere in a JSON-LD value (a list, `@graph`, nested `subEvent`), one row each. */
     export function readJsonLdEvents(value: unknown): ReadRow[];
 }
-declare module "@mrstudio/sdk/occurrences" {
+declare module "@mrstudio/sdk/time/occurrences" {
     /** One time an item is on. */
     export interface Occurrence {
         /** The item's own id; the occurrence's is `<parent>#<n>`. */
@@ -1680,7 +1680,7 @@ declare module "@mrstudio/sdk/occurrences" {
         exdates?: number[];
     }, options?: OccurrenceOptions): Occurrence[];
 }
-declare module "@mrstudio/sdk/venues" {
+declare module "@mrstudio/sdk/feeds/venues" {
     export interface Venue {
         name: string;
         aliases: string[];
@@ -1720,7 +1720,7 @@ declare module "@mrstudio/sdk/venues" {
         lat: number;
     } | null;
 }
-declare module "@mrstudio/sdk/feed-groups" {
+declare module "@mrstudio/sdk/feeds/feed-groups" {
     export interface FeedGroup {
         name: string;
         /** A palette slot (`@cat1`) or `#rrggbb`. */
@@ -1744,12 +1744,12 @@ declare module "@mrstudio/sdk/feed-groups" {
         count: number;
     }[];
 }
-declare module "@mrstudio/sdk/feed-map" {
+declare module "@mrstudio/sdk/feeds/feed-map" {
     import type { SiteFeed } from "@mrstudio/sdk/types";
-    import { type ReadRow } from "@mrstudio/sdk/readers";
-    import { type OccurrenceOptions } from "@mrstudio/sdk/occurrences";
-    import { type UnknownPlace, type Venue } from "@mrstudio/sdk/venues";
-    import { type FeedGroup } from "@mrstudio/sdk/feed-groups";
+    import { type ReadRow } from "@mrstudio/sdk/data/readers";
+    import { type OccurrenceOptions } from "@mrstudio/sdk/time/occurrences";
+    import { type UnknownPlace, type Venue } from "@mrstudio/sdk/feeds/venues";
+    import { type FeedGroup } from "@mrstudio/sdk/feeds/feed-groups";
     /** The roles a field can fill. */
     export const FEED_ROLES: readonly ["id", "title", "start", "end", "dates", "repeat", "lon", "lat", "place", "address", "category", "link", "free"];
     export type FeedRole = (typeof FEED_ROLES)[number];
@@ -1841,9 +1841,9 @@ declare module "@mrstudio/sdk/feed-map" {
     } | null | undefined, feeds: Record<string, SiteFeed> | null | undefined): string[];
 }
 declare module "@mrstudio/sdk/types" {
-    import type { EntityGlyph } from "@mrstudio/sdk/glyphs";
-    import type { PeriodUnit } from "@mrstudio/sdk/period";
-    import type { Paint } from "@mrstudio/sdk/recipe-scales";
+    import type { EntityGlyph } from "@mrstudio/sdk/draw/glyphs";
+    import type { PeriodUnit } from "@mrstudio/sdk/time/period";
+    import type { Paint } from "@mrstudio/sdk/recipe/recipe-scales";
     import type * as SiteModel from "@mrstudio/sdk/site-types";
     export const PROTOCOL = 1;
     export const LAYER_API = 1;
@@ -2214,7 +2214,7 @@ declare module "@mrstudio/sdk/types" {
         /** Things a visitor picks on the table and changes one by one on the controller (#279). */
         entities?: EntitySet[];
         /** A sound bed of up to four voices that follow the layer's values (#282, voices.ts). Plays on the table only. */
-        sound?: import("@mrstudio/sdk/voices").VoiceSpec[];
+        sound?: import("@mrstudio/sdk/sound/voices").VoiceSpec[];
         /** TV panels the layer contributes while it is on. Rules in docs/contracts/dashboard.md. */
         panels?: PanelSpec[];
         /**
@@ -2352,12 +2352,12 @@ declare module "@mrstudio/sdk/types" {
          * to `data-6`, or `{ "expr": … }` that works one out, such as `["step", value, "good", 0.8, "warn"]`.
          * Never a raw colour.
          */
-        tone?: string | import("@mrstudio/sdk/expression").ExpressionValue;
+        tone?: string | import("@mrstudio/sdk/data/expression").ExpressionValue;
         /**
          * Shown only while this expression is true (#672), such as `{ "expr": [">", ["bind", "shared.kw"], 0] }`.
          * A hidden panel keeps its place, so nothing on the canvas moves.
          */
-        showIf?: import("@mrstudio/sdk/expression").ExpressionValue;
+        showIf?: import("@mrstudio/sdk/data/expression").ExpressionValue;
         /** Higher is placed first by the automatic layout. Default 0. */
         priority?: number;
         /** Fixed position on the grid, 1-based. Only in a site's pages; layers never choose positions. */
@@ -2513,7 +2513,7 @@ declare module "@mrstudio/sdk/types" {
             /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
             intro?: 'build' | 'fade' | 'zoom';
             /** The table's mix (Design › Table sound): master volume, the opening's music (#784), At rest ducking. */
-            sound?: import("@mrstudio/sdk/sound").TableSound;
+            sound?: import("@mrstudio/sdk/sound/sound").TableSound;
             /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
             intro_length?: 'short' | 'normal' | 'long';
         } | null;
@@ -2588,11 +2588,11 @@ declare module "@mrstudio/sdk/types" {
         every_min?: number;
         preset?: string;
         /** Which field fills each role of an item (#822). Guessed when left out. */
-        mapping?: import("@mrstudio/sdk/feed-map").FeedMapping;
+        mapping?: import("@mrstudio/sdk/feeds/feed-map").FeedMapping;
         /** The venue list (#825): a CSV in the table's folder (name, aliases, lon, lat) giving items without coordinates a spot. */
         venues?: string;
         /** The category map (#826): provider categories folded into groups, tried in order. */
-        groups?: import("@mrstudio/sdk/feed-groups").FeedGroup[];
+        groups?: import("@mrstudio/sdk/feeds/feed-groups").FeedGroup[];
         /** The credit the source asks for (#831), shown while a layer reading the feed is on, and its licence. */
         credit?: string;
         licence?: string;
@@ -2658,7 +2658,7 @@ declare module "@mrstudio/sdk/types" {
         /** The layer's play head (#373), kept by the host: read it with `ctx.clock.now()`. Absent until the table sets one. */
         clock?: LayerClock;
         /** What the layer plays (its Sound tab). The table plays a file sound itself; see `LayerModule.loudness`. */
-        sound?: import("@mrstudio/sdk/sound").LayerSound;
+        sound?: import("@mrstudio/sdk/sound/sound").LayerSound;
     }
     /**
      * Where a layer's time is (#373): `value`, in the units of its `clock` time control, at the host's
@@ -3455,7 +3455,7 @@ declare module "@mrstudio/sdk/engine" {
     }
 }
 declare module "@mrstudio/sdk/model" {
-    import type { Colormap } from "@mrstudio/sdk/colormap";
+    import type { Colormap } from "@mrstudio/sdk/draw/colormap";
     import type { FieldOverlay, FieldOverlayStyle } from "@mrstudio/sdk/layer";
     import type { FieldFrame } from "@mrstudio/sdk/types";
     export type SurfaceKind = 'ground' | 'roof' | 'wall';
@@ -3600,7 +3600,7 @@ declare module "@mrstudio/sdk/model" {
     /** Parses the twin served at `/api/model`. Layout in docs/contracts/model.md. */
     export function parseTwin(buffer: ArrayBuffer): TwinMesh;
 }
-declare module "@mrstudio/sdk/reveal" {
+declare module "@mrstudio/sdk/draw/reveal" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     /**
      * Where a reveal's members show, in table metres (x right, y down from the top left).
@@ -3667,7 +3667,7 @@ declare module "@mrstudio/sdk/reveal" {
         values: [number, number, number];
     };
 }
-declare module "@mrstudio/sdk/widgets" {
+declare module "@mrstudio/sdk/draw/widgets" {
     import type { PanelSize } from "@mrstudio/sdk/types";
     /** One prop of a widget. `kind` decides both validation and the editor's field. */
     export type PropSpec = ({
@@ -3888,10 +3888,10 @@ declare module "@mrstudio/sdk/widgets" {
 declare module "@mrstudio/sdk/layer" {
     import type { ServiceClient } from "@mrstudio/sdk/service";
     import type { PointerSample } from "@mrstudio/sdk/blocks/interaction";
-    import type { Colormap } from "@mrstudio/sdk/colormap";
+    import type { Colormap } from "@mrstudio/sdk/draw/colormap";
     import type { EngineClient } from "@mrstudio/sdk/engine";
     import type { ModelHandle } from "@mrstudio/sdk/model";
-    import type { LayerReveal } from "@mrstudio/sdk/reveal";
+    import type { LayerReveal } from "@mrstudio/sdk/draw/reveal";
     import type { EntityChange, EntitySelection, FieldFrame, LayerManifest, Params, Sender, SiteInfo, StepState, ToolGeometry, ToolInput } from "@mrstudio/sdk/types";
     export interface FieldOverlayStyle {
         colormap?: Colormap;
@@ -4292,7 +4292,7 @@ declare module "@mrstudio/sdk/layer" {
          * plays a file itself; a layer with a built-in sound (`{ play: { builtin } }`, such as the
          * isovist's soundscape) plays that itself, at this volume.
          */
-        readonly sound: import("@mrstudio/sdk/sound").LayerSound | undefined;
+        readonly sound: import("@mrstudio/sdk/sound/sound").LayerSound | undefined;
         /** The legend on the controller's stage, when it changes as the layer runs. */
         readonly legend: LayerLegend;
         /**
@@ -4417,7 +4417,7 @@ declare module "@mrstudio/sdk/layer" {
          * `<layer id>/<type>`, and the layer's own panels may name them by `type` alone. They follow the
          * core widgets' contract: sizes, labelled props, bindings, theme tokens and an honest read cost.
          */
-        widgets?: import("@mrstudio/sdk/widgets").WidgetDefinition[];
+        widgets?: import("@mrstudio/sdk/draw/widgets").WidgetDefinition[];
         /**
          * Fetches what the layer will need before it is shown, so a sequence (the slideshow) can step
          * to it without waiting. Called on the table when a sequence that shows this layer opens, with
@@ -4435,7 +4435,7 @@ declare module "@mrstudio/sdk/layer" {
     /** Declares a layer. The default export of every layer package. */
     export function defineLayer<P = Params>(layer: LayerModule<P>): LayerModule<P>;
 }
-declare module "@mrstudio/sdk/flow" {
+declare module "@mrstudio/sdk/draw/flow" {
     import type { FieldFrame } from "@mrstudio/sdk/types";
     /** A velocity field on a grid, with the cells nothing flows through. */
     export class FlowField {
@@ -4622,7 +4622,7 @@ declare module "@mrstudio/sdk/flow" {
         update(dt: number): void;
     }
 }
-declare module "@mrstudio/sdk/clock" {
+declare module "@mrstudio/sdk/time/clock" {
     import type { LayerClock, LayerManifest, RangeControl } from "@mrstudio/sdk/types";
     /** The control a layer's time runs on: its `clock: hour` or `clock: progress` range, if it has one. */
     export function clockControl(manifest: LayerManifest | undefined): RangeControl | undefined;
@@ -4644,7 +4644,7 @@ declare module "@mrstudio/sdk/controls" {
      */
     export function unavailableReason(id: string, shared: Record<string, unknown> | undefined): string;
 }
-declare module "@mrstudio/sdk/geo" {
+declare module "@mrstudio/sdk/data/geo" {
     import type { Position, SiteInfo } from "@mrstudio/sdk/types";
     /** Conversions between WGS84, the site's local metres and its grid. */
     export interface SiteProjection {
@@ -4666,7 +4666,7 @@ declare module "@mrstudio/sdk/geo" {
     /** WGS84 to table coordinates. Outside the table the result is outside 0..1. */
     export function lonLatToTable(site: Pick<SiteInfo, 'corners'>, lon: number, lat: number): [number, number];
 }
-declare module "@mrstudio/sdk/solar" {
+declare module "@mrstudio/sdk/analysis/solar" {
     /** Where the sun is in the sky. */
     export interface SunPosition {
         /** Compass bearing, clockwise from north, degrees. */
@@ -4680,8 +4680,8 @@ declare module "@mrstudio/sdk/solar" {
      */
     export function sunPosition(utcMs: number, lat: number, lon: number): SunPosition;
 }
-declare module "@mrstudio/sdk/comfort" {
-    import type { Colormap } from "@mrstudio/sdk/colormap";
+declare module "@mrstudio/sdk/analysis/comfort" {
+    import type { Colormap } from "@mrstudio/sdk/draw/colormap";
     export interface Irradiance {
         /** Global horizontal, W/m². */
         ghi: number;
@@ -4787,7 +4787,7 @@ declare module "@mrstudio/sdk/comfort" {
     /** How a PET value feels, on the scale for Central Europe (Matzarakis and Mayer, 1996). */
     export function petFeeling(value: number): string;
 }
-declare module "@mrstudio/sdk/data" {
+declare module "@mrstudio/sdk/data/data" {
     import type { FieldFrame, SiteInfo } from "@mrstudio/sdk/types";
     /** A dataset the site names that could not be read (#259). */
     export interface DataProblem {
@@ -4837,7 +4837,7 @@ declare module "@mrstudio/sdk/data" {
      */
     export function loadSiteFrames(site: Pick<SiteInfo, 'data'>, name: string, signal?: AbortSignal): Promise<FieldFrames>;
 }
-declare module "@mrstudio/sdk/table-space" {
+declare module "@mrstudio/sdk/draw/table-space" {
     import type { CanvasOverlay } from "@mrstudio/sdk/layer";
     import type { SiteInfo } from "@mrstudio/sdk/types";
     export type XY = [x: number, y: number];
@@ -4915,8 +4915,8 @@ declare module "@mrstudio/sdk/table-space" {
      */
     export function clipToTable(canvas: Pick<CanvasOverlay, 'context' | 'project'>, site: Pick<SiteInfo, 'corners'>): void;
 }
-declare module "@mrstudio/sdk/data-query" {
-    import type { Expression, ExpressionScope } from "@mrstudio/sdk/expression";
+declare module "@mrstudio/sdk/data/data-query" {
+    import type { Expression, ExpressionScope } from "@mrstudio/sdk/data/expression";
     /** How the rows become one number: a column's sum, average, smallest or largest value, the rows counted, or the newest row's value. */
     export const DATA_REDUCTIONS: readonly ["sum", "average", "min", "max", "count", "latest"];
     export type DataReduction = (typeof DATA_REDUCTIONS)[number];
@@ -4981,9 +4981,9 @@ declare module "@mrstudio/sdk/data-query" {
     /** A GeoJSON file's features as rows (their properties), or a CSV's rows, from the file's text. */
     export function rowsOf(text: string, csv: boolean): DataRow[];
 }
-declare module "@mrstudio/sdk/geo-pack" {
+declare module "@mrstudio/sdk/data/geo-pack" {
     import type { SiteInfo } from "@mrstudio/sdk/types";
-    import type { Placed, XY } from "@mrstudio/sdk/table-space";
+    import type { Placed, XY } from "@mrstudio/sdk/draw/table-space";
     /** Shapes of one kind: corners as x, y pairs in table metres, and where each part ends. */
     export interface PackedShapes {
         /** x0, y0, x1, y1, ... in table metres. */
@@ -5017,8 +5017,8 @@ declare module "@mrstudio/sdk/geo-pack" {
     /** Unpacks into fresh arrays of corners, so a layer can change them without touching another layer's copy. Properties are shared: read them, don't change them. */
     export function unpackGeometry(packed: PackedGeometry): SiteGeometry;
 }
-declare module "@mrstudio/sdk/street-network" {
-    import type { Placed, XY } from "@mrstudio/sdk/table-space";
+declare module "@mrstudio/sdk/data/street-network" {
+    import type { Placed, XY } from "@mrstudio/sdk/draw/table-space";
     /** One direction of travel along a street segment, in table metres. */
     export interface StreetEdge {
         from: number;
@@ -5115,8 +5115,8 @@ declare module "@mrstudio/sdk/street-network" {
     /** Evenly spaced points along lines, `spacing` metres apart, skipping lines shorter than two spacings. */
     export function pointsAlong(lines: XY[][], spacing: number): XY[];
 }
-declare module "@mrstudio/sdk/mask" {
-    import type { PackedGeometry } from "@mrstudio/sdk/geo-pack";
+declare module "@mrstudio/sdk/draw/mask" {
+    import type { PackedGeometry } from "@mrstudio/sdk/data/geo-pack";
     /** Fills a packed file's polygons (even-odd) into a mask of the site grid: 1 inside, 0 outside. */
     export function rasteriseMask(packed: PackedGeometry, grid: {
         width: number;
@@ -5126,7 +5126,7 @@ declare module "@mrstudio/sdk/mask" {
         height_m: number;
     }): Uint8Array;
 }
-declare module "@mrstudio/sdk/walk-network" {
+declare module "@mrstudio/sdk/data/walk-network" {
     export type LonLat = [lon: number, lat: number];
     export interface WalkEdge {
         u: number;
@@ -5173,15 +5173,15 @@ declare module "@mrstudio/sdk/walk-network" {
      */
     export function unpackWalkNetwork<X extends object = Record<never, never>>(packed: PackedWalkNetwork, extra?: () => X): WalkNetwork<WalkEdge & X>;
 }
-declare module "@mrstudio/sdk/site-geometry" {
-    import type { DataRow } from "@mrstudio/sdk/data-query";
-    import type { PackedGeometry, SiteGeometry, SitePlacement } from "@mrstudio/sdk/geo-pack";
-    import { StreetGraph } from "@mrstudio/sdk/street-network";
-    import type { StreetGraphSpec } from "@mrstudio/sdk/street-network";
-    import type { Placed, XY } from "@mrstudio/sdk/table-space";
-    import type { PackedWalkNetwork, WalkEdge, WalkNetwork } from "@mrstudio/sdk/walk-network";
+declare module "@mrstudio/sdk/data/site-geometry" {
+    import type { DataRow } from "@mrstudio/sdk/data/data-query";
+    import type { PackedGeometry, SiteGeometry, SitePlacement } from "@mrstudio/sdk/data/geo-pack";
+    import { StreetGraph } from "@mrstudio/sdk/data/street-network";
+    import type { StreetGraphSpec } from "@mrstudio/sdk/data/street-network";
+    import type { Placed, XY } from "@mrstudio/sdk/draw/table-space";
+    import type { PackedWalkNetwork, WalkEdge, WalkNetwork } from "@mrstudio/sdk/data/walk-network";
     import type { SiteInfo } from "@mrstudio/sdk/types";
-    export type { SiteGeometry } from "@mrstudio/sdk/geo-pack";
+    export type { SiteGeometry } from "@mrstudio/sdk/data/geo-pack";
     /** Packs GeoJSON bytes into table metres: in the data worker when there is one, otherwise here. `keep` leaves a copy there for street graphs. */
     export function packInWorker(bytes: ArrayBuffer, place: SitePlacement, keep?: string): Promise<PackedGeometry>;
     /** A CSV's rows, or a GeoJSON file's feature properties, read in the data worker when there is one (#670). */
@@ -5224,7 +5224,7 @@ declare module "@mrstudio/sdk/site-geometry" {
     /** Forgets every kept dataset (tests, and a table that was switched). */
     export function forgetSiteGeometry(): void;
 }
-declare module "@mrstudio/sdk/slices" {
+declare module "@mrstudio/sdk/draw/slices" {
     /** Above about this many shapes, a layer's drawing is better spread over frames. */
     export const SLICE_FROM = 3000;
     /** Pauses a drawing generator every `every` calls: `if (pause()) yield;`. */
@@ -5926,9 +5926,9 @@ declare module "@mrstudio/sdk/blocks/index" {
     export * from "@mrstudio/sdk/blocks/interaction";
     export * from "@mrstudio/sdk/blocks/network";
 }
-declare module "@mrstudio/sdk/isovist" {
+declare module "@mrstudio/sdk/analysis/isovist" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
-    import type { XY } from "@mrstudio/sdk/table-space";
+    import type { XY } from "@mrstudio/sdk/draw/table-space";
     /** A building footprint: rings in table metres, outer first. */
     export interface ViewBuilding {
         rings: XY[][];
@@ -6028,13 +6028,13 @@ declare module "@mrstudio/sdk/isovist" {
         bearing: number;
     } | null, point: Point, bearing: number, metres?: number, degrees?: number): boolean;
 }
-declare module "@mrstudio/sdk/propagation" {
+declare module "@mrstudio/sdk/analysis/propagation" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Area } from "@mrstudio/sdk/blocks/sources";
     import type { View } from "@mrstudio/sdk/blocks/view";
-    import type { ViewScene } from "@mrstudio/sdk/isovist";
-    import type { XY } from "@mrstudio/sdk/table-space";
+    import type { ViewScene } from "@mrstudio/sdk/analysis/isovist";
+    import type { XY } from "@mrstudio/sdk/draw/table-space";
     /** Building footprints (areas in table metres) as obstacles for waves and rays. */
     export function obstacles(areas: readonly Area[]): ViewScene;
     /**
@@ -6133,7 +6133,7 @@ declare module "@mrstudio/sdk/propagation" {
      */
     export function bearingAngle(bearing_deg: number, north: Point): number;
 }
-declare module "@mrstudio/sdk/audio" {
+declare module "@mrstudio/sdk/sound/audio" {
     /** How a sound motion plays its points' sounds. */
     export interface SoundProps {
         /** The column naming each point's sound file (`blackbird.mp3`, or a path in the site folder). */
@@ -6352,7 +6352,7 @@ declare module "@mrstudio/sdk/audio" {
     /** Where a sound named in a layer's setting is: a bare file name is one of the site's sounds (`data/sounds/`), else a path in the site. */
     export function soundFilePath(name: string | null | undefined): string | null;
 }
-declare module "@mrstudio/sdk/area-sound" {
+declare module "@mrstudio/sdk/sound/area-sound" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Area } from "@mrstudio/sdk/blocks/sources";
@@ -6400,12 +6400,12 @@ declare module "@mrstudio/sdk/area-sound" {
         colour: Rgba;
     }[], alpha: number): void;
 }
-declare module "@mrstudio/sdk/recipe-waves" {
+declare module "@mrstudio/sdk/recipe/recipe-waves" {
     import type { Area, Spot } from "@mrstudio/sdk/blocks/sources";
     import type { View } from "@mrstudio/sdk/blocks/view";
-    import type { ViewScene } from "@mrstudio/sdk/isovist";
-    import type { PaintScale } from "@mrstudio/sdk/recipe-scales";
-    import type { LookMotion } from "@mrstudio/sdk/recipe";
+    import type { ViewScene } from "@mrstudio/sdk/analysis/isovist";
+    import type { PaintScale } from "@mrstudio/sdk/recipe/recipe-scales";
+    import type { LookMotion } from "@mrstudio/sdk/recipe/recipe";
     /**
      * Rays from a look's points (#980): cast once against the buildings, or from where the mouse or a
      * phone puts the source (`source: "pointer"`), cast again when it moves more than a metre.
@@ -6421,7 +6421,7 @@ declare module "@mrstudio/sdk/recipe-waves" {
         draw(view: View, time: number, alpha: number): void;
     };
 }
-declare module "@mrstudio/sdk/event-time" {
+declare module "@mrstudio/sdk/time/event-time" {
     export type EventPeriod = 'all' | 'tonight' | 'weekend' | 'next7' | 'rolling' | 'custom';
     export interface EventTimeProps {
         /** The column with each item's end. With it, the timeline shows items by start and end. */
@@ -6601,7 +6601,7 @@ declare module "@mrstudio/sdk/event-time" {
         max?: number;
     }): WhatsOn;
 }
-declare module "@mrstudio/sdk/svg-check" {
+declare module "@mrstudio/sdk/draw/svg-check" {
     /** The most a drawing may weigh. */
     export const SVG_MAX_BYTES = 200000;
     /** The elements a drawing may use: shapes, text, structure, paint servers and animation. */
@@ -6613,7 +6613,7 @@ declare module "@mrstudio/sdk/svg-check" {
      */
     export function svgProblems(text: string): string[];
 }
-declare module "@mrstudio/sdk/icon-files" {
+declare module "@mrstudio/sdk/draw/icon-files" {
     import type { Pen } from "@mrstudio/sdk/blocks/view";
     /** Whether a pictogram name is a file in the table folder rather than one of the built-in ones. */
     export function isIconFile(name: unknown): name is string;
@@ -6630,8 +6630,8 @@ declare module "@mrstudio/sdk/icon-files" {
      */
     export function drawIconFile(pen: Pen, path: string, x: number, y: number, r: number, item?: Readonly<Record<string, unknown>> | null): boolean;
 }
-declare module "@mrstudio/sdk/marks" {
-    import { eventBars, type EventBars, type EventPhase, type EventTimeProps, type OwnPeriod, type WhatsOn } from "@mrstudio/sdk/event-time";
+declare module "@mrstudio/sdk/draw/marks" {
+    import { eventBars, type EventBars, type EventPhase, type EventTimeProps, type OwnPeriod, type WhatsOn } from "@mrstudio/sdk/time/event-time";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Pen } from "@mrstudio/sdk/blocks/view";
     /** Point marks a look can draw. `icon` draws the pictogram named by the `icon` prop. */
@@ -6776,12 +6776,12 @@ declare module "@mrstudio/sdk/marks" {
         stretch?: TimelineStretch;
     }): TimeReveal | null;
 }
-declare module "@mrstudio/sdk/places" {
+declare module "@mrstudio/sdk/motions/places" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
     import { StreetNetwork } from "@mrstudio/sdk/blocks/network";
     import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    import type { ResolvedPalette } from "@mrstudio/sdk/draw/palette";
     type PlaceRow = Record<string, unknown>;
     /** One place, ready for a motion. */
     export interface Place {
@@ -6851,11 +6851,11 @@ declare module "@mrstudio/sdk/places" {
     };
     export type PlaceDataKind = keyof typeof PLACE_DATA_HELP;
 }
-declare module "@mrstudio/sdk/place-paint" {
+declare module "@mrstudio/sdk/motions/place-paint" {
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
     import type { Pen, View } from "@mrstudio/sdk/blocks/view";
-    import type { PlaceData, PlaceDataKind } from "@mrstudio/sdk/places";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    import type { PlaceData, PlaceDataKind } from "@mrstudio/sdk/motions/places";
+    import type { ResolvedPalette } from "@mrstudio/sdk/draw/palette";
     /** One style knob of a motion, shown as a slider in the builder's Motion tab. */
     export interface PlaceKnob {
         key: string;
@@ -7022,8 +7022,8 @@ declare module "@mrstudio/sdk/place-paint" {
     export function massOf(_env: PlaceEnv, scene: Scene): (i: number, _t: number) => number;
     export function hexRgba(hex: string): Rgba;
 }
-declare module "@mrstudio/sdk/event-effects" {
-    import type { PlaceGlow, PlaceMotionDef } from "@mrstudio/sdk/place-paint";
+declare module "@mrstudio/sdk/motions/event-effects" {
+    import type { PlaceGlow, PlaceMotionDef } from "@mrstudio/sdk/motions/place-paint";
     /** The sequence a place plays on its own (no event times): coming up, start, on, wind-down, rest. */
     export function ambientGlow(place: number, time: number): PlaceGlow;
     /** The effect a kind of event gets unless the author picks one: by its words, else festoon lights. */
@@ -7033,15 +7033,15 @@ declare module "@mrstudio/sdk/event-effects" {
     /** The event effects (#830): the mix first, then the six. */
     export const EVENT_EFFECTS: readonly PlaceMotionDef[];
 }
-declare module "@mrstudio/sdk/place-cinematic" {
-    import type { PlaceMotionDef } from "@mrstudio/sdk/place-paint";
+declare module "@mrstudio/sdk/motions/place-cinematic" {
+    import type { PlaceMotionDef } from "@mrstudio/sdk/motions/place-paint";
     /** The eight cinematic motions, for the gallery after the cultural gravity set. */
     export const CINEMATIC_MOTIONS: readonly PlaceMotionDef[];
 }
-declare module "@mrstudio/sdk/place-motions" {
-    import type { PlaceMotionDef } from "@mrstudio/sdk/place-paint";
-    export { ARRIVAL_S, PREVIEW_SPACING_DU, SHARED_KNOBS, makeCanvas, placeFit, placeSpacing } from "@mrstudio/sdk/place-paint";
-    export type { Fit, PlaceEnv, PlaceGlow, PlaceKnob, PlaceMotionDef, PlaceMotionGroup, PlaceStage } from "@mrstudio/sdk/place-paint";
+declare module "@mrstudio/sdk/motions/place-motions" {
+    import type { PlaceMotionDef } from "@mrstudio/sdk/motions/place-paint";
+    export { ARRIVAL_S, PREVIEW_SPACING_DU, SHARED_KNOBS, makeCanvas, placeFit, placeSpacing } from "@mrstudio/sdk/motions/place-paint";
+    export type { Fit, PlaceEnv, PlaceGlow, PlaceKnob, PlaceMotionDef, PlaceMotionGroup, PlaceStage } from "@mrstudio/sdk/motions/place-paint";
     /** The sub-steps of a place motion that steps (#341), for the controller's strip. */
     export function placeStepTitles(motion: string): string[];
     /** Every place motion, in the gallery's order: place motions, circular waves, cultural gravity, cinematic (#1149), then the event effects (#830). */
@@ -7051,14 +7051,14 @@ declare module "@mrstudio/sdk/place-motions" {
     /** Design units: metres per du on this table (1.25 table mm). */
     export function placeUnit(metresPerTableMm: number): number;
 }
-declare module "@mrstudio/sdk/networks" {
+declare module "@mrstudio/sdk/data/networks" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
     import type { MeasuredPath } from "@mrstudio/sdk/blocks/geo";
     import { StreetNetwork } from "@mrstudio/sdk/blocks/network";
     import type { Rgba } from "@mrstudio/sdk/blocks/scale";
     import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
     import type { View } from "@mrstudio/sdk/blocks/view";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+    import type { ResolvedPalette } from "@mrstudio/sdk/draw/palette";
     import type { LegendItem } from "@mrstudio/sdk/types";
     type NetworkRow = Record<string, unknown>;
     /** The props of a `network` motion block, on a points look (the nodes). */
@@ -7195,7 +7195,7 @@ declare module "@mrstudio/sdk/networks" {
         streets?: string;
     };
 }
-declare module "@mrstudio/sdk/spread" {
+declare module "@mrstudio/sdk/draw/spread" {
     export interface SpreadInput {
         /** Stable across frames: the point's id or index. */
         key: string | number;
@@ -7224,26 +7224,26 @@ declare module "@mrstudio/sdk/spread" {
         frame(points: readonly SpreadInput[], room: [number, number], time: number): SpreadOffset[];
     }
 }
-declare module "@mrstudio/sdk/recipe" {
+declare module "@mrstudio/sdk/recipe/recipe" {
     import type { Shapes, Spot } from "@mrstudio/sdk/blocks/sources";
     import type { View } from "@mrstudio/sdk/blocks/view";
-    import type { RaysProps } from "@mrstudio/sdk/propagation";
-    import type { ViewScene } from "@mrstudio/sdk/isovist";
-    import { AmbienceStage } from "@mrstudio/sdk/area-sound";
-    import type { AmbienceProps } from "@mrstudio/sdk/area-sound";
+    import type { RaysProps } from "@mrstudio/sdk/analysis/propagation";
+    import type { ViewScene } from "@mrstudio/sdk/analysis/isovist";
+    import { AmbienceStage } from "@mrstudio/sdk/sound/area-sound";
+    import type { AmbienceProps } from "@mrstudio/sdk/sound/area-sound";
     import type { Point } from "@mrstudio/sdk/blocks/geo";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
-    import type { Arrows, PointShape, TimelinePosition, TimelineProps, TimelineStretch } from "@mrstudio/sdk/marks";
-    import { SoundStage } from "@mrstudio/sdk/audio";
-    import type { SoundProps } from "@mrstudio/sdk/audio";
-    import type { PlaceExtras } from "@mrstudio/sdk/places";
-    import type { PlaceStage } from "@mrstudio/sdk/place-motions";
-    import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/networks";
+    import type { ResolvedPalette } from "@mrstudio/sdk/draw/palette";
+    import type { Arrows, PointShape, TimelinePosition, TimelineProps, TimelineStretch } from "@mrstudio/sdk/draw/marks";
+    import { SoundStage } from "@mrstudio/sdk/sound/audio";
+    import type { SoundProps } from "@mrstudio/sdk/sound/audio";
+    import type { PlaceExtras } from "@mrstudio/sdk/motions/places";
+    import type { PlaceStage } from "@mrstudio/sdk/motions/place-motions";
+    import type { NetworkInputs, NetworkProps } from "@mrstudio/sdk/data/networks";
     import type { Recipe, LegendItem, RecipeBlock, SiteInfo } from "@mrstudio/sdk/types";
-    import type { ExpressionScope } from "@mrstudio/sdk/expression";
-    import type { EventBars, OwnPeriod, WhatsOn } from "@mrstudio/sdk/event-time";
-    import type { Paint, Size } from "@mrstudio/sdk/recipe-scales";
-    export * from "@mrstudio/sdk/recipe-scales";
+    import type { ExpressionScope } from "@mrstudio/sdk/data/expression";
+    import type { EventBars, OwnPeriod, WhatsOn } from "@mrstudio/sdk/time/event-time";
+    import type { Paint, Size } from "@mrstudio/sdk/recipe/recipe-scales";
+    export * from "@mrstudio/sdk/recipe/recipe-scales";
     /** `raster`: a GeoTIFF of values on the table's grid (#601), drawn by raster-look.ts. */
     export type GeometryKind = 'points' | 'lines' | 'fill' | 'raster';
     /** The props of each look block, with their defaults. */
@@ -7703,9 +7703,9 @@ declare module "@mrstudio/sdk/recipe" {
         rows: readonly LegendItem[];
     }[]): LegendItem[];
 }
-declare module "@mrstudio/sdk/table-style" {
-    import type { StyleVariants } from "@mrstudio/sdk/palette";
-    import type { Paint } from "@mrstudio/sdk/recipe-scales";
+declare module "@mrstudio/sdk/draw/table-style" {
+    import type { StyleVariants } from "@mrstudio/sdk/draw/palette";
+    import type { Paint } from "@mrstudio/sdk/recipe/recipe-scales";
     import type { RecipeBlock } from "@mrstudio/sdk/types";
     type StyleProps = Record<string, any>;
     /** Whether a look follows the table style: every look does until it is changed by hand. */
@@ -7726,8 +7726,8 @@ declare module "@mrstudio/sdk/table-style" {
      */
     export function carriesMeaning(paint: Paint | undefined): boolean;
 }
-declare module "@mrstudio/sdk/look-presets" {
-    import type { GeometryKind } from "@mrstudio/sdk/recipe";
+declare module "@mrstudio/sdk/recipe/look-presets" {
+    import type { GeometryKind } from "@mrstudio/sdk/recipe/recipe";
     type PresetProps = Record<string, any>;
     /** A column of the data, as `profileColumns` gives it. */
     export interface LookColumn {
@@ -7859,7 +7859,7 @@ declare module "@mrstudio/sdk/look-presets" {
     /** The look a new layer starts with: the first written for its kind of data, else the first for its geometry. */
     export function startingLook(clues: DataClues): LookPreset;
 }
-declare module "@mrstudio/sdk/recipe-layer" {
+declare module "@mrstudio/sdk/recipe/recipe-layer" {
     import type { Recipe } from "@mrstudio/sdk/types";
     import type * as SiteModel from "@mrstudio/sdk/site-types";
     /**
@@ -7872,10 +7872,10 @@ declare module "@mrstudio/sdk/recipe-layer" {
     /** A new layer drawn by blocks, from a recipe: its blocks and its card (name, words, icon). */
     export function layerOf(recipe: Recipe): SiteModel.Layer;
 }
-declare module "@mrstudio/sdk/raster-look" {
-    import type { Paint } from "@mrstudio/sdk/recipe";
-    import type { Colormap } from "@mrstudio/sdk/colormap";
-    import type { ResolvedPalette } from "@mrstudio/sdk/palette";
+declare module "@mrstudio/sdk/draw/raster-look" {
+    import type { Paint } from "@mrstudio/sdk/recipe/recipe";
+    import type { Colormap } from "@mrstudio/sdk/draw/colormap";
+    import type { ResolvedPalette } from "@mrstudio/sdk/draw/palette";
     import type { FieldFrame, LegendItem } from "@mrstudio/sdk/types";
     import type { Stroke } from "@mrstudio/sdk/layer";
     export interface RasterProps {
@@ -7955,7 +7955,7 @@ declare module "@mrstudio/sdk/raster-look" {
         blend: number;
     };
 }
-declare module "@mrstudio/sdk/feed-presets" {
+declare module "@mrstudio/sdk/feeds/feed-presets" {
     import type { Recipe, SiteFeed } from "@mrstudio/sdk/types";
     export interface FeedPreset {
         id: string;
@@ -7987,7 +7987,7 @@ declare module "@mrstudio/sdk/feed-presets" {
      */
     export function eventsLayer(dataset: string, name: string, effects?: Record<string, string>): Recipe;
 }
-declare module "@mrstudio/sdk/hero" {
+declare module "@mrstudio/sdk/draw/hero" {
     export interface HeroFact {
         label: string;
         value: string;
@@ -8035,7 +8035,7 @@ declare module "@mrstudio/sdk/hero" {
         update(): void;
     };
 }
-declare module "@mrstudio/sdk/transition" {
+declare module "@mrstudio/sdk/draw/transition" {
     import type { GroupState } from "@mrstudio/sdk/types";
     /** How a slideshow goes from one slide to the next (#43). */
     export type StepTransitionKind = 'cut' | 'fade' | 'dip';
@@ -8058,9 +8058,9 @@ declare module "@mrstudio/sdk/transition" {
      */
     export function transitionGain(kind: StepTransitionKind, role: 'in' | 'out', t: number): number;
 }
-declare module "@mrstudio/sdk/controller-map" {
+declare module "@mrstudio/sdk/draw/controller-map" {
     import type { PanelContext } from "@mrstudio/sdk/layer";
-    import type { TableSpace, XY } from "@mrstudio/sdk/table-space";
+    import type { TableSpace, XY } from "@mrstudio/sdk/draw/table-space";
     import type { Position, ToolGeometry } from "@mrstudio/sdk/types";
     /** A site dataset drawn under the layer's own drawing. Colours are CSS; default from the controller's theme. */
     export interface ControllerMapData {
@@ -8120,8 +8120,8 @@ declare module "@mrstudio/sdk/controller-map" {
      */
     export function controllerMap(el: HTMLElement, ctx: Pick<PanelContext, 'site' | 'onCleanup'>, options?: ControllerMapOptions): ControllerMap;
 }
-declare module "@mrstudio/sdk/test-data" {
-    import type { GeometryKind } from "@mrstudio/sdk/recipe";
+declare module "@mrstudio/sdk/data/test-data" {
+    import type { GeometryKind } from "@mrstudio/sdk/recipe/recipe";
     import type { SiteInfo } from "@mrstudio/sdk/types";
     export type TestDataKind = 'points' | 'places' | 'network' | 'lines' | 'areas' | 'field' | 'sources' | 'walkers';
     export interface TestDataDef {
@@ -8149,7 +8149,7 @@ declare module "@mrstudio/sdk/test-data" {
     /** A minimal GeoTIFF: one float32 band, one strip, little-endian, on lon/lat (EPSG:4326). */
     export function geoTiff(values: Float32Array, width: number, height: number, west: number, north: number, dx: number, dy: number): Uint8Array;
 }
-declare module "@mrstudio/sdk/table-pad" {
+declare module "@mrstudio/sdk/draw/table-pad" {
     import type { PanelContext } from "@mrstudio/sdk/layer";
     export interface TablePadBox {
         /** Where the table is on the pad's canvas, in CSS pixels. */
@@ -8177,7 +8177,7 @@ declare module "@mrstudio/sdk/table-pad" {
         canvas: HTMLCanvasElement;
     };
 }
-declare module "@mrstudio/sdk/drawing-reveal" {
+declare module "@mrstudio/sdk/draw/drawing-reveal" {
     /** A 2D affine transform as SVG and canvases write it: x' = a x + c y + e, y' = b x + d y + f. */
     export type Affine = [a: number, b: number, c: number, d: number, e: number, f: number];
     export const IDENTITY: Affine;
@@ -8305,8 +8305,8 @@ declare module "@mrstudio/sdk/drawing-reveal" {
      */
     export function stagedWeight(k: number, revealed: number, count: number, weights: StagedWeights): number;
 }
-declare module "@mrstudio/sdk/drawing-roles" {
-    import type { Affine } from "@mrstudio/sdk/drawing-reveal";
+declare module "@mrstudio/sdk/draw/drawing-roles" {
+    import type { Affine } from "@mrstudio/sdk/draw/drawing-reveal";
     export type DrawingRole = 'boundary' | 'axis' | 'route' | 'arrow' | 'point' | 'node' | 'area' | 'label' | 'shape';
     export const DRAWING_ROLES: readonly DrawingRole[];
     /** The role a name says, or null. Leading numbers ("01_", "2 -") and punctuation are ignored. */
@@ -8455,7 +8455,7 @@ declare module "@mrstudio/sdk/readiness" {
     }
     export function readiness(table: ReadyTable): ReadyCheck[];
 }
-declare module "@mrstudio/sdk/web-maps" {
+declare module "@mrstudio/sdk/data/web-maps" {
     /**
      * The web maps catalogue (#1097): open map services that need no key or login, built in so an
      * author picks a map by name instead of pasting an address and layer names. A `wms` entry is a
@@ -8523,72 +8523,72 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/connection";
     export * from "@mrstudio/sdk/engine";
     export * from "@mrstudio/sdk/frame";
-    export * from "@mrstudio/sdk/colormap";
-    export * from "@mrstudio/sdk/flow";
-    export * from "@mrstudio/sdk/time";
-    export * from "@mrstudio/sdk/time-read";
-    export * from "@mrstudio/sdk/readers";
-    export * from "@mrstudio/sdk/feed-map";
-    export * from "@mrstudio/sdk/occurrences";
-    export * from "@mrstudio/sdk/venues";
-    export * from "@mrstudio/sdk/feed-groups";
-    export * from "@mrstudio/sdk/clock";
-    export * from "@mrstudio/sdk/format";
+    export * from "@mrstudio/sdk/draw/colormap";
+    export * from "@mrstudio/sdk/draw/flow";
+    export * from "@mrstudio/sdk/time/time";
+    export * from "@mrstudio/sdk/time/time-read";
+    export * from "@mrstudio/sdk/data/readers";
+    export * from "@mrstudio/sdk/feeds/feed-map";
+    export * from "@mrstudio/sdk/time/occurrences";
+    export * from "@mrstudio/sdk/feeds/venues";
+    export * from "@mrstudio/sdk/feeds/feed-groups";
+    export * from "@mrstudio/sdk/time/clock";
+    export * from "@mrstudio/sdk/data/format";
     export * from "@mrstudio/sdk/controls";
-    export * from "@mrstudio/sdk/geo";
-    export * from "@mrstudio/sdk/solar";
-    export * from "@mrstudio/sdk/comfort";
-    export * from "@mrstudio/sdk/table-space";
-    export * from "@mrstudio/sdk/site-geometry";
-    export { rasteriseMask } from "@mrstudio/sdk/mask";
-    export * from "@mrstudio/sdk/slices";
-    export { packGeojson, unpackGeometry } from "@mrstudio/sdk/geo-pack";
-    export type { PackedGeometry, PackedShapes, SitePlacement } from "@mrstudio/sdk/geo-pack";
-    export * from "@mrstudio/sdk/data";
+    export * from "@mrstudio/sdk/data/geo";
+    export * from "@mrstudio/sdk/analysis/solar";
+    export * from "@mrstudio/sdk/analysis/comfort";
+    export * from "@mrstudio/sdk/draw/table-space";
+    export * from "@mrstudio/sdk/data/site-geometry";
+    export { rasteriseMask } from "@mrstudio/sdk/draw/mask";
+    export * from "@mrstudio/sdk/draw/slices";
+    export { packGeojson, unpackGeometry } from "@mrstudio/sdk/data/geo-pack";
+    export type { PackedGeometry, PackedShapes, SitePlacement } from "@mrstudio/sdk/data/geo-pack";
+    export * from "@mrstudio/sdk/data/data";
     export * from "@mrstudio/sdk/model";
     export * from "@mrstudio/sdk/projector";
     export * from "@mrstudio/sdk/blocks/index";
-    export * from "@mrstudio/sdk/palette";
-    export * from "@mrstudio/sdk/table-style";
-    export * from "@mrstudio/sdk/look-presets";
-    export * from "@mrstudio/sdk/recipe";
-    export * from "@mrstudio/sdk/recipe-layer";
-    export * from "@mrstudio/sdk/raster-look";
-    export * from "@mrstudio/sdk/marks";
-    export * from "@mrstudio/sdk/places";
-    export * from "@mrstudio/sdk/place-motions";
-    export { EVENT_EFFECTS, EVENT_EFFECT_IDS, ambientGlow, eventEffectFor } from "@mrstudio/sdk/event-effects";
-    export * from "@mrstudio/sdk/feed-presets";
-    export * from "@mrstudio/sdk/networks";
-    export * from "@mrstudio/sdk/voices";
-    export * from "@mrstudio/sdk/audio";
-    export * from "@mrstudio/sdk/isovist";
-    export * from "@mrstudio/sdk/propagation";
-    export * from "@mrstudio/sdk/area-sound";
-    export * from "@mrstudio/sdk/schemes";
-    export * from "@mrstudio/sdk/hero";
-    export * from "@mrstudio/sdk/transition";
-    export * from "@mrstudio/sdk/street-network";
-    export { buildWalkNetwork, packWalkNetwork, unpackWalkNetwork } from "@mrstudio/sdk/walk-network";
-    export type { PackedWalkNetwork, WalkEdge, WalkNetwork } from "@mrstudio/sdk/walk-network";
+    export * from "@mrstudio/sdk/draw/palette";
+    export * from "@mrstudio/sdk/draw/table-style";
+    export * from "@mrstudio/sdk/recipe/look-presets";
+    export * from "@mrstudio/sdk/recipe/recipe";
+    export * from "@mrstudio/sdk/recipe/recipe-layer";
+    export * from "@mrstudio/sdk/draw/raster-look";
+    export * from "@mrstudio/sdk/draw/marks";
+    export * from "@mrstudio/sdk/motions/places";
+    export * from "@mrstudio/sdk/motions/place-motions";
+    export { EVENT_EFFECTS, EVENT_EFFECT_IDS, ambientGlow, eventEffectFor } from "@mrstudio/sdk/motions/event-effects";
+    export * from "@mrstudio/sdk/feeds/feed-presets";
+    export * from "@mrstudio/sdk/data/networks";
+    export * from "@mrstudio/sdk/sound/voices";
+    export * from "@mrstudio/sdk/sound/audio";
+    export * from "@mrstudio/sdk/analysis/isovist";
+    export * from "@mrstudio/sdk/analysis/propagation";
+    export * from "@mrstudio/sdk/sound/area-sound";
+    export * from "@mrstudio/sdk/draw/schemes";
+    export * from "@mrstudio/sdk/draw/hero";
+    export * from "@mrstudio/sdk/draw/transition";
+    export * from "@mrstudio/sdk/data/street-network";
+    export { buildWalkNetwork, packWalkNetwork, unpackWalkNetwork } from "@mrstudio/sdk/data/walk-network";
+    export type { PackedWalkNetwork, WalkEdge, WalkNetwork } from "@mrstudio/sdk/data/walk-network";
     export * from "@mrstudio/sdk/service";
-    export * from "@mrstudio/sdk/entities";
-    export * from "@mrstudio/sdk/controller-map";
-    export * from "@mrstudio/sdk/test-data";
-    export * from "@mrstudio/sdk/reveal";
-    export * from "@mrstudio/sdk/svg-check";
-    export * from "@mrstudio/sdk/icon-files";
-    export * from "@mrstudio/sdk/table-pad";
-    export * from "@mrstudio/sdk/drawing-reveal";
-    export * from "@mrstudio/sdk/drawing-roles";
+    export * from "@mrstudio/sdk/data/entities";
+    export * from "@mrstudio/sdk/draw/controller-map";
+    export * from "@mrstudio/sdk/data/test-data";
+    export * from "@mrstudio/sdk/draw/reveal";
+    export * from "@mrstudio/sdk/draw/svg-check";
+    export * from "@mrstudio/sdk/draw/icon-files";
+    export * from "@mrstudio/sdk/draw/table-pad";
+    export * from "@mrstudio/sdk/draw/drawing-reveal";
+    export * from "@mrstudio/sdk/draw/drawing-roles";
     export * from "@mrstudio/sdk/readiness";
-    export * from "@mrstudio/sdk/widgets";
-    export * from "@mrstudio/sdk/expression";
-    export * from "@mrstudio/sdk/data-query";
-    export * from "@mrstudio/sdk/period";
-    export * from "@mrstudio/sdk/glyphs";
-    export * from "@mrstudio/sdk/spread";
-    export * from "@mrstudio/sdk/event-time";
-    export * from "@mrstudio/sdk/sound";
-    export * from "@mrstudio/sdk/web-maps";
+    export * from "@mrstudio/sdk/draw/widgets";
+    export * from "@mrstudio/sdk/data/expression";
+    export * from "@mrstudio/sdk/data/data-query";
+    export * from "@mrstudio/sdk/time/period";
+    export * from "@mrstudio/sdk/draw/glyphs";
+    export * from "@mrstudio/sdk/draw/spread";
+    export * from "@mrstudio/sdk/time/event-time";
+    export * from "@mrstudio/sdk/sound/sound";
+    export * from "@mrstudio/sdk/data/web-maps";
 }

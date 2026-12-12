@@ -1,8 +1,8 @@
 // Shared types. These mirror docs/contracts/*.md; change them together.
 
-import type { EntityGlyph } from './glyphs.ts';
-import type { PeriodUnit } from './period.ts';
-import type { Paint } from './recipe-scales.ts';
+import type { EntityGlyph } from './draw/glyphs.ts';
+import type { PeriodUnit } from './time/period.ts';
+import type { Paint } from './recipe/recipe-scales.ts';
 
 import type * as SiteModel from './site-types.ts';
 
@@ -374,7 +374,7 @@ export interface LayerManifest {
   /** Things a visitor picks on the table and changes one by one on the controller (#279). */
   entities?: EntitySet[];
   /** A sound bed of up to four voices that follow the layer's values (#282, voices.ts). Plays on the table only. */
-  sound?: import('./voices.ts').VoiceSpec[];
+  sound?: import('./sound/voices.ts').VoiceSpec[];
   /** TV panels the layer contributes while it is on. Rules in docs/contracts/dashboard.md. */
   panels?: PanelSpec[];
   /**
@@ -513,12 +513,12 @@ export interface PanelSpec {
    * to `data-6`, or `{ "expr": … }` that works one out, such as `["step", value, "good", 0.8, "warn"]`.
    * Never a raw colour.
    */
-  tone?: string | import('./expression.ts').ExpressionValue;
+  tone?: string | import('./data/expression.ts').ExpressionValue;
   /**
    * Shown only while this expression is true (#672), such as `{ "expr": [">", ["bind", "shared.kw"], 0] }`.
    * A hidden panel keeps its place, so nothing on the canvas moves.
    */
-  showIf?: import('./expression.ts').ExpressionValue;
+  showIf?: import('./data/expression.ts').ExpressionValue;
   /** Higher is placed first by the automatic layout. Default 0. */
   priority?: number;
   /** Fixed position on the grid, 1-based. Only in a site's pages; layers never choose positions. */
@@ -661,7 +661,7 @@ export interface SiteInfo {
     /** How the projected table opens, at start and after Reset: the place building itself (the default, #697), the layers fading in, or the zoom in (#446). */
     intro?: 'build' | 'fade' | 'zoom';
     /** The table's mix (Design › Table sound): master volume, the opening's music (#784), At rest ducking. */
-    sound?: import('./sound.ts').TableSound;
+    sound?: import('./sound/sound.ts').TableSound;
     /** How long the opening lasts (#775, #816): a 3.3 s, 5.5 s (the default) or 8 s build. */
     intro_length?: 'short' | 'normal' | 'long';
   } | null;
@@ -711,11 +711,11 @@ export interface SiteFeed {
   every_min?: number;
   preset?: string;
   /** Which field fills each role of an item (#822). Guessed when left out. */
-  mapping?: import('./feed-map.ts').FeedMapping;
+  mapping?: import('./feeds/feed-map.ts').FeedMapping;
   /** The venue list (#825): a CSV in the table's folder (name, aliases, lon, lat) giving items without coordinates a spot. */
   venues?: string;
   /** The category map (#826): provider categories folded into groups, tried in order. */
-  groups?: import('./feed-groups.ts').FeedGroup[];
+  groups?: import('./feeds/feed-groups.ts').FeedGroup[];
   /** The credit the source asks for (#831), shown while a layer reading the feed is on, and its licence. */
   credit?: string;
   licence?: string;
@@ -786,7 +786,7 @@ export interface LayerState {
   /** The layer's play head (#373), kept by the host: read it with `ctx.clock.now()`. Absent until the table sets one. */
   clock?: LayerClock;
   /** What the layer plays (its Sound tab). The table plays a file sound itself; see `LayerModule.loudness`. */
-  sound?: import('./sound.ts').LayerSound;
+  sound?: import('./sound/sound.ts').LayerSound;
 }
 
 /**

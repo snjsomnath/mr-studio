@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { revealComplement, revealContains, revealPolygon, revealUniform } from '../src/reveal.ts';
-import type { RevealShape } from '../src/reveal.ts';
+import { revealComplement, revealContains, revealPolygon, revealUniform } from '../src/draw/reveal.ts';
+import type { RevealShape } from '../src/draw/reveal.ts';
 
 test('the member on top shows everywhere the glass does not (#606)', () => {
   const glass: RevealShape = { kind: 'circle', centre: [50, 30], radius_m: 10 };

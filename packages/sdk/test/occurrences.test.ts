@@ -1,8 +1,8 @@
 // Occurrences (#824): date lists, iCal repeat rules and weekly opening hours into one row per time on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { occurrencesOf, readOpeningHours, rruleStarts } from '../src/occurrences.ts';
-import { readTime } from '../src/time-read.ts';
+import { occurrencesOf, readOpeningHours, rruleStarts } from '../src/time/occurrences.ts';
+import { readTime } from '../src/time/time-read.ts';
 
 const zone = 'Europe/Stockholm';
 const at = (s: string) => readTime(s, { zone })!.value;

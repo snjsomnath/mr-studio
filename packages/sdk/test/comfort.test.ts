@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { airTemperatureAt, clearSky, pet, petColour, quantisePet, radiantTemperature, sunShadeComfort } from '../src/comfort.ts';
+import { airTemperatureAt, clearSky, pet, petColour, quantisePet, radiantTemperature, sunShadeComfort } from '../src/analysis/comfort.ts';
 
 // Reference values from pythermalcomfort 4.8 `pet_steady(..., met=2.3, clo=0.9, position="standing")`,
 // the call the Chalmers demo's CoolPaths study makes: [air, mrt, wind, humidity, pet].

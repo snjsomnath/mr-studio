@@ -1,9 +1,9 @@
 import type { ServiceClient } from './service.ts';
 import type { PointerSample } from './blocks/interaction.ts';
-import type { Colormap } from './colormap.ts';
+import type { Colormap } from './draw/colormap.ts';
 import type { EngineClient } from './engine.ts';
 import type { ModelHandle } from './model.ts';
-import type { LayerReveal } from './reveal.ts';
+import type { LayerReveal } from './draw/reveal.ts';
 import type { EntityChange, EntitySelection, FieldFrame, LayerManifest, Params, Sender, SiteInfo, StepState, ToolGeometry, ToolInput } from './types.ts';
 
 export interface FieldOverlayStyle {
@@ -413,7 +413,7 @@ export interface TableContext<P = Params> extends ContextBase<P> {
    * plays a file itself; a layer with a built-in sound (`{ play: { builtin } }`, such as the
    * isovist's soundscape) plays that itself, at this volume.
    */
-  readonly sound: import('./sound.ts').LayerSound | undefined;
+  readonly sound: import('./sound/sound.ts').LayerSound | undefined;
   /** The legend on the controller's stage, when it changes as the layer runs. */
   readonly legend: LayerLegend;
   /**
@@ -546,7 +546,7 @@ export interface LayerModule<P = Params> {
    * `<layer id>/<type>`, and the layer's own panels may name them by `type` alone. They follow the
    * core widgets' contract: sizes, labelled props, bindings, theme tokens and an honest read cost.
    */
-  widgets?: import('./widgets.ts').WidgetDefinition[];
+  widgets?: import('./draw/widgets.ts').WidgetDefinition[];
   /**
    * Fetches what the layer will need before it is shown, so a sequence (the slideshow) can step
    * to it without waiting. Called on the table when a sequence that shows this layer opens, with

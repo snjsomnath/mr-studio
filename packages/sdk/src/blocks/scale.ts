@@ -2,7 +2,7 @@
 // A scale is a plain function, so blocks take them as style options and legends are
 // built from the same definition that colours the table.
 
-import type { Colormap } from '../colormap.ts';
+import type { Colormap } from '../draw/colormap.ts';
 
 /** Red, green, blue 0..255 and alpha 0..1. */
 export type Rgba = readonly [r: number, g: number, b: number, a: number];
