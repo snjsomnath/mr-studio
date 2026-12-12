@@ -1,8 +1,8 @@
-import maplibregl from '../../maplibre';
+import maplibregl from '../../shared/maplibre';
 import type { GeoJSONSource, RasterTileSource, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 
 /**
  * Raster base maps an author can see a place on. The first is the default for picking

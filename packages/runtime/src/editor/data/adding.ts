@@ -3,15 +3,15 @@
 import { takesDrops } from './drops.ts';
 export { takesDrops };
 import type { MediaKind, TestDataDef } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { addTestData, layerFromDataset, layerFromFeed, layerFromPreset, datasetShapes, describeShapes, rasterDatasets, vectorDatasets } from '../builder/builder.ts';
 import { missingData, openNewLayer, sectionOf } from '../builder/new-layer.ts';
 import { dataName } from '../format/data.ts';
 import type { MenuItem } from '../tree/tree-tools.ts';
 import { oneTrip, placeWords } from '../placing.ts';
 import type { NewLayerSection } from '../builder/new-layer.ts';
-import { ACCEPT, kindOf, mediaChanged, mediaItems, routeOf } from '../../media.ts';
-import type { MediaItem } from '../../media.ts';
+import { ACCEPT, kindOf, mediaChanged, mediaItems, routeOf } from '../../shared/media.ts';
+import type { MediaItem } from '../../shared/media.ts';
 import { Importer } from './importer.ts';
 import { MODEL_ROW } from '../place/model-import.ts';
 import { feedEditor } from './feed-dialog.ts';

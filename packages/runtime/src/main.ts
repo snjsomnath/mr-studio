@@ -1,29 +1,29 @@
-import { reloadOnLostContext } from './context-lost.ts';
+import { reloadOnLostContext } from './shared/context-lost.ts';
 import { Connection, setSiteFeeds } from '@mrstudio/sdk';
-import { reportErrors } from './diagnostics.ts';
-import { meter } from './perf.ts';
-import { fitRail } from './rail-fit.ts';
+import { reportErrors } from './shared/diagnostics.ts';
+import { meter } from './shared/perf.ts';
+import { fitRail } from './controller/rail-fit.ts';
 import type { Role, SiteInfo } from '@mrstudio/sdk';
 
 import { luminance, themeVariables } from '@mrstudio/dashboard';
 import '@mrstudio/dashboard/src/dashboard.css';
 
-import { Controller, languageSwitch } from './controls.ts';
-import { mountDashboard } from './dashboard.ts';
-import { guideCode, guideDoor, guideScreen } from './guide.ts';
-import { browserLanguage, keepOwnLanguage, language, offered, ownLanguage, setLanguage, speak, t } from './i18n.ts';
-import type { Language } from './i18n.ts';
-import { joinPanel, pausedBanner, recordingNotice, watchingBanner } from './join.ts';
-import { recordingDot } from './record.ts';
-import { LayerManager } from './layer-manager.ts';
-import { followTableTime } from './table-time.ts';
-import { loadSiteModules } from './registry.ts';
-import { fieldCard } from './field-phone.ts';
-import { leftTheTable, phoneBadge, phoneCode, refusedScreen, rememberSeat, rememberedSeat } from './phone.ts';
-import { Store } from './store.ts';
+import { Controller, languageSwitch } from './controller/controls.ts';
+import { mountDashboard } from './controller/dashboard.ts';
+import { guideCode, guideDoor, guideScreen } from './phone/guide.ts';
+import { browserLanguage, keepOwnLanguage, language, offered, ownLanguage, setLanguage, speak, t } from './shared/i18n.ts';
+import type { Language } from './shared/i18n.ts';
+import { joinPanel, pausedBanner, recordingNotice, watchingBanner } from './phone/join.ts';
+import { recordingDot } from './present/record.ts';
+import { LayerManager } from './shared/layer-manager.ts';
+import { followTableTime } from './shared/table-time.ts';
+import { loadSiteModules } from './shared/registry.ts';
+import { fieldCard } from './phone/field-phone.ts';
+import { leftTheTable, phoneBadge, phoneCode, refusedScreen, rememberSeat, rememberedSeat } from './phone/phone.ts';
+import { Store } from './shared/store.ts';
 import { collectProblems, Workbench } from './workbench.ts';
 import './style.css';
-import { el } from './dom.ts';
+import { el } from './shared/dom.ts';
 
 /** How often a screen tells the host someone is touching it (#604), at most. */
 const INPUT_EVERY_MS = 5000;
@@ -70,7 +70,7 @@ async function main() {
   // The join page's bridge alone (#275), with no surface drawn: for a window that only carries phones in.
   if (segment === 'bridge') {
     document.title = 'MR Studio · phones';
-    const { startBridge } = await import('./bridge.ts');
+    const { startBridge } = await import('./shared/bridge.ts');
     startBridge();
     return;
   }
@@ -139,7 +139,7 @@ async function main() {
   const store = new Store(connection, welcome);
   // The playback room (#526): a recording played back, read only, beside its timeline.
   if (segment === 'playback') {
-    const { playbackRoom } = await import('./playback.ts');
+    const { playbackRoom } = await import('./present/playback.ts');
     await playbackRoom(app, store, connection);
     return;
   }
@@ -148,7 +148,7 @@ async function main() {
   // and decides whether it is on. The controller goes first: it draws less than the table, so
   // phones' requests wait less for its page.
   if ((role === 'tv' || role === 'table') && !editing) {
-    window.setTimeout(() => void import('./bridge.ts').then(({ startBridge }) => startBridge()), role === 'tv' ? 0 : 5000);
+    window.setTimeout(() => void import('./shared/bridge.ts').then(({ startBridge }) => startBridge()), role === 'tv' ? 0 : 5000);
   }
   const site = store.state.site;
   // The site's own code layers (#277) load before anything asks for a layer's code. Phones need none.
@@ -222,7 +222,7 @@ async function main() {
       since = now;
     }, 2000);
     // The frame meter on screen: Ctrl+Shift+P, or the editor's Show frame meter for the session.
-    void import('./perf-overlay.ts').then(({ frameOverlay }) => frameOverlay(store, connection, () => planLane ?? document.body));
+    void import('./shared/perf-overlay.ts').then(({ frameOverlay }) => frameOverlay(store, connection, () => planLane ?? document.body));
   }
   // The controller's title, logo and welcome line changed (Table settings, #73): it draws them once, so it starts again.
   if (role === 'tv' && !editing) connection.on('site.settings', () => location.reload());
@@ -297,7 +297,7 @@ async function main() {
       app.append(stage);
     }
     // The map library is large; phones and the TV never load it.
-    const { TableView } = await import('./table.ts');
+    const { TableView } = await import('./table/table.ts');
     const view = new TableView(surface, site, role === 'table');
     // The projected table stays under its curtain until its opening starts (#775), so the map
     // never shows for a moment before it is built.
@@ -318,21 +318,21 @@ async function main() {
     // While a session records, the projected table keeps a small picture of itself every 30
     // seconds and at each chapter (#523): what people really saw, for the playback room.
     if (role === 'table' && !editing) {
-      const { recordingPictures } = await import('./record-pictures.ts');
+      const { recordingPictures } = await import('./present/record-pictures.ts');
       recordingPictures(store, connection, () => view.snapshot(480));
     }
     // The projected table opens with its layers fading in one after another, or, when the table
     // says so, zoomed out over its surroundings and slowly zooming in (#446). The controller's
     // Reset plays it again. `?intro=0` leaves it out, for scripted screenshots.
     // A tap for a layer button and a chime when the table opens (#703), on the table's speakers only.
-    const sounds = role === 'table' ? (await import('./ui-sounds.ts')).tableSounds(store) : null;
+    const sounds = role === 'table' ? (await import('./present/ui-sounds.ts')).tableSounds(store) : null;
     if (opens) {
       // The signature build (#697) is the default: from the table's own streets, buildings and
       // trees. A table without them, or a room asking for less motion, fades instead.
-      const { loadOpening, hasShape } = await import('./opening.ts');
-      const { openingLength, CURTAIN_MS } = await import('./opening-time.ts');
+      const { loadOpening, hasShape } = await import('./present/opening/opening.ts');
+      const { openingLength, CURTAIN_MS } = await import('./present/opening/opening-time.ts');
       const built = loadOpening(store.state.site);
-      const calm = (await import('./calm.ts')).asksCalm();
+      const calm = (await import('./present/opening/calm.ts')).asksCalm();
       let replay = false;
       let latest = 0;
       const opening = async () => {
@@ -368,8 +368,8 @@ async function main() {
     }
     // The ribbons in the projector's blank space around the model (#78). The projected table draws
     // them where the free space is; the editor and dev keep room beside the map and preview them there.
-    const { Ribbons } = await import('./ribbon.ts');
-    const { previewReserve } = await import('./ribbon-bands.ts');
+    const { Ribbons } = await import('./table/ribbon.ts');
+    const { previewReserve } = await import('./table/ribbon-bands.ts');
     if (role === 'table') {
       // Both live in the output stage's plan lane, laid out in plan pixels around the model, so
       // the projector's calibration carries them onto the table top with everything else (#1042).
@@ -379,7 +379,7 @@ async function main() {
       tableChanged = () => ribbons.layout();
       // The ambient glow in the same blank space (#476), under the ribbons. It reads the site's
       // setting every frame, so a change from the editor shows at once.
-      const { AmbientGlow } = await import('./ambient-glow.ts');
+      const { AmbientGlow } = await import('./table/ambient-glow.ts');
       new AmbientGlow(view.plan, view, inPlan, () => store.state.site.table);
       // Whatever else this window shows goes through the stage too: the notice that the host is
       // away, the frame meter and Present's closing curtain.
@@ -406,7 +406,7 @@ async function main() {
       }, true);
       new ResizeObserver(() => ribbons.layout()).observe(frame);
       // The ambient glow previewed in the same room beside the map (#476).
-      const { AmbientGlow } = await import('./ambient-glow.ts');
+      const { AmbientGlow } = await import('./table/ambient-glow.ts');
       new AmbientGlow(frame, view, () => {
         const f = frame.getBoundingClientRect();
         const r = surface.getBoundingClientRect();
@@ -529,10 +529,10 @@ async function main() {
     // In step with the table's opening (#775): the controller's buttons come in with the
     // reveal, from the first opening when Present starts, and a joined phone pulses once.
     if (role === 'tv' && !editing) {
-      const { controllerFollows } = await import('./opening-follow.ts');
+      const { controllerFollows } = await import('./present/opening/opening-follow.ts');
       controllerFollows(store, connection, firstOpening());
     } else if (phone) {
-      const { phoneFollows } = await import('./opening-follow.ts');
+      const { phoneFollows } = await import('./present/opening/opening-follow.ts');
       phoneFollows(store, connection);
     }
     // The dashed core buttons (Reset, About) sit at the foot of the rail the buttons start on.

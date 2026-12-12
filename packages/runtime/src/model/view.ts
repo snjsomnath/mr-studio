@@ -27,8 +27,8 @@ import { cssColor } from './colour.ts';
 import { cssMatrix, homography } from './homography.ts';
 import { ModelFieldOverlay, premultipliedOver } from './field.ts';
 import { SunMask, type Footprint } from './sun-shadows.ts';
-import { pixelRatio, shadowDetail } from '../quality.ts';
-import { reportError } from '../diagnostics.ts';
+import { pixelRatio, shadowDetail } from '../table/quality.ts';
+import { reportError } from '../shared/diagnostics.ts';
 
 const DRAPE_VERTEX = /* glsl */ `
 attribute float kind;

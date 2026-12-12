@@ -1,7 +1,7 @@
 // The editor's side of the setup guide and the tour (#382, #540): opening and closing the guide,
 // its button, and the tour. The guide itself is wizard.ts. Moved from editor.ts as functions of the
 // one editor state; no change in behaviour.
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { runTour, tourOnStart } from './tour.ts';
 import { Wizard } from './wizard.ts';

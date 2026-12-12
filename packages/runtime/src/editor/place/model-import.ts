@@ -1,8 +1,8 @@
 import { okCancel } from '../platform.ts';
 import type { SiteInfo, SiteMesh } from '@mrstudio/sdk';
 
-import { el } from '../../controls.ts';
-import { ACCEPT } from '../../media.ts';
+import { el } from '../../controller/controls.ts';
+import { ACCEPT } from '../../shared/media.ts';
 import { takesDrops } from '../data/drops.ts';
 import { icon } from '../icons.ts';
 import './model-import.css';

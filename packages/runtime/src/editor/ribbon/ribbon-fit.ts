@@ -4,7 +4,7 @@
  * If that is still not enough, the longest group keeps its first columns and offers the rest
  * under More. Widen the window and everything opens out again.
  */
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { contextMenu } from '../tree/tree-tools.ts';
 

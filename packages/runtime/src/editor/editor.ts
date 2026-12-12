@@ -7,14 +7,14 @@
 import { newPlace, placed } from './placing.ts';
 import type { Connection, LayerManifest, LayerState, MediaKind } from '@mrstudio/sdk';
 
-import { el, layerButton } from '../controls.ts';
-import { uiVolume } from '../ui-sounds.ts';
-import type { Store } from '../store.ts';
+import { el, layerButton } from '../controller/controls.ts';
+import { uiVolume } from '../present/ui-sounds.ts';
+import type { Store } from '../shared/store.ts';
 import './builder/new-layer.css';
 import { DisplayTab } from './display-tab.ts';
 import { ModelImporter } from './place/model-import.ts';
 import { DrawingFrame } from './place/drawing-frame.ts';
-import type { MediaItem } from '../media.ts';
+import type { MediaItem } from '../shared/media.ts';
 import type { BuilderHost } from './builder/builder.ts';
 import { icon } from './icons.ts';
 import { HistoryControls } from './history.ts';
@@ -23,8 +23,8 @@ import { SaveState } from './save-state.ts';
 import type { SaveWords } from './save-state.ts';
 import { CanvasTools } from './canvas-tools.ts';
 import { fitRibbon } from './ribbon/ribbon-fit.ts';
-import type { RailFit } from '../rail-fit.ts';
-import type { PanelFit } from '../dashboard.ts';
+import type { RailFit } from '../controller/rail-fit.ts';
+import type { PanelFit } from '../controller/dashboard.ts';
 
 /** The controller's word that an open layer's controls scroll because of its legend (#660). */
 export interface LegendFit {

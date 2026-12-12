@@ -7,7 +7,7 @@
 import { setting } from './settings-list.ts';
 import type { Connection, DisplayQuality, ProjectorCalibration } from '@mrstudio/sdk';
 
-import { el } from '../controls.ts';
+import { el } from '../controller/controls.ts';
 import { icon } from './icons.ts';
 import { remoteCalibrationPanel } from '../model/calibration-panel.ts';
 import type { CalibrationPanel } from '../model/calibration-panel.ts';

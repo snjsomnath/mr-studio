@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DATA_FORMATS } from '../src/data-formats.ts';
+import { DATA_FORMATS } from '../src/shared/data-formats.ts';
 
 const guide = readFileSync(new URL('../../../docs/guide/03-your-data.md', import.meta.url), 'utf8');
 

@@ -5,8 +5,8 @@
  * it was, and says what the rehearsal covered and what is still to check.
  */
 import type { Connection, LayerManifest, LayerState, ReadyCheck } from '@mrstudio/sdk';
-import { el, isAmbient } from '../controls.ts';
-import type { Store } from '../store.ts';
+import { el, isAmbient } from '../controller/controls.ts';
+import type { Store } from '../shared/store.ts';
 import { icon } from './icons.ts';
 
 export interface RehearseHost {

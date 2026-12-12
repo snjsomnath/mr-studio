@@ -3,7 +3,7 @@
  * few words ("add sunlight", "go to wind", "traffic at rest", "present") and runs it. And the
  * keyboard shortcut sheet (Cmd/Ctrl+/).
  */
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 
 import { rank, type Command } from './command-rank.ts';

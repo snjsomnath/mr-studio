@@ -5,8 +5,8 @@
 
 import { isVisible } from '@mrstudio/sdk';
 import type { Control, LayerManifest } from '@mrstudio/sdk';
-import { clock, el, isAmbient, layerButton, visibleControls, widget } from '../../controls.ts';
-import type { Widget } from '../../controls.ts';
+import { clock, el, isAmbient, layerButton, visibleControls, widget } from '../../controller/controls.ts';
+import type { Widget } from '../../controller/controls.ts';
 import { builderTabs } from '../builder/builder.ts';
 import { icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
@@ -215,7 +215,7 @@ function layerDialog(ed: Editor, id: string, manifest: LayerManifest, spec: NonN
       const key = JSON.stringify(params ?? {});
       if (!box.open || !site || key === last) return;
       last = key;
-      void import('../../field-phone.ts').then(({ spotPreview }) => screen.replaceChildren(spotPreview(site, params)));
+      void import('../../phone/field-phone.ts').then(({ spotPreview }) => screen.replaceChildren(spotPreview(site, params)));
     };
     previews.push(draw);
     box.addEventListener('close', () => (last = ''));

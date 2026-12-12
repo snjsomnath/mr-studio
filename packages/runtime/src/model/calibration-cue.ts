@@ -1,8 +1,8 @@
 import { modelBoxOf, projectorHidesModel } from '@mrstudio/sdk';
 import type { Connection, ProjectorCalibration } from '@mrstudio/sdk';
 
-import { el } from '../control-widgets.ts';
-import { t } from '../i18n.ts';
+import { el } from '../controller/control-widgets.ts';
+import { t } from '../shared/i18n.ts';
 
 /**
  * A saved calibration that cannot show the model is not used: the table shows the flat map

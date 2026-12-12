@@ -2,7 +2,7 @@
 // shortcuts, the menu actions, the command search and adding layers. Moved from editor.ts as
 // functions of the one editor state; no change in behaviour.
 import type { LayerManifest } from '@mrstudio/sdk';
-import { isAmbient } from '../../controls.ts';
+import { isAmbient } from '../../controller/controls.ts';
 import { confirmLeave, actionFor, keys as shortcut, mac } from './file-menu.ts';
 import { typing } from '../tree/tree-tools.ts';
 import { RIBBON } from './layout.ts';

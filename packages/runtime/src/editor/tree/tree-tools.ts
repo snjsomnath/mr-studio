@@ -1,7 +1,7 @@
 /**
  * Small pieces of the editor's layer list (#58): a right-click menu and renaming a row in place.
  */
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 
 export type MenuItem = { label: string; icon?: string | Element; keys?: string; disabled?: boolean; danger?: boolean; run: () => void } | 'line';

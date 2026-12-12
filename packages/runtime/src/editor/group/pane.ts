@@ -4,8 +4,8 @@
 // shows a layer's look: that is the layer's own pane.
 
 import type { Control } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
-import { widget } from '../../control-widgets.ts';
+import { el } from '../../controller/controls.ts';
+import { widget } from '../../controller/control-widgets.ts';
 import { icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
 import type { GroupDef, Place, TableModel } from '../tree/model.ts';

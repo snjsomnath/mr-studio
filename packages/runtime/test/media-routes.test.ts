@@ -1,7 +1,7 @@
 // Add media sends each file where it belongs (#306), GIS files included (#620).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileTitle, idFromName, kindOf, routeOf } from '../src/media.ts';
+import { fileTitle, idFromName, kindOf, routeOf } from '../src/shared/media.ts';
 
 test('zipped shapefiles and GeoPackages go through the importer as map data', () => {
   for (const file of ['geology.zip', 'Jordarter.GPKG', 'wells.geojson']) {

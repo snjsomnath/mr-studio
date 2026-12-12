@@ -1,4 +1,4 @@
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { COMMON_SCALES, scaleOf } from './place-map.ts';
 
 /** The ground a table shows and the physical table it shows it on. */

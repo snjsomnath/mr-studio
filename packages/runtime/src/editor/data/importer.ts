@@ -3,13 +3,13 @@ import { takesDrops } from './drops.ts';
 import { WEB_MAPS, WEB_MAP_THEMES, packInWorker, unpackGeometry, siteDataUrl, STRAY_REACH, tableReach, tableSpace } from '@mrstudio/sdk';
 import type { SiteInfo, WebMap } from '@mrstudio/sdk';
 
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { ROLE_WORDS, columnRoles } from './column-roles.ts';
 import { icon } from '../icons.ts';
-import { dataFormat } from '../../data-formats.ts';
+import { dataFormat } from '../../shared/data-formats.ts';
 import { duration, fetchOsm } from './osm-fetch.ts';
-import { Picker, type Choice } from '../../picker.ts';
-import { ACCEPT, routeOf } from '../../media.ts';
+import { Picker, type Choice } from '../../controller/picker.ts';
+import { ACCEPT, routeOf } from '../../shared/media.ts';
 
 /** What a check can offer to change about the file, and the words on its button. */
 type ImportFix = 'crop' | 'swap' | 'flatten';

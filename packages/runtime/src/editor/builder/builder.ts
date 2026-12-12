@@ -50,15 +50,15 @@ import type {
   TestDataDef,
 } from '@mrstudio/sdk';
 
-import { el } from '../../controls.ts';
-import { dataUrl, loadData } from '../../recipe-player.ts';
-import type { Store } from '../../store.ts';
+import { el } from '../../controller/controls.ts';
+import { dataUrl, loadData } from '../../shared/recipe-player.ts';
+import type { Store } from '../../shared/store.ts';
 import { icon } from '../icons.ts';
 import { PALETTE_THEME, paletteThemeChoice } from '../palette-theme.ts';
 import { buildInteractionTab } from './builder-interaction.ts';
 import { buildLookTab } from './builder-look.ts';
 import { buildMotionTab } from './builder-motion.ts';
-import { idFromName } from '../../media.ts';
+import { idFromName } from '../../shared/media.ts';
 import './builder.css';
 
 /** What a builder tab needs from the layer it edits (#542). */

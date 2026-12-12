@@ -3,7 +3,7 @@
  * with the same shortcuts, as the desktop app's native File menu, so the commands can be
  * found both ways. The editor decides what each action does.
  */
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 
 export type FileAction =
   | 'new'

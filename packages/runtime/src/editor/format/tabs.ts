@@ -1,7 +1,7 @@
 // The tabs across the top of the Format pane: one row of words with icons, the open one marked,
 // the same look for a layer, a group, data and an analysis. Arrow keys move between them.
 
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 
 export function tabBar<T extends string>(tabs: readonly (readonly [T, string, string])[], open: T, pick: (tab: T) => void, count?: (tab: T) => number | undefined, off?: (tab: T) => string | undefined): HTMLElement {

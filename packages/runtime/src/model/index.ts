@@ -1,7 +1,7 @@
 import type { Connection, ProjectorCalibration, Role } from '@mrstudio/sdk';
 
-import type { TableView } from '../table.ts';
-import { reportError } from '../diagnostics.ts';
+import type { TableView } from '../table/table.ts';
+import { reportError } from '../shared/diagnostics.ts';
 import { CalibrationTool } from './calibrate.ts';
 
 /**

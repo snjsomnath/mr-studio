@@ -5,7 +5,7 @@
 // analysis from the Library (data.ts), a label from a rail (label.ts).
 // Anything placed shows the settings of its place in a strip at the top.
 import type { LayerManifest, LayerState } from '@mrstudio/sdk';
-import { el, layerButton, visibleControls } from '../../controls.ts';
+import { el, layerButton, visibleControls } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { AT_REST } from '../setup/wizard.ts';
 import type { Editor } from '../editor.ts';

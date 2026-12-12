@@ -3,8 +3,8 @@
 // safe list before it is copied, and a refused file says why. Plans keep Add data's importer.
 import { svgProblems } from '@mrstudio/sdk';
 
-import { el } from '../../controls.ts';
-import { mediaChanged } from '../../media.ts';
+import { el } from '../../controller/controls.ts';
+import { mediaChanged } from '../../shared/media.ts';
 
 /** Asks for one .svg file and keeps it in the table; answers its path, null when none was chosen. */
 export function chooseDrawing(icon: boolean): Promise<string | null> {

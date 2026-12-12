@@ -1,8 +1,8 @@
 /** The Look tab of the layer builder (#542, from builder.ts): a card per look, with its colour, size, shape and legend. */
 import { CATEGORY_SCHEMES, STYLED_PROPS, guessDataKind, looksFor, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, schemeFor, paintScale, rasterSample, rankColumns, namesRows } from '@mrstudio/sdk';
 import type { DataClues, GeometryKind, LookPreset, Paint, Recipe, RecipeBlock, Size } from '@mrstudio/sdk';
-import { el } from '../../controls.ts';
-import { mediaItems } from '../../media.ts';
+import { el } from '../../controller/controls.ts';
+import { mediaItems } from '../../shared/media.ts';
 import { addDrawingButton } from './drawing-add.ts';
 import { icon } from '../icons.ts';
 import { middleInput, stopsInput } from '../number-inputs.ts';

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { LayerState, TvPage } from '@mrstudio/sdk';
 
-import { followMatches, followProblem, PageChooser } from '../src/page-follow.ts';
+import { followMatches, followProblem, PageChooser } from '../src/controller/page-follow.ts';
 
 const layer = (active: boolean, extra: Partial<LayerState> = {}): LayerState => ({ layer: 'x', active, params: {}, ...extra }) as LayerState;
 const pages: TvPage[] = [

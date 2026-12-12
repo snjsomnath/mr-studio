@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { darkness, hasShape, MOST, planOpening, progress, wave, PHASES } from '../src/opening.ts';
+import { darkness, hasShape, MOST, planOpening, progress, wave, PHASES } from '../src/present/opening/opening.ts';
 
 const line = (x: number) => ({ type: 'LineString', coordinates: [[x, 0], [x + 0.001, 0]] });
 
@@ -43,7 +43,7 @@ test('the reveal\'s wave of light runs as the dark lifts and is gone before the 
 });
 
 test('the opening lasts as long as the table asks, and the other screens know when it reveals (#775)', async () => {
-  const { openingLength, openingMoments, OPENING_LENGTHS } = await import('../src/opening-time.ts');
+  const { openingLength, openingMoments, OPENING_LENGTHS } = await import('../src/present/opening/opening-time.ts');
   assert.equal(openingLength(null), OPENING_LENGTHS.normal);
   assert.equal(openingLength({ intro_length: 'long' }), OPENING_LENGTHS.long);
   assert.equal(openingLength({ intro_length: 'forever' }), OPENING_LENGTHS.normal, 'an unknown length is normal');
@@ -56,8 +56,8 @@ test('the opening lasts as long as the table asks, and the other screens know wh
 });
 
 test('the build waits out the quiet start, then gathers speed with the harp to reach the lift on time (#790)', async () => {
-  const { buildClock, buildTimeOf, PRELUDE_SHARE, LIFT_AT, LIFT_BUILD, OPENING_LENGTHS } = await import('../src/opening-time.ts');
-  const { borderAt } = await import('../src/opening.ts');
+  const { buildClock, buildTimeOf, PRELUDE_SHARE, LIFT_AT, LIFT_BUILD, OPENING_LENGTHS } = await import('../src/present/opening/opening-time.ts');
+  const { borderAt } = await import('../src/present/opening/opening.ts');
   assert.equal(buildClock(PRELUDE_SHARE / 2), 0, 'no streets in the quiet start');
   assert.ok(Math.abs(buildClock(LIFT_AT) - LIFT_BUILD) < 1e-9, 'the build reaches the lift when the dark lifts');
   assert.ok(Math.abs(buildClock(1) - 1) < 1e-9);

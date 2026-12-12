@@ -7,8 +7,8 @@
  * This computer's settings (screens, colour, calibration, quality) are in Present › Screens and
  * calibration…; keys and outside sources in the app's settings. A setting is in one place only.
  */
-import type { Store } from '../store.ts';
-import { el } from '../controls.ts';
+import type { Store } from '../shared/store.ts';
+import { el } from '../controller/controls.ts';
 import { icon } from './icons.ts';
 import { addMedia, siteMedia } from './data/media-files.ts';
 import { setting } from './settings-list.ts';

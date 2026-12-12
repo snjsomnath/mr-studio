@@ -2,13 +2,13 @@
 // the map, and the controller and phone previews beside it. Moved from editor.ts as functions of
 // the one editor state; no change in behaviour.
 import type { LayerManifest, LayerState } from '@mrstudio/sdk';
-import { el, layerButton } from '../controls.ts';
+import { el, layerButton } from '../controller/controls.ts';
 import { tableModel } from './left-panel.ts';
 import { holds, kindWord } from './tree/model.ts';
 import { returnCorners } from './place/drawing-frame.ts';
 import { icon } from './icons.ts';
-import type { RailFit } from '../rail-fit.ts';
-import type { PanelFit } from '../dashboard.ts';
+import type { RailFit } from '../controller/rail-fit.ts';
+import type { PanelFit } from '../controller/dashboard.ts';
 import { AT_REST } from './setup/wizard.ts';
 import { dataName } from './format/data.ts';
 import type { Editor, LegendFit } from './editor.ts';

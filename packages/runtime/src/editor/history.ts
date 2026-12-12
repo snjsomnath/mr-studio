@@ -8,7 +8,7 @@
  */
 import type { Connection } from '@mrstudio/sdk';
 
-import { el } from '../controls.ts';
+import { el } from '../controller/controls.ts';
 import { describeChange, type DiffNames } from './history-diff.ts';
 import { icon } from './icons.ts';
 

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Store } from '../src/store.ts';
+import { Store } from '../src/shared/store.ts';
 
 function storeWith(groupBy?: string): Store {
   const store = Object.create(Store.prototype) as Store;

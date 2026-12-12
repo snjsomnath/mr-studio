@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { LayerManifest } from '@mrstudio/sdk';
-import { followerPatch, setTableTime, tableTime, wallClock } from '../src/table-time.ts';
+import { followerPatch, setTableTime, tableTime, wallClock } from '../src/shared/table-time.ts';
 
 const sunlight = {
   id: 'sunlight',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { edgeColours, glowSettings, paintGlow, SEGMENTS } from '../src/ambient-glow.ts';
+import { edgeColours, glowSettings, paintGlow, SEGMENTS } from '../src/table/ambient-glow.ts';
 
 type Quad = [[number, number], [number, number], [number, number], [number, number]];
 

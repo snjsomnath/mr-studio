@@ -5,7 +5,7 @@
 
 import { isVisible } from '@mrstudio/sdk';
 import type { Control, LayerManifest, SiteModel } from '@mrstudio/sdk';
-import { el, visibleControls, widget } from '../../controls.ts';
+import { el, visibleControls, widget } from '../../controller/controls.ts';
 import type { Editor } from '../editor.ts';
 import type { Row } from '../tree/model.ts';
 import { onData, tabOf } from './layer.ts';

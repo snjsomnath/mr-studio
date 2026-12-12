@@ -2,8 +2,8 @@
 // phone runs tours with presenter notes, marks recording chapters and pauses the phones. Its one
 // home is Present › Guide's phone…; a slideshow links there. The code is only ever shown to the
 // operator, never on the TV or the table.
-import { el } from '../controls.ts';
-import { qrSvg } from '../join.ts';
+import { el } from '../controller/controls.ts';
+import { qrSvg } from '../phone/join.ts';
 
 export function guideCard(send: (method: string, params: object) => Promise<any>): HTMLElement {
   const body = el('div', 'ed-guide-body');

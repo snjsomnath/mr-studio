@@ -4,7 +4,7 @@
  * the tick box on the tour is the one home of "show it when the editor opens" (docs/editor-ui.md
  * rule 1). The steps are plain data: a layout change means editing STEPS only.
  */
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 
 export interface TourStep {
   /** The region pointed at; a step whose region is not on screen is skipped. */

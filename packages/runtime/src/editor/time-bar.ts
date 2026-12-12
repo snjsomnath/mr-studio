@@ -11,7 +11,7 @@
 import { sunPosition } from '@mrstudio/sdk';
 import type { Connection, Control, LayerManifest, LayerState, SiteInfo } from '@mrstudio/sdk';
 
-import { clock, el } from '../controls.ts';
+import { clock, el } from '../controller/controls.ts';
 import { icon } from './icons.ts';
 
 type Range = Extract<Control, { type: 'range' }>;

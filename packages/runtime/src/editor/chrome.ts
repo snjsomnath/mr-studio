@@ -1,11 +1,11 @@
 // The editor's frame (#540): the title bar, the status bar with its notes, the inspector's resize
 // handle and the warning when layer buttons stop fitting on the controller (#614). Moved from
 // editor.ts as functions of the one editor state; no change in behaviour.
-import { SLOW_SHARE, TARGET_FPS } from '../perf.ts';
-import { el } from '../controls.ts';
+import { SLOW_SHARE, TARGET_FPS } from '../shared/perf.ts';
+import { el } from '../controller/controls.ts';
 import { icon } from './icons.ts';
 import { fileButton, keys as shortcut } from './ribbon/file-menu.ts';
-import type { RailFit } from '../rail-fit.ts';
+import type { RailFit } from '../controller/rail-fit.ts';
 import type { Editor } from './editor.ts';
 import { shell, button, readOnly } from './editor.ts';
 import { openDialog, ask } from './dialogs.ts';

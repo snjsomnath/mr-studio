@@ -4,7 +4,7 @@
 // right-clicking opens what can be done with it. A loose layer or group is dragged into the Table
 // tab to place it.
 
-import { el } from '../../controls.ts';
+import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import type { TableModel } from '../tree/model.ts';
 import { kindWord } from '../tree/model.ts';

@@ -6,8 +6,8 @@
 import { FEED_ROLES, FEED_ROLE_WORDS, OTHER_GROUP, categoryCounts, feedPreset, describeTime, resolvePalette, venueKey, feedFirstPage, fieldsOf, guessMapping, mapRows, placeItems, readPosition, readRows, readVenues, tableTimeZone } from '@mrstudio/sdk';
 import type { FeedGroup, FeedMapping, FeedRole, MappedItem, ReadRow, RowsRead, SiteFeed, Venue } from '@mrstudio/sdk';
 import { colourPicker } from '../builder/builder.ts';
-import { el } from '../../controls.ts';
-import type { Store } from '../../store.ts';
+import { el } from '../../controller/controls.ts';
+import type { Store } from '../../shared/store.ts';
 
 export interface FeedDialogHost {
   store: Store;

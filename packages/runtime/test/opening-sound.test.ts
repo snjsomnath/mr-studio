@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DEFAULT_OPENING_SOUND, isOpeningSound, OPENING_SOUNDS, soundLength } from '../src/opening-sound.ts';
-import { openingSoundOf } from '../src/ui-sounds.ts';
+import { DEFAULT_OPENING_SOUND, isOpeningSound, OPENING_SOUNDS, soundLength } from '../src/present/opening/opening-sound.ts';
+import { openingSoundOf } from '../src/present/ui-sounds.ts';
 
 test('the opening music is the grand reveal unless the table picks another (#784)', () => {
   assert.equal(DEFAULT_OPENING_SOUND, 'reveal');

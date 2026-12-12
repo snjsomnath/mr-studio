@@ -5,8 +5,8 @@
 
 import { isVisible, readRows } from '@mrstudio/sdk';
 import type { Control, LayerManifest, SiteModel } from '@mrstudio/sdk';
-import { el, visibleControls, widget } from '../../controls.ts';
-import type { Widget } from '../../controls.ts';
+import { el, visibleControls, widget } from '../../controller/controls.ts';
+import type { Widget } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
 import type { Editor } from '../editor.ts';

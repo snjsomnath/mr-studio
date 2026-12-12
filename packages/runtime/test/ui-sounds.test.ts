@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DEFAULT_VOLUME, isPress, uiVolume } from '../src/ui-sounds.ts';
+import { DEFAULT_VOLUME, isPress, uiVolume } from '../src/present/ui-sounds.ts';
 
 const off = { active: false, values: {} } as never;
 const on = { active: true, values: {} } as never;

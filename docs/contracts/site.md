@@ -222,7 +222,7 @@ A layer with `draws` and no `package` is drawn by blocks: a recipe the runtime d
 - A look's `color_by` may give `classes: "custom"` with `stops` (its own class edges, in order) and `mid` (the middle value a diverging ramp is centred on) (#94).
 - `legend` and `attract` are the controller's, as in [present.md](present.md).
 
-Until the group player lands (#1028), the host plays a format 4 table through `mrs_site::expand`, which lays the library out as the session's list, and every save goes back through the converter, so `site.json` on disk is always format 4. The runtime's recipe player (`packages/runtime/src/recipe-player.ts`) draws a layer drawn by blocks.
+Until the group player lands (#1028), the host plays a format 4 table through `mrs_site::expand`, which lays the library out as the session's list, and every save goes back through the converter, so `site.json` on disk is always format 4. The runtime's recipe player (`packages/runtime/src/shared/recipe-player.ts`) draws a layer drawn by blocks.
 
 What the player draws today (`packages/sdk/src/recipe.ts`; WMS and tiles data are drawn by the WMS layer, not yet by blocks):
 
