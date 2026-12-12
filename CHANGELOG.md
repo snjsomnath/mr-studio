@@ -4,6 +4,46 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.94.0 (2026-12-12)
+
+### New
+
+#### Phones and tablets: full-screen layer pages, Show on the table, Leave, and a two-pane iPad (#1010, #1011, #1012, #1013, #1014, #1015)
+
+A layer opens on a phone as its own full-screen page: back arrow, icon, name and switch at the top, the table's title, the name badge and the language switch only on the grid. A layer that is off has one big **Show on the table** button (or *Turned on from the controller* when phones may not switch), and its controls stay readable instead of greyed. The grid says what to do ("Tap a layer. It shows on the table."), the name badge has a pencil, the code screen shows the table's name and where to find the code, and **Leave the table** in the name sheet frees the seat at once. The iPhone SE fits: choices wrap instead of overlapping, the sketch's tools are icons with short names, the animals wrap and long descriptions end in **More**. On an iPad the layers are a list on the left beside the open layer, with its map and controls side by side in landscape.
+
+![A phone's grid, a layer that is off, Sunlight on an iPhone SE, and an iPad in landscape](docs/screenshots/1010-phone-tablet.png)
+
+#### Rename a table from Home, git tables included (#1048)
+
+A table's card on Home has **Rename…** in its ⋯ menu and on right-click. Your own table gets the new name in its site.json, so the editor, the screens and a shared copy show it.
+
+A table that follows a git repository is renamed on this computer only, for example "Chalmers (ECOM)" on the studio computer. Its site.json and its name in the repository stay as they are, so there is nothing to publish, and an Update keeps the name. The card shows **Published as "…"** under the new name, and the same window can go back to it. The operator window and the Dock or taskbar list use the name too. In the editor, a git table's **Place** tab says its name there is the published one.
+
+![Rename on a git table's card: the new name on this computer, the published name under it](docs/screenshots/1048-rename.png)
+
+#### A calibration that cannot be right is not kept, and the table no longer goes blank (#1135, #985)
+
+On the studio PC the Lindholmen table showed only its border and glow after a calibration. The points were nearly all near the ground, so the fit matched them well but placed the projector about 41 km away with a 2° picture. The table cut the whole model away because it measured that distance in a straight line, not along the lens. It now measures along the lens, so even a fit like that shows the map.
+
+The calibration panel now checks every fit. If the projector would be under the table, far away, have a picture under 10° wide or a lens shifted by more than two pictures, the panel says why. Save is then off and nothing is kept. The panel asks for points at different heights spread across the table. If a saved calibration cannot show the model at all, the table shows the flat map and the controller says so until it is calibrated again.
+
+Data checks gained data contracts: a dataset's `expects` lists the columns a handover promises, with type, unit, range, allowed values, and ids that must be found in another dataset (rays `tx` against antennas `id`). `mrstudio validate` and `check_table` warn about every miss, with "did you mean" for a missing column. Every GeoJSON and CSV is also checked for columns that are empty in every row, measures written as text, repeated ids and dates that cannot be read.
+
+![The calibration panel refusing a fit that cannot be a projector](docs/screenshots/1135-calibration-refused.png)
+
+#### Edit a table from the command line (#1143)
+
+`mrstudio table show` lists a table's data, layers and groups and where each sits, and `mrstudio table edit` makes the editor's own editing requests on a table folder: add, change, duplicate, move and remove layers and groups, place settings and labels. Several requests are one change, all or nothing. They are made by the same code as the editor and checked by the rules that open the table before anything is written, so an AI agent with a shell changes a table the same way the editor does. This is the first step of making the MCP server a thin wrapper over the command line.
+
+#### A drawing's phases and its turn to colour play smoothly (#1150)
+
+The plan layer, which draws the Lindholmen artwork, no longer repaints its whole drawing and sends it to the graphics card again on every frame of a phase growing in, a fade or the turn to colour. Each part of the drawing and its colour version now go to the graphics card once, and a frame only draws them again with their strength, the circle a phase grows inside and the glowing ring at its edge. Only the lines tracing in at the opening are still painted as they go. The table looks the same, a little crisper, and a phase growing in no longer stutters.
+
+For layer authors, `ctx.map.addPictures` is the new block behind this: large pictures kept on the graphics card, placed, faded, cut to a circle or lit, with soft rings.
+
+![A phase of the sample kit's plan growing in inside its glowing ring](docs/screenshots/1150-phase-growing.png)
+
 ## 0.93.0 (2026-12-12)
 
 ### New
