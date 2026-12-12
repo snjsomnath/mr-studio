@@ -164,6 +164,50 @@ export interface StrokeOverlay {
   remove(): void;
 }
 
+/**
+ * One thing a picture overlay draws: a picture placed by an affine transform, or a soft ring.
+ * `place` maps the picture's unit square (0 to 1 across and down) to table metres, as a canvas's
+ * `transform(a, b, c, d, e, f)` does.
+ */
+export type PictureItem =
+  | {
+      /** The index of the picture, as given to `setImages`. */
+      image: number;
+      place: [a: number, b: number, c: number, d: number, e: number, f: number];
+      /** 0 to 1. */
+      alpha: number;
+      /** `add` adds its light to what is below, as a canvas's `lighter`. Default `over`. */
+      blend?: 'over' | 'add';
+      /** Only inside this circle: centre x, y and radius in table metres. */
+      circle?: [x: number, y: number, radius: number];
+    }
+  | {
+      /** A ring: centre x, y and radius in table metres. */
+      ring: [x: number, y: number, radius: number];
+      /** The line's width, in metres. */
+      width: number;
+      /** How far its glow reaches, in metres, as a canvas's `shadowBlur` (0: none). */
+      blur: number;
+      /** A CSS hex or rgb() colour. */
+      colour: string;
+      /** 0 to 1. */
+      alpha: number;
+    };
+
+/**
+ * Large pictures kept on the graphics card (#1150): a plan's parts, a picture in colour. Each is
+ * uploaded once; moving, fading, cutting one to a circle or adding its light costs nothing but
+ * the draw, so use it rather than repainting a drawing for an animation of whole pictures.
+ */
+export interface PictureOverlay {
+  /** Replaces the pictures; each is uploaded once. The layer may close its own copies afterwards. */
+  setImages(images: SpriteImage[]): void;
+  /** Draws these, in order, from the next frame until the next call. */
+  draw(items: PictureItem[]): void;
+  setOpacity(opacity: number): void;
+  remove(): void;
+}
+
 /** What a layer may draw on the table. Everything sits at the layer's place in the scene's draw order. */
 export interface MapHandle {
   addField(id: string, style: FieldOverlayStyle & { colormap: Colormap }): FieldOverlay;
@@ -173,6 +217,8 @@ export interface MapHandle {
   addSprites(id: string, images: SpriteImage[], style?: SpriteStyle): SpriteOverlay;
   /** Moving lines drawn on the graphics card: see `StrokeOverlay`. */
   addStrokes(id: string, style?: { opacity?: number }): StrokeOverlay;
+  /** Large still pictures on the graphics card, moved and faded without repainting: see `PictureOverlay`. */
+  addPictures(id: string, style?: { opacity?: number }): PictureOverlay;
   /**
    * A drawing in table metres at the layer's place in the scene, for what a layer draws itself: base maps,
    * media, glows that change only with the controls. Each `commit` sends the whole picture to the graphics

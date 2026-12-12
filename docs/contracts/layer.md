@@ -477,6 +477,7 @@ interface MapHandle {
   addDrawing(id: string, options?: { opacity?: number; resolution?: number }): DrawingOverlay;   // still pictures; not for things that move every frame
   addSprites(id: string, images: SpriteImage[], style?: SpriteStyle): SpriteOverlay;   // many small moving pictures, on the GPU (#609)
   addStrokes(id: string, style?: { opacity?: number }): StrokeOverlay;               // lines that change every frame, on the GPU (#609)
+  addPictures(id: string, style?: { opacity?: number }): PictureOverlay;             // large still pictures moved and faded on the GPU (#1150)
   addPicture(): TablePicture;       // a copy of what the table shows now, for a magnifier (#287)
   addDetail(render: (g: CanvasRenderingContext2D, scale: number) => void): void;  // draw this layer again sharply for a magnifier, in table metres (#351)
   setGlow(glow: 'off' | string | null): void;  // the ambient glow while this layer is on: off, a fixed '#rrggbb', or null for the model's own colours (#476)
@@ -585,6 +586,8 @@ interface FlowOverlayStyle {
 ```
 
 Use `addDrawing` for what stays still and `addSprites` or `addStrokes` for what moves (#609). A drawing is a picture of the whole table: in WebKit (macOS) it is drawn on the processor, and each `commit` uploads all of it, so a drawing redrawn every frame cost the Mac table most of its frame rate. Sprites and strokes are cut at the table's edge in the shader, and they answer the editor's clicks on the map (#425) like a drawing does. Street glow, cars, trees, building lights, street life and transit draw their moving parts this way; `packages/layers/street-glow` uses both a drawing (the streets) and sprites (the lights).
+
+A picture as large as the table that only fades, turns into another or grows in inside a circle is not something that moves, but repainting it into a drawing costs the same as if it did. Give such pictures to `addPictures` (#1150): `setImages` sends each one to the graphics card once, and each frame `draw` lists what shows, in order, each with its `place` (the picture's unit square to table metres, as a canvas `transform`), `alpha`, an optional `circle` to show it only inside, and `blend: 'add'` to add its light. A `ring` item draws a line round a circle with a soft glow, as a canvas `shadowBlur` would. Keep the pictures open while they show. The plan layer draws its parts, its colour version and the ring of a phase growing in this way, and only its trace on a drawing.
 
 Fields, flows, shapes, drawings, sprites and strokes are drawn at the layer's place in the scene: above the layers before it in `site.json` and below those after it.
 A layer can be in a scene more than once. Each copy runs `table` on its own, with its own params, so state must live in the closure.

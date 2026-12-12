@@ -59,6 +59,13 @@ export const BLOCKS: BlockDef[] = [
     unlocks: ['Transit trails', 'Ferry wakes', 'Tracks behind moving things'],
   },
   {
+    id: 'pictures', group: 'visual', name: 'Large pictures on the graphics card',
+    description: 'Whole pictures (a plan and its phases, a picture in colour) uploaded once, then moved, faded, cut to a growing circle or lit without repainting; soft glowing rings too.',
+    usage: "ctx.map.addPictures(id) then pictures.setImages(images) once and pictures.draw([{ image, place, alpha, circle?, blend? }, { ring, width, blur, colour, alpha }]) per frame",
+    detect: 'interface PictureOverlay',
+    unlocks: ['Drawing reveals', 'Masterplan phases', 'Then and now cross-fades'],
+  },
+  {
     id: 'canvas-overlay', group: 'visual', name: 'Canvas overlay',
     description: 'A projected canvas in site coordinates for custom drawing of geometry from site data.',
     usage: 'ctx.map.addCanvas(...)',
