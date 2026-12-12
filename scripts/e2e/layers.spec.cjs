@@ -92,7 +92,7 @@ test.describe('table and layers', () => {
     await studio.shot(tv, 'controller-calibrating');
     await projected.keyboard.press('Escape');
     await panel.waitFor({ state: 'hidden' });
-    await projected.locator('.table-surface.is-projector:not(.is-calibrating)').waitFor();
+    await projected.locator('.table-surface.is-projector:not(.is-calibrating)').waitFor({ timeout: 90_000 });
     assert.equal(await projected.locator('.calibration').count(), 0);
     // The dev surface opened its preview of the tool too.
     await remote.request('calibration.mode', { active: false });
@@ -146,9 +146,11 @@ test.describe('table and layers', () => {
     await panel.getByTitle('Right 10 px').click();
     await panel.getByRole('button', { name: 'Stop calibrating' }).click();
     // When Stop does not close the tool, say what both screens show (#1153).
+    // The table draws in software here, and bringing the whole scene back after the tool can
+    // take it more than half a minute on CI's runner: the same allowance as for opening it.
     await projected
       .locator('.calibration')
-      .waitFor({ state: 'detached' })
+      .waitFor({ state: 'detached', timeout: 90_000 })
       .catch(async (error) => {
         const seen = {
           panelHidden: await panel.isHidden(),
@@ -169,12 +171,12 @@ test.describe('table and layers', () => {
     // Calibrate pressed again straight after Stop stays open: the close is not announced twice (#1153).
     for (let round = 0; round < 3; round++) {
       await remote.request('calibration.mode', { active: true });
-      await projected.locator('.calibration').waitFor();
+      await projected.locator('.calibration').waitFor({ timeout: 90_000 });
       await panel.getByText(/^Point \d+ of \d+$/).waitFor();
       await projected.waitForTimeout(500);
       assert.equal(await projected.locator('.calibration').count(), 1, 'the tool reopened and stayed open');
       await panel.getByRole('button', { name: 'Stop calibrating' }).click();
-      await projected.locator('.calibration').waitFor({ state: 'detached' });
+      await projected.locator('.calibration').waitFor({ state: 'detached', timeout: 90_000 });
     }
     await remote.request('calibration.set', { projector: null });
     remote.close();
