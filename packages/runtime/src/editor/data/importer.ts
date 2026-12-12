@@ -6,7 +6,7 @@ import type { SiteInfo, WebMap } from '@mrstudio/sdk';
 import { el } from '../../controller/controls.ts';
 import { ROLE_WORDS, columnRoles } from './column-roles.ts';
 import { icon } from '../icons.ts';
-import { dataFormat } from '../../shared/data-formats.ts';
+import { dataFormat } from '@mrstudio/sdk/src/data/data-formats.ts';
 import { duration, fetchOsm } from './osm-fetch.ts';
 import { Picker, type Choice } from '../../controller/picker.ts';
 import { ACCEPT, routeOf } from '../../shared/media.ts';

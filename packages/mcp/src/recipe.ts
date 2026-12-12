@@ -29,7 +29,7 @@ import type { Recipe } from '../../sdk/src/types.ts';
 import { resolvePalette } from '../../sdk/src/draw/palette.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ICON_NAMES as BUTTON_ICONS } from '../../runtime/src/editor/icons.ts';
+import { ICON_NAMES as BUTTON_ICONS } from '../../sdk/src/draw/icon-paths.ts';
 
 import type { Issue } from './site.ts';
 
