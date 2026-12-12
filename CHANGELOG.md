@@ -4,6 +4,14 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.95.1 (2026-12-12)
+
+### Fixes
+
+#### Design look saves through the app (#1143)
+
+A layer Claude draws with blocks (design look) is now saved and removed by MR Studio's own command line, like every other layer edit, so the app makes and checks the change. A layer saved again still replaces the old one whole. A legend given as label and colour only is now accepted: each row gets the id the app asks for, where before the app refused it.
+
 ## 0.95.0 (2026-12-12)
 
 ### New
