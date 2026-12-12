@@ -434,3 +434,28 @@ export function buildExperience(m: SiteManifest, plan: ExperiencePlan, assessmen
   const message = `Built ${plan.title}: ${built.length ? built.join(', ') : 'nothing new'}${reused.length ? `; used the table's own ${reused.join(', ')}` : ''}${guided && slides.length ? `, a guided slideshow of ${slides.length} steps` : ''}${skipped.length ? `; skipped ${skipped.map((s) => s.step).join(', ')}` : ''}.`;
   return { message, built, reused, skipped, issues };
 }
+
+/**
+ * What a build changed, as the editor's requests (#1143): the plan is worked out on a copy of
+ * the table, and the app then makes the same changes itself. New analysis data first, then the
+ * layers that draw it, the groups, and last the places in At rest and on the controller's list.
+ */
+export function buildRequests(before: SiteManifest, after: SiteManifest): { method: string; params: Record<string, unknown> }[] {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const out: { method: string; params: Record<string, unknown> }[] = [];
+  const data = Object.fromEntries(Object.entries(after.data ?? {}).filter(([id, d]) => !same(before.data?.[id], d)));
+  if (Object.keys(data).length) out.push({ method: 'table.set', params: { set: { data } } });
+  for (const [id, layer] of Object.entries(after.layers ?? {})) if (!before.layers?.[id]) out.push({ method: 'layer.create', params: { id, layer } });
+  const groups = Object.entries(groupsOf(after));
+  for (const [id, group] of groups) {
+    const { members, kind, ...rest } = group;
+    if (!groupsOf(before)[id]) out.push({ method: 'group.make', params: { id, kind, members: [], places: 'keep', ...rest } });
+  }
+  // Members after every group exists: a slideshow may hold a group made later in the same build.
+  for (const [id, group] of groups) if (!same(groupsOf(before)[id]?.members, group.members) && (group.members.length || groupsOf(before)[id])) out.push({ method: 'group.update', params: { group: id, members: group.members } });
+  for (const where of ['at_rest', 'top'] as const) {
+    const had = new Set((before[where] ?? []).map((x) => x.ref));
+    for (const entry of after[where] ?? []) if (!had.has(entry.ref)) out.push({ method: 'group.move', params: { ref: entry.ref, to: { in: where } } });
+  }
+  return out;
+}
