@@ -42,7 +42,7 @@ pub(crate) async fn look_for_updates(app: &AppHandle) {
     let _ = app.emit_to(HOME, "updates", ());
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn update_state(app: AppHandle, shell: State<'_, Shell>) -> UpdateState {
     let (available, error) = match shell.updates.lock().clone() {
         Some(Ok(found)) => (Some(found), None),
@@ -64,7 +64,7 @@ pub(crate) fn update_state(app: AppHandle, shell: State<'_, Shell>) -> UpdateSta
 }
 
 /// Puts away "New in this version" on Home for this version.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn dismiss_whats_new(app: AppHandle, shell: State<'_, Shell>) -> Result<(), String> {
     let mut settings = shell.settings();
     settings.seen_notes = Some(current_version(&app).to_string());
@@ -77,7 +77,7 @@ pub(crate) async fn check_updates(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_update_check(shell: State<'_, Shell>, automatic: bool) -> Result<(), String> {
     let mut settings = shell.settings();
     settings.skip_update_check = !automatic;

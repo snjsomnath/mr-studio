@@ -135,7 +135,8 @@
 }
 
 /* A long legend, small (#660): in columns, so the centre fits without scrolling. */
-.stage-legend.is-compact {
+/* At the weight of a plain legend, so `[hidden]` and a set's card still hide it (#1126). */
+.stage-legend:where(.is-compact) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
   gap: 0 1rem;

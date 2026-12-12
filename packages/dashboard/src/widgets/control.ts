@@ -119,8 +119,18 @@ export const control = defineWidget({
           if (touch) controls?.set(id, Number(slider.value));
         });
         box.append(slider);
+        // While a finger is on the slider the host's echoes must not move it. Not focus: WebKit
+        // never focuses a range input on click, so on the Mac echoes moved the thumb (#1139).
+        let held = false;
+        // Let go anywhere: the pointer may leave the slider mid-drag.
+        const release = () => (held = false);
+        slider.addEventListener('pointerdown', () => {
+          held = true;
+          for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { once: true });
+        });
+        slider.addEventListener('blur', release);
         setValue = (value) => {
-          if (typeof value !== 'number' || document.activeElement === slider) return;
+          if (typeof value !== 'number' || held) return;
           slider.value = String(value);
           show(value);
         };

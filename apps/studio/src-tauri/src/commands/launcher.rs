@@ -53,7 +53,7 @@ pub(crate) fn text(e: impl std::fmt::Display) -> String {
     format!("{e:#}")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn launcher_state(app: AppHandle, shell: State<'_, Shell>) -> Result<LauncherState, String> {
     let settings = shell.settings();
     let displays = list_displays(&app).map_err(text)?;
@@ -112,7 +112,7 @@ pub(crate) async fn table_details(path: PathBuf) -> Result<sites::Details, Strin
 /// The physical sizes of the person's own tables, newest first and without repeats, for the
 /// new-table page's "Your table" (change 1 of the editor redesign). The examples that come with
 /// the app are left out: their size says nothing about the person's table.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn table_sizes(shell: State<'_, Shell>) -> Vec<sites::TableSize> {
     let settings = shell.settings();
     let mut found = sites::discover(&settings.sites, &shell.sites_folders, &shell.resources.join("sites"));
@@ -151,7 +151,7 @@ pub(crate) async fn add_site(app: AppHandle, shell: State<'_, Shell>) -> Result<
     Ok(Some(entry))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn remove_site(shell: State<'_, Shell>, path: PathBuf) -> Result<(), String> {
     let mut settings = shell.settings();
     settings.sites.retain(|p| p != &path && p.canonicalize().ok().as_ref() != Some(&path));
@@ -161,7 +161,7 @@ pub(crate) fn remove_site(shell: State<'_, Shell>, path: PathBuf) -> Result<(), 
 /// Duplicate on a Home card (#99): copies the table, an example that comes with the app too,
 /// into the folder for tables as "<name> copy", with its own id and without its history.
 /// The original stays as it was. Answers the copy's folder; Home lists it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn duplicate_table(shell: State<'_, Shell>, path: PathBuf) -> Result<PathBuf, String> {
     let path = sites::canonical(path);
     let site: serde_json::Value = std::fs::read_to_string(path.join("site.json"))
@@ -453,7 +453,7 @@ pub(crate) struct NewSite {
 }
 
 /// Makes an empty site in the sites folder and returns where. The caller opens it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn create_site(shell: State<'_, Shell>, site: NewSite) -> Result<PathBuf, String> {
     let folder = shell.sites_folders.first().ok_or("this computer has no folder to keep sites in")?;
     let name = site.name.trim();

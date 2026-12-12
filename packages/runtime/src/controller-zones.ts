@@ -186,6 +186,8 @@ export function stepStrip(id: string, store: Store, connection: Connection): { e
       }
       previous.disabled = sequence ? at.index === 0 && (sub?.index ?? 0) === 0 && store.group(id)?.settings?.loop === false : at.index === 0;
       next.disabled = !sequence && at.index >= at.count;
+      // A layer may leave Play out, for phases a guide shows one at a time (#1129).
+      play.style.display = !sequence && (state.shared as { steps_play?: unknown } | undefined)?.steps_play === false ? 'none' : '';
       if (playing !== at.playing) {
         playing = at.playing;
         play.replaceChildren(icon(at.playing ? 'pause' : 'play', 26));

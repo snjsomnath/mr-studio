@@ -16,7 +16,7 @@ pub(crate) struct PresentingState {
 }
 
 /// What the editor needs to know to offer Present.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn presenting_state(app: AppHandle, shell: State<'_, Shell>) -> Result<PresentingState, String> {
     let displays = list_displays(&app).map_err(text)?;
     let saved = Displays::read(&shell.displays_path()).unwrap_or(None);
@@ -104,7 +104,7 @@ pub(crate) fn start_with_computer(app: &AppHandle, on: bool) -> Result<(), Strin
 }
 
 /// Shows the folder with the operator logs (#79).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn open_operator_log(app: AppHandle, shell: State<'_, Shell>) -> Result<(), String> {
     let dir = shell.operator.dir().ok_or("This computer has no folder for logs.")?;
     std::fs::create_dir_all(dir).map_err(text)?;
@@ -157,6 +157,10 @@ pub(crate) async fn present(app: AppHandle, shell: State<'_, Shell>, windows: Op
         }
         None => usual_displays(&app).map_err(text)?,
     };
+    // Update by itself (#1137): the newest version from the repository before the show, never during it.
+    if !is_presenting(&app) {
+        super::git::update_before_show(&app).await;
+    }
     // A show starts at rest (#419): the layer the editor had open to work on closes, as the
     // controller's Reset does, and the table plays its opening.
     if let Some(host) = shell.host.lock().await.as_ref() {
@@ -255,7 +259,7 @@ pub(crate) async fn open_sources(app: AppHandle) -> Result<(), String> {
 }
 
 /// The connections (never their keys) and the kinds that can be added.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn sources_page(shell: State<'_, Shell>) -> serde_json::Value {
     shell.sources.page()
 }

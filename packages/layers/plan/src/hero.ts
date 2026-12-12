@@ -12,6 +12,7 @@ const STYLE = `
 .mrs-plan { position: relative; border-radius: 1.125rem; overflow: hidden; user-select: none;
   background: radial-gradient(120% 100% at 50% 0%, #1d2233 0%, #10131d 60%, #0a0c14 100%);
   box-shadow: 0 1.25rem 3.75rem rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+.mrs-plan.is-on-black { background: #000; }
 .mrs-plan canvas { display: block; width: 100%; height: calc(clamp(16rem, 52vh, 40rem) * var(--mrs-hero-scale, 1)); }
 `;
 
@@ -27,6 +28,9 @@ export function planHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
   canvas.setAttribute('aria-label', ctx.say('The drawing'));
   root.append(canvas);
   el.append(root);
+  // On black when the table shows it on black (#1127), as the Lindholmen artwork's controller did.
+  const ground = () => root.classList.toggle('is-on-black', (ctx.params.backdrop ?? 0) >= 0.5);
+  ground();
   const g = canvas.getContext('2d')!;
 
   let base: HTMLImageElement | null = null;
@@ -154,6 +158,7 @@ export function planHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
 
   return {
     update() {
+      ground();
       const key = `${ctx.params.dataset}|${ctx.params.colour}`;
       if (key !== loadedKey) {
         loadedKey = key;
