@@ -433,10 +433,58 @@ pub fn group_make(
     Ok((gid, format!("Made {what} of {name}")))
 }
 
+/// `group.make` with `places: "keep"`: a group beside its members. They keep every place they
+/// have; the group goes where `at` says, or into the library only. It may start with no members.
+pub fn group_new(
+    m: &mut SiteManifest,
+    kind: GroupKind,
+    members: &[String],
+    id: Option<&str>,
+    at: Option<At>,
+    card: Card,
+    settings: Map<String, Value>,
+) -> Result<(String, String), String> {
+    for r in members {
+        if !m.layers.contains_key(r) && !m.groups.contains_key(r) {
+            return Err(format!("'{r}' is neither a layer nor a group"));
+        }
+    }
+    if members.len() > kind.members().1 {
+        return Err("a reveal holds one or two members".into());
+    }
+    let wanted = id.unwrap_or("group");
+    if id.is_some() && (m.layers.contains_key(wanted) || m.groups.contains_key(wanted)) {
+        return Err(format!("'{wanted}' is taken"));
+    }
+    if id.is_some() && !is_instance_id(wanted) {
+        return Err("an id is lowercase letters, digits and dashes, up to 40".into());
+    }
+    let gid = free_id(m, wanted);
+    let name = card.name.clone().or_else(|| members.first().map(|r| name_of(m, r))).unwrap_or_else(|| gid.clone());
+    let list = members.iter().map(|r| Member::new(r.clone())).collect();
+    m.groups.insert(gid.clone(), Group { kind, members: list, settings, card });
+    if let Some(at) = at {
+        put(m, &at.slot, at.index, Entry::Member(Member::new(gid.clone())))?;
+    }
+    Ok((gid, format!("Made a group of {name}")))
+}
+
 /// `group.update`: the group's own settings and card, merged.
-pub fn group_update(m: &mut SiteManifest, id: &str, settings: Option<&Value>, card: Option<&Value>) -> Done {
+pub fn group_update(m: &mut SiteManifest, id: &str, settings: Option<&Value>, card: Option<&Value>, members: Option<Vec<Member>>) -> Done {
     let group = m.groups.get(id).ok_or_else(|| format!("there is no group '{id}'"))?;
     let mut next = group.clone();
+    if let Some(members) = members {
+        for member in &members {
+            let r = &member.r#ref;
+            if r == id || (!m.layers.contains_key(r) && !m.groups.contains_key(r)) {
+                return Err(format!("'{r}' is neither a layer nor another group"));
+            }
+            if contains(m, r, id) {
+                return Err(format!("'{r}' holds this group, so it cannot go inside it"));
+            }
+        }
+        next.members = members;
+    }
     if let Some(patch) = settings {
         let mut value = Value::Object(next.settings);
         merge(&mut value, patch);
@@ -1007,5 +1055,31 @@ mod tests {
         // Take trees out of At rest: it stays in the library.
         place_remove(&mut m, "trees", &at("at_rest", None)).unwrap();
         assert!(m.at_rest.is_empty() && m.layers.contains_key("trees"));
+    }
+
+    #[test]
+    fn a_group_made_with_its_members_staying_and_its_members_replaced() {
+        let mut m = table();
+        // Made beside its members: they keep their places, the group goes where `at` says.
+        let members = ["sun".to_string(), "wind".to_string()];
+        let (id, _) =
+            group_new(&mut m, GroupKind::Slideshow, &members, Some("tour"), Some(at("top", None)), Card::default(), Map::new()).unwrap();
+        assert_eq!(top(&m), ["sun", "wind", "trees", "tour"]);
+        // Without a place it is in the library only, and may start empty.
+        let (empty, _) = group_new(&mut m, GroupKind::Slideshow, &[], Some("later"), None, Card::default(), Map::new()).unwrap();
+        assert!(m.groups[&empty].members.is_empty() && !top(&m).contains(&"later"));
+        // Its members replaced, each with its place.
+        let members: Vec<Member> =
+            serde_json::from_value(json!([{ "ref": "trees", "place": { "seconds": 8 } }, { "ref": "sun" }])).unwrap();
+        group_update(&mut m, &id, None, None, Some(members)).unwrap();
+        let refs: Vec<&str> = m.groups[&id].members.iter().map(|x| x.r#ref.as_str()).collect();
+        assert_eq!(refs, ["trees", "sun"]);
+        assert_eq!(m.groups[&id].members[0].place.seconds, Some(8.0));
+        // Never itself, something unknown, or a group that holds it.
+        let bad = |r: &str| vec![Member::new(r.to_string())];
+        assert!(group_update(&mut m, &id, None, None, Some(bad("tour"))).is_err());
+        assert!(group_update(&mut m, &id, None, None, Some(bad("nobody"))).is_err());
+        group_update(&mut m, "later", None, None, Some(bad("tour"))).unwrap();
+        assert!(group_update(&mut m, &id, None, None, Some(bad("later"))).is_err());
     }
 }

@@ -807,6 +807,8 @@ export interface TableEdit {
   summary?: string;
   problems: string[];
   version?: string;
+  /** On a dry run: the table as it would be written. */
+  site?: SiteManifest;
 }
 
 /**
@@ -814,10 +816,10 @@ export interface TableEdit {
  * and the same rules as the editor, all of the requests or none. `why` says why it could not be
  * asked at all (no app on this computer, or one too old to have the command).
  */
-export function tableEdit(dir: string, requests: EditRequest[], catalog: Catalog, summary?: string): Promise<TableEdit | { why: string }> {
+export function tableEdit(dir: string, requests: EditRequest[], catalog: Catalog, summary?: string, dryRun = false): Promise<TableEdit | { why: string }> {
   const cli = findCli(catalog);
   if (!cli) return Promise.resolve({ why: 'missing' });
-  const args = ['table', 'edit', dir, '--json', '--by', 'mcp', ...(summary ? ['--summary', summary.slice(0, 120)] : [])];
+  const args = ['table', 'edit', dir, '--json', '--by', 'mcp', ...(dryRun ? ['--dry-run'] : []), ...(summary ? ['--summary', summary.slice(0, 120)] : [])];
   // The core layers of the checkout this server reads, when it reads one; else the app's own.
   if (catalog.root && existsSync(join(catalog.root, 'packages', 'layers'))) args.push('--layers', join(catalog.root, 'packages', 'layers'));
   return new Promise((done) => {

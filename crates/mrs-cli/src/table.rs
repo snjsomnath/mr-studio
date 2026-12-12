@@ -248,10 +248,12 @@ fn edit_table(
                 out
             })
             .collect();
-        println!(
-            "{}",
-            json!({ "ok": true, "written": written, "changed": done.text.is_some(), "answers": answers, "summary": words, "problems": [], "version": version })
-        );
+        let mut out = json!({ "ok": true, "written": written, "changed": done.text.is_some(), "answers": answers, "summary": words, "problems": [], "version": version });
+        // A dry run shows the table as it would be written, for a caller with checks of its own.
+        if let (true, Some(text)) = (dry_run, done.text.as_deref()) {
+            out["site"] = serde_json::from_str(text).unwrap_or(Value::Null);
+        }
+        println!("{out}");
     } else {
         for summary in &done.summaries {
             println!("{summary}");
