@@ -395,13 +395,20 @@ pub async fn operator_state(app: AppHandle, shell: State<'_, Shell>) -> Result<O
         problems,
         version: app.package_info().version.to_string(),
         mac: cfg!(target_os = "macos"),
-        tables: sites::discover(&settings.sites, &shell.sites_folders, &shell.resources.join("sites"))
+        tables: named_tables(&shell, &settings)
             .into_iter()
             .filter(|t| t.problem.is_none())
             .map(|t| TableChoice { path: t.path, name: t.name })
             .collect(),
         chosen: running.as_ref().map(|r| r.site.clone()).or_else(|| settings.site.as_ref().map(|p| sites::canonical(p.clone()))),
     })
+}
+
+/// The tables Home lists, by the names this computer gives them (#1048).
+fn named_tables(shell: &Shell, settings: &crate::config::Settings) -> Vec<sites::SiteEntry> {
+    let mut tables = sites::discover(&settings.sites, &shell.sites_folders, &shell.resources.join("sites"));
+    sites::local_names(&mut tables, &settings.names);
+    tables
 }
 
 /// Present: the open table, or the last one when none is open, on the usual screens.

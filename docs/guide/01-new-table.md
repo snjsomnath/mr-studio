@@ -23,6 +23,8 @@ Rather than start blank, start from a table that already works. Point at a card 
 
 ![Duplicate on a Home card](docs/screenshots/99-duplicate.png)
 
+To rename one of your tables, choose **Rename…** in its card's ⋯ menu (or right-click the card). The new name goes into the table itself, so the editor, the screens and a shared copy show it. Its folder keeps its name. A table that is open is renamed in the editor instead (the table's **Place** tab).
+
 ## Change it later
 
 The editor is laid out like PowerPoint: the list of what is on the map on the left, the map and the controller in the middle, and the settings of what you select on the right. The ribbon's tabs hold commands only, so opening a tab never changes what is selected or what the map shows.

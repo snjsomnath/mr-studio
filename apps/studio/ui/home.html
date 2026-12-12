@@ -105,6 +105,19 @@
           <button type="button" id="delete-confirm" class="danger">Move to Trash</button>
         </div>
       </dialog>
+      <dialog id="rename-dialog" class="confirm" aria-labelledby="rename-title">
+        <h2 id="rename-title">Rename this table</h2>
+        <form id="rename-form" method="dialog">
+          <label class="field">Name <input id="rename-name" maxlength="80" spellcheck="false" autocomplete="off" required /></label>
+          <p class="hint" id="rename-hint"></p>
+          <p id="rename-error" class="error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="button" id="rename-published" class="link" hidden></button>
+            <button type="button" id="rename-cancel">Cancel</button>
+            <button type="submit" id="rename-confirm" class="primary">Rename</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="recording-delete-dialog" class="confirm" aria-labelledby="recording-delete-title">
         <h2 id="recording-delete-title">Delete this recording?</h2>
         <p>All of it moves to the <span class="trash-name">Trash</span>, with everything phones sent during it. You can put it back from there until the <span class="trash-name">Trash</span> is emptied.</p>

@@ -951,6 +951,10 @@ impl Hub {
         if let Some(rev) = saved {
             value["saved"] = json!(rev);
         }
+        // A table that follows a git repository (#1048): its name is everyone's; Home renames it here only.
+        if self.site.dir.join(".git").exists() {
+            value["repository"] = json!(true);
+        }
         value
     }
 

@@ -65,6 +65,11 @@ h2 { margin: 26px 0 10px; font-size: 14px; }
 .tables b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tables small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tables small.path { font-size: 11px; color: #98a2b3; }
+.tables small.published { display: block; font-size: 11px; color: var(--muted); }
+#rename-dialog .actions { display: flex; align-items: center; gap: 8px; }
+#rename-dialog #rename-published { all: unset; margin-right: auto; cursor: pointer; color: var(--accent); font-size: 13px; }
+#rename-dialog #rename-published:hover { text-decoration: underline; }
+#rename-dialog #rename-published[hidden] { display: none; }
 /* The folder shows on hover only (#709); the card's tooltip and its menu's Show in folder have it too. */
 #tables small.path:not(.git-from) { max-height: 0; opacity: 0; transition: opacity 0.15s, max-height 0.15s; }
 #tables li:hover small.path, #tables li:focus-within small.path { max-height: 16px; opacity: 1; }

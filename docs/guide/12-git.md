@@ -54,6 +54,7 @@ Pick one place for the repository. At Chalmers that is usually **Chalmers GitLab
 6. On the studio computer do steps 1 to 3 with a read-only token. When there is a new version, the card says **Update from the repository (1 new)**. Nothing updates while the table is on the screens, and its calibration stays as it was.
 7. **Update by itself**: on the studio computer, choose **Update by itself on this computer** in the card's ⋯ menu. The card then shows an **Updates by itself** pill, and the table takes the repository's newest version when MR Studio starts and again each time you press **Present**. It never updates a table that was changed on this computer, and if the repository can't be reached the show starts with the version that is here. The choice belongs to this computer and is never published. Press the pill to turn it off.
 8. **Publish** sends only saved work. With **AutoSave** off in the editor, Save or Discard your changes first.
+9. **A name of its own on one computer**: choose **Rename…** in the card's ⋯ menu, for example "Chalmers (ECOM)" on the studio computer. The new name shows on that computer only (Home, the operator window, the Dock or taskbar list). The table keeps its name in the repository, there is nothing to publish, and an Update keeps the name. The card shows **Published as "…"** under it; **Use "…" again** in the same window goes back. The name in the editor's **Place** tab is the published one, everyone's: changing it there is a change to publish.
 
 ## Going back, and changes set aside
 

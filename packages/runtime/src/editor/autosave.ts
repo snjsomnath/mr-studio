@@ -21,6 +21,8 @@ export interface SaveStatus {
   saved_at?: number;
   /** The kept revision that matches the save point, for Version history to mark. */
   saved?: number;
+  /** The table follows a git repository (#1048): what it says is published to everyone who gets it. */
+  repository?: boolean;
   /** After Discard: data files moved aside to `.mrstudio/discarded/`. */
   discarded?: { moved: string[]; folder?: string };
 }
