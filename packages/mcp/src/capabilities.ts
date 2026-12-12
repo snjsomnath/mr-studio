@@ -74,7 +74,7 @@ const CONSTRAINTS: Omit<Capability, 'questions' | 'interactions' | 'requires' | 
   {
     id: 'constraint:unwarped-output', kind: 'constraint', name: 'Anything on the projector that skips the calibration', status: 'unsupported',
     summary: 'Everything the projected table shows passes through the projector calibration (#1042): layers draw only through ctx.map and ctx.model, which are draped on the model; ribbons and the glow are carried onto the table top. A page element of a layer\'s own (an HTML or SVG overlay) never shows on the projected table.',
-    limitations: ['Draw with ctx.map (addDrawing, addSprites, addStrokes, addCanvas, addShapes, addField) or ctx.model'], evidence: ['docs/contracts/output.md'],
+    limitations: ['Draw with ctx.map (addDrawing, addSprites, addStrokes, addPictures, addCanvas, addShapes, addField) or ctx.model'], evidence: ['docs/contracts/output.md'],
   },
   {
     id: 'constraint:hand-tracking', kind: 'constraint', name: 'Hand or gesture tracking over the table', status: 'unsupported',

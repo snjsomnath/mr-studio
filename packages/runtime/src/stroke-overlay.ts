@@ -50,7 +50,7 @@ const FLOATS = 7;
 
 /** A CSS hex or rgb() colour as 0..1 channels; anything else is white. */
 const parsed = new Map<string, [number, number, number]>();
-function rgb(colour: string): [number, number, number] {
+export function rgb(colour: string): [number, number, number] {
   let found = parsed.get(colour);
   if (found) return found;
   found = [1, 1, 1];
