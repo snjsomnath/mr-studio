@@ -7,7 +7,7 @@ import { isVisible } from '@mrstudio/sdk';
 import type { Control, LayerManifest } from '@mrstudio/sdk';
 import { clock, el, isAmbient, layerButton, visibleControls, widget } from '../../controls.ts';
 import type { Widget } from '../../controls.ts';
-import { builderTabs } from '../builder.ts';
+import { builderTabs } from '../builder/builder.ts';
 import { icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
 import { button, openHelp } from '../editor.ts';

@@ -4,15 +4,15 @@
 import { SLOW_SHARE, TARGET_FPS } from '../perf.ts';
 import { el } from '../controls.ts';
 import { icon } from './icons.ts';
-import { fileButton, keys as shortcut } from './file-menu.ts';
+import { fileButton, keys as shortcut } from './ribbon/file-menu.ts';
 import type { RailFit } from '../rail-fit.ts';
 import type { Editor } from './editor.ts';
 import { shell, button, readOnly } from './editor.ts';
 import { openDialog, ask } from './dialogs.ts';
-import { fileAction, menuAction } from './file-keys.ts';
+import { fileAction, menuAction } from './ribbon/file-keys.ts';
 import { showChecks, checkBeforePresent } from './ready-checks.ts';
-import { closeWizard } from './setup-guide.ts';
-import { renderRibbon } from './ribbon-commands.ts';
+import { closeWizard } from './setup/setup-guide.ts';
+import { renderRibbon } from './ribbon/ribbon-commands.ts';
 
 export function titleBar(ed: Editor): HTMLElement {
   const bar = el('header', 'ed-title');

@@ -10,9 +10,9 @@ import { el } from '../../controls.ts';
 import { icon } from '../icons.ts';
 import { setting } from '../settings-list.ts';
 import { field, group } from '../table-settings.ts';
-import { WHERE, Wizard } from '../wizard.ts';
-import { add } from '../file-keys.ts';
-import { bringIn } from '../adding.ts';
+import { WHERE, Wizard } from '../setup/wizard.ts';
+import { add } from '../ribbon/file-keys.ts';
+import { bringIn } from '../data/adding.ts';
 import type { Editor } from '../editor.ts';
 import { tabBar } from './tabs.ts';
 

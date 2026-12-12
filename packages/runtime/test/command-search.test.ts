@@ -1,7 +1,7 @@
 // Command search ranking (#464): the exact match first, and no padding from descriptions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rank, type Command } from '../src/editor/command-rank.ts';
+import { rank, type Command } from '../src/editor/ribbon/command-rank.ts';
 
 const c = (id: string, label: string, group: string, also = ''): Command => ({ id, label, group, also, run: () => {} });
 const list: Command[] = [

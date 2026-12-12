@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { coreWidgets, validatePage } from '@mrstudio/dashboard';
 import type { PanelSpec } from '@mrstudio/sdk';
 
-import { fits, freeSpot, moved, newPanel, pageBudget, resized } from '../src/editor/pages-model.ts';
-import type { Page } from '../src/editor/pages-model.ts';
+import { fits, freeSpot, moved, newPanel, pageBudget, resized } from '../src/editor/pages/pages-model.ts';
+import type { Page } from '../src/editor/pages/pages-model.ts';
 
 const registry = coreWidgets();
 

@@ -10,19 +10,19 @@ import type { Connection, LayerManifest, LayerState, MediaKind } from '@mrstudio
 import { el, layerButton } from '../controls.ts';
 import { uiVolume } from '../ui-sounds.ts';
 import type { Store } from '../store.ts';
-import './new-layer.css';
+import './builder/new-layer.css';
 import { DisplayTab } from './display-tab.ts';
-import { ModelImporter } from './model-import.ts';
-import { DrawingFrame } from './drawing-frame.ts';
+import { ModelImporter } from './place/model-import.ts';
+import { DrawingFrame } from './place/drawing-frame.ts';
 import type { MediaItem } from '../media.ts';
-import type { BuilderHost } from './builder.ts';
+import type { BuilderHost } from './builder/builder.ts';
 import { icon } from './icons.ts';
 import { HistoryControls } from './history.ts';
 import { AutoSave, clock } from './autosave.ts';
 import { SaveState } from './save-state.ts';
 import type { SaveWords } from './save-state.ts';
 import { CanvasTools } from './canvas-tools.ts';
-import { fitRibbon } from './ribbon-fit.ts';
+import { fitRibbon } from './ribbon/ribbon-fit.ts';
 import type { RailFit } from '../rail-fit.ts';
 import type { PanelFit } from '../dashboard.ts';
 
@@ -33,12 +33,12 @@ export interface LegendFit {
   scrolls: boolean;
   mode: string;
 }
-import { FIRST_TAB, RIBBON } from './layout.ts';
-import type { CommandHandlers } from './ribbon-layout.ts';
-import { FetchAll } from './fetch-all.ts';
+import { FIRST_TAB, RIBBON } from './ribbon/layout.ts';
+import type { CommandHandlers } from './ribbon/ribbon-layout.ts';
+import { FetchAll } from './data/fetch-all.ts';
 import { TimeBar } from './time-bar.ts';
 import { Rehearsal } from './rehearse.ts';
-import { Wizard } from './wizard.ts';
+import { Wizard } from './setup/wizard.ts';
 import './editor.css';
 import { renderInspector } from './format/pane.ts';
 import { TABLE_TABS, tableTab } from './format/table.ts';
@@ -46,13 +46,13 @@ import type { TableTab } from './format/table.ts';
 import { clickToSelect, drawPhone, follow, renderCanvas, show, shrinkControls, soloOnCanvas } from './canvas.ts';
 import { LeftPanel } from './left-panel.ts';
 import type { Row } from './tree/model.ts';
-import { commandHandlers, renderRibbon } from './ribbon-commands.ts';
+import { commandHandlers, renderRibbon } from './ribbon/ribbon-commands.ts';
 import { inspectorResize, statusBar, titleBar } from './chrome.ts';
 import { openDialog } from './dialogs.ts';
-import { listenForFile, listenForKeys, menuAction, setDrawer } from './file-keys.ts';
+import { listenForFile, listenForKeys, menuAction, setDrawer } from './ribbon/file-keys.ts';
 import { fixCheck, readyChecks, showChecks } from './ready-checks.ts';
-import { addData, addMedia, newLayer, takeMedia, takesDrops } from './adding.ts';
-import { closeWizard, drawGuideButton, openWizard, startTour } from './setup-guide.ts';
+import { addData, addMedia, newLayer, takeMedia, takesDrops } from './data/adding.ts';
+import { closeWizard, drawGuideButton, openWizard, startTour } from './setup/setup-guide.ts';
 
 /**
  * What is being edited. The ribbon, the canvas header and the inspector follow it,

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { COMMANDS } from '../src/editor/commands-list.ts';
-import { RIBBON, commandOf } from '../src/editor/layout.ts';
+import { COMMANDS } from '../src/editor/ribbon/commands-list.ts';
+import { RIBBON, commandOf } from '../src/editor/ribbon/layout.ts';
 import { SETTINGS } from '../src/editor/settings-list.ts';
 
 const EDITOR = new URL('../src/editor/', import.meta.url);

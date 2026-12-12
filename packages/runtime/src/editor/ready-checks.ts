@@ -4,12 +4,12 @@
 import { knownNeeds, readiness } from '@mrstudio/sdk';
 import type { ReadyCheck } from '@mrstudio/sdk';
 import { defaultSideOf, el, isAmbient, layerButton } from '../controls.ts';
-import { targetFor } from './importer.ts';
+import { targetFor } from './data/importer.ts';
 import { ask, openDialog } from './dialogs.ts';
 import type { Editor } from './editor.ts';
 import { shell } from './editor.ts';
-import { addData, bringIn, newLayer } from './adding.ts';
-import { closeWizard } from './setup-guide.ts';
+import { addData, bringIn, newLayer } from './data/adding.ts';
+import { closeWizard } from './setup/setup-guide.ts';
 
 /** The table as the shared readiness rules see it (#63). */
 export function readyChecks(ed: Editor): ReadyCheck[] {

@@ -7,7 +7,7 @@
 import type { LayerManifest, LayerState } from '@mrstudio/sdk';
 import { el, layerButton, visibleControls } from '../../controls.ts';
 import { icon } from '../icons.ts';
-import { AT_REST } from '../wizard.ts';
+import { AT_REST } from '../setup/wizard.ts';
 import type { Editor } from '../editor.ts';
 import { button, troubleText } from '../editor.ts';
 import { groupPane, placeStrip } from '../group/pane.ts';

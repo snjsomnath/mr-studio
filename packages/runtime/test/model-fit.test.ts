@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SiteInfo } from '@mrstudio/sdk';
-import { fitToFootprints } from '../src/editor/model-fit.ts';
-import type { Rings } from '../src/editor/model-fit.ts';
-import type { Heightfield, ModelPlacement, Projection } from '../src/editor/model-import.ts';
+import { fitToFootprints } from '../src/editor/place/model-fit.ts';
+import type { Rings } from '../src/editor/place/model-fit.ts';
+import type { Heightfield, ModelPlacement, Projection } from '../src/editor/place/model-import.ts';
 
 // An uneven campus: blocks of different sizes, so no quarter turn of it matches itself.
 const blocks: [number, number, number, number][] = [

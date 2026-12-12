@@ -2,12 +2,12 @@
 // docs/editor-ui.md), the phone preview switch and the small question dialog. Moved from editor.ts
 // as functions of the one editor state; no change in behaviour.
 import { el } from '../controls.ts';
-import { ModelImporter } from './model-import.ts';
-import { FetchAll } from './fetch-all.ts';
+import { ModelImporter } from './place/model-import.ts';
+import { FetchAll } from './data/fetch-all.ts';
 import { welcomeSettings } from './table-settings.ts';
-import { pagesEditor } from './pages-editor.ts';
+import { pagesEditor } from './pages/pages-editor.ts';
 import { drawPhone } from './canvas.ts';
-import { renderRibbon } from './ribbon-commands.ts';
+import { renderRibbon } from './ribbon/ribbon-commands.ts';
 import { Editor } from './editor.ts';
 import { button, type DialogId } from './editor.ts';
 import { recordPanel } from '../record.ts';

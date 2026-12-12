@@ -3,13 +3,13 @@
 // session's places and library, what each layer package is called, and what a pick opens.
 
 import { el, layerButton } from '../controls.ts';
-import { addData, bringIn, takeMedia, takesDrops } from './adding.ts';
-import { layerFromDataset, vectorDatasets } from './builder.ts';
+import { addData, bringIn, takeMedia, takesDrops } from './data/adding.ts';
+import { layerFromDataset, vectorDatasets } from './builder/builder.ts';
 import { ask } from './dialogs.ts';
 import type { Editor } from './editor.ts';
 import { button, troubleText } from './editor.ts';
 import { analysisPackage, dataName } from './format/data.ts';
-import { targetFor, TARGETS } from './importer.ts';
+import { targetFor, TARGETS } from './data/importer.ts';
 import { LibraryList } from './library/panel.ts';
 import type { Row, TableModel } from './tree/model.ts';
 import { TableTree } from './tree/panel.ts';
