@@ -46,7 +46,7 @@ import {
   obstacles as obstacleScene,
   AmbienceStage,
 } from '@mrstudio/sdk';
-import { setTableTime, tableTime } from './table-time.ts';
+import { setTableTime } from './table-time.ts';
 import type { ViewScene, RasterPicture, CompiledLook, Recipe, FieldFrame, FieldOverlay, StrokeOverlay, GeoJsonCollection, LayerManifest, LegendItem, LayerModule, RecipeData, Shapes, SiteInfo, TableContext, TableFrame, OwnPeriod } from '@mrstudio/sdk';
 
 const EMPTY: Shapes = { areas: [], paths: [], spots: [] };
@@ -141,7 +141,7 @@ export function loadGeometry(url: string, frame: TableFrame): Promise<Shapes> {
 const PERIOD_WORDS: Record<OwnPeriod, string> = { tonight: 'Tonight', weekend: 'This weekend', next7: 'Next 7 days' };
 
 const tables = new Map<string, Promise<Record<string, unknown>[]>>();
-/** Loads a CSV table (activity, flows, links for place motions), cached. */
+/** Loads a CSV table (a network's links and series), cached. */
 export function loadTable(url: string): Promise<Record<string, unknown>[]> {
   let table = tables.get(url);
   if (!table) {
@@ -316,9 +316,8 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         const bound = boundOverrides(recipe, ctx.params).motion;
         for (const m of recipe.motion ?? []) {
           if (m.block !== 'place') continue;
-          const { datasets: d, tables: t } = placeFiles({ ...(m.props ?? {}), ...(bound[m.id] ?? {}) });
+          const { datasets: d } = placeFiles({ ...(m.props ?? {}), ...(bound[m.id] ?? {}) });
           Object.values(d).forEach((name) => (datasets.add(name!), shapesOnly.add(name!)));
-          Object.values(t).forEach((name) => csvs.add(name!));
         }
         // A network's links are a table or lines, its series a table, its streets lines (#280).
         for (const m of recipe.motion ?? []) {
@@ -532,17 +531,13 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
               };
             }
             if (motion.place) {
-              const { datasets, tables: csvs } = placeFiles(motion.place);
+              const { datasets } = placeFiles(motion.place);
               const shapesOf = (name?: string) => (name ? extraShapes.get(name) : undefined);
-              const tableOf = (name?: string) => (name ? extraTables.get(name) : undefined);
               motion.place = {
                 ...motion.place,
                 frame,
-                extras: { streets: shapesOf(datasets.streets), buildings: shapesOf(datasets.buildings), targets: shapesOf(datasets.targets) },
-                tables: { activity: tableOf(csvs.activity), flows: tableOf(csvs.flows), links: tableOf(csvs.links) },
+                extras: { streets: shapesOf(datasets.streets), buildings: shapesOf(datasets.buildings) },
                 stage: () => placeStage,
-                // One table time (#836): walkers' activity follows an events layer's play head.
-                tableTime: () => tableTime(tableClock),
               };
             }
             // A look's own worked-out columns and "where" rule (#669), then the controller's "show only".

@@ -1,10 +1,9 @@
 // Test data for the layer builder (#308): random points, places, lines or areas that land
 // inside the table, with a few columns to colour, size and animate by. Places follow the
-// place data standard (#160) and come with activity, flows and links tables, so every place
-// motion (#161-163) can be tried on them without preparing anything.
+// place data standard (#160, #1149): a location, a weight and a label each, so every place
+// motion can be tried on them without preparing anything.
 //
-// Names, kinds and columns follow the sample kit (samples/kit): places.geojson, zones.geojson
-// and tables/activity.csv, flows.csv, links.csv.
+// Names, kinds and columns follow the sample kit (samples/kit): places.geojson, zones.geojson.
 
 import type { Point } from './blocks/geo.ts';
 import { tableFrame } from './blocks/geo.ts';
@@ -26,7 +25,7 @@ export interface TestDataDef {
 
 export const TEST_DATA: readonly TestDataDef[] = [
   { kind: 'points', label: 'Random points', about: '60 points with a kind, a value and a year: colour, size and timeline by data.', geometry: 'points', dataset: 'test-points' },
-  { kind: 'places', label: 'Random places', about: '12 named places with weight, category and a day of activity, flows and links: try every place motion.', geometry: 'points', dataset: 'test-places' },
+  { kind: 'places', label: 'Random places', about: '12 named places with a weight and a category: try every place motion.', geometry: 'points', dataset: 'test-places' },
   { kind: 'network', label: 'Energy network', about: 'A small energy community: grid, battery, solar roofs and homes, with links and a day of hourly flows and battery level. Try the network motion.', geometry: 'points', dataset: 'test-network' },
   { kind: 'lines', label: 'Random lines', about: '24 wandering lines with a kind, a value and a year: flows, particles and draw-in.', geometry: 'lines', dataset: 'test-lines' },
   { kind: 'areas', label: 'Random areas', about: '15 zones with population, green share, noise and a use: colour areas by data.', geometry: 'fill', dataset: 'test-areas' },
@@ -36,9 +35,9 @@ export const TEST_DATA: readonly TestDataDef[] = [
   { kind: 'walkers', label: 'People walking', about: '5 people walking across the table, a position every second for two minutes: try Through time with features that come and go.', geometry: 'points', dataset: 'test-walkers' },
 ];
 
-/** One file to bring into the table: `suffix` is added to the dataset name (`-activity`). */
+/** One file to bring into the table: `suffix` is added to the dataset name (`-links`). */
 export interface TestFile {
-  suffix: '' | '-activity' | '-flows' | '-links' | '-series';
+  suffix: '' | '-links' | '-series';
   filename: string;
   /** The file's text, or for a raster (#983) its bytes. */
   text: string | Uint8Array;
@@ -49,20 +48,20 @@ const pick = <T>(r: Rand, list: readonly T[]): T => list[Math.floor(r() * list.l
 const round = (v: number, d = 0) => Math.round(v * 10 ** d) / 10 ** d;
 const between = (r: Rand, a: number, b: number) => a + r() * (b - a);
 
-/** The sample kit's places and more, with the hours each is busiest (activity.csv). */
-const PLACES: readonly { name: string; kind: string; category: string; peaks: [number, number][] }[] = [
-  { name: 'School', kind: 'school', category: 'learning', peaks: [[8, 1], [15, 0.6]] },
-  { name: 'Library', kind: 'library', category: 'learning', peaks: [[11, 0.6], [17, 0.9]] },
-  { name: 'Café', kind: 'cafe', category: 'everyday', peaks: [[8, 0.5], [12.5, 1], [16, 0.6]] },
-  { name: 'Clinic', kind: 'clinic', category: 'care', peaks: [[10, 0.8], [14, 0.7]] },
-  { name: 'Playground', kind: 'playground', category: 'everyday', peaks: [[15.5, 1], [17, 0.7]] },
-  { name: 'Tram stop', kind: 'stop', category: 'transport', peaks: [[7.5, 1], [16.5, 1], [12, 0.4]] },
-  { name: 'Market', kind: 'market', category: 'everyday', peaks: [[10, 0.7], [13, 1]] },
-  { name: 'Museum', kind: 'museum', category: 'culture', peaks: [[13, 0.8], [15, 0.9]] },
-  { name: 'Concert hall', kind: 'venue', category: 'culture', peaks: [[19.5, 1]] },
-  { name: 'Sports hall', kind: 'sports', category: 'leisure', peaks: [[18, 1], [7, 0.4]] },
-  { name: 'Park', kind: 'park', category: 'leisure', peaks: [[12, 0.7], [17.5, 0.8]] },
-  { name: 'Bus stop', kind: 'stop', category: 'transport', peaks: [[8, 0.9], [17, 0.9]] },
+/** The sample kit's places and more. */
+const PLACES: readonly { name: string; kind: string; category: string }[] = [
+  { name: 'School', kind: 'school', category: 'learning' },
+  { name: 'Library', kind: 'library', category: 'learning' },
+  { name: 'Café', kind: 'cafe', category: 'everyday' },
+  { name: 'Clinic', kind: 'clinic', category: 'care' },
+  { name: 'Playground', kind: 'playground', category: 'everyday' },
+  { name: 'Tram stop', kind: 'stop', category: 'transport' },
+  { name: 'Market', kind: 'market', category: 'everyday' },
+  { name: 'Museum', kind: 'museum', category: 'culture' },
+  { name: 'Concert hall', kind: 'venue', category: 'culture' },
+  { name: 'Sports hall', kind: 'sports', category: 'leisure' },
+  { name: 'Park', kind: 'park', category: 'leisure' },
+  { name: 'Bus stop', kind: 'stop', category: 'transport' },
 ];
 
 /** Positions spread over the table with a margin, kept apart so points do not pile up. */
@@ -140,54 +139,11 @@ export function makeTestData(kind: TestDataKind, site: Pick<SiteInfo, 'origin' |
     const weights = PLACES.map((p) => (p.kind === 'stop' ? round(between(r, 0.8, 1), 2) : round(between(r, 0.25, 0.95), 2)));
     const places = collection(PLACES.map((p, i) => ({
       type: 'Feature',
-      properties: { name: p.name, kind: p.kind, category: p.category, weight: weights[i], heading: Math.floor(r() * 360) },
+      properties: { name: p.name, kind: p.kind, category: p.category, weight: weights[i] },
       geometry: { type: 'Point', coordinates: ll(points[i]!) },
     })));
-    // A weekday from 06:00 to 22:00, every half hour, with a little noise on each place's peaks.
-    const day = new Date().toISOString().slice(0, 10);
-    const activity = ['place,time,activity'];
-    for (const p of PLACES) {
-      const shift = between(r, -0.5, 0.5);
-      for (let step = 0; step <= 32; step++) {
-        const h = 6 + step / 2;
-        const v = 0.05 + p.peaks.reduce((sum, [at, a]) => sum + a * Math.exp(-(((h - at - shift) / 1.1) ** 2)), 0) + between(r, -0.04, 0.04);
-        activity.push(`${p.name},${day}T${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'},${round(Math.min(1, Math.max(0, v)), 2)}`);
-      }
-    }
-    // Flows: most trips start or end at a stop, the rest between random pairs, each pair once.
-    const flows = ['from,to,volume'];
-    const seen = new Set<string>();
-    const stops = PLACES.filter((p) => p.kind === 'stop');
-    for (let tries = 0; seen.size < 18 && tries < 400; tries++) {
-      const a = tries % 3 === 2 ? pick(r, PLACES) : pick(r, stops);
-      const b = pick(r, PLACES);
-      const key = `${a.name}>${b.name}`;
-      if (a === b || seen.has(key)) continue;
-      seen.add(key);
-      const flip = r() < 0.4;
-      flows.push(`${flip ? b.name : a.name},${flip ? a.name : b.name},${Math.round(between(r, 40, 480))}`);
-    }
-    // Links: each place to its two nearest, so the constellations read as a network.
-    const links = ['from,to'];
-    const linked = new Set<string>();
-    PLACES.forEach((p, i) => {
-      const near = points
-        .map((q, j) => ({ j, d: Math.hypot(q[0] - points[i]![0], q[1] - points[i]![1]) }))
-        .filter((n) => n.j !== i)
-        .sort((x, y) => x.d - y.d)
-        .slice(0, 2);
-      for (const { j } of near) {
-        const key = [i, j].sort((x, y) => x - y).join('-');
-        if (linked.has(key)) continue;
-        linked.add(key);
-        links.push(`${p.name},${PLACES[j]!.name}`);
-      }
-    });
     return [
       { suffix: '', filename: 'test-places.geojson', text: places },
-      { suffix: '-activity', filename: 'test-places-activity.csv', text: `${activity.join('\n')}\n` },
-      { suffix: '-flows', filename: 'test-places-flows.csv', text: `${flows.join('\n')}\n` },
-      { suffix: '-links', filename: 'test-places-links.csv', text: `${links.join('\n')}\n` },
     ];
   }
 

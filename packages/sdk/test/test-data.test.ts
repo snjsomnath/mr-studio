@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { TEST_DATA, makeTestData, parseCsv, placeData, readShapes, resolvePalette, tableFrame } from '../src/index.ts';
+import { TEST_DATA, makeTestData, placeData, readShapes, resolvePalette, tableFrame } from '../src/index.ts';
 import type { GeoJsonCollection } from '../src/index.ts';
 
 // A rotated table, so "inside" is checked in table metres, not in degrees.
@@ -35,21 +35,15 @@ test('points carry a category, a number and a year to style by', () => {
   }
 });
 
-test('places come with activity, flows and links that every place motion reads without a problem', () => {
+test('places come as one points file, with a weight and a label each, that every place motion reads (#1149)', () => {
   const files = makeTestData('places', site, 11);
-  assert.deepEqual(files.map((f) => f.suffix), ['', '-activity', '-flows', '-links']);
+  assert.deepEqual(files.map((f) => f.suffix), ['']);
   const shapes = readShapes(JSON.parse(files[0]!.text as string) as GeoJsonCollection, frame);
-  const table = (suffix: string) => parseCsv(files.find((f) => f.suffix === suffix)!.text as string);
-  const data = placeData(shapes.spots, {}, { activity: table('-activity'), flows: table('-flows'), links: table('-links') }, {}, resolvePalette(undefined), frame);
+  const data = placeData(shapes.spots, {}, {}, resolvePalette(undefined), frame);
   assert.deepEqual(data.problems, []);
   assert.equal(data.places.length, 12);
-  assert.ok(data.hasActivity);
-  assert.ok(data.flows.length >= 10);
-  assert.ok(data.links.length >= 12);
   assert.ok(new Set(data.places.map((p) => p.category)).size >= 4);
-  // Activity rises and falls over the day.
-  const levels = Array.from({ length: 24 }, (_, t) => data.activity(0, t));
-  assert.ok(Math.max(...levels) - Math.min(...levels) > 0.3);
+  assert.ok(new Set(data.places.map((p) => p.weight)).size > 4);
 });
 
 test('the test field is a GeoTIFF of decibels over the table (#983)', () => {

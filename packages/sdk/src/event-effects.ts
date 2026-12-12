@@ -1,5 +1,5 @@
-// Event effects (#830): six place motions made for events, beside the twenty-two from
-// #161-#163. Each plays within a venue's reach and follows the event's time: a prelude while it
+// Event effects (#830): six place motions made for events, beside the place motions of
+// #161-#163 and #1149. Each plays within a venue's reach and follows the event's time: a prelude while it
 // is coming up, a start moment, the effect while it is on, and a wind-down. The time comes from
 // the look's Time motion when it reads a start and an end (a feed of events); on any other point
 // GeoJSON each place plays the same sequence in turn on its own, so they work on any points.
@@ -744,7 +744,7 @@ export const EVENT_EFFECT_IDS = SIX.map((m) => m.id);
 
 /** The places in `idx` as their own place data, for one effect of a mix. */
 function partOf(data: PlaceData, idx: number[]): PlaceData {
-  return { ...data, places: idx.map((i) => data.places[i]!), activity: (j, t) => data.activity(idx[j]!, t), flows: [], links: [] };
+  return { ...data, places: idx.map((i) => data.places[i]!) };
 }
 
 const mix: PlaceMotionDef = {

@@ -23,7 +23,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
     rays: ['Cast rays', 'Rays leave each point and bounce off the buildings, fainter at each bounce, with lights travelling along them: how a radio signal, a sound or light reaches a place.'],
     ambience: ['Sound by area', 'A sound for each kind of area (park, road, water), blended by how much of each is around the listener: move the mouse or a finger and hear the place change.'],
     reveal: ['One category at a time', 'Next brings out the categories one at a time, in the legend\'s order (energy classes A to G), with the rest faint until their turn. Colour the look by a category first.'],
-    place: ['Place motion', 'Twenty-two ways to bring places alive, from ripples and orbiters to gravity wells that bend the streets, plus six event effects that follow when each event is on. Pick one, then tune it.'],
+    place: ['Place motion', 'Ways to bring a list of places alive from just a location, a value and a label: ripples, waves, the Cultural Gravity pull, cinematic reveals, plus six event effects that follow when each event is on. Pick one, then tune it.'],
   };
   /** The rows of sound by area (#984): the column, a sound per value, the listener and the circle. */
   const ambienceRows = (look: RecipeBlock, p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void): HTMLElement[] => {
@@ -198,7 +198,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
   };
 
   /** The rows of a place motion (#160-163): which motion, its files, ? help and its knobs. */
-  const placeRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void, dataset?: string, look?: RecipeBlock): HTMLElement[] => {
+  const placeRows = (p: Record<string, any>, set: (key: string, value: unknown) => void, redraw: () => void, look?: RecipeBlock): HTMLElement[] => {
     const rows: HTMLElement[] = [];
     const def = placeMotion(p.motion) ?? PLACE_MOTIONS[0]!;
     const pick = el('select');
@@ -243,16 +243,8 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
       select.addEventListener('change', () => set(key, select.value || null));
       rows.push(field(label, select));
     };
-    const csvs = datasets.filter((d) => /\.csv$/i.test(d.path));
-    // Tables named after the places come first: test places bring `test-places-activity` and the like (#308).
-    const own = (table: string) => (dataset ? [`${dataset}-${table}`, `${dataset}_${table}`] : []);
     if (def.uses?.includes('streets')) choose('Streets', 'streets', datasets, null, ['streets', 'walkways']);
     if (def.uses?.includes('buildings')) choose('Buildings', 'buildings', datasets, null, ['buildings', 'buildings_2d']);
-    if (def.data === 'targets' || def.data === 'raster' || def.data === 'links') choose(def.data === 'links' ? 'Stars' : 'Targets', 'targets', datasets, 'None', []);
-    if (def.data === 'activity' || def.data === 'audio') choose('Activity', 'activity', csvs, 'Ambient (no file)', [...own('activity'), 'activity']);
-    if (def.data === 'activity' && p.activity) rows.push(field('Plays through in', slider(p.cycle_s ?? 24, 6, 120, 1, ' s', (v) => set('cycle_s', v))));
-    if (def.data === 'flows') choose('Flows', 'flows', csvs, 'Made up from weights', [...own('flows'), 'flows']);
-    if (def.data === 'links') choose('Links', 'links', csvs, 'By category', [...own('links'), 'links']);
     if (def.id === 'event-mix' && look) rows.push(...effectRows(p, set, look));
     rows.push(field('Colours', segmented([['each', 'One each'], ['category', 'By category']] as const, p.colours === 'category' ? 'category' : 'each', (v) => set('colours', v), 'Colours')));
     if (def.group === 'Event effects') rows.push(el('p', 'lb-hint', 'Points that carry their group’s colour (a feed’s groups) keep it.'));
@@ -532,7 +524,7 @@ export function buildMotionTab(b: BuilderContext): HTMLElement[] {
           } else if (name === 'sound') {
             rows.push(...soundRows(look, p, set, () => draw()));
           } else if (name === 'place') {
-            rows.push(...placeRows(p, set, () => draw(), data?.dataset, look));
+            rows.push(...placeRows(p, set, () => draw(), look));
           } else if (name === 'network') {
             rows.push(...networkRows(p, set, data?.dataset));
           }
