@@ -133,6 +133,12 @@ const SETUPS = {
     json.groups.drawing = { kind: 'set', members: [{ ref: 'plan-main' }, { ref: 'magnifier', place: { on: false } }], card: { name: 'Drawing' } };
     json.top = [{ ref: 'drawing' }, ...(json.top ?? [])];
   },
+  // Every kind of rail button (#1109): the set above, the sample's layers and slideshow, and a reveal.
+  buttons(json, site) {
+    SETUPS.set(json, site);
+    json.groups.compare = { kind: 'reveal', members: [{ ref: 'mobility' }, { ref: 'coolpaths' }], card: { name: 'Compare' } };
+    json.top = [...json.top.filter((item) => !['mobility', 'coolpaths'].includes(item.ref)), { ref: 'compare' }];
+  },
   pages(json, site) {
     fs.cpSync(path.join(root, 'samples', 'map-stage-example', 'layers'), path.join(site, 'layers'), { recursive: true });
     json.data = { ...(json.data ?? {}), buildings: { source: 'file', path: 'data/buildings.geojson' } };
