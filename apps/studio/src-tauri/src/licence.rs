@@ -49,7 +49,7 @@ pub(crate) struct LicenceState {
 }
 
 /// Everything the Licence page and Home show.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn licence_state(app: AppHandle, shell: State<'_, Shell>) -> LicenceState {
     let status = current(&shell);
     let tables_here = table_count(&shell);
@@ -64,7 +64,7 @@ pub(crate) fn licence_state(app: AppHandle, shell: State<'_, Shell>) -> LicenceS
 }
 
 /// Saves the answer to "How will you use MR Studio?".
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn licence_set_use(shell: State<'_, Shell>, kind: String) -> Result<(), String> {
     let kind = Use::parse(&kind).ok_or_else(|| format!("{kind:?} is not a way of using MR Studio."))?;
     store(&shell).set_usage(kind, Day::today()).map_err(text)?;
@@ -74,7 +74,7 @@ pub(crate) fn licence_set_use(shell: State<'_, Shell>, kind: String) -> Result<(
 
 /// Adds a licence file: the one given, or one picked in a dialog. Returns the licence's
 /// holder, or None when the dialog was closed.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn licence_add(app: AppHandle, shell: State<'_, Shell>, file: Option<PathBuf>) -> Result<Option<String>, String> {
     let file = match file {
         Some(file) => file,
@@ -99,7 +99,7 @@ fn add_file(shell: &Shell, file: &Path) -> Result<String, String> {
     Ok(licence.holder())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn licence_remove(shell: State<'_, Shell>) -> Result<(), String> {
     store(&shell).remove().map_err(text)?;
     tracing::info!("licence removed");
@@ -110,7 +110,7 @@ pub(crate) fn licence_remove(shell: State<'_, Shell>) -> Result<(), String> {
 const NOTICES: &str = "notices/third-party-notices.json";
 
 /// The open-source notices: every crate and package the app ships, with its licence text.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn licence_notices(shell: State<'_, Shell>) -> Result<serde_json::Value, String> {
     let path = shell.resources.join(NOTICES);
     let contents = std::fs::read_to_string(&path)
