@@ -42,8 +42,8 @@ table looks as it always did. The editor and `/dev` use the same stage.
 
 ## Adding something to the table
 
-- A layer's drawing: use the map handle (`addDrawing` for still pictures, `addSprites` and
-  `addStrokes` for what moves every frame, `addCanvas` for screen-pixel drawing) or `ctx.model`.
+- A layer's drawing: use the map handle (`addDrawing` for still pictures, `addSprites`,
+  `addPictures` and `addStrokes` for what moves every frame, `addCanvas` for screen-pixel drawing) or `ctx.model`.
 - Runtime content on the table top (a new strip, a notice): append it to `TableView.plan` and lay
   it out in plan pixels around `TableView.footprint()`, inside `TableView.planRoom()`.
 - Anything else is not shown on the projected table.
