@@ -64,7 +64,9 @@ test.describe('phones', () => {
     await studio.shot(phone, 'phone-switch');
     // The phone turns Wind off again; Sunlight stays.
     await windCard.getByLabel('Turn Wind on or off').uncheck();
-    await windCard.locator('input.switch:not(:checked)').waitFor();
+    // A layer that is off hides its switch behind the one big button (#1011), so the switch is
+    // looked for in the page, not on screen: waiting to see it raced the card redrawing.
+    await windCard.locator('input.switch:not(:checked)').waitFor({ state: 'attached' });
     await sunlight.locator('input.switch:checked').waitFor({ state: 'attached' });
     await phone.getByRole('button', { name: 'Back to all layers' }).click();
     await phone.getByRole('button', { name: 'Open Sunlight, on the table' }).waitFor();
