@@ -973,7 +973,7 @@ describe('for layer developers (#284)', () => {
   /** A site with the CLI's layer template filled in, as `mrstudio layer new` writes it. */
   const siteWithLayer = (id: string) => {
     const site = mkdtempSync(join(tmpdir(), 'mrstudio-layer-'));
-    writeFileSync(join(site, 'site.json'), JSON.stringify({ format: 4, id: 's', name: 'S', origin: { lon: 11.97, lat: 57.7 }, extent: { width_m: 1000, height_m: 600 }, scene: {}, layers: {} }));
+    writeFileSync(join(site, 'site.json'), JSON.stringify({ format: 4, id: 's', name: 'S', origin: { lon: 11.97, lat: 57.7 }, extent: { width_m: 1000, height_m: 600 }, scene: { cell_m: 2 }, layers: {} }));
     for (const f of ['layer.json', 'src/index.ts', 'locales/sv.json']) {
       const to = join(site, 'layers', id, f);
       mkdirSync(dirname(to), { recursive: true });
@@ -1031,11 +1031,16 @@ describe('for layer developers (#284)', () => {
       assert.match(preview.text, /edit_layer/);
       const both = await call(client, 'add_service', { site: '.', id: 'ecom', url: 'https://ecom.example.org', cwd: 'services/ecom', command: ['x'] });
       assert.equal(both.structured.error.code, 'invalid_params');
-      const added = await call(client, 'add_service', { site: '.', id: 'ecom', cwd: 'services/ecom', command: ['{python}', '-m', 'uvicorn', 'app:app', '--port', '{port}'], venv: '.venv', requirements: 'requirements.txt' });
+      const service = { site: '.', id: 'ecom', cwd: 'services/ecom', command: ['{python}', '-m', 'uvicorn', 'app:app', '--port', '{port}'], venv: '.venv', requirements: 'requirements.txt' };
+      // The app would not open a table whose service folder is missing, so it is not written.
+      const early = await call(client, 'add_service', service);
+      assert.equal(early.isError, true);
+      assert.match(early.text, /does not exist/);
+      mkdirSync(join(site, 'services', 'ecom'), { recursive: true });
+      const added = await call(client, 'add_service', service);
       assert.equal(added.isError, false, added.text);
       const saved = JSON.parse(readFileSync(join(site, 'site.json'), 'utf8'));
       assert.deepEqual(saved.services[0].run.command.at(-1), '{port}');
-      assert.ok(added.structured.issues.some((i: any) => /does not exist/.test(i.message)));
       // A data feed (#820, #822): the sample's fields are read and the mapping guessed and saved.
       writeFileSync(join(site, 'answer.json'), JSON.stringify({ events: [
         { id: 1, title: { rendered: 'Julkonsert' }, information: { place: 'Konserthuset', dates: [{ start: '2026-12-05 19:00', end: '2026-12-05 21:00' }], contact: { location: { lat: 57.6967, lng: 11.9792 } } }, featured_image: { url: 'x.jpg' } },

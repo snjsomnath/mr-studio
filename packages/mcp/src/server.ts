@@ -10,7 +10,7 @@ import { buildCapabilities, closestIds, didYouMeanLine, parsePatterns, rank, wit
 import { assessExperience, buildExperience, type BuildResult, type ExperiencePlan } from './experience.ts';
 import { DEV_KINDS, DUPLICATE_AT, KIND_ALIASES, searchIssues, submitDevDraft, writeDevDraft, type DevKind, type DevRequest, type SubmitOutcome } from './devrequests.ts';
 import { checkLayerPackage, searchSdk } from './devlayer.ts';
-import { KNOWN, knownOfSite, layerNeeds, missingKnown, settingsToData } from './analyses.ts';
+import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
 import { knownNeeds } from '../../sdk/src/types.ts';
 import { describeDataFile, listSiteFiles } from './files.ts';
 import { FEATURE_CARDS, layerCards, readSignals, suggest } from './suggest.ts';
@@ -19,9 +19,9 @@ import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, build
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../sdk/src/data/data-formats.ts';
 import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../sdk/src/data/sort-files.ts';
-import { appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
-import type { Card, Data, Group, Layer, Member, Place, Service, TopItem } from '../../sdk/src/site-types.ts';
-import { dataUsers, duplicateItem, freeId, groupsOf, ID, itemIds, itemName, layersOf, place, placesText, removeItem, separateItem, spotsOf, unplace, whereText, type Where } from './model.ts';
+import { type EditRequest, appRefusal, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, tableEdit, type Issue, type SiteManifest, validateManifest, validateSiteDir, writeSite } from './site.ts';
+import type { Data, Layer, Service } from '../../sdk/src/site-types.ts';
+import { dataUsers, freeId, groupsOf, ID, itemIds, itemName, layersOf, listAt, placesText, removeItem, spotsOf, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
 import { FEED_ROLES, fieldsOf, guessMapping, itemsToGeojson, mappingHasTimes, mapRows, type FeedMapping } from '../../sdk/src/feeds/feed-map.ts';
 import { readRows } from '../../sdk/src/data/readers.ts';
@@ -818,7 +818,82 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     return reply(`${result.message} Site is ${counts(issues)}.${checked}${autosaveNote(dir)}`, { scene: sceneLines(manifest), issues: [...(result.issues ?? []), ...issues.filter((i) => i.level !== 'note'), ...app.notes] });
   }
 
-  /** Card fields, merged: null removes one. A string says what is wrong. */
+  /** A place as the editor's requests name one. */
+  const placeOf = (where: Where, index?: number) => ({ in: typeof where === 'string' ? where : where.group, ...(index === undefined ? {} : { index }) });
+
+  /**
+   * Changes the table's layers and where they sit with the editor's own requests, through the
+   * app's command line (#1143): the app's code makes the change and the app's rules check it, so
+   * this server holds no copy of either. `plan` reads the table and says which requests to make
+   * and how to word the result (a string says what is wrong before anything is asked).
+   */
+  async function editTable(site: string, plan: (manifest: SiteManifest) => string | TablePlan): Promise<Content> {
+    const dir = at(site);
+    let manifest: SiteManifest;
+    try {
+      manifest = readSite(dir);
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+    if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) {
+      return fail(`This site is in the older site format ${manifest.format}.`, undefined, { code: 'old_site_format', next: [`Convert it once with MR Studio 0.88, the last version that converts (\`mrstudio convert <table folder>\`), then try again.`] });
+    }
+    manifest.layers = layersOf(manifest);
+    const planned = plan(manifest);
+    if (typeof planned === 'string') return fail(planned, undefined, { code: 'not_found', next: ['Call get_table for the library and where each item sits, or explore (action layers) for layers to add.'] });
+    // What the tool itself found wrong with what was asked (a setting no control has): nothing is asked of the app.
+    const bad = planned.issues?.filter((i) => i.level === 'error') ?? [];
+    if (bad.length) return fail(`Not saved, nothing was written. ${bad.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ')}.`, { saved: false, issues: bad }, { code: 'invalid_params', next: ['Fix the issues listed and call the tool again; nothing was written.'] });
+    // Asked twice: once without writing, so that what this server knows beyond the app's rules (a
+    // file a setting names that is not there) can still refuse the change, then for real.
+    const trial = await tableEdit(dir, planned.requests, catalog, planned.summary, true);
+    if (!('why' in trial) && trial.ok && trial.site) {
+        const had = new Set(validateManifest(manifest, dir, catalog).filter((i) => i.level === 'error').map((i) => `${i.path}: ${i.message}`));
+        const errors = validateManifest(trial.site, dir, catalog).filter((i) => i.level === 'error' && /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path) && !had.has(`${i.path}: ${i.message}`));
+        if (errors.length) return fail(`Not saved, nothing was written: the change would leave the table invalid. ${errors.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ')}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next: ['Fix the issues listed and call the tool again; nothing was written.'] });
+    }
+    const done = 'why' in trial || !trial.ok ? trial : await tableEdit(dir, planned.requests, catalog, planned.summary);
+    if ('why' in done) {
+      if (done.why === 'missing') return fail('Not saved, nothing was written: changing a table needs the MR Studio app on this computer, which was not found.', { saved: false }, { code: 'needs_app', recoverable: false, next: ['Install MR Studio (or set MRSTUDIO_CLI to its mrstudio command line), then try again. Reading a table, exploring and planning work without it.'] });
+      if (done.why === 'old') return fail('Not saved, nothing was written: the MR Studio app on this computer is older than this server.', { saved: false }, { code: 'needs_app', recoverable: false, next: ['Update MR Studio, then try again.'] });
+      return fail(`Not saved, nothing was written: MR Studio's command line failed (${done.why}).`, { saved: false }, { code: 'needs_app', next: ['Try again; if it keeps failing, check the MR Studio app starts.'] });
+    }
+    if (!done.ok) {
+      const problems = done.problems.map((p) => ({ level: 'error' as const, path: 'site.json', message: p }));
+      return fail(`Not saved, nothing was written. ${done.problems.slice(0, 3).join('; ')}.`, { saved: false, issues: problems }, { code: 'app_would_refuse', next: ['Fix what it names and call the tool again; nothing was written.'] });
+    }
+    const after = readSite(dir);
+    after.layers = layersOf(after);
+    const ids = (done.answers ?? []).map((a) => a.id);
+    const issues = validateManifest(after, dir, catalog);
+    const made = planned.id?.(ids);
+    return reply(`${planned.message(ids, after)} Site is ${counts(issues)}. MR Studio would open it.${autosaveNote(dir)}`, { ...(made ? { id: made } : {}), scene: sceneLines(after), issues: [...(planned.issues ?? []), ...issues.filter((i) => i.level !== 'note')] });
+  }
+
+  /**
+   * Merge patches that set `given` over `old` as these tools mean it: null removes a key and a
+   * value replaces the old one whole. The app's merge goes into objects key by key, so a key
+   * whose new value is an object is taken out `first`; with `all`, every old key is.
+   */
+  const replacing = (old: Record<string, unknown> | null | undefined, given: Record<string, unknown>, all = false) => {
+    const isObject = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
+    const first = Object.fromEntries(Object.keys(old ?? {}).filter((k) => all ? !(k in given) || isObject(given[k]) : isObject(given[k])).map((k) => [k, null]));
+    return { first: Object.keys(first).length ? first : undefined, then: given };
+  };
+
+  /** What a tool asks of the app, and how it words the result. */
+  interface TablePlan {
+    requests: EditRequest[];
+    /** The reply's first words, from the ids the requests made and the table as it now is. */
+    message: (ids: (string | undefined)[], after: SiteManifest) => string;
+    id?: (ids: (string | undefined)[]) => string | undefined;
+    /** Notes and warnings of the tool's own (a setting it left out); an error stops it before the app is asked. */
+    issues?: Issue[];
+    /** The change in a few words, for the app's Version history. */
+    summary?: string;
+  }
+
+  /** A card change as the app merges one: fields trimmed, null removes one. A string says what is wrong. */
   const SOUND = z
   .object({
     play: z.union([z.object({ file: z.string() }), z.object({ column: z.string() }), z.object({ builtin: z.string() })]),
@@ -828,15 +903,14 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
   })
   .describe("A layer's sound: play { file: 'data/sounds/wind.mp3' } | { column } | { builtin }, when showing (loops while it shows) | value (as loud as its values say) | motion | tap, volume 0 to 1 (default 0.6). null removes it");
 const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', 'legend', 'info'];
-  function mergeCard(old: Card | undefined, change: Record<string, unknown>): Card | string {
-    const next: Record<string, unknown> = { ...(old ?? {}) };
+  function cardPatch(change: Record<string, unknown>): Record<string, unknown> | string {
+    const patch: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(change)) {
       if (!CARD_KEYS.includes(k)) return `A card has no '${k}' (${CARD_KEYS.join(', ')}).`;
       if (k === 'legend' && v !== null && !['auto', 'full', 'compact', 'off'].includes(String(v))) return `card.legend is 'auto', 'full', 'compact' or 'off'.`;
-      if (v === null) delete next[k];
-      else next[k] = typeof v === 'string' ? v.trim() : v;
+      patch[k] = typeof v === 'string' ? v.trim() : v;
     }
-    return next as Card;
+    return patch;
   }
   const CARD = z.record(z.string(), z.unknown()).describe('What people read: { name, description, icon, credit, source, notes, legend, info: [{ title, text }] }. At the top level it is the controller button; in a slideshow, the slide\'s title, caption, source and the guide\'s notes; in a set or reveal, the name on the visitor\'s switch. Fields merge; null removes one.');
 
@@ -861,49 +935,59 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       },
     },
     async ({ site, use, id, where, parent, position, settings, card, labels, on, after }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         const layer = findLayer(catalog, at(site), use, m);
         if (!layer || layer.origin === 'custom') return `No layer '${use}'.${didYouMeanLine(catalog.layers.map((l) => l.id), use)} Core layers: ${catalog.layers.map((l) => l.id).join(', ')}. A layer drawn by blocks is made with design_look. For something new, use explore and plan_experience.`;
         const checked = settings ? checkParams(layer, settings, 'settings') : { issues: [], cleaned: undefined };
         const name = id ?? freeId(m, use);
         if (itemIds(m).includes(name)) return `'${name}' is already the id of a layer or group; give another id.`;
-        const entry: Layer = { package: use };
+        const entry: Record<string, unknown> = { package: use };
         if (checked.cleaned && Object.keys(checked.cleaned).length) entry.settings = checked.cleaned;
         if (card) {
-          const merged = mergeCard(undefined, card);
-          if (typeof merged === 'string') return merged;
-          entry.card = merged;
+          const patch = cardPatch(card);
+          if (typeof patch === 'string') return patch;
+          entry.card = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null));
         }
-        // An analysis's own settings (Sunlight's date) go on the data it works out, never the layer.
-        const drawn = settingsToData((m.data ??= {}) as Record<string, Data>, entry, catalog.analyses);
-        m.layers![name] = entry;
         const category = layer.manifest.category;
         // After an item (as the editor's New layer does after the row picked): its list, the next
         // position, and on the controller's list its labels and side, so it needs no labelling.
         // A set's member puts it after the set: a set's members are context, added on purpose.
         const set = after !== undefined && !(m.top ?? []).some((t) => t.ref === after) ? Object.entries(m.groups ?? {}).find(([, g]) => g.kind === 'set' && g.members.some((x) => x.ref === after))?.[0] : undefined;
         const beside = set ?? after;
+        let like: string | undefined;
         if (beside !== undefined) {
           const i = (m.top ?? []).findIndex((t) => t.ref === beside);
           const inGroup = Object.entries(m.groups ?? {}).find(([, g]) => g.kind === 'slideshow' && g.members.some((x) => x.ref === beside));
           if (i >= 0) {
-            const near = m.top![i]!;
             where = 'top';
             parent = undefined;
             position = i + 1;
-            labels = near.labels?.length ? [...near.labels] : undefined;
+            labels = undefined;
+            like = beside;
           } else if (inGroup) {
             parent = inGroup[0];
             position = inGroup[1].members.findIndex((x) => x.ref === beside) + 1;
           } else return `No item '${after}' on the controller's list or in a set or slideshow to put it after.`;
         }
         const spot: Where = parent !== undefined ? { group: parent } : (where ?? (category === 'base' ? 'base' : category === 'ambient' ? 'at_rest' : 'top'));
-        const near = beside !== undefined ? m.top?.find((t) => t.ref === beside) : undefined;
-        const extra = spot === 'top' ? { ...(labels?.length ? { labels } : {}), ...(near?.side && !labels?.length ? { side: near.side } : {}) } : on === false ? { place: { on: false } } : {};
-        const refused = place(m, name, spot, position, extra);
-        if (refused) return refused;
-        const draws = drawn ? ` It draws the data '${drawn}', which holds its ${layer.manifest.name} settings (change them with edit_layer action data).` : '';
-        return { message: `Added ${layer.manifest.name} as '${name}' in ${whereText(spot)}.${draws}`, issues: checked.issues };
+        const list = listAt(m, spot);
+        if (typeof list === 'string') return list;
+        const index = position === undefined ? list.length : Math.max(0, Math.min(list.length, position));
+        const requests: EditRequest[] = [{ method: 'layer.create', params: { id: name, layer: entry, at: placeOf(spot, index), ...(spot !== 'top' && on === false ? { place: { on: false } } : {}), ...(like ? { like } : {}) } }];
+        if (spot === 'top' && labels?.length) requests.push({ method: 'place.set', params: { at: placeOf('top', index), patch: { labels } } });
+        return {
+          requests,
+          issues: checked.issues,
+          summary: `Added ${layer.manifest.name}`,
+          id: (ids) => ids[0],
+          message: (ids, now) => {
+            const made = ids[0] ?? name;
+            // An analysis's own settings (Sunlight's date) are on the data it works out, never the layer.
+            const drawn = catalog.analyses.some((a) => a.kind === use) ? (layersOf(now)[made]?.draws ?? []).find((d) => (now.data as Record<string, Data> | undefined)?.[d]?.analysis?.kind === use) : undefined;
+            const draws = drawn ? ` It draws the data '${drawn}', which holds its ${layer.manifest.name} settings (change them with edit_layer action data).` : '';
+            return `Added ${layer.manifest.name} as '${made}' in ${whereText(spot)}.${draws}`;
+          },
+        };
       }),
   );
 
@@ -929,69 +1013,69 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       },
     },
     async ({ site, id, settings, replace_settings, card, hide_controls, labels, side, hidden, on, opacity, sound }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         const layer = layersOf(m)[id];
         const group = groupsOf(m)[id];
         if (!layer && !group) return notFound(m, id);
-        const item: Layer | Group = (layer ?? group)!;
         let issues: Issue[] = [];
+        // What is taken out first, and what is then merged in (see `replacing`).
+        const first: Record<string, unknown> = {};
+        const patch: Record<string, unknown> = {};
         if (settings) {
-          const merged: Record<string, unknown> = replace_settings ? {} : { ...(item.settings ?? {}) };
-          for (const [k, v] of Object.entries(settings)) if (v === null) delete merged[k];
           const given = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== null));
           const entry = layer ? layerFor(catalog, at(site), m, id) : undefined;
           if (layer && !entry) return `Layer '${id}' draws '${layer.package}', which this core does not have; remove it or fix its package.`;
+          let cleaned: Record<string, unknown> = given;
           if (entry && layer?.package) {
             const checked = checkParams(entry, given, `layers.${id}.settings`);
             issues = checked.issues;
-            Object.assign(merged, checked.cleaned);
-          } else Object.assign(merged, given);
-          if (Object.keys(merged).length) item.settings = merged;
-          else delete item.settings;
-          // Settings of the analysis it draws go to that data, shared by every layer drawing it.
-          if (layer) settingsToData((m.data ??= {}) as Record<string, Data>, layer, catalog.analyses);
+            cleaned = checked.cleaned ?? {};
+          }
+          const removed = Object.fromEntries(Object.entries(settings).filter(([, v]) => v === null));
+          const change = replacing((layer ?? group)!.settings, { ...removed, ...cleaned }, replace_settings);
+          if (change.first) first.settings = change.first;
+          patch.settings = change.then;
         }
         if (card) {
-          const merged = mergeCard(item.card, card);
-          if (typeof merged === 'string') return merged;
-          if (Object.keys(merged).length) item.card = merged;
-          else delete item.card;
+          const change = cardPatch(card);
+          if (typeof change === 'string') return change;
+          patch.card = change;
         }
         if (hide_controls !== undefined) {
           if (!layer) return 'Only a layer has controls to hide.';
-          if (hide_controls.length) layer.hide_controls = [...new Set(hide_controls)];
-          else delete layer.hide_controls;
+          patch.hide_controls = [...new Set(hide_controls)];
         }
         if (sound !== undefined) {
           if (!layer) return 'Only a layer has a sound; a group plays its members\' sounds.';
-          if (sound === null) delete layer.sound;
-          else layer.sound = sound as Layer['sound'];
+          if (sound !== null && layer.sound) first.sound = null;
+          patch.sound = sound;
         }
-        const top = (m.top ?? []).find((t) => t.ref === id);
+        const requests: EditRequest[] = [];
+        const ask = (part: Record<string, unknown>) => {
+          if (!Object.keys(part).length) return;
+          if (layer) requests.push({ method: 'layer.update', params: { layer: id, patch: part } });
+          else requests.push({ method: 'group.update', params: { group: id, ...part } });
+        };
+        ask(first);
+        ask(patch);
+        const top = (m.top ?? []).findIndex((t) => t.ref === id);
         if (labels !== undefined || side !== undefined || hidden !== undefined) {
-          if (!top) return `'${id}' is not on the controller's list; put it there first with edit_layer { action: "move", layer: "${id}", to: "top" }.`;
-          if (labels === null || (labels && !labels.length)) delete top.labels;
-          else if (labels) top.labels = labels;
-          if (side === null) delete top.side;
-          else if (side) top.side = side;
-          if (hidden === false) delete top.hidden;
-          else if (hidden) top.hidden = true;
+          if (top < 0) return `'${id}' is not on the controller's list; put it there first with edit_layer { action: "move", layer: "${id}", to: "top" }.`;
+          const place: Record<string, unknown> = {};
+          if (labels !== undefined) place.labels = labels?.length ? labels : null;
+          if (side !== undefined) place.side = side;
+          if (hidden !== undefined) place.hidden = hidden;
+          requests.push({ method: 'place.set', params: { at: placeOf('top', top), patch: place } });
         }
         if (on !== undefined || opacity !== undefined) {
           const spots = spotsOf(m, id).filter((s) => s.where !== 'top');
           if (!spots.length) return `'${id}' is not in Base, At rest or a group, where a place starts on or off.`;
-          for (const spot of spots) {
-            const member = spot.list[spot.i] as Member;
-            const p: Place = { ...(member.place ?? {}) };
-            if (on === true) delete p.on;
-            else if (on === false) p.on = false;
-            if (opacity === null) delete p.opacity;
-            else if (opacity !== undefined) p.opacity = opacity;
-            if (Object.keys(p).length) member.place = p;
-            else delete member.place;
-          }
+          const place: Record<string, unknown> = {};
+          if (on !== undefined) place.on = on ? null : false;
+          if (opacity !== undefined) place.opacity = opacity;
+          for (const spot of spots) requests.push({ method: 'place.set', params: { at: placeOf(spot.where, spot.i), patch: place } });
         }
-        return { message: `Updated '${id}'${spotsOf(m, id).length > 1 ? ` (used in ${placesText(m, id)})` : ''}.`, issues };
+        return { requests, issues, summary: `Updated '${id}'`, message: (_ids, now) => `Updated '${id}'${spotsOf(now, id).length > 1 ? ` (used in ${placesText(now, id)})` : ''}.` };
       }),
   );
 
@@ -1034,15 +1118,19 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       },
     },
     async ({ site, id, name, credit, licence, settings, expects }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         const data = (m.data ?? {})[id];
         if (!data) return `No data '${id}'.${didYouMeanLine(Object.keys(m.data ?? {}), id)}`;
+        const first: Record<string, unknown> = {};
+        const patch: Record<string, unknown> = {};
         for (const [k, v] of [['name', name], ['credit', credit], ['licence', licence]] as const) {
-          if (v === null || v === '') delete data[k];
-          else if (v !== undefined) data[k] = v.trim();
+          if (v === null || v === '') patch[k] = null;
+          else if (v !== undefined) patch[k] = v.trim();
         }
-        if (expects === null) delete data.expects;
-        else if (expects !== undefined) data.expects = expects;
+        if (expects !== undefined) {
+          if (expects !== null && data.expects) first.expects = null;
+          patch.expects = expects;
+        }
         let issues: Issue[] = [];
         if (settings) {
           const analysis = data.analysis;
@@ -1051,20 +1139,22 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
           const own = new Set(def?.settings ?? []);
           const other = Object.keys(settings).find((k) => !own.has(k));
           if (other) return `'${other}' is not a setting of ${def?.name ?? analysis.kind} (${[...own].join(', ')}); a layer's own settings are changed with edit_layer action set.`;
-          const merged: Record<string, unknown> = { ...(analysis.settings ?? {}) };
-          for (const [k, v] of Object.entries(settings)) if (v === null) delete merged[k];
           const given = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== null));
           const entry = catalog.layers.find((l) => l.id === analysis.kind);
+          let cleaned: Record<string, unknown> = given;
           if (entry) {
             const checked = checkParams(entry, given, `data.${id}.analysis.settings`);
             issues = checked.issues;
-            Object.assign(merged, checked.cleaned);
-          } else Object.assign(merged, given);
-          if (Object.keys(merged).length) analysis.settings = merged;
-          else delete analysis.settings;
+            cleaned = checked.cleaned ?? {};
+          }
+          const removed = Object.fromEntries(Object.entries(settings).filter(([, v]) => v === null));
+          const change = replacing(analysis.settings, { ...removed, ...cleaned });
+          if (change.first) first.analysis = { settings: change.first };
+          patch.analysis = { settings: change.then };
         }
+        const requests: EditRequest[] = [first, patch].filter((part) => Object.keys(part).length).map((part) => ({ method: 'data.update', params: { data: id, patch: part } }));
         const users = dataUsers(m, id);
-        return { message: `Updated the data '${id}'${users.length ? `, drawn by ${users.join(', ')}` : ''}.`, issues };
+        return { requests, issues, summary: `Updated the data '${id}'`, message: () => `Updated the data '${id}'${users.length ? `, drawn by ${users.join(', ')}` : ''}.` };
       }),
   );
 
@@ -1084,27 +1174,23 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       },
     },
     async ({ site, id, to, from, position, also }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         if (!itemIds(m).includes(id)) return notFound(m, id);
         const dest = whereOf(m, to);
         if (noPlace(dest)) return dest.error;
         const spots = spotsOf(m, id);
-        let entry: Partial<Member & TopItem> = {};
-        if (!also && spots.length) {
-          const source = from === undefined ? undefined : whereOf(m, from);
-          if (noPlace(source)) return source.error;
-          const leaving = source === undefined ? spots : spots.filter((s) => whereText(s.where) === whereText(source));
-          if (source === undefined && spots.length > 1) return `'${id}' sits in ${placesText(m, id)}; say which with from.`;
-          if (!leaving.length) return `'${id}' is not in ${whereText(source!)}.`;
-          const old = leaving[0]!.list[leaving[0]!.i]!;
-          // Moving within one list keeps its place settings and labels.
-          if (whereText(leaving[0]!.where) === whereText(dest)) entry = { ...old };
-          unplace(m, id, leaving[0]!.where);
-        }
-        delete (entry as { ref?: string }).ref;
-        const refused = place(m, id, dest, position, entry);
-        if (refused) return refused;
-        return { message: `${also ? 'Also showed' : 'Moved'} '${id}' in ${whereText(dest)}.` };
+        const source = from === undefined ? undefined : whereOf(m, from);
+        if (noPlace(source)) return source.error;
+        const said = (words: string) => ({ message: () => `${words} '${id}' in ${whereText(dest)}.` });
+        // Shown in a second place too, or placed for the first time.
+        if (also || !spots.length) return { requests: [{ method: 'group.move', params: { ref: id, to: placeOf(dest, position), ...(also && spots.length ? { from: placeOf(spots[0]!.where), reuse: true } : {}) } }], ...said(also ? 'Also showed' : 'Moved') };
+        const leaving = source === undefined ? spots : spots.filter((s) => whereText(s.where) === whereText(source));
+        if (source === undefined && spots.length > 1) return `'${id}' sits in ${placesText(m, id)}; say which with from.`;
+        if (!leaving.length) return `'${id}' is not in ${whereText(source!)}.`;
+        const was = leaving[0]!;
+        // position counts in the list once the item has left it; the request counts before it leaves.
+        const index = position !== undefined && whereText(was.where) === whereText(dest) && position > was.i ? position + 1 : position;
+        return { requests: [{ method: 'group.move', params: { ref: id, from: placeOf(was.where, was.i), to: placeOf(dest, index) } }], ...said('Moved') };
       }),
   );
 
@@ -1117,7 +1203,7 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       inputSchema: { site: SITE, id: z.string(), copy: z.enum(['duplicate', 'separate']), from: WHERE.optional() },
     },
     async ({ site, id, copy, from }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         if (!itemIds(m).includes(id)) return notFound(m, id);
         const source = from === undefined ? undefined : whereOf(m, from);
         if (noPlace(source)) return source.error;
@@ -1126,13 +1212,12 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
         if (source !== undefined && !spot) return `'${id}' is not in ${whereText(source)}.`;
         const name = itemName(m, id);
         if (copy === 'duplicate') {
-          const made = duplicateItem(m, id, spot);
-          return { message: `Duplicated ${name} as '${made}'.`, id: made };
+          const key = groupsOf(m)[id] ? 'group' : 'layer';
+          return { requests: [{ method: `${key}.duplicate`, params: { [key]: id, ...(spot ? { at: placeOf(spot.where, spot.i) } : {}) } }], message: ([made]) => `Duplicated ${name} as '${made}'.`, id: ([made]) => made };
         }
         if (!spot) return spots.length > 1 ? `'${id}' sits in ${placesText(m, id)}; say which with from.` : `'${id}' is used in one place only; there is nothing to make separate.`;
         if (spots.length < 2) return `'${id}' is used in one place only; there is nothing to make separate.`;
-        const made = separateItem(m, id, spot);
-        return { message: `Made ${name} in ${whereText(spot.where)} separate, as '${made}'.`, id: made };
+        return { requests: [{ method: 'group.separate', params: { ref: id, at: placeOf(spot.where, spot.i) } }], message: ([made]) => `Made ${name} in ${whereText(spot.where)} separate, as '${made}'.`, id: ([made]) => made };
       }),
   );
 
@@ -1144,16 +1229,20 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       inputSchema: { site: SITE, id: z.string(), from: WHERE.optional() },
     },
     async ({ site, id, from }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         if (!itemIds(m).includes(id)) return notFound(m, id);
         if (from !== undefined) {
           const where = whereOf(m, from);
           if (noPlace(where)) return where.error;
-          if (!unplace(m, id, where)) return `'${id}' is not in ${whereText(where)}.`;
-          return { message: `Took '${id}' out of ${whereText(where)}; it stays in the library.` };
+          const spots = spotsOf(m, id).filter((s) => whereText(s.where) === whereText(where));
+          if (!spots.length) return `'${id}' is not in ${whereText(where)}.`;
+          // From the end, so the places named stay right.
+          const requests = [...spots].sort((a, b) => b.i - a.i).map((s) => ({ method: 'place.remove', params: { ref: id, at: placeOf(s.where, s.i) } }));
+          return { requests, message: () => `Took '${id}' out of ${whereText(where)}; it stays in the library.` };
         }
-        const { places } = removeItem(m, id);
-        return { message: `Removed '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
+        const places = spotsOf(m, id).length;
+        const request = groupsOf(m)[id] ? { method: 'group.remove', params: { group: id, everywhere: true, members: 'keep' } } : { method: 'layer.remove', params: { layer: id, everywhere: true } };
+        return { requests: [request], message: () => `Removed '${id}'${places ? ` and its ${places} place${places === 1 ? '' : 's'}` : ''}.` };
       }),
   );
 
@@ -1178,32 +1267,41 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       },
     },
     async ({ site, id, group, where }) =>
-      editScene(site, (m) => {
+      editTable(site, (m) => {
         const old = groupsOf(m)[id];
         if (group === null) {
           if (!old) return notFound(m, id);
-          removeItem(m, id);
-          return { message: `Removed the group '${id}'; its members stay in the library.` };
+          return { requests: [{ method: 'group.remove', params: { group: id, everywhere: true, members: 'keep' } }], message: () => `Removed the group '${id}'; its members stay in the library.` };
         }
         if (!old && layersOf(m)[id]) return `'${id}' is a layer; a group needs its own id.`;
         if (!old && !ID.test(id)) return 'A group id is lowercase letters, digits and dashes, up to 40.';
         const kind = group.kind ?? old?.kind;
         if (!kind) return 'Give kind: set, reveal or slideshow.';
-        const next: Group = { ...(old ?? { members: [] }), kind };
-        if (group.members) next.members = group.members.map((x) => ({ ref: x.ref, ...(x.place && Object.keys(x.place).length ? { place: x.place as Place } : {}) }));
-        if (group.settings) next.settings = { ...(old?.settings ?? {}), ...group.settings };
-        if (group.card) {
-          const merged = mergeCard(old?.card, group.card);
-          if (typeof merged === 'string') return merged;
-          next.card = merged;
+        for (const x of group.members ?? []) if (!itemIds(m).includes(x.ref) || x.ref === id) return `Member '${x.ref}' is not a layer or another group in the library.`;
+        const card = group.card ? cardPatch(group.card) : undefined;
+        if (typeof card === 'string') return card;
+        const members = group.members?.map((x) => ({ ref: x.ref, ...(x.place && Object.keys(x.place).length ? { place: x.place } : {}) }));
+        const requests: EditRequest[] = [];
+        if (!old) {
+          const made = { kind, members: (members ?? []).map((x) => x.ref), id, places: 'keep', ...(where === 'none' ? {} : { at: { in: where ?? 'top' } }), ...(group.settings ? { settings: group.settings } : {}), ...(card ? { card: Object.fromEntries(Object.entries(card).filter(([, v]) => v !== null)) } : {}) };
+          requests.push({ method: 'group.make', params: made });
+          if (members?.some((x) => 'place' in x)) requests.push({ method: 'group.update', params: { group: id, members } });
+        } else {
+          if (members) requests.push({ method: 'group.update', params: { group: id, members } });
+          if (kind !== old.kind) requests.push({ method: 'group.convert', params: { group: id, kind } });
+          const settings = group.settings ? replacing(old.settings, group.settings) : undefined;
+          if (settings?.first) requests.push({ method: 'group.update', params: { group: id, settings: settings.first } });
+          if (settings || card) requests.push({ method: 'group.update', params: { group: id, ...(settings ? { settings: settings.then } : {}), ...(card ? { card } : {}) } });
         }
-        for (const x of next.members) if (!itemIds(m).includes(x.ref) || x.ref === id) return `Member '${x.ref}' is not a layer or another group in the library.`;
-        (m.groups ??= {})[id] = next;
-        if (!old && where !== 'none') {
-          const refused = place(m, id, where ?? 'top');
-          if (refused) return refused;
-        }
-        return { message: `${old ? 'Changed' : 'Made'} the ${kind} '${id}' (${next.members.length} member${next.members.length === 1 ? '' : 's'}).` };
+        const word = old ? 'Changed' : 'Made';
+        return {
+          requests,
+          summary: `${word} the ${kind} '${id}'`,
+          message: (_ids, now) => {
+            const count = groupsOf(now)[id]?.members.length ?? 0;
+            return `${word} the ${kind} '${id}' (${count} member${count === 1 ? '' : 's'}).`;
+          },
+        };
       }),
   );
 
@@ -1627,7 +1725,8 @@ const CARD_KEYS = ['name', 'description', 'icon', 'credit', 'source', 'notes', '
       if (!url && (!cwd || !command?.length)) return fail('A program the host starts needs both cwd and command.', undefined, { code: 'invalid_params', next: [] });
       if (url && !/^https?:\/\//.test(url)) return fail('url must start with http:// or https://.', undefined, { code: 'invalid_params', next: [] });
       const issues: Issue[] = [];
-      if (cwd && !existsSync(join(at(site), cwd))) issues.push({ level: 'warning', path: `services.${id}.run.cwd`, message: `${cwd} does not exist in the site yet; put the service's code there` });
+      // The app refuses a table whose service folder is missing, so nothing is written until it is there.
+      if (cwd && !existsSync(join(at(site), cwd))) return fail(`${cwd} does not exist in the table folder yet. Put the service's code there first, then add the service.`, undefined, { code: 'not_found', next: [`Create ${cwd} with the service's code, then call add_service again.`] });
       if (command && !command.some((a) => a.includes('{port}')) && !Object.values(env ?? {}).some((v) => v.includes('{port}'))) issues.push({ level: 'warning', path: `services.${id}.run.command`, message: 'nothing says {port}; the host picks the port and the service must listen on it' });
       return editScene(site, (m) => {
         // Without url, cwd and command were checked above.

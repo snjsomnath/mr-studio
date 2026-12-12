@@ -33,6 +33,8 @@ export const RULES = [
   [/^docs\//, ['web']],
   [/^CHANGELOG\.md$/, ['web']],
   // Rust: the engine, host, CLI and relay are tested here and are in the app and the browser runs.
+  // The MCP server changes tables through the command line (#1143), so the table's rules and the CLI run its tests too.
+  [/^crates\/(mrs-site|mrs-cli)\//, ['rust', 'mcp', 'browser', 'app']],
   [/^crates\//, ['rust', 'browser', 'app']],
   [/^(Cargo\.(toml|lock)|rustfmt\.toml)$/, ['rust', 'browser', 'app']],
   // The desktop shell builds only with the installers; rustfmt still reads it.

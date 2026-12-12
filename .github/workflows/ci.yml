@@ -151,7 +151,8 @@ jobs:
       # Promises nobody awaits or catches (#264): how errors went missing before #259 and #260.
       - run: pnpm lint
       # Every package with tests, including the density budget: every panel and theme in the repo is checked against the dashboard rules.
-      - run: pnpm -r test
+      # The MCP server's tests need the app's command line built: they run in the MCP server job.
+      - run: pnpm -r --filter '!@mrstudio/mcp' test
       # How much of each package the unit tests reach, in the job summary (#742). Never fails.
       - name: Unit test coverage
         run: |
@@ -178,6 +179,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # The server changes a table through the app's command line (#1143), so its tests need one.
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p mrs-cli
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @mrstudio/mcp typecheck
       - run: pnpm --filter @mrstudio/mcp test

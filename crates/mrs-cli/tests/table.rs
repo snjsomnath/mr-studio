@@ -72,10 +72,12 @@ fn edit_makes_several_requests_as_one_checked_change() {
     assert!(ok, "{json}");
     assert_eq!((json["written"].as_bool(), json["changed"].as_bool()), (Some(false), Some(true)));
     assert_eq!(std::fs::read_to_string(dir.join("site.json")).unwrap(), before, "--dry-run writes nothing");
+    assert_eq!(json["site"]["groups"]["windy"]["kind"], "set", "a dry run shows the table as it would be written");
 
     let (ok, json) = run(&dir, &["edit", "--by", "mcp"], Some(requests));
     assert!(ok, "{json}");
     assert_eq!(json["written"], true);
+    assert!(json.get("site").is_none(), "only a dry run carries the table");
     assert_eq!(json["answers"][0]["id"], "trees-2");
     assert_eq!(json["answers"][1]["id"], "windy");
     let now = site(&dir);

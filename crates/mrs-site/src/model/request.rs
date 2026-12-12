@@ -90,14 +90,16 @@ pub fn apply(model: &mut SiteManifest, method: &str, p: &Value) -> Result<(Value
             let at: Option<At> = optional(p, "at")?;
             let card: Card = optional(p, "card")?.unwrap_or_default();
             let settings: Map<String, Value> = optional(p, "settings")?.unwrap_or_default();
-            let (id, summary) = group_make(model, kind, &members, p["id"].as_str(), at, card, settings)?;
+            // `places: "keep"`: the members stay where they are and the group goes to `at`, or nowhere yet.
+            let make = if p["places"] == "keep" { group_new } else { group_make };
+            let (id, summary) = make(model, kind, &members, p["id"].as_str(), at, card, settings)?;
             answer = json!({ "id": id });
             summary
         }
         "group.update" => {
             let settings = p.get("settings").filter(|v| !v.is_null());
             let card = p.get("card").filter(|v| !v.is_null());
-            group_update(model, text(p, "group")?, settings, card)?
+            group_update(model, text(p, "group")?, settings, card, optional(p, "members")?)?
         }
         "group.convert" => group_convert(model, text(p, "group")?, parse(p, "kind")?)?,
         "group.ungroup" => group_ungroup(model, text(p, "group")?)?,
@@ -119,7 +121,7 @@ pub fn apply(model: &mut SiteManifest, method: &str, p: &Value) -> Result<(Value
             answer = json!({ "id": id });
             summary
         }
-        "group.remove" => group_remove(model, text(p, "group")?, p["everywhere"].as_bool() == Some(true))?,
+        "group.remove" => group_remove(model, text(p, "group")?, p["everywhere"].as_bool() == Some(true), p["members"] == "keep")?,
         "place.set" => place_set(model, &parse(p, "at")?, &p["patch"])?,
         "place.remove" => place_remove(model, text(p, "ref")?, &parse(p, "at")?)?,
         "label.update" => {
