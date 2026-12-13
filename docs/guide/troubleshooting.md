@@ -83,6 +83,14 @@ Home says when a new version is out. Press **Download**, open the file it saves,
 3. In other apps, the server needs **Node.js** 20 or newer. In a terminal, `npx -y @mrstudio/mcp@latest --version` should print a version. If it says `npx` is not found, install Node.js from nodejs.org and restart the app.
 4. If Claude says it made a table but MR Studio does not show it, ask it for the folder (the overview tool says), and open that folder in MR Studio, or add `--project` with your tables folder to the app's settings.
 
+## Claude says MR Studio is needed, or is too old
+
+Claude changes a table through MR Studio itself, so the app must be installed on the same computer. It can still read a table, suggest and plan without it.
+
+1. **"Needs the MR Studio app"**: install MR Studio on this computer, then ask again. Nothing was changed in the meantime.
+2. **"The app is older than this server"**: update MR Studio (Home says when a new version is out), then ask again. Claude's tools update by themselves; the app waits for you.
+3. If MR Studio is installed somewhere unusual, set `MRSTUDIO_CLI` in the AI app's settings to the `mrstudio` program inside it.
+
 ## Still stuck
 
 Note what you did, what you expected and what happened. Then choose **Help › Copy diagnostics** in the app's menu (or **Copy diagnostics** on the editor's Help tab): it copies one report with the version, the table, how each layer is doing, errors in the windows, the displays and the end of the app's log, ready to paste into an issue or an email to whoever looks after your MR Studio. Keys are never in it. **Save diagnostics…** writes the same report to a file, and **Open log folder** shows the app's log and the day's operator log.

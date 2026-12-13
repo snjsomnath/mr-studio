@@ -4,7 +4,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -169,4 +169,28 @@ describe('design_look through the app', { skip }, () => {
       rmSync(work, { recursive: true, force: true });
     }
   });
+});
+
+test('an app too old to know a change is named as the cause', { skip: process.platform === 'win32' ? 'a shell script stands in for the old app' : skip }, async () => {
+  const work = mkdtempSync(join(tmpdir(), 'mrs-old-app-'));
+  const dir = join(work, 'table');
+  cpSync(join(root, 'sites', 'sample'), dir, { recursive: true });
+  // A stand-in for an older app: it answers as the command line does for a request it does not know.
+  const old = join(work, 'old-mrstudio');
+  writeFileSync(old, `#!/bin/sh\n/bin/cat > /dev/null\necho '{"ok":false,"written":false,"problems":["table.set: unknown method '"'"'table.set'"'"'"],"version":"0.0.1"}'\nexit 1\n`, { mode: 0o755 });
+  const client = new Client({ name: 'test', version: '0.0.0' });
+  const env = { PATH: dirname(process.execPath), MRSTUDIO_CLI: old, MRSTUDIO_REPO: 'example/not-a-repo', MRSTUDIO_GITHUB_API: 'http://127.0.0.1:9', MRSTUDIO_NO_GH: '1' };
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [bundle, '--project', work], cwd: work, env, stderr: 'ignore' }));
+  try {
+    const before = readFileSync(join(dir, 'site.json'), 'utf8');
+    const out = (await client.callTool({ name: 'table_settings', arguments: { site: dir, set: { name: 'Renamed' } } })) as Result;
+    const said = out.content.map((c) => c.text).join('\n');
+    assert.equal(out.isError, true, said);
+    assert.match(said, /older than this server/);
+    assert.match(said, /Update MR Studio/);
+    assert.equal(readFileSync(join(dir, 'site.json'), 'utf8'), before);
+  } finally {
+    await client.close();
+    rmSync(work, { recursive: true, force: true });
+  }
 });
