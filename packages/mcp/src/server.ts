@@ -807,6 +807,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       return fail(`Not saved, nothing was written: MR Studio's command line failed (${done.why}).`, { saved: false }, { code: 'needs_app', next: ['Try again; if it keeps failing, check the MR Studio app starts.'] });
     }
     if (!done.ok) {
+      // A request the app's command line does not know yet: the app is older than this server.
+      const unknown = done.problems.some((p) => /unknown method|unknown field|unknown variant/.test(p));
+      if (unknown && done.version && SERVER_VERSION !== '0.0.0-dev' && olderThan(done.version, SERVER_VERSION)) {
+        return fail(`Not saved, nothing was written: the MR Studio app on this computer (${done.version}) is older than this server (${SERVER_VERSION}) and does not know this change yet.`, { saved: false, app: done.version, server: SERVER_VERSION }, { code: 'needs_app', recoverable: false, next: ['Update MR Studio (in the app, Updates › Check now, or the latest installer), then try again.'] });
+      }
       const problems = done.problems.map((p) => ({ level: 'error' as const, path: 'site.json', message: p }));
       return fail(`Not saved, nothing was written: MR Studio would refuse it. ${done.problems.slice(0, 3).join('; ')}.`, { saved: false, issues: problems }, { code: 'app_would_refuse', next: ['Fix what it names and call the tool again; nothing was written.'] });
     }
