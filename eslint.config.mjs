@@ -70,7 +70,6 @@ export default tseslint.config(
       'packages/runtime/src/editor/pages/pages-editor.ts',
       'packages/runtime/src/editor/ribbon/ribbon-commands.ts',
       'packages/runtime/src/phone/field-phone.ts',
-      'packages/runtime/src/main.ts',
       'packages/runtime/src/present/playback.ts',
       'packages/runtime/src/shared/recipe-player.ts',
       'packages/runtime/src/table/table.ts',
