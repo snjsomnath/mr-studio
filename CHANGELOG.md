@@ -4,6 +4,18 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.95.2 (2026-12-13)
+
+### Fixes
+
+#### A built plan is saved by the app (#1143)
+
+When Claude builds an experience plan, the layers, groups and places it works out are now made by MR Studio's own command line as one change, like every other edit. With this, every edit the MCP server makes to an existing table is made and checked by the app.
+
+#### Table settings, services and feeds save through the app (#1143)
+
+Changing a table's settings, adding a service and adding a data feed with Claude now go through MR Studio's own command line, like the layer edits: the app makes the change and checks the whole table before anything is written. `mrstudio table edit` takes a new request for this, `table.set`.
+
 ## 0.95.1 (2026-12-12)
 
 ### Fixes
