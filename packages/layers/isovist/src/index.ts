@@ -15,7 +15,7 @@ import {
   viewMoved,
   viewScene,
 } from '@mrstudio/sdk';
-import type { CanvasOverlay, Isovist, LayerManifest, PointerSample, ToolInput, ViewBuilding, ViewTree, XY } from '@mrstudio/sdk';
+import type { CanvasOverlay, Isovist, LayerManifest, LegendRow, PointerSample, ToolInput, ViewBuilding, ViewTree, XY } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
 import { isovistHero } from './hero.ts';
@@ -81,6 +81,223 @@ function features(geojson: any): any[] {
   return geojson.type === 'Feature' ? [geojson] : [];
 }
 
+/** The buildings and trees of the place, in table metres for the view and in degrees for the drawing. */
+async function readPlace(site: Parameters<typeof readSiteData>[0], toTable: (lonLat: readonly number[]) => XY) {
+  const buildings: ViewBuilding[] = [];
+  const outlines: LonLat[][][] = [];
+  for (const feature of features(await readSiteData(site, 'buildings'))) {
+    const g = feature?.geometry;
+    const polygons = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
+    for (const rings of polygons) {
+      if (!rings?.[0] || rings[0].length < 3) continue;
+      outlines.push(rings);
+      buildings.push({ rings: rings.map((ring: number[][]) => ring.map(toTable)), type: buildingType(feature.properties ?? {}) });
+    }
+  }
+  const trees: ViewTree[] = [];
+  const crowns: { lonLat: LonLat; r: number }[] = [];
+  if (hasSiteData(site, 'trees')) {
+    for (const feature of features(await readSiteData(site, 'trees'))) {
+      const c = feature?.geometry?.type === 'Point' ? feature.geometry.coordinates : null;
+      if (!c) continue;
+      const r = crownRadius(feature.properties ?? {});
+      const [x, y] = toTable(c);
+      trees.push({ x, y, r });
+      crowns.push({ lonLat: [c[0], c[1]], r });
+    }
+  }
+  return { buildings, outlines, trees, crowns };
+}
+
+/** What was read of the place, as the drawing needs it. */
+interface Seen {
+  outlines: LonLat[][][];
+  buildings: ViewBuilding[];
+  crowns: { lonLat: LonLat; r: number }[];
+}
+
+/** The viewer and their view at one moment. */
+interface Moment {
+  view: Isovist | null;
+  viewer: XY;
+  heading: number;
+  trail: XY[];
+  cameras: LonLat[];
+  camera: LonLat | null;
+  radius: number;
+  time: number;
+}
+
+/** Draws the view on the table: what is seen, the view itself, its breathing edge, the trail, the cameras and the viewer. */
+function paintView(canvas: CanvasOverlay, site: Parameters<typeof tableMmPx>[1], P: (point: XY) => [number, number], scene: Seen, now: Moment): void {
+  const { outlines, buildings, crowns } = scene;
+  const { view, viewer, heading, trail, cameras, camera, radius, time } = now;
+  const g = canvas.context;
+  canvas.clear();
+  if (!view) return;
+  // Table millimetres, so lines keep their real size on any table (#850).
+  const s = tableMmPx(canvas, site, DEMO_PX_MM);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+
+  // Buildings and trees in view, in their colours.
+  for (const i of view.seenBuildings) {
+    g.beginPath();
+    for (const ring of outlines[i]!) {
+      ring.forEach((c, k) => {
+        const [x, y] = canvas.project(c);
+        if (k === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      });
+      g.closePath();
+    }
+    const colour = partColour(buildings[i]!.type);
+    g.globalAlpha = 0.6;
+    g.fillStyle = colour;
+    g.fill('evenodd');
+    g.globalAlpha = 1;
+    g.lineWidth = 1.5 * s;
+    g.strokeStyle = colour;
+    g.stroke();
+  }
+  for (const i of view.seenTrees) {
+    const tree = crowns[i]!;
+    const [x, y] = canvas.project(tree.lonLat);
+    g.beginPath();
+    g.arc(x, y, Math.max(1.5, tree.r * canvas.pixelsPerMetre), 0, Math.PI * 2);
+    g.fillStyle = LOOK.treeFill;
+    g.fill();
+    g.lineWidth = 1.5 * s;
+    g.strokeStyle = LOOK.treeEdge;
+    g.stroke();
+  }
+
+  // The view: a yellow fill with three stacked bands that fade with distance.
+  const outline = new Path2D();
+  view.polygon.forEach((point, k) => {
+    const [x, y] = P(point);
+    if (k === 0) outline.moveTo(x, y);
+    else outline.lineTo(x, y);
+  });
+  outline.closePath();
+  g.fillStyle = LOOK.fill;
+  g.fill(outline);
+  const [vx, vy] = P(viewer);
+  g.save();
+  g.clip(outline);
+  g.fillStyle = LOOK.band;
+  for (let b = 1; b <= 3; b++) {
+    g.beginPath();
+    g.arc(vx, vy, ((radius * b) / 3) * canvas.pixelsPerMetre, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+
+  // The edge of sight: a glowing pink dashed line that breathes.
+  const sine = Math.sin(time * PULSE_SPEED);
+  const width = (12 + sine * 4) * s * 0.6;
+  g.save();
+  g.setLineDash([width * 2, width * 2]);
+  g.lineWidth = width;
+  g.strokeStyle = LOOK.edge;
+  g.globalAlpha = 0.95 + sine * 0.05;
+  g.shadowColor = LOOK.edge;
+  g.shadowBlur = (10 + sine * 4) * s;
+  g.stroke(outline);
+  g.restore();
+
+  // Where the viewer has walked.
+  if (trail.length > 1) {
+    g.beginPath();
+    trail.forEach((point, k) => {
+      const [x, y] = P(point);
+      if (k === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    });
+    g.globalAlpha = 0.4;
+    g.strokeStyle = LOOK.trail;
+    g.lineWidth = 2 * s;
+    g.stroke();
+    g.globalAlpha = 0.3;
+    g.fillStyle = LOOK.trail;
+    for (const point of trail) {
+      const [x, y] = P(point);
+      g.beginPath();
+      g.arc(x, y, 2 * s, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
+  // Street View's cameras: fading history, then the current one with a glow.
+  cameras.forEach((c, k) => {
+    const [x, y] = canvas.project(c);
+    const alpha = 1 - (k + 1) / (CAMERA_HISTORY + 1);
+    g.globalAlpha = alpha;
+    g.beginPath();
+    g.arc(x, y, 7 * s * 0.7, 0, Math.PI * 2);
+    g.fillStyle = LOOK.camera;
+    g.fill();
+    g.lineWidth = 2 * s * 0.7;
+    g.strokeStyle = '#ffffff';
+    g.stroke();
+  });
+  g.globalAlpha = 1;
+  if (camera) {
+    const [x, y] = canvas.project(camera);
+    const glow = g.createRadialGradient(x, y, 0, x, y, 18 * s * 0.7);
+    glow.addColorStop(0, 'rgba(0, 255, 136, 0.45)');
+    glow.addColorStop(1, 'rgba(0, 255, 136, 0)');
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(x, y, 18 * s * 0.7, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.arc(x, y, 10 * s * 0.7, 0, Math.PI * 2);
+    g.fillStyle = LOOK.camera;
+    g.fill();
+    g.lineWidth = 3 * s * 0.7;
+    g.strokeStyle = '#ffffff';
+    g.stroke();
+  }
+
+  // The viewer: a red dot with a line the way they look.
+  const [lx, ly] = P([viewer[0] + Math.cos(heading) * DIRECTION_M, viewer[1] + Math.sin(heading) * DIRECTION_M]);
+  g.beginPath();
+  g.moveTo(vx, vy);
+  g.lineTo(lx, ly);
+  g.strokeStyle = LOOK.viewer;
+  g.lineWidth = 3 * s;
+  g.stroke();
+  g.beginPath();
+  g.arc(vx, vy, 5 * s, 0, Math.PI * 2);
+  g.fillStyle = LOOK.viewer;
+  g.fill();
+  g.lineWidth = 1.5 * s;
+  g.strokeStyle = '#ffffff';
+  g.stroke();
+}
+
+/** What the controller and the TV read of a view: its green share and what it is made of. */
+function viewValues(s: Isovist['stats'], fov: number): Record<string, unknown> {
+  return {
+    gvf: Math.round(s.gvf * 1000) / 1000,
+    gvfPercent: Math.round(s.gvf * 100),
+    gvfWord: greenWord(s.gvf),
+    parts: viewParts(s.open, s.trees, s.byType, s.rays),
+    seenBuildings: s.seenBuildings,
+    seenTrees: s.seenTrees,
+    fov: fov,
+  };
+}
+
+const LEGEND: LegendRow[] = [
+    { id: 'seen', label: 'Seen from here', color: '#ffe600', shape: 'fill' },
+    { id: 'edge', label: 'Edge of sight', color: LOOK.edge, shape: 'line' },
+    { id: 'trees', label: 'Trees in view', color: partColour('Trees'), shape: 'fill' },
+    { id: 'camera', label: 'Street View camera', color: LOOK.camera, shape: 'point' },
+];
+
 export default defineLayer<Params>({
   manifest: manifest as LayerManifest,
 
@@ -90,29 +307,7 @@ export default defineLayer<Params>({
     const canvas: CanvasOverlay = ctx.map.addCanvas('isovist');
 
     // ---- The scene the eye is stopped by: footprints and tree crowns, in table metres ----
-    const buildings: ViewBuilding[] = [];
-    const outlines: LonLat[][][] = [];
-    for (const feature of features(await readSiteData(ctx.site, 'buildings'))) {
-      const g = feature?.geometry;
-      const polygons = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
-      for (const rings of polygons) {
-        if (!rings?.[0] || rings[0].length < 3) continue;
-        outlines.push(rings);
-        buildings.push({ rings: rings.map((ring: number[][]) => ring.map(toTable)), type: buildingType(feature.properties ?? {}) });
-      }
-    }
-    const trees: ViewTree[] = [];
-    const crowns: { lonLat: LonLat; r: number }[] = [];
-    if (hasSiteData(ctx.site, 'trees')) {
-      for (const feature of features(await readSiteData(ctx.site, 'trees'))) {
-        const c = feature?.geometry?.type === 'Point' ? feature.geometry.coordinates : null;
-        if (!c) continue;
-        const r = crownRadius(feature.properties ?? {});
-        const [x, y] = toTable(c);
-        trees.push({ x, y, r });
-        crowns.push({ lonLat: [c[0], c[1]], r });
-      }
-    }
+    const { buildings, outlines, trees, crowns } = await readPlace(ctx.site, toTable);
     const scene = viewScene(buildings, trees);
 
     // ---- The viewer: where they stand and where they look ----
@@ -216,15 +411,7 @@ export default defineLayer<Params>({
       if (!view) return;
       const s = view.stats;
       const bearing = compassBearing(heading, ctx.site.extent.rotation_deg);
-      const values: Record<string, unknown> = {
-        gvf: Math.round(s.gvf * 1000) / 1000,
-        gvfPercent: Math.round(s.gvf * 100),
-        gvfWord: greenWord(s.gvf),
-        parts: viewParts(s.open, s.trees, s.byType, s.rays),
-        seenBuildings: s.seenBuildings,
-        seenTrees: s.seenTrees,
-        fov: Number(ctx.params.fov) || 120,
-      };
+      const values = viewValues(s, Number(ctx.params.fov) || 120);
       // The place and heading go on only after 3 m or 15° (the demo's throttle), so Street View is not asked at every step.
       if (viewMoved(published, viewer, bearing)) {
         published = { point: viewer, bearing };
@@ -234,12 +421,7 @@ export default defineLayer<Params>({
       ctx.publish(values);
     }
 
-    ctx.legend.set([
-      { id: 'seen', label: 'Seen from here', color: '#ffe600', shape: 'fill' },
-      { id: 'edge', label: 'Edge of sight', color: LOOK.edge, shape: 'line' },
-      { id: 'trees', label: 'Trees in view', color: partColour('Trees'), shape: 'fill' },
-      { id: 'camera', label: 'Street View camera', color: LOOK.camera, shape: 'point' },
-    ]);
+    ctx.legend.set(LEGEND);
 
     // ---- Street View's real camera positions, a fading green trail (the demo's `isovist-streetview-camera`) ----
     let camera: LonLat | null = null;
@@ -283,150 +465,7 @@ export default defineLayer<Params>({
     // ---- Drawing ----
     const P = (point: XY) => canvas.project(frame.toLonLat(point));
     function draw(time: number): void {
-      const g = canvas.context;
-      canvas.clear();
-      if (!view) return;
-      // Table millimetres, so lines keep their real size on any table (#850).
-      const s = tableMmPx(canvas, ctx.site, DEMO_PX_MM);
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-
-      // Buildings and trees in view, in their colours.
-      for (const i of view.seenBuildings) {
-        g.beginPath();
-        for (const ring of outlines[i]!) {
-          ring.forEach((c, k) => {
-            const [x, y] = canvas.project(c);
-            if (k === 0) g.moveTo(x, y);
-            else g.lineTo(x, y);
-          });
-          g.closePath();
-        }
-        const colour = partColour(buildings[i]!.type);
-        g.globalAlpha = 0.6;
-        g.fillStyle = colour;
-        g.fill('evenodd');
-        g.globalAlpha = 1;
-        g.lineWidth = 1.5 * s;
-        g.strokeStyle = colour;
-        g.stroke();
-      }
-      for (const i of view.seenTrees) {
-        const tree = crowns[i]!;
-        const [x, y] = canvas.project(tree.lonLat);
-        g.beginPath();
-        g.arc(x, y, Math.max(1.5, tree.r * canvas.pixelsPerMetre), 0, Math.PI * 2);
-        g.fillStyle = LOOK.treeFill;
-        g.fill();
-        g.lineWidth = 1.5 * s;
-        g.strokeStyle = LOOK.treeEdge;
-        g.stroke();
-      }
-
-      // The view: a yellow fill with three stacked bands that fade with distance.
-      const outline = new Path2D();
-      view.polygon.forEach((point, k) => {
-        const [x, y] = P(point);
-        if (k === 0) outline.moveTo(x, y);
-        else outline.lineTo(x, y);
-      });
-      outline.closePath();
-      g.fillStyle = LOOK.fill;
-      g.fill(outline);
-      const [vx, vy] = P(viewer);
-      g.save();
-      g.clip(outline);
-      g.fillStyle = LOOK.band;
-      for (let b = 1; b <= 3; b++) {
-        g.beginPath();
-        g.arc(vx, vy, ((ctx.params.radius * b) / 3) * canvas.pixelsPerMetre, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.restore();
-
-      // The edge of sight: a glowing pink dashed line that breathes.
-      const sine = Math.sin(time * PULSE_SPEED);
-      const width = (12 + sine * 4) * s * 0.6;
-      g.save();
-      g.setLineDash([width * 2, width * 2]);
-      g.lineWidth = width;
-      g.strokeStyle = LOOK.edge;
-      g.globalAlpha = 0.95 + sine * 0.05;
-      g.shadowColor = LOOK.edge;
-      g.shadowBlur = (10 + sine * 4) * s;
-      g.stroke(outline);
-      g.restore();
-
-      // Where the viewer has walked.
-      if (trail.length > 1) {
-        g.beginPath();
-        trail.forEach((point, k) => {
-          const [x, y] = P(point);
-          if (k === 0) g.moveTo(x, y);
-          else g.lineTo(x, y);
-        });
-        g.globalAlpha = 0.4;
-        g.strokeStyle = LOOK.trail;
-        g.lineWidth = 2 * s;
-        g.stroke();
-        g.globalAlpha = 0.3;
-        g.fillStyle = LOOK.trail;
-        for (const point of trail) {
-          const [x, y] = P(point);
-          g.beginPath();
-          g.arc(x, y, 2 * s, 0, Math.PI * 2);
-          g.fill();
-        }
-        g.globalAlpha = 1;
-      }
-
-      // Street View's cameras: fading history, then the current one with a glow.
-      cameras.forEach((c, k) => {
-        const [x, y] = canvas.project(c);
-        const alpha = 1 - (k + 1) / (CAMERA_HISTORY + 1);
-        g.globalAlpha = alpha;
-        g.beginPath();
-        g.arc(x, y, 7 * s * 0.7, 0, Math.PI * 2);
-        g.fillStyle = LOOK.camera;
-        g.fill();
-        g.lineWidth = 2 * s * 0.7;
-        g.strokeStyle = '#ffffff';
-        g.stroke();
-      });
-      g.globalAlpha = 1;
-      if (camera) {
-        const [x, y] = canvas.project(camera);
-        const glow = g.createRadialGradient(x, y, 0, x, y, 18 * s * 0.7);
-        glow.addColorStop(0, 'rgba(0, 255, 136, 0.45)');
-        glow.addColorStop(1, 'rgba(0, 255, 136, 0)');
-        g.fillStyle = glow;
-        g.beginPath();
-        g.arc(x, y, 18 * s * 0.7, 0, Math.PI * 2);
-        g.fill();
-        g.beginPath();
-        g.arc(x, y, 10 * s * 0.7, 0, Math.PI * 2);
-        g.fillStyle = LOOK.camera;
-        g.fill();
-        g.lineWidth = 3 * s * 0.7;
-        g.strokeStyle = '#ffffff';
-        g.stroke();
-      }
-
-      // The viewer: a red dot with a line the way they look.
-      const [lx, ly] = P([viewer[0] + Math.cos(heading) * DIRECTION_M, viewer[1] + Math.sin(heading) * DIRECTION_M]);
-      g.beginPath();
-      g.moveTo(vx, vy);
-      g.lineTo(lx, ly);
-      g.strokeStyle = LOOK.viewer;
-      g.lineWidth = 3 * s;
-      g.stroke();
-      g.beginPath();
-      g.arc(vx, vy, 5 * s, 0, Math.PI * 2);
-      g.fillStyle = LOOK.viewer;
-      g.fill();
-      g.lineWidth = 1.5 * s;
-      g.strokeStyle = '#ffffff';
-      g.stroke();
+      paintView(canvas, ctx.site, P, { outlines, buildings, crowns }, { view, viewer, heading, trail, cameras, camera, radius: ctx.params.radius, time });
     }
 
     // ---- Soundscape: city and nature beds mixed by the green view. It is the layer's built-in
