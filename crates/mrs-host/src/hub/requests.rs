@@ -23,42 +23,71 @@ impl Hub {
         }
         // In the log in the order the requests are handled (#521).
         self.record_request(&inner, role, surface, method, p);
+        if let Some(answer) = self.table_request(&mut inner, role, surface, method, p)? {
+            return Ok(answer);
+        }
+        if let Some(answer) = self.session_setting(role, method, p)? {
+            return Ok(answer);
+        }
+        if let Some(answer) = self.phones_request(&mut inner, role, surface, method, p)? {
+            return Ok(answer);
+        }
+        self.phone_gate(&inner, role, surface, method)?;
+        if method == "participant.profile" {
+            return self.profile(&mut inner, role, surface, p);
+        }
+        if let Some(answer) = self.controller_request(&mut inner, role, method, p)? {
+            return Ok(answer);
+        }
+        if method.starts_with("group.") {
+            return self.play_request(&mut inner, role, surface, method, p);
+        }
+        self.layer_request(&mut inner, role, surface, method, p)
+    }
+
+    /// Editing the table and its settings: the editor's requests, `site.*`, the palette and the library.
+    fn table_request(&self, inner: &mut Inner, role: Role, surface: u64, method: &str, p: &Value) -> Result<Option<Value>, String> {
         if super::edit::EDITING.contains(&method) {
             if !role.may_compose() {
                 return Err("this surface cannot edit the table".into());
             }
-            return self.edit(&mut inner, method, p, Who::of(role, surface));
+            return self.edit(inner, method, p, Who::of(role, surface)).map(Some);
         }
         if method == "site.tv" {
             if !role.may_compose() {
                 return Err("this surface cannot change the table's settings".into());
             }
-            return self.set_tv(p, Who::of(role, surface));
+            return self.set_tv(p, Who::of(role, surface)).map(Some);
         }
         if method == "site.table" {
             if !role.may_compose() {
                 return Err("this surface cannot change the table's settings".into());
             }
-            return self.set_table(p, Who::of(role, surface));
+            return self.set_table(p, Who::of(role, surface)).map(Some);
         }
         if method == "site.sources" {
             if role.from_a_phone() {
                 return Err("phones cannot see the table's sources".into());
             }
-            return Ok(self.sources_used(&inner));
+            return Ok(Some(self.sources_used(inner)));
         }
         if method == "site.display" {
             if !role.may_compose() {
                 return Err("this surface cannot change the table's settings".into());
             }
-            return self.set_display(p, Who::of(role, surface));
+            return self.set_display(p, Who::of(role, surface)).map(Some);
         }
         if matches!(method, "palette.set" | "data.remove" | "feed.set" | "feed.venues") {
             if !role.may_compose() {
                 return Err("this surface cannot edit the table".into());
             }
-            return self.library(&mut inner, method, p, Who::of(role, surface));
+            return self.library(inner, method, p, Who::of(role, surface)).map(Some);
         }
+        Ok(None)
+    }
+
+    /// What the controller sets for the whole session: language, sound, the frame meter.
+    fn session_setting(&self, role: Role, method: &str, p: &Value) -> Result<Option<Value>, String> {
         if method == "session.language" {
             if !matches!(role, Role::Tv | Role::Dev | Role::Guide) {
                 return Err("only the controller switches the table's language".into());
@@ -70,7 +99,7 @@ impl Hub {
             }
             *self.language.write() = language.to_string();
             self.emit("session.changed", json!({ "session": self.session() }));
-            return Ok(json!({ "language": language }));
+            return Ok(Some(json!({ "language": language })));
         }
         if method == "session.sound" {
             if !matches!(role, Role::Tv | Role::Dev | Role::Guide) {
@@ -79,7 +108,7 @@ impl Hub {
             let on = p["on"].as_bool().ok_or("say on: true or false")?;
             *self.sound.write() = on;
             self.emit("session.changed", json!({ "session": self.session() }));
-            return Ok(json!({ "sound": on }));
+            return Ok(Some(json!({ "sound": on })));
         }
         if method == "session.performance" {
             if !matches!(role, Role::Tv | Role::Dev) {
@@ -88,15 +117,20 @@ impl Hub {
             let on = p["on"].as_bool().ok_or("say on: true or false")?;
             *self.performance.write() = on;
             self.emit("session.changed", json!({ "session": self.session() }));
-            return Ok(json!({ "performance": on }));
+            return Ok(Some(json!({ "performance": on })));
         }
+        Ok(None)
+    }
+
+    /// Looking after the phones: pausing them, letting one go, their log, and a visitor leaving.
+    fn phones_request(&self, inner: &mut Inner, role: Role, surface: u64, method: &str, p: &Value) -> Result<Option<Value>, String> {
         if method == "phones.pause" || method == "phones.release" || method == "phones.log" {
             // The guide's phone can pause the phones too (#847), from the table; letting one go and the log stay with the operator.
             let guide_may = role == Role::Guide && method == "phones.pause";
             if !matches!(role, Role::Tv | Role::Dev) && !guide_may {
                 return Err("only the operator looks after the phones".into());
             }
-            return Ok(match method {
+            return Ok(Some(match method {
                 "phones.pause" => {
                     let paused = p["paused"].as_bool().ok_or("say paused: true or false")?;
                     *self.phones_paused.write() = paused;
@@ -128,7 +162,7 @@ impl Hub {
                     json!({ "released": gone.len() })
                 }
                 _ => json!({ "log": self.phone_log.lock().iter().collect::<Vec<_>>() }),
-            });
+            }));
         }
         if method == "participant.leave" {
             // A visitor leaves the table (#1014): the seat is free at once, as when the operator lets the phone go.
@@ -145,8 +179,13 @@ impl Hub {
                 inner.seats.retain(|s| s.participant.surface != surface);
                 self.emit("state.participants", json!({ "participants": inner.participants() }));
             }
-            return Ok(json!({ "left": seated }));
+            return Ok(Some(json!({ "left": seated })));
         }
+        Ok(None)
+    }
+
+    /// What a phone may not do right now: while it only watches, before it answered the recording notice, or while the phones are paused.
+    fn phone_gate(&self, inner: &Inner, role: Role, surface: u64, method: &str) -> Result<(), String> {
         // Paused by the operator (#335), or watching while the table is full (#462), a phone can
         // look at layers but change nothing on the table.
         let watching = role == Role::Phone && inner.watching.iter().any(|w| w.surface == surface);
@@ -184,7 +223,7 @@ impl Hub {
                     | "group.set"
                     | "participant.profile"
             )
-            && self.awaits_consent(&inner, surface)
+            && self.awaits_consent(inner, surface)
         {
             return Err("this session is being recorded: answer the notice first".into());
         }
@@ -207,26 +246,33 @@ impl Hub {
         {
             return Err("the phones are paused for a moment".into());
         }
-        if method == "participant.profile" {
-            if role != Role::Phone {
-                return Err("only a phone has a name and an animal".into());
-            }
-            let seat = inner.seats.iter_mut().find(|s| s.participant.surface == surface).ok_or("this phone has no seat")?;
-            if let Some(avatar) = p.get("avatar").filter(|v| !v.is_null()) {
-                let avatar = avatar.as_str().and_then(|a| AVATARS.iter().find(|x| **x == a)).ok_or("pick one of the animals offered")?;
-                seat.participant.avatar = avatar;
-            }
-            if let Some(name) = p.get("name") {
-                seat.participant.name = match name {
-                    Value::Null => None,
-                    Value::String(name) => clean_name(name)?,
-                    _ => return Err("a name is text".into()),
-                };
-            }
-            let me = seat.participant.clone();
-            self.emit("state.participants", json!({ "participants": inner.participants() }));
-            return Ok(json!({ "participant": me }));
+        Ok(())
+    }
+
+    /// `participant.profile`: a visitor's name and animal.
+    fn profile(&self, inner: &mut Inner, role: Role, surface: u64, p: &Value) -> Result<Value, String> {
+        if role != Role::Phone {
+            return Err("only a phone has a name and an animal".into());
         }
+        let seat = inner.seats.iter_mut().find(|s| s.participant.surface == surface).ok_or("this phone has no seat")?;
+        if let Some(avatar) = p.get("avatar").filter(|v| !v.is_null()) {
+            let avatar = avatar.as_str().and_then(|a| AVATARS.iter().find(|x| **x == a)).ok_or("pick one of the animals offered")?;
+            seat.participant.avatar = avatar;
+        }
+        if let Some(name) = p.get("name") {
+            seat.participant.name = match name {
+                Value::Null => None,
+                Value::String(name) => clean_name(name)?,
+                _ => return Err("a name is text".into()),
+            };
+        }
+        let me = seat.participant.clone();
+        self.emit("state.participants", json!({ "participants": inner.participants() }));
+        Ok(json!({ "participant": me }))
+    }
+
+    /// What the controller shows and resets: the ribbon, a pinned page, the guide's code, every layer back to how the table starts.
+    fn controller_request(&self, inner: &mut Inner, role: Role, method: &str, p: &Value) -> Result<Option<Value>, String> {
         if method == "session.ribbon" {
             if !matches!(role, Role::Tv | Role::Dev | Role::Guide) {
                 return Err("only the controller chooses the table's ribbon".into());
@@ -243,7 +289,7 @@ impl Hub {
             };
             *self.ribbon.write() = layer.clone();
             self.emit("session.changed", json!({ "session": self.session() }));
-            return Ok(json!({ "ribbon": layer }));
+            return Ok(Some(json!({ "ribbon": layer })));
         }
         if method == "session.page" {
             if !matches!(role, Role::Tv | Role::Dev | Role::Guide) {
@@ -262,36 +308,38 @@ impl Hub {
             };
             *self.page.write() = page.clone();
             self.emit("session.changed", json!({ "session": self.session() }));
-            return Ok(json!({ "page": page }));
+            return Ok(Some(json!({ "page": page })));
         }
         if method == "session.input" {
             // Someone touched a screen (#604): `request` notes the time for the idle reset.
-            return Ok(json!({}));
+            return Ok(Some(json!({})));
         }
         if method == "session.guide" {
             if !matches!(role, Role::Tv | Role::Dev) {
                 return Err("only the operator's screens see the guide's code".into());
             }
-            return Ok(self.guide());
+            return Ok(Some(self.guide()));
         }
         if method == "layers.reset" {
             if !role.may_activate() {
                 return Err("phones cannot turn layers on or off".into());
             }
-            self.reset(&mut inner);
+            self.reset(inner);
             // The table plays its opening zoom again (#446).
             self.emit("table.intro", json!({}));
-            return Ok(json!({}));
+            return Ok(Some(json!({})));
         }
-        if method.starts_with("group.") {
-            return self.play_request(&mut inner, role, surface, method, p);
-        }
+        Ok(None)
+    }
+
+    /// A request that names one layer: turning it on or off, its own steps, then its live state.
+    fn layer_request(&self, inner: &mut Inner, role: Role, surface: u64, method: &str, p: &Value) -> Result<Value, String> {
         // A reveal's own tools and live settings name the reveal: they go to its drawing.
         let layer = p["layer"].as_str().or_else(|| p["group"].as_str().filter(|_| method == "tool.input")).ok_or("missing layer")?;
         let index = inner.position(layer)?;
         if method == "layer.activate" {
             if role == Role::Phone {
-                self.phone_may_switch(&inner, Some(index))?;
+                self.phone_may_switch(inner, Some(index))?;
             } else if !role.may_activate() {
                 return Err("phones cannot turn layers on or off".into());
             }
@@ -299,10 +347,20 @@ impl Hub {
             if inner.scene[index].state.shape_of.is_some() {
                 return Err(format!("'{layer}' is the drawing of a reveal; open the reveal with group.activate"));
             }
-            self.switch_layer(&mut inner, index, active);
-            self.phone_switched(&inner, role, surface, p, layer, active);
+            self.switch_layer(inner, index, active);
+            self.phone_switched(inner, role, surface, p, layer, active);
             return Ok(json!({}));
         }
+        if let Some(answer) = self.own_steps_request(inner, role, method, p)? {
+            return Ok(answer);
+        }
+        self.layer_state_request(inner, role, surface, method, p)
+    }
+
+    /// A layer's own steps (a plan's phases): stepping, playing, and the table reporting how many there are.
+    fn own_steps_request(&self, inner: &mut Inner, role: Role, method: &str, p: &Value) -> Result<Option<Value>, String> {
+        let layer = p["layer"].as_str().or_else(|| p["group"].as_str().filter(|_| method == "tool.input")).ok_or("missing layer")?;
+        let index = inner.position(layer)?;
         match method {
             "layer.step" => {
                 let to = StepTo::parse(&p["to"])?;
@@ -312,8 +370,8 @@ impl Hub {
                 if !inner.scene[index].state.active {
                     return Err(format!("'{layer}' is off; open it first"));
                 }
-                self.own_step(&mut inner, index, to, Instant::now())?;
-                return Ok(json!({}));
+                self.own_step(inner, index, to, Instant::now())?;
+                return Ok(Some(json!({})));
             }
             "layer.play" => {
                 let playing = p["playing"].as_bool().ok_or("missing playing")?;
@@ -322,7 +380,7 @@ impl Hub {
                 step.playing = playing;
                 self.plan_own(instance, Instant::now());
                 self.emit_layer(&inner.scene[index].id, &inner.scene[index].state);
-                return Ok(json!({}));
+                return Ok(Some(json!({})));
             }
             "layer.steps" => {
                 if !role.may_publish() {
@@ -346,24 +404,31 @@ impl Hub {
                 // Every view of the table running the layer reports its steps as it starts. The same
                 // steps again (a projector and an editor, or a view joining late) keep the reveal where it is.
                 if inner.scene[index].state.step.as_ref().is_some_and(|s| s.count == count && s.titles == titles) {
-                    return Ok(json!({}));
+                    return Ok(Some(json!({})));
                 }
                 // The same number with names now (the host counted a drawing's phases before the
                 // table read their names, #421): keep the reveal, take the names.
                 if let Some(step) = inner.scene[index].state.step.as_mut().filter(|s| s.count == count && s.titles.is_empty()) {
                     step.titles = titles;
                     self.emit_layer(&inner.scene[index].id, &inner.scene[index].state);
-                    self.mirror(&mut inner, index, now);
-                    return Ok(json!({}));
+                    self.mirror(inner, index, now);
+                    return Ok(Some(json!({})));
                 }
                 inner.scene[index].state.step = (count > 0).then_some(StepState { index: 0, count, playing: false, titles, due: None });
                 self.plan_own(&mut inner.scene[index], now);
                 self.emit_layer(&inner.scene[index].id, &inner.scene[index].state);
-                self.mirror(&mut inner, index, now);
-                return Ok(json!({}));
+                self.mirror(inner, index, now);
+                return Ok(Some(json!({})));
             }
             _ => {}
         }
+        Ok(None)
+    }
+
+    /// A layer's live state: settings, entities, the play head, what the table publishes, its health, actions and tool input.
+    fn layer_state_request(&self, inner: &mut Inner, role: Role, surface: u64, method: &str, p: &Value) -> Result<Value, String> {
+        let layer = p["layer"].as_str().or_else(|| p["group"].as_str().filter(|_| method == "tool.input")).ok_or("missing layer")?;
+        let index = inner.position(layer)?;
         let def = &self.catalog()[inner.scene[index].def];
         // Who sent it, when a phone did: tool inputs and actions carry it to the table (#335, #423).
         let sender = inner.seats.iter().find(|s| s.participant.surface == surface).map(|seat| {
@@ -388,50 +453,7 @@ impl Hub {
                 self.emit_layer(layer, state);
             }
             "layer.entity" => {
-                // One or more entities' values (#279): merged into `params.entities`, or put back with `reset`.
-                let sid = p["set"].as_str().ok_or("missing set")?;
-                let set = def.entity_set(sid).ok_or_else(|| format!("layer '{layer}' has no entity set '{sid}'"))?;
-                let ids: Vec<&str> = match (&p["ids"], &p["id"]) {
-                    (Value::Array(ids), _) => ids.iter().map(|id| id.as_str().ok_or("ids must be strings")).collect::<Result<_, _>>()?,
-                    (Value::Null, Value::String(id)) => vec![id.as_str()],
-                    _ => return Err("missing ids".into()),
-                };
-                if ids.is_empty() || ids.len() > crate::layers::MOST_ENTITIES || !ids.iter().all(|id| crate::layers::is_entity_id(id)) {
-                    return Err("ids must be 1 to 10000 entity ids".into());
-                }
-                let mut all = state.params.get(crate::layers::ENTITIES).and_then(Value::as_object).cloned().unwrap_or_default();
-                let mut of_set = all.get(sid).and_then(Value::as_object).cloned().unwrap_or_default();
-                if p["reset"].as_bool() == Some(true) {
-                    for id in &ids {
-                        of_set.remove(*id);
-                    }
-                } else {
-                    let clean = set.validate(p["values"].as_object().ok_or("missing values")?, role == Role::Phone)?;
-                    for id in &ids {
-                        let mut values = of_set.get(*id).and_then(Value::as_object).cloned().unwrap_or_default();
-                        values.extend(clean.clone());
-                        set.changed_only(&mut values);
-                        if values.is_empty() {
-                            of_set.remove(*id);
-                        } else {
-                            of_set.insert(id.to_string(), Value::Object(values));
-                        }
-                    }
-                }
-                if of_set.is_empty() {
-                    all.remove(sid);
-                } else {
-                    all.insert(sid.to_string(), Value::Object(of_set));
-                }
-                let kept: usize = all.values().filter_map(Value::as_object).map(Map::len).sum();
-                if kept > crate::layers::MOST_ENTITIES {
-                    return Err(format!("at most {} entities can have their own values", crate::layers::MOST_ENTITIES));
-                }
-                if all.is_empty() {
-                    state.params.remove(crate::layers::ENTITIES);
-                } else {
-                    state.params.insert(crate::layers::ENTITIES.into(), Value::Object(all));
-                }
+                entity_values(state, def, layer, role == Role::Phone, p)?;
                 self.emit_layer(layer, state);
             }
             "layer.select" => {
@@ -641,6 +663,56 @@ impl Hub {
         }
         Ok(json!({}))
     }
+}
+
+/// `layer.entity`: one or more entities' values (#279), merged into `params.entities`, or put back
+/// with `reset`.
+fn entity_values(state: &mut LayerState, def: &crate::layers::LayerDef, layer: &str, phone: bool, p: &Value) -> Result<(), String> {
+    // One or more entities' values (#279): merged into `params.entities`, or put back with `reset`.
+    let sid = p["set"].as_str().ok_or("missing set")?;
+    let set = def.entity_set(sid).ok_or_else(|| format!("layer '{layer}' has no entity set '{sid}'"))?;
+    let ids: Vec<&str> = match (&p["ids"], &p["id"]) {
+        (Value::Array(ids), _) => ids.iter().map(|id| id.as_str().ok_or("ids must be strings")).collect::<Result<_, _>>()?,
+        (Value::Null, Value::String(id)) => vec![id.as_str()],
+        _ => return Err("missing ids".into()),
+    };
+    if ids.is_empty() || ids.len() > crate::layers::MOST_ENTITIES || !ids.iter().all(|id| crate::layers::is_entity_id(id)) {
+        return Err("ids must be 1 to 10000 entity ids".into());
+    }
+    let mut all = state.params.get(crate::layers::ENTITIES).and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut of_set = all.get(sid).and_then(Value::as_object).cloned().unwrap_or_default();
+    if p["reset"].as_bool() == Some(true) {
+        for id in &ids {
+            of_set.remove(*id);
+        }
+    } else {
+        let clean = set.validate(p["values"].as_object().ok_or("missing values")?, phone)?;
+        for id in &ids {
+            let mut values = of_set.get(*id).and_then(Value::as_object).cloned().unwrap_or_default();
+            values.extend(clean.clone());
+            set.changed_only(&mut values);
+            if values.is_empty() {
+                of_set.remove(*id);
+            } else {
+                of_set.insert(id.to_string(), Value::Object(values));
+            }
+        }
+    }
+    if of_set.is_empty() {
+        all.remove(sid);
+    } else {
+        all.insert(sid.to_string(), Value::Object(of_set));
+    }
+    let kept: usize = all.values().filter_map(Value::as_object).map(Map::len).sum();
+    if kept > crate::layers::MOST_ENTITIES {
+        return Err(format!("at most {} entities can have their own values", crate::layers::MOST_ENTITIES));
+    }
+    if all.is_empty() {
+        state.params.remove(crate::layers::ENTITIES);
+    } else {
+        state.params.insert(crate::layers::ENTITIES.into(), Value::Object(all));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
