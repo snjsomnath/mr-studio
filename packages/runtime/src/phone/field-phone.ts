@@ -435,303 +435,112 @@ export function fieldCard(store: Store, connection: Connection): HTMLElement {
   return card;
 }
 
+/** What the spot sheet's parts share: the sheet's pieces on screen, and the place, kind and media picked so far. */
+interface SpotSheet {
+  site: SiteInfo;
+  design: WalkDesign;
+  save: (spot: Kept) => Promise<void>;
+  options: { preview?: boolean };
+  sheet: HTMLDivElement;
+  card: HTMLDivElement;
+  width: number;
+  height: number;
+  map: SVGSVGElement;
+  buildings: SVGPathElement;
+  halo: SVGCircleElement;
+  dot: SVGCircleElement;
+  where: HTMLParagraphElement;
+  place: { lon: number; lat: number; accuracy?: number; placed: 'gps' | 'map'; } | null;
+  watch: number | undefined;
+  choose: HTMLDivElement;
+  photoButton: HTMLButtonElement;
+  soundButton: HTMLButtonElement;
+  label: string | undefined;
+  feeling: number | undefined;
+  kinds: HTMLDivElement;
+  feelings: HTMLDivElement;
+  preview: HTMLDivElement;
+  photoInput: HTMLInputElement;
+  soundInput: HTMLInputElement;
+  media: { kind: 'photo' | 'sound'; blob: Blob; mime: string; thumb?: string; duration?: number; } | null;
+  working: HTMLParagraphElement;
+  recorder: MediaRecorder | null;
+  note: HTMLInputElement;
+  actions: HTMLDivElement;
+  keep: HTMLButtonElement;
+}
+
 /** The sheet that makes one spot: where, a photo or a sound, a note, Save. */
 function spotSheet(site: SiteInfo, design: WalkDesign, save: (spot: Kept) => Promise<void>, options: { preview?: boolean } = {}): HTMLElement {
-  const sheet = el('div', 'profile-sheet field-sheet');
-  sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-modal', 'true');
-  const card = el('div', 'profile-card field-sheet-card');
-  sheet.append(card);
+  const my = { site, design, save, options } as SpotSheet;
+  my.sheet = el('div', 'profile-sheet field-sheet');
+  my.sheet.setAttribute('role', 'dialog');
+  my.sheet.setAttribute('aria-modal', 'true');
+  my.card = el('div', 'profile-card field-sheet-card');
+  my.sheet.append(my.card);
 
-  // ---- Where ----
-  const SVG = 'http://www.w3.org/2000/svg';
-  const width = site.extent.width_m;
-  const height = site.extent.height_m;
-  const map = document.createElementNS(SVG, 'svg');
-  map.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  map.setAttribute('class', 'tool-map field-map');
-  map.setAttribute('aria-label', t('Map of the table'));
-  map.style.aspectRatio = `${width} / ${height}`;
-  const buildings = document.createElementNS(SVG, 'path');
-  buildings.setAttribute('class', 'tool-buildings');
-  const halo = document.createElementNS(SVG, 'circle');
-  halo.setAttribute('class', 'field-halo');
-  const dot = document.createElementNS(SVG, 'circle');
-  dot.setAttribute('class', 'field-dot');
-  map.append(buildings, halo, dot);
-  void loadFootprints(site).then((rings) => {
-    buildings.setAttribute('d', rings.map((ring) => `M${ring.map(([u, v]) => `${(u * width).toFixed(1)} ${(v * height).toFixed(1)}`).join('L')}Z`).join(''));
-  });
-  const where = el('p', 'tool-hint field-where');
-
-  let place: {
-    lon: number;
-    lat: number;
-    accuracy?: number;
-    placed: 'gps' | 'map';
-  } | null = null;
-  const onMap = (lon: number, lat: number) => {
-    const [u, v] = lonLatToTable(site, lon, lat);
-    return u >= 0 && u <= 1 && v >= 0 && v <= 1;
-  };
-  const drawPlace = () => {
-    const unit = width / 340;
-    if (!place || !onMap(place.lon, place.lat)) {
-      dot.setAttribute('r', '0');
-      halo.setAttribute('r', '0');
-    } else {
-      const [u, v] = lonLatToTable(site, place.lon, place.lat);
-      for (const c of [dot, halo]) {
-        c.setAttribute('cx', String(u * width));
-        c.setAttribute('cy', String(v * height));
-      }
-      dot.setAttribute('r', String(7 * unit));
-      halo.setAttribute('r', String(Math.max(7 * unit, place.accuracy ?? 0)));
-    }
-    if (!place) where.textContent = navigator.geolocation && window.isSecureContext ? t('Finding you… or tap where you are on the map.') : t('Tap where you are on the map.');
-    else if (!onMap(place.lon, place.lat)) where.textContent = t('You are outside the table’s map. Walk closer, or tap where the spot is.');
-    else if (place.placed === 'map') where.textContent = t('Placed by hand. Tap again to move it.');
-    else if ((place.accuracy ?? 0) > ROUGH_M)
-      where.textContent = t('GPS is rough here (within {m} m). Tap the map to place the spot exactly.', { m: Math.round(place.accuracy ?? 0) });
-    else where.textContent = t('Found by GPS, within {m} m. Tap the map if it is wrong.', { m: Math.round(place.accuracy ?? 0) });
-    check();
-  };
-  let watch: number | undefined;
-  if (!options.preview && navigator.geolocation && window.isSecureContext) {
-    watch = navigator.geolocation.watchPosition(
-      (p) => {
-        if (place?.placed === 'map') return;
-        place = {
-          lon: p.coords.longitude,
-          lat: p.coords.latitude,
-          accuracy: p.coords.accuracy,
-          placed: 'gps',
-        };
-        drawPlace();
-      },
-      () => {
-        if (!place) where.textContent = t('GPS is not allowed. Tap where you are on the map.');
-      },
-      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
-    );
+  spotWhere(my);
+  spotKinds(my);
+  spotMedia(my);
+  spotSave(my);
+  my.card.append(el('h2', 'field-sheet-title', t('Mark a spot')), my.map, my.where, my.kinds, my.feelings, my.choose, my.photoInput, my.soundInput, my.preview, my.working, my.note, my.actions);
+  if (my.options.preview) {
+    const [lon, lat] = tableToLonLat(my.site, 0.42, 0.45);
+    my.place = { lon, lat, placed: 'map' };
   }
-  map.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    const box = map.getBoundingClientRect();
-    const u = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
-    const v = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
-    const [lon, lat] = tableToLonLat(site, u, v);
-    place = {
-      lon: Math.round(lon * 1e7) / 1e7,
-      lat: Math.round(lat * 1e7) / 1e7,
-      placed: 'map',
-    };
-    drawPlace();
-  });
+  drawPlace(my);
+  return my.sheet;
+}
 
-  // ---- What: a photo or a sound ----
-  const choose = el('div', 'field-choose');
-  const photoButton = el('button', 'action field-kind', `📷  ${t('Photo')}`);
-  const soundButton = el('button', 'action field-kind', `🎙  ${t('Sound')}`);
-  for (const b of [photoButton, soundButton]) b.type = 'button';
-  if (design.media !== 'sound') choose.append(photoButton);
-  if (design.media !== 'photo') choose.append(soundButton);
-  choose.hidden = design.media === 'none';
+function onMap(my: SpotSheet, lon: number, lat: number) {
+  const [u, v] = lonLatToTable(my.site, lon, lat);
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1;
+}
 
-  // ---- What it is, and how it feels (#628) ----
-  let label: string | undefined;
-  let feeling: number | undefined;
-  const kinds = el('div', 'field-kinds');
-  kinds.hidden = design.kinds.length === 0;
-  kinds.setAttribute('role', 'radiogroup');
-  kinds.setAttribute('aria-label', t('What is it?'));
-  for (const name of design.kinds) {
-    const chip = el('button', 'field-chip', name);
-    chip.type = 'button';
-    chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-checked', 'false');
-    chip.onclick = () => {
-      label = label === name ? undefined : name;
-      for (const c of kinds.children) c.setAttribute('aria-checked', String(c === chip && label !== undefined));
-      check();
-    };
-    kinds.append(chip);
+function drawPlace(my: SpotSheet) {
+  const unit = my.width / 340;
+  if (!my.place || !onMap(my, my.place.lon, my.place.lat)) {
+    my.dot.setAttribute('r', '0');
+    my.halo.setAttribute('r', '0');
+  } else {
+    const [u, v] = lonLatToTable(my.site, my.place.lon, my.place.lat);
+    for (const c of [my.dot, my.halo]) {
+      c.setAttribute('cx', String(u * my.width));
+      c.setAttribute('cy', String(v * my.height));
+    }
+    my.dot.setAttribute('r', String(7 * unit));
+    my.halo.setAttribute('r', String(Math.max(7 * unit, my.place.accuracy ?? 0)));
   }
-  const feelings = el('div', 'field-feelings');
-  feelings.hidden = !design.feeling;
-  feelings.setAttribute('role', 'radiogroup');
-  feelings.setAttribute('aria-label', t('How do you like this spot?'));
-  FACES.forEach((face, i) => {
-    const button = el('button', 'field-face', face);
-    button.type = 'button';
-    button.setAttribute('role', 'radio');
-    button.setAttribute('aria-checked', 'false');
-    button.setAttribute('aria-label', t(['Don’t like it', 'Not much', 'It’s OK', 'Like it', 'Love it'][i]!));
-    button.onclick = () => {
-      feeling = feeling === i + 1 ? undefined : i + 1;
-      for (const b of feelings.children) b.setAttribute('aria-checked', String(b === button && feeling !== undefined));
-      check();
-    };
-    feelings.append(button);
-  });
-  const preview = el('div', 'field-preview');
-  const photoInput = el('input');
-  Object.assign(photoInput, { type: 'file', accept: 'image/*', hidden: true });
-  photoInput.setAttribute('capture', 'environment');
-  const soundInput = el('input');
-  Object.assign(soundInput, { type: 'file', accept: 'audio/*', hidden: true });
-  soundInput.setAttribute('capture', 'user');
+  if (!my.place) my.where.textContent = navigator.geolocation && window.isSecureContext ? t('Finding you… or tap where you are on the map.') : t('Tap where you are on the map.');
+  else if (!onMap(my, my.place.lon, my.place.lat)) my.where.textContent = t('You are outside the table’s map. Walk closer, or tap where the spot is.');
+  else if (my.place.placed === 'map') my.where.textContent = t('Placed by hand. Tap again to move it.');
+  else if ((my.place.accuracy ?? 0) > ROUGH_M)
+    my.where.textContent = t('GPS is rough here (within {m} m). Tap the map to place the spot exactly.', { m: Math.round(my.place.accuracy ?? 0) });
+  else my.where.textContent = t('Found by GPS, within {m} m. Tap the map if it is wrong.', { m: Math.round(my.place.accuracy ?? 0) });
+  check(my);
+}
 
-  let media: {
-    kind: 'photo' | 'sound';
-    blob: Blob;
-    mime: string;
-    thumb?: string;
-    duration?: number;
-  } | null = null;
-  const working = el('p', 'tool-hint');
+function showSound(my: SpotSheet, blob: Blob, mime: string, duration?: number) {
+  my.media = { kind: 'sound', blob, mime, duration };
+  const audio = el('audio', 'field-audio');
+  audio.controls = true;
+  audio.src = URL.createObjectURL(blob);
+  my.preview.replaceChildren(audio);
+  check(my);
+}
 
-  photoButton.onclick = () => photoInput.click();
-  photoInput.onchange = async () => {
-    const file = photoInput.files?.[0];
-    photoInput.value = '';
-    if (!file) return;
-    working.textContent = t('Getting the photo ready…');
-    try {
-      const { blob, thumb } = await shrinkPhoto(file);
-      media = { kind: 'photo', blob, mime: 'image/jpeg', thumb };
-      const img = el('img', 'field-photo');
-      img.src = URL.createObjectURL(blob);
-      preview.replaceChildren(img);
-      working.textContent = '';
-    } catch {
-      working.textContent = t('That photo could not be read. Try again.');
-    }
-    check();
-  };
+// A spot needs its place, and a photo or sound unless the walk takes neither. With kinds, a kind;
+// with feelings, a feeling: what the walk is for.
+function check(my: SpotSheet) {
+  const taken = my.design.media === 'none' || my.media !== null;
+  const said = (my.design.kinds.length === 0 || my.label !== undefined) && (!my.design.feeling || my.feeling !== undefined);
+  my.keep.disabled = !taken || !said || !my.place || !onMap(my, my.place.lon, my.place.lat) || my.recorder !== null;
+}
 
-  soundInput.onchange = () => {
-    const file = soundInput.files?.[0];
-    soundInput.value = '';
-    if (!file) return;
-    showSound(file, file.type || 'audio/mp4');
-  };
-  const showSound = (blob: Blob, mime: string, duration?: number) => {
-    media = { kind: 'sound', blob, mime, duration };
-    const audio = el('audio', 'field-audio');
-    audio.controls = true;
-    audio.src = URL.createObjectURL(blob);
-    preview.replaceChildren(audio);
-    check();
-  };
-
-  let recorder: MediaRecorder | null = null;
-  soundButton.onclick = async () => {
-    if (!canRecord()) {
-      soundInput.click();
-      return;
-    }
-    if (recorder) {
-      recorder.stop();
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const type = recordingType();
-      // 48 kbit/s keeps a minute near 360 kB: phones reached through the join page send it over
-      // a data channel that may be slow, and a browser's own default (often 128 kbit/s or more)
-      // made a sound take minutes to reach the table.
-      recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: SOUND_BITS });
-      const parts: Blob[] = [];
-      const started = performance.now();
-      const meter = el('div', 'field-recording');
-      const time = el('b', undefined, '0:00');
-      meter.append(el('i'), time, el('span', undefined, t('Recording. Tap Stop when done.')));
-      preview.replaceChildren(meter);
-      soundButton.textContent = `■  ${t('Stop')}`;
-      photoButton.disabled = true;
-      const tick = window.setInterval(() => {
-        const s = (performance.now() - started) / 1000;
-        time.textContent = `${minutes(s)} / ${minutes(SOUND_MAX_S)}`;
-        if (s >= SOUND_MAX_S) recorder?.stop();
-      }, 250);
-      recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
-      recorder.onstop = () => {
-        clearInterval(tick);
-        for (const track of stream.getTracks()) track.stop();
-        const mime = recorder?.mimeType || type || 'audio/webm';
-        recorder = null;
-        soundButton.textContent = `🎙  ${t('Record again')}`;
-        photoButton.disabled = false;
-        showSound(new Blob(parts, { type: mime }), mime, Math.round((performance.now() - started) / 100) / 10);
-      };
-      recorder.start(1000);
-    } catch {
-      recorder = null;
-      working.textContent = t('The microphone is not allowed. Pick a recording instead.');
-      soundInput.click();
-    }
-  };
-
-  // ---- A note, and Save ----
-  const note = el('input', 'field-note');
-  Object.assign(note, {
-    maxLength: 140,
-    placeholder: t('A few words (optional)'),
-    autocomplete: 'off',
-    enterKeyHint: 'done',
-  });
-  const actions = el('div', 'field-actions');
-  const cancel = el('button', 'action', t('Cancel'));
-  const keep = el('button', 'action primary', t('Save spot'));
-  for (const b of [cancel, keep]) b.type = 'button';
-  actions.append(cancel, keep);
-
-  // A spot needs its place, and a photo or sound unless the walk takes neither. With kinds, a kind;
-  // with feelings, a feeling: what the walk is for.
-  function check() {
-    const taken = design.media === 'none' || media !== null;
-    const said = (design.kinds.length === 0 || label !== undefined) && (!design.feeling || feeling !== undefined);
-    keep.disabled = !taken || !said || !place || !onMap(place.lon, place.lat) || recorder !== null;
-  }
-  const close = () => {
-    if (watch !== undefined) navigator.geolocation.clearWatch(watch);
-    recorder?.stop();
-    sheet.remove();
-  };
-  cancel.onclick = close;
-  keep.onclick = async () => {
-    if ((!media && design.media !== 'none') || !place) return;
-    keep.disabled = true;
-    await save({
-      id: newId(),
-      kind: media?.kind ?? 'mark',
-      label,
-      feeling,
-      at: Date.now(),
-      lon: place.lon,
-      lat: place.lat,
-      accuracy: place.accuracy,
-      placed: place.placed,
-      note: note.value.trim() || undefined,
-      mime: media?.mime ?? '',
-      bytes: media?.blob.size ?? 0,
-      duration: media?.duration,
-      blob: media?.blob,
-      thumb: media?.thumb,
-      sent: false,
-      have: 0,
-    });
-    close();
-  };
-
-  card.append(el('h2', 'field-sheet-title', t('Mark a spot')), map, where, kinds, feelings, choose, photoInput, soundInput, preview, working, note, actions);
-  if (options.preview) {
-    const [lon, lat] = tableToLonLat(site, 0.42, 0.45);
-    place = { lon, lat, placed: 'map' };
-  }
-  drawPlace();
-  return sheet;
+function close(my: SpotSheet) {
+  if (my.watch !== undefined) navigator.geolocation.clearWatch(my.watch);
+  my.recorder?.stop();
+  my.sheet.remove();
 }
 
 /**
@@ -742,4 +551,241 @@ export function spotPreview(site: SiteInfo, params: Record<string, unknown> | un
   const sheet = spotSheet(site, designOf(params), async () => {}, { preview: true });
   sheet.inert = true;
   return sheet;
+}
+
+/** Where: the small map, the dot, and the phone's own position when it may be used. */
+function spotWhere(my: SpotSheet): void {
+  // ---- Where ----
+  const SVG = 'http://www.w3.org/2000/svg';
+  my.width = my.site.extent.width_m;
+  my.height = my.site.extent.height_m;
+  my.map = document.createElementNS(SVG, 'svg');
+  my.map.setAttribute('viewBox', `0 0 ${my.width} ${my.height}`);
+  my.map.setAttribute('class', 'tool-map field-map');
+  my.map.setAttribute('aria-label', t('Map of the table'));
+  my.map.style.aspectRatio = `${my.width} / ${my.height}`;
+  my.buildings = document.createElementNS(SVG, 'path');
+  my.buildings.setAttribute('class', 'tool-buildings');
+  my.halo = document.createElementNS(SVG, 'circle');
+  my.halo.setAttribute('class', 'field-halo');
+  my.dot = document.createElementNS(SVG, 'circle');
+  my.dot.setAttribute('class', 'field-dot');
+  my.map.append(my.buildings, my.halo, my.dot);
+  void loadFootprints(my.site).then((rings) => {
+    my.buildings.setAttribute('d', rings.map((ring) => `M${ring.map(([u, v]) => `${(u * my.width).toFixed(1)} ${(v * my.height).toFixed(1)}`).join('L')}Z`).join(''));
+  });
+  my.where = el('p', 'tool-hint field-where');
+
+  my.place = null;
+  
+  if (!my.options.preview && navigator.geolocation && window.isSecureContext) {
+    my.watch = navigator.geolocation.watchPosition(
+      (p) => {
+        if (my.place?.placed === 'map') return;
+        my.place = {
+          lon: p.coords.longitude,
+          lat: p.coords.latitude,
+          accuracy: p.coords.accuracy,
+          placed: 'gps',
+        };
+        drawPlace(my);
+      },
+      () => {
+        if (!my.place) my.where.textContent = t('GPS is not allowed. Tap where you are on the map.');
+      },
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
+    );
+  }
+  my.map.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    const box = my.map.getBoundingClientRect();
+    const u = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+    const v = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
+    const [lon, lat] = tableToLonLat(my.site, u, v);
+    my.place = {
+      lon: Math.round(lon * 1e7) / 1e7,
+      lat: Math.round(lat * 1e7) / 1e7,
+      placed: 'map',
+    };
+    drawPlace(my);
+  });
+}
+
+/** What: a photo or a sound, what it is, and how it feels (#628). */
+function spotKinds(my: SpotSheet): void {
+  // ---- What: a photo or a sound ----
+  my.choose = el('div', 'field-choose');
+  my.photoButton = el('button', 'action field-kind', `📷  ${t('Photo')}`);
+  my.soundButton = el('button', 'action field-kind', `🎙  ${t('Sound')}`);
+  for (const b of [my.photoButton, my.soundButton]) b.type = 'button';
+  if (my.design.media !== 'sound') my.choose.append(my.photoButton);
+  if (my.design.media !== 'photo') my.choose.append(my.soundButton);
+  my.choose.hidden = my.design.media === 'none';
+
+  // ---- What it is, and how it feels (#628) ----
+  
+  
+  my.kinds = el('div', 'field-kinds');
+  my.kinds.hidden = my.design.kinds.length === 0;
+  my.kinds.setAttribute('role', 'radiogroup');
+  my.kinds.setAttribute('aria-label', t('What is it?'));
+  for (const name of my.design.kinds) {
+    const chip = el('button', 'field-chip', name);
+    chip.type = 'button';
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', 'false');
+    chip.onclick = () => {
+      my.label = my.label === name ? undefined : name;
+      for (const c of my.kinds.children) c.setAttribute('aria-checked', String(c === chip && my.label !== undefined));
+      check(my);
+    };
+    my.kinds.append(chip);
+  }
+  my.feelings = el('div', 'field-feelings');
+  my.feelings.hidden = !my.design.feeling;
+  my.feelings.setAttribute('role', 'radiogroup');
+  my.feelings.setAttribute('aria-label', t('How do you like this spot?'));
+  FACES.forEach((face, i) => {
+    const button = el('button', 'field-face', face);
+    button.type = 'button';
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', 'false');
+    button.setAttribute('aria-label', t(['Don’t like it', 'Not much', 'It’s OK', 'Like it', 'Love it'][i]!));
+    button.onclick = () => {
+      my.feeling = my.feeling === i + 1 ? undefined : i + 1;
+      for (const b of my.feelings.children) b.setAttribute('aria-checked', String(b === button && my.feeling !== undefined));
+      check(my);
+    };
+    my.feelings.append(button);
+  });
+}
+
+/** The photo or the sound itself: picked, recorded, and shown before it is saved. */
+function spotMedia(my: SpotSheet): void {
+  my.preview = el('div', 'field-preview');
+  my.photoInput = el('input');
+  Object.assign(my.photoInput, { type: 'file', accept: 'image/*', hidden: true });
+  my.photoInput.setAttribute('capture', 'environment');
+  my.soundInput = el('input');
+  Object.assign(my.soundInput, { type: 'file', accept: 'audio/*', hidden: true });
+  my.soundInput.setAttribute('capture', 'user');
+
+  my.media = null;
+  my.working = el('p', 'tool-hint');
+
+  my.photoButton.onclick = () => my.photoInput.click();
+  my.photoInput.onchange = async () => {
+    const file = my.photoInput.files?.[0];
+    my.photoInput.value = '';
+    if (!file) return;
+    my.working.textContent = t('Getting the photo ready…');
+    try {
+      const { blob, thumb } = await shrinkPhoto(file);
+      my.media = { kind: 'photo', blob, mime: 'image/jpeg', thumb };
+      const img = el('img', 'field-photo');
+      img.src = URL.createObjectURL(blob);
+      my.preview.replaceChildren(img);
+      my.working.textContent = '';
+    } catch {
+      my.working.textContent = t('That photo could not be read. Try again.');
+    }
+    check(my);
+  };
+
+  my.soundInput.onchange = () => {
+    const file = my.soundInput.files?.[0];
+    my.soundInput.value = '';
+    if (!file) return;
+    showSound(my, file, file.type || 'audio/mp4');
+  };
+
+  my.recorder = null;
+  my.soundButton.onclick = async () => {
+    if (!canRecord()) {
+      my.soundInput.click();
+      return;
+    }
+    if (my.recorder) {
+      my.recorder.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const type = recordingType();
+      // 48 kbit/s keeps a minute near 360 kB: phones reached through the join page send it over
+      // a data channel that may be slow, and a browser's own default (often 128 kbit/s or more)
+      // made a sound take minutes to reach the table.
+      my.recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: SOUND_BITS });
+      const parts: Blob[] = [];
+      const started = performance.now();
+      const meter = el('div', 'field-recording');
+      const time = el('b', undefined, '0:00');
+      meter.append(el('i'), time, el('span', undefined, t('Recording. Tap Stop when done.')));
+      my.preview.replaceChildren(meter);
+      my.soundButton.textContent = `■  ${t('Stop')}`;
+      my.photoButton.disabled = true;
+      const tick = window.setInterval(() => {
+        const s = (performance.now() - started) / 1000;
+        time.textContent = `${minutes(s)} / ${minutes(SOUND_MAX_S)}`;
+        if (s >= SOUND_MAX_S) my.recorder?.stop();
+      }, 250);
+      my.recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
+      my.recorder.onstop = () => {
+        clearInterval(tick);
+        for (const track of stream.getTracks()) track.stop();
+        const mime = my.recorder?.mimeType || type || 'audio/webm';
+        my.recorder = null;
+        my.soundButton.textContent = `🎙  ${t('Record again')}`;
+        my.photoButton.disabled = false;
+        showSound(my, new Blob(parts, { type: mime }), mime, Math.round((performance.now() - started) / 100) / 10);
+      };
+      my.recorder.start(1000);
+    } catch {
+      my.recorder = null;
+      my.working.textContent = t('The microphone is not allowed. Pick a recording instead.');
+      my.soundInput.click();
+    }
+  };
+}
+
+/** A note, Cancel and Save. */
+function spotSave(my: SpotSheet): void {
+  // ---- A note, and Save ----
+  my.note = el('input', 'field-note');
+  Object.assign(my.note, {
+    maxLength: 140,
+    placeholder: t('A few words (optional)'),
+    autocomplete: 'off',
+    enterKeyHint: 'done',
+  });
+  my.actions = el('div', 'field-actions');
+  const cancel = el('button', 'action', t('Cancel'));
+  my.keep = el('button', 'action primary', t('Save spot'));
+  for (const b of [cancel, my.keep]) b.type = 'button';
+  my.actions.append(cancel, my.keep);
+  cancel.onclick = close.bind(null, my);
+  my.keep.onclick = async () => {
+    if ((!my.media && my.design.media !== 'none') || !my.place) return;
+    my.keep.disabled = true;
+    await my.save({
+      id: newId(),
+      kind: my.media?.kind ?? 'mark',
+      label: my.label,
+      feeling: my.feeling,
+      at: Date.now(),
+      lon: my.place.lon,
+      lat: my.place.lat,
+      accuracy: my.place.accuracy,
+      placed: my.place.placed,
+      note: my.note.value.trim() || undefined,
+      mime: my.media?.mime ?? '',
+      bytes: my.media?.blob.size ?? 0,
+      duration: my.media?.duration,
+      blob: my.media?.blob,
+      thumb: my.media?.thumb,
+      sent: false,
+      have: 0,
+    });
+    close(my);
+  };
 }
