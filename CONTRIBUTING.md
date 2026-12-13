@@ -41,10 +41,11 @@ Making a table for your own place needs none of this: start from the
   [docs/authoring-model.md](docs/authoring-model.md).
 - **Tests are fixed, not skipped.** A check that fails is not disabled to get a green run.
 - **An issue is closed with a comment that shows the result**, with a screenshot.
-- **Screenshots link by commit SHA or `main`, never by a PR branch.** A pull request's branch is
+- **Screenshots link by commit SHA, never by a PR branch or `main`.** A pull request's branch is
   deleted when it merges, so `raw.githubusercontent.com/snjsomnath/mr-studio/claude/<branch>/…`
-  breaks. Link to the full commit SHA that holds the picture
-  (`…/mr-studio/<sha>/docs/screenshots/<issue>-<what>.png`), or to `main` once it has merged.
+  breaks, and a `main` link breaks once the picture is no longer used and leaves
+  `docs/screenshots`. Link to the full commit SHA that holds the picture
+  (`…/mr-studio/<sha>/docs/screenshots/<issue>-<what>.png`).
   This holds for pull request descriptions and issue comments alike.
 - **Only release-note pictures go on main** (#737). A picture a `changes/` note shows goes in
   `docs/screenshots/`, under 1 MB (save it at 1x, or as JPEG). Every other screenshot for an issue
