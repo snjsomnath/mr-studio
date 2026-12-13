@@ -117,7 +117,7 @@ The app's pages reach Rust in three ways. Each has one job, and a new feature us
 | Way | Its job | Lives in | Examples |
 | --- | --- | --- | --- |
 | **Session request** (WebSocket, `layer.activate`, `group.step`) | Anything that changes what the table shows or what a visitor does, so every screen sees it at once and a recording keeps it. The host checks who may ask. | `crates/mrs-host/src/hub/` | switching a layer on, a slideshow step, a control's value, the play head, calibration mode |
-| **Host route** (HTTP, `/api/...`) | Reading or bringing in something large or file-shaped, and anything the outside world answers: asked once, answered once, nothing to broadcast. | `crates/mrs-host/src/lib.rs` and the module the route names | fields and rasters, media, importing data, map tiles and WMS through Sources, services, diagnostics |
+| **Host route** (HTTP, `/api/...`) | Reading or bringing in something large or file-shaped, and anything the outside world answers: asked once, answered once, nothing to broadcast. | `router` in `crates/mrs-host/src/lib.rs` says which address reaches which; the routes are in `crates/mrs-host/src/routes/` by area | fields and rasters, media, importing data, map tiles and WMS through Sources, services, diagnostics |
 | **Shell command** (Tauri `invoke`) | What belongs to this computer and not to the table: windows and displays, the file dialogs, tables on disk, updates, keys, git, the licence. Only the app's own windows may call it. | `apps/studio/src-tauri/src/commands/` | Present on these displays, Save as, Share by email, colour per display, look for updates |
 
 How to choose:
