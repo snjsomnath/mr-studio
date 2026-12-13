@@ -1,12 +1,5 @@
 /* The About window (#699): light, like Home, with the logo and version in front. */
 :root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --line: #dfe3ea;
-  --text: #1c2230;
-  --muted: #667085;
-  --accent: #3557d4;
-  --accent-soft: #eef2ff;
   font: 13px/1.45 system-ui, -apple-system, 'Segoe UI Variable', 'Segoe UI', Inter, sans-serif;
   color: var(--text);
 }

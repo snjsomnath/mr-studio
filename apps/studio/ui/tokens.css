@@ -1,0 +1,15 @@
+/* The colours every window of the app shares: the editor's identity. Each window's own stylesheet
+   adds only what it alone uses. Linked before it in every page here. */
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --line: #dfe3ea;
+  --text: #1c2230;
+  --muted: #667085;
+  --accent: #3557d4;
+  --accent-soft: #eef2ff;
+  --warn: #b54708;
+  --warn-soft: #fffaeb;
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+}

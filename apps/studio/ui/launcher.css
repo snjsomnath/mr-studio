@@ -1,14 +1,5 @@
 /* Displays and settings (#40). Light, compact, system fonts: the editor's identity, as on Home (home.css). */
 :root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --line: #dfe3ea;
-  --text: #1c2230;
-  --muted: #667085;
-  --accent: #3557d4;
-  --accent-soft: #eef2ff;
-  --danger: #b42318;
-  --danger-soft: #fef3f2;
   --table: #d97706;
   --table-soft: #fff7ed;
   --tv: #3557d4;
