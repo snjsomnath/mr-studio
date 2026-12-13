@@ -500,13 +500,15 @@ export interface LayerLegend {
   show(ids: string[] | 'all'): void;
 }
 
+/** A legend row a layer publishes: a saved legend row (`LegendItem`) whose id may be left out. */
 export interface LegendRow {
   id?: string;
   label: string;
-  color?: string;
-  shape?: 'line' | 'fill' | 'point' | string;
+  color?: string | null;
+  /** `line`, `fill` or `point`. */
+  shape?: string | null;
   /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
-  group?: string;
+  group?: string | null;
 }
 
 export interface PanelHandlers {

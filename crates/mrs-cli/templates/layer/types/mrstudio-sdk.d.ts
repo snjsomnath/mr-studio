@@ -941,6 +941,8 @@ declare module "@mrstudio/sdk/site-types" {
         label: string;
         color?: string | null;
         shape?: string | null;
+        /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
+        group?: string | null;
     }
     export type Transition = 'cut' | 'fade';
     /** The effect behind a layer on the controller's attract loop (present.md, Button). */
@@ -2276,14 +2278,8 @@ declare module "@mrstudio/sdk/types" {
         /** Also show the layer's generated control rows under the panels. Default false: the panels are the view. */
         controls?: boolean;
     }
-    export interface LegendItem {
-        id: string;
-        label: string;
-        color?: string;
-        shape?: 'line' | 'fill' | 'point' | string;
-        /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
-        group?: string;
-    }
+    /** One row of a layer's legend: the same shape a table saves (site-types.ts, from the schema). */
+    export type LegendItem = SiteModel.LegendItem;
     /**
      * What the recipe player draws for a layer drawn by blocks: the host makes it from the layer (its
      * card, the data it draws, its blocks), and the SDK's ready-made layers (Events) start as one.
@@ -4375,13 +4371,15 @@ declare module "@mrstudio/sdk/layer" {
         /** Shows only these rows at full strength, for cumulative reveals; `'all'` shows every row. */
         show(ids: string[] | 'all'): void;
     }
+    /** A legend row a layer publishes: a saved legend row (`LegendItem`) whose id may be left out. */
     export interface LegendRow {
         id?: string;
         label: string;
-        color?: string;
-        shape?: 'line' | 'fill' | 'point' | string;
+        color?: string | null;
+        /** `line`, `fill` or `point`. */
+        shape?: string | null;
         /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
-        group?: string;
+        group?: string | null;
     }
     export interface PanelHandlers {
         /** Params or shared values changed. */

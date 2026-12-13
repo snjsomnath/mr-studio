@@ -58,9 +58,12 @@ test.describe('editor', () => {
     const opacity = page.locator('.ed-inspector .control').filter({ has: page.getByRole('slider', { name: 'Opacity', exact: true }) }).locator('.control-value');
     await opacity.filter({ hasText: /^\d+\s%$/ }).waitFor();
     await opacity.click();
-    await page.keyboard.press(`${mod}+a`);
-    await page.keyboard.type('40');
-    await page.keyboard.press('Enter');
+    // Type into the field the click opened, not wherever the focus is: on a busy machine the keys
+    // could land before the field had the focus, and the value never changed.
+    const field = page.locator('.ed-inspector .control').filter({ has: page.getByRole('slider', { name: 'Opacity', exact: true }) }).locator('input.control-exact');
+    await field.waitFor();
+    await field.fill('40');
+    await field.press('Enter');
     await opacity.filter({ hasText: /^40\s%$/ }).waitFor();
     for (const label of await page.locator('.ed-inspector .control-label').all()) {
       if (!(await label.isVisible())) continue;

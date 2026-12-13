@@ -118,4 +118,33 @@ test.describe('pen and spotlight', () => {
       await studio.shot(projector, 'spotlight-table');
     }
   });
+
+  test('every control of a tall open column can be reached above the dashboard (#1181)', async ({ studio }) => {
+    const { tv, press } = await controller(studio);
+    await press('Wind', true);
+    // Open every alongside card's settings, so the column is far taller than its share of the screen.
+    for (const more of await tv.locator('.layer-open.is-alongside .controls-more > summary').all()) await more.click();
+    const dash = await tv.locator('.dash.mrs-dash').boundingBox();
+    const sliders = tv.locator('.open-layers .layer-open.is-alongside input[type="range"]');
+    assert.ok((await sliders.count()) >= 3, 'the alongside cards show their sliders');
+    for (const slider of await sliders.all()) {
+      await slider.scrollIntoViewIfNeeded();
+      const box = await slider.boundingBox();
+      assert.ok(box && box.y + box.height <= dash.y, `a slider at ${box?.y} sits under the dashboard at ${dash.y}`);
+    }
+    await studio.shot(tv, 'controller/1181-tall-column');
+  });
+
+  test("Wind's panel fits the developer surface's small dashboard (#1182)", async ({ studio }) => {
+    const { press } = await controller(studio);
+    const { dev } = await devSurface(studio);
+    await press('Wind', true);
+    const panel = dev.locator('.dash .mrs-panel', { hasText: 'm/s' }).first();
+    await panel.waitFor();
+    await dev.waitForTimeout(1000);
+    assert.equal(await dev.locator('.mrs-issues', { hasText: 'wind/panel' }).count(), 0, 'the panel check reports Wind');
+    const fits = await panel.locator('.mrs-panel-body').evaluate((body) => body.scrollWidth <= body.clientWidth + 1 && body.scrollHeight <= body.clientHeight + 1);
+    assert.ok(fits, "Wind's panel cuts off what it holds");
+    await studio.shot(panel, 'dev/1182-wind-panel');
+  });
 });

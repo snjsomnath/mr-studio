@@ -482,6 +482,8 @@ export interface LegendItem {
   label: string;
   color?: string | null;
   shape?: string | null;
+  /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
+  group?: string | null;
 }
 
 export type Transition = 'cut' | 'fade';
