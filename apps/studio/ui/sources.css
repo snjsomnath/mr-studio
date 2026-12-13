@@ -1,18 +1,7 @@
 /* The Sources page (#41), in Settings (#593) and on its own in a browser. Light, compact, system fonts: the editor's identity (home.css). */
 .sources-page {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --line: #dfe3ea;
-  --text: #1c2230;
-  --muted: #667085;
-  --accent: #3557d4;
-  --accent-soft: #eef2ff;
   --good: #067647;
   --good-soft: #ecfdf3;
-  --warn: #b54708;
-  --warn-soft: #fffaeb;
-  --danger: #b42318;
-  --danger-soft: #fef3f2;
   font: 13px/1.45 system-ui, -apple-system, 'Segoe UI Variable', 'Segoe UI', Inter, sans-serif;
   color: var(--text);
 }
