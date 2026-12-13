@@ -18,6 +18,18 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+/// How long TURN credentials last: a day, minted again whenever the controller opens.
+const TURN_TTL_S: u64 = 86_400;
+
+/// The addresses of one `iceServers` entry, a string or a list.
+pub fn urls_of(server: &Value) -> Vec<String> {
+    match &server["urls"] {
+        Value::String(url) => vec![url.clone()],
+        Value::Array(list) => list.iter().filter_map(|u| u.as_str().map(str::to_string)).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The name the keys are filed under in the Keychain and the Credential Manager.
 pub const KEYCHAIN_SERVICE: &str = "MR Studio";
 
@@ -36,6 +48,10 @@ pub enum Kind {
     Streetview,
     /// A phone relay (#89): phones join the table through it from any network.
     Relay,
+    /// A TURN service for the join page (#1187): phones on strict networks such as eduroam
+    /// reach the table through it over TLS on port 443. Cloudflare's TURN: the address names
+    /// the TURN key, the secret is its API token, and the host asks for short-lived credentials.
+    Turn,
     /// Any web feed of data (#820), open or with a key: events, sensors, a calendar. A table's
     /// `feeds` fetch through it.
     Feed,
@@ -81,7 +97,7 @@ pub struct Template {
     pub single: bool,
 }
 
-pub const TEMPLATES: [Template; 12] = [
+pub const TEMPLATES: [Template; 13] = [
     Template {
         kind: Kind::Vasttrafik,
         name: "Västtrafik",
@@ -201,6 +217,16 @@ pub const TEMPLATES: [Template; 12] = [
         auth: Auth::Bearer,
         param: "",
         get_key: "https://github.com/snjsomnath/mr-studio/blob/main/docs/relay.md",
+        single: true,
+    },
+    Template {
+        kind: Kind::Turn,
+        name: "Phone link through TURN",
+        purpose: "Phones on strict networks such as eduroam join the table over port 443, through Cloudflare's TURN service",
+        url: "https://rtc.live.cloudflare.com/v1/turn/keys/YOUR-TURN-KEY-ID",
+        auth: Auth::Bearer,
+        param: "",
+        get_key: "https://developers.cloudflare.com/realtime/turn/",
         single: true,
     },
 ];
@@ -741,6 +767,36 @@ impl Sources {
         Some(crate::relay::RelayLink { url, authorization })
     }
 
+    /// Fresh TURN servers for the join page (#1187), from this computer's "Phone link through
+    /// TURN" source: Cloudflare's `iceServers`, good for a day. None without one or its token.
+    pub async fn turn_servers(&self) -> Option<Vec<Value>> {
+        let view = self.list().into_iter().find(|v| v.connection.kind == Kind::Turn && v.ready)?;
+        match self.mint_turn(&view.connection, TURN_TTL_S).await {
+            Ok(servers) => Some(servers),
+            Err(refusal) => {
+                tracing::warn!("no TURN servers for the join page: {}", refusal.message);
+                None
+            }
+        }
+    }
+
+    async fn mint_turn(&self, c: &Connection, ttl: u64) -> Result<Vec<Value>, Refusal> {
+        let token = self.secret(&c.id).await.ok().flatten().ok_or_else(|| Refusal::new(424, "Add the TURN key's API token first."))?;
+        let address = format!("{}/credentials/generate-ice-servers", c.url.trim_end_matches('/'));
+        let url = reqwest::Url::parse(&address).map_err(|_| Refusal::new(400, "the address is not a web address"))?;
+        let answer = self.client.post(url).bearer_auth(token).json(&json!({ "ttl": ttl })).send().await.map_err(|e| unreachable(c, e))?;
+        if !answer.status().is_success() {
+            return Err(Refusal::new(502, refused_words(c, answer.status().as_u16())));
+        }
+        let body: Value = answer.json().await.map_err(|_| Refusal::new(502, format!("{} answered without servers", c.name)))?;
+        match body["iceServers"].as_array() {
+            Some(servers) if !servers.is_empty() => Ok(servers.clone()),
+            // The older endpoint answers with one object.
+            _ if body["iceServers"].is_object() => Ok(vec![body["iceServers"].clone()]),
+            _ => Err(Refusal::new(502, format!("{} answered without servers", c.name))),
+        }
+    }
+
     pub async fn test(&self, id: &str) -> Result<Status, String> {
         let connection = self.connection(id).ok_or_else(|| format!("there is no source called '{id}'"))?;
         let (ok, message) = match self.try_it(&connection).await {
@@ -778,6 +834,16 @@ impl Sources {
                 Ok(Some(_)) => Ok("Saved. The table's services that name it get it when they start.".into()),
                 _ => Err(Refusal::new(424, "Add the key first.")),
             },
+            Kind::Turn => {
+                let servers = self.mint_turn(c, 60).await?;
+                let tls = servers.iter().flat_map(urls_of).any(|u| u.starts_with("turns:") && u.contains(":443"));
+                Ok(if tls {
+                    "TURN answers, with a way in over port 443. Phones on strict networks can join the next time the controller opens."
+                        .into()
+                } else {
+                    "TURN answers, but offers no way in over port 443, which networks such as eduroam may need.".into()
+                })
+            }
             Kind::Relay => {
                 let answer = send(self.sign(c, parse(&format!("{}/health", c.url.trim_end_matches('/')))?, false).await?).await?;
                 if !answer.status().is_success() {

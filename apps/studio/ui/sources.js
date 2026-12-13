@@ -238,7 +238,7 @@
     feed: 'M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01',
     key: 'M15 3a6 6 0 1 1-5.2 9L3 18.8V21h3v-2h2v-2h2l1.8-1.8A6 6 0 0 1 15 3ZM16.5 7.5h.01',
   };
-  const KIND_OF = { vasttrafik: 'transit', lantmateriet: 'aerial', streetview: 'street', relay: 'relay', feed: 'feed', key: 'key' };
+  const KIND_OF = { vasttrafik: 'transit', lantmateriet: 'aerial', streetview: 'street', relay: 'relay', turn: 'relay', feed: 'feed', key: 'key' };
   function kindIcon(kind) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');

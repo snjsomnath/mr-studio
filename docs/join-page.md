@@ -34,7 +34,17 @@ To bump: change `LINK_VERSION` in both files and in `pages.yml`, tag the last co
 - `MRS_JOIN_PAGE`: another join page address, or `off` to turn the join page off (the host then tells the controller so, and the QR code uses the local address).
 - `MRS_PEER_OPTIONS`: PeerJS options as JSON, such as your own signalling server (`{"host":"peer.example.org","port":443,"secure":true}`) or `{"config":{"iceServers":[…]}}` for a TURN server of your own. They travel to the join page in the QR link.
 
-PeerJS's defaults include Google's STUN server and PeerJS's public TURN servers, which carry the data when the two sides cannot reach each other directly (common on mobile data). Networks that block WebRTC altogether need the relay.
+PeerJS's defaults include Google's STUN server and PeerJS's public TURN servers, which carry the data when the two sides cannot reach each other directly (common on mobile data). Those TURN servers answer only on port 3478, which strict networks such as eduroam may block (#1187).
+
+### TURN over port 443 (eduroam)
+
+Add **Phone link through TURN** under **Settings, Sources and keys**: the address is your Cloudflare TURN key's (`https://rtc.live.cloudflare.com/v1/turn/keys/<key id>`) and the secret is its API token (Cloudflare dashboard, Realtime, TURN; the free tier is plenty). Each time a surface becomes the bridge, the host asks Cloudflare for credentials that last a day and adds them to the PeerJS options, after PeerJS's own servers (or those in `MRS_PEER_OPTIONS`). Only three addresses go into the QR link: UDP on 3478, TCP on 80 and TLS on 443. **Test** says whether the key works and offers port 443.
+
+### Checking a network
+
+`…/v1/?check` gathers candidates with the default servers and says what came back: direct, STUN (UDP out) and TURN (and over which transport). The "Can't reach the table" page adds the same line, checked with the table's own servers. "TURN: no" means no relay is reachable, so the phone cannot join through the join page on that network.
+
+Networks that block WebRTC altogether need the relay.
 
 ## Publishing on GitHub Pages
 
@@ -57,4 +67,4 @@ Open `http://127.0.0.1:4199/tv`, then the QR link in another browser. `/bridge` 
 
 - The controller (or table) window carries the phones: its page handles their requests between frames. The phone link survives that window going away (#422): the host gives every bridge the same peer id, so when the controller closes, is frozen by the browser, or is hidden while the table waits to take over, the table becomes the bridge within about 4 s and each phone's join page dials the same peer again by itself, without scanning. A hidden window that carries phones says so in its tab title ("⚠ Phones join through this window"). Phones on the local address are not affected. Not done: running the bridge in the host itself (a WebRTC stack in Rust), so no window is needed at all.
 - Each phone loads the phone page (about 0.5 MB) through the link when it joins.
-- Tried on a real phone on mobile data (2026-11-24): it worked. Eduroam is not tried yet (#89).
+- Tried on real phones on mobile data (2026-11-24): it works. An iPhone on eduroam cannot join (2026-12-13, #1187); TURN over 443 above is the fix to try.

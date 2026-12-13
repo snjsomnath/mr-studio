@@ -13,6 +13,14 @@ const SV: Record<string, string> = {
   'Ask the staff to update the table’s software.': 'Be personalen uppdatera bordets programvara.',
   'This table needs a newer join page': 'Bordet behöver en nyare anslutningssida',
   'Reload the page. If it keeps showing, ask the staff.': 'Ladda om sidan. Fråga personalen om det fortsätter.',
+  'Checking this network…': 'Kontrollerar nätverket…',
+  'This network': 'Det här nätverket',
+  Direct: 'Direkt',
+  yes: 'ja',
+  no: 'nej',
+  'This network can reach a relay, so phones should be able to join.': 'Nätverket når en relä-server, så telefoner bör kunna ansluta.',
+  'This network lets no relay through, so phones on it can’t join through the join page.':
+    'Nätverket släpper inte igenom någon relä-server, så telefoner på det kan inte ansluta via anslutningssidan.',
 };
 
 const swedish = (() => {

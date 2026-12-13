@@ -42,8 +42,10 @@ The aerial photo, ready-made map styles, web maps and the pictures in this Help 
 ## Phones cannot join
 
 1. Visitors scan the code on the controller. On the same Wi-Fi as the table's computer, phones join directly.
-2. Many venue networks keep devices apart ("guest Wi-Fi"). Then phones need the **phone relay**: set it up under **Settings, Sources and keys**, and the code on the controller switches to it.
-3. Check that the phone is not on mobile data only while the table has no relay.
+2. On another network (mobile data, eduroam, guest Wi-Fi), the code opens the join page, which reaches the table over the internet. It needs the table's computer to be online.
+3. If the phone says **Can't reach the table**, its last line says what the network lets through. "TURN: no" means the network blocks the usual relay port, as eduroam can. Add **Phone link through TURN** under **Settings, Sources and keys** (a free Cloudflare TURN key, which also works over port 443), then close and open the controller so the code picks it up.
+4. To check a network without a table, open `https://snjsomnath.github.io/mr-studio/v1/?check` on a phone on that network.
+5. Networks that block WebRTC altogether need the **phone relay**, a server of your own ([relay.md](../relay.md)).
 
 ## The table is slow or jerky
 
