@@ -4,8 +4,9 @@
 // and is run as well when the CLI can be found.
 
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { readLayerDir, type Catalog, type LayerEntry } from './core.ts';
@@ -13,7 +14,7 @@ import { checkSiteShape } from './schema.ts';
 import { KNOWN, knownOfSite, layerNeeds, missingKnown } from './analyses.ts';
 import type { Group, Layer, SiteJson } from '../../sdk/src/site-types.ts';
 import { asRecipe, checkRecipe, checkRecipeData, checkIcon } from './recipe.ts';
-import { contains, freeId, groupsOf, ID, layersOf, MEMBERS } from './model.ts';
+import { freeId, groupsOf, layersOf } from './model.ts';
 import { KIND_LAYERS, readiness, type ReadyCheck } from '../../sdk/src/readiness.ts';
 import { WEB_MAPS } from '../../sdk/src/data/web-maps.ts';
 import type { Control, Recipe as SdkRecipe, LayerCategory } from '../../sdk/src/types.ts';
@@ -404,72 +405,29 @@ export function checkParams(layer: LayerEntry, params: Record<string, unknown>, 
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-export function validateManifest(manifest: SiteManifest, dir: string | null, catalog: Catalog): Issue[] {
+/**
+ * What this server knows about a table beyond the app's rules: settings against a layer's
+ * controls, files a setting names, a blocks layer's recipe, data a layer needs and the table
+ * lacks, and whether it is ready to present. The rules that decide whether a table opens are the
+ * app's own (`appProblems`); this holds no copy of them (#1143).
+ */
+function advise(manifest: SiteManifest, dir: string | null, catalog: Catalog): Issue[] {
   const issues: Issue[] = [];
   const err = (path: string, message: string) => issues.push({ level: 'error', path, message });
   const warn = (path: string, message: string) => issues.push({ level: 'warning', path, message });
   const note = (path: string, message: string) => issues.push({ level: 'note', path, message });
 
-  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-    err('', 'site.json must be an object');
-    return issues;
-  }
-  // The shape (every key, every type) comes from the app's own types (#537).
-  const shape = catalog.siteJsonSchema ? checkSiteShape(manifest, catalog.siteJsonSchema) : [];
-
-  if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) err('format', `this site is in the older site format ${manifest.format}; convert it once with MR Studio 0.88 (\`mrstudio convert <table folder>\`), the last version that converts, then try again`);
-  else if (manifest.format !== SITE_FORMAT) err('format', `must be ${SITE_FORMAT}; this core reads site format ${SITE_FORMAT}`);
-  if (typeof manifest.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(manifest.id)) err('id', 'must be lower-case letters, digits and dashes');
-  if (typeof manifest.name !== 'string' || !manifest.name.trim()) err('name', 'is required');
-
-  const o = manifest.origin;
-  if (!o || !isNum(o.lon) || !isNum(o.lat) || Math.abs(o.lon) > 180 || Math.abs(o.lat) > 85) err('origin', 'needs lon (-180..180) and lat (-85..85) in WGS84, the centre of the table area');
-
   const e = manifest.extent;
-  if (!e || !isNum(e.width_m) || !isNum(e.height_m) || e.width_m <= 0 || e.height_m <= 0) err('extent', 'needs positive width_m and height_m');
-  else {
-    if (e.rotation_deg !== undefined && !isNum(e.rotation_deg)) err('extent.rotation_deg', 'must be a number of degrees clockwise from north');
-    if (Math.max(e.width_m, e.height_m) > 10000) warn('extent', 'is larger than 10 km; the local metric frame is accurate to a few kilometres');
-  }
-
-  if (manifest.timezone !== undefined && manifest.timezone !== null) {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: manifest.timezone });
-    } catch {
-      err('timezone', `'${manifest.timezone}' is not an IANA time zone such as Europe/Stockholm`);
-    }
-  } else warn('timezone', 'is missing; times will be read as UTC');
-
-  const t = manifest.table;
-  if (t !== undefined && t !== null) {
-    if (!isNum(t.width_cm) || !isNum(t.height_cm) || t.width_cm <= 0 || t.height_cm <= 0) err('table', 'needs positive width_cm and height_cm');
-    if (t.front != null && !['top', 'bottom', 'left', 'right'].includes(t.front)) err('table.front', "is the edge where visitors stand: 'bottom', 'top', 'left' or 'right'");
-    else if (e && isNum(e.width_m) && isNum(e.height_m) && e.height_m > 0) {
-      const a = e.width_m / e.height_m;
-      const b = t.width_cm / t.height_cm;
-      // The app refuses a site whose ground and table differ by more than 2% (mrs-site problems()).
-      if (Math.abs(a / b - 1) > 0.02) err('table', `aspect ${b.toFixed(3)} does not match the extent's ${a.toFixed(3)}; the app opens a site only when they are within 2%. Change table.width_cm/height_cm or extent.width_m/height_m`);
-    }
-  }
-
+  if (e && isNum(e.width_m) && isNum(e.height_m) && Math.max(e.width_m, e.height_m) > 10000) warn('extent', 'is larger than 10 km; the local metric frame is accurate to a few kilometres');
+  if (manifest.timezone === undefined || manifest.timezone === null) warn('timezone', 'is missing; times will be read as UTC');
   const s = manifest.scene;
-  if (!s || typeof s !== 'object') err('scene', "is required, at least { \"cell_m\": 1 }");
-  else {
-    if (!isNum(s.cell_m) || s.cell_m <= 0) err('scene.cell_m', 'must be a positive number of metres');
-    else if (e && isNum(e.width_m) && isNum(e.height_m)) {
+  if (s && typeof s === 'object') {
+    if (isNum(s.cell_m) && s.cell_m > 0 && e && isNum(e.width_m) && isNum(e.height_m)) {
       const cells = Math.round(e.width_m / s.cell_m) * Math.round(e.height_m / s.cell_m);
-      if (cells > 64e6) err('scene.cell_m', `gives ${Math.round(cells / 1e6)} million cells, more than the app can hold; use a larger cell or show less ground`);
-      else if (cells > 4_000_000) warn('scene.cell_m', `gives ${cells.toLocaleString('en')} cells; above about 4 million, kernels slow down. Use a larger cell`);
-    }
-    for (const key of ['buildings', 'terrain', 'trees', 'water'] as const) {
-      if (typeof (s as unknown as Record<string, { path?: unknown } | undefined>)[key]?.path === 'string')
-        err(`scene.${key}.path`, `the file is known data in the library now: data.${key} { "source": "file", "path", "known": "${key}" }; convert the table once with MR Studio 0.88 (\`mrstudio convert\`)`);
+      if (cells > 4_000_000 && cells <= 64e6) warn('scene.cell_m', `gives ${cells.toLocaleString('en')} cells; above about 4 million, kernels slow down. Use a larger cell`);
     }
     if (!knownOfSite(manifest).has('buildings')) note('data', 'no known buildings yet: kernels such as sunlight and wind will see a flat, empty site. Add GeoJSON footprints with heights (add_files, target buildings).');
   }
-
-  const bg = manifest.basemap?.background;
-  if (bg !== undefined && !(typeof bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(bg))) err('basemap.background', 'must be a #rrggbb colour');
 
   const logo = manifest.branding?.logo;
   if (typeof logo === 'string' && dir) {
@@ -477,37 +435,10 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     else if (!existsSync(join(dir, logo))) err('branding.logo', `${logo} does not exist`);
   }
 
-  // The library: data, then layers and groups, each defined once. Then where they sit:
-  // Base, At rest, the controller's list (top) and inside groups (docs/authoring-model.md).
-  for (const old of ['custom', 'feeds'] as const) {
-    if ((manifest as unknown as Record<string, unknown>)[old] !== undefined) err(old, `'${old}' is from site format 3; convert the table once with MR Studio 0.88 (\`mrstudio convert <table folder>\`)`);
-  }
   const data = manifest.data && typeof manifest.data === 'object' && !Array.isArray(manifest.data) ? manifest.data : {};
   const siteData = new Set([...Object.keys(data), ...knownOfSite(manifest), ...(manifest.scene?.mesh ? ['mesh'] : [])]);
   for (const [id, d] of Object.entries(data)) {
-    const at = `data.${id}`;
-    if (!ID.test(id) && !/^[a-z0-9_-]{1,40}$/.test(id)) err(at, 'a data id is lowercase letters, digits, dashes and underscores');
-    if (!d || typeof d !== 'object') {
-      err(at, 'must be an object: { "source": "file", "path": "data/…" }');
-      continue;
-    }
-    if (d.source === 'file') {
-      if (typeof d.path !== 'string') err(`${at}.path`, 'a file needs its path inside the site folder');
-      else if (dir && !/^https?:\/\//.test(d.path)) {
-        if (!inside(dir, d.path)) err(`${at}.path`, 'must stay inside the site folder');
-        else if (!existsSync(join(dir, d.path))) warn(`${at}.path`, `${d.path} does not exist yet`);
-      }
-    }
-    if (d.source === 'feed' && !d.feed) err(`${at}.feed`, 'a feed needs its source and mapping (add_feed writes them)');
-    if (d.source === 'service' && !d.wms && !d.tiles) err(at, 'a map service needs wms { url, layers } or tiles');
-    if (d.wms !== undefined && d.wms !== null && !(typeof d.wms.url === 'string' && /^https?:\/\//.test(d.wms.url) && typeof d.wms.layers === 'string')) err(`${at}.wms`, 'needs an http(s) url and the names of its layers');
-    if (d.variant != null && !d.known) err(`${at}.variant`, 'a variant is a version of known data; say which kind with "known"');
-    if (d.height != null && d.known !== 'buildings' && d.known !== 'trees') err(`${at}.height`, 'is for known buildings and trees: { "column" } or { "storeys" } or { "metres" }');
-    if (d.keep != null && d.source !== 'visitors') err(`${at}.keep`, 'is for data visitors make ("visit" or "always")');
-  }
-  for (const [kind, id] of Object.entries(manifest.known ?? {})) {
-    if (!data[id as string]) err(`known.${kind}`, `'${id}' is not in the library`);
-    else if (data[id as string]!.known !== kind) err(`known.${kind}`, `'${id}' is not known ${kind}`);
+    if (d?.source === 'file' && typeof d.path === 'string' && dir && !/^https?:\/\//.test(d.path) && inside(dir, d.path) && !existsSync(join(dir, d.path))) warn(`data.${id}.path`, `${d.path} does not exist yet`);
   }
   // Params that name a file or dataset (controls with "media"): the file must be there (#321).
   const checkMediaParams = (layer: LayerEntry, params: Record<string, unknown>, at: string) => {
@@ -524,43 +455,19 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     }
   };
   const checkCard = (card: Group['card'], at: string) => {
-    if (card === undefined || card === null) return;
-    if (card.name != null && (!String(card.name).trim() || String(card.name).length > 80)) err(`${at}.card.name`, 'is 1 to 80 characters');
-    if (card.credit != null && String(card.credit).length > 200) err(`${at}.card.credit`, 'is at most 200 characters');
-    if (card.icon != null) {
-      const why = checkIcon(card.icon);
-      if (why) warn(`${at}.card.icon`, why);
-    }
+    const why = card?.icon != null ? checkIcon(card.icon) : null;
+    if (why) warn(`${at}.card.icon`, why);
   };
   const layers = layersOf(manifest);
   const groups = groupsOf(manifest);
-  if (manifest.layers !== undefined && (typeof manifest.layers !== 'object' || Array.isArray(manifest.layers))) err('layers', 'is the library of layers by id: { "sun": { "package": "sunlight" } }');
   const entries = new Map<string, LayerEntry>();
   const services = new Set((Array.isArray(manifest.services) ? manifest.services : []).map((s) => s?.id));
   for (const [id, layer] of Object.entries(layers)) {
     const at = `layers.${id}`;
-    if (!ID.test(id)) err(at, 'a layer id is lowercase letters, digits and dashes, up to 40');
-    if (groups[id]) err(at, 'a group has this id too; every layer and group needs its own');
-    if (!layer || typeof layer !== 'object') {
-      err(at, 'must be an object: { "package": "<core layer id>" } or a layer drawn by blocks');
-      continue;
-    }
+    if (!layer || typeof layer !== 'object') continue;
     checkCard(layer.card, at);
-    const blocks = Boolean(layer.look?.length || layer.motion?.length || layer.interaction?.length);
-    if (layer.package && blocks) err(at, 'a layer is drawn by its package or by blocks, never both');
     if (!layer.package) {
-      for (const d of [...(layer.draws ?? []), ...(layer.inputs ?? [])]) if (!siteData.has(d)) err(at, `draws '${d}', which is not in the library`);
       const recipe = asRecipe(layer, id);
-      const sources = new Set((recipe.data ?? []).map((d: { id: string }) => d.id));
-      const look = new Set((layer.look ?? []).map((b) => b?.id));
-      for (const stage of ['look', 'motion', 'interaction'] as const) {
-        (layer[stage] ?? []).forEach((block, n) => {
-          const here = `${at}.${stage}[${n}]`;
-          if (typeof block?.id !== 'string' || typeof block?.block !== 'string') return err(here, "needs an 'id' and a 'block' name");
-          if (block.data != null && !sources.has(block.data)) err(`${here}.data`, `'${block.data}' is not in the layer's draws or inputs`);
-          if (block.on != null && !look.has(block.on)) err(`${here}.on`, `'${block.on}' is not one of its look blocks`);
-        });
-      }
       for (const issue of checkRecipe(recipe, at)) issues.push(issue);
       if (dir) for (const issue of checkRecipeData(recipe, at, dir, data)) issues.push(issue);
       entries.set(id, blocksEntry(id, layer));
@@ -573,12 +480,9 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
       continue;
     }
     entries.set(id, entry);
-    if (layer.settings !== undefined) {
-      if (!layer.settings || typeof layer.settings !== 'object' || Array.isArray(layer.settings)) err(`${at}.settings`, 'must be an object');
-      else {
-        issues.push(...checkParams(entry, layer.settings, `${at}.settings`).issues);
-        checkMediaParams(entry, layer.settings, `${at}.settings`);
-      }
+    if (layer.settings && typeof layer.settings === 'object' && !Array.isArray(layer.settings)) {
+      issues.push(...checkParams(entry, layer.settings, `${at}.settings`).issues);
+      checkMediaParams(entry, layer.settings, `${at}.settings`);
     }
     const req = entry.manifest.requires ?? {};
     // Only known data the site does not have is worth saying (#321): a note on every layer hid the real ones.
@@ -591,59 +495,7 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
     }
     for (const hidden of layer.hide_controls ?? []) if (!(entry.manifest.controls ?? []).some((c) => c.id === hidden)) err(`${at}.hide_controls`, `'${hidden}' is not one of its controls`);
   }
-  const known = (ref: string) => Boolean(layers[ref] || groups[ref]);
-  const TRANSITIONS = ['cut', 'fade', 'dip'];
-  for (const [id, group] of Object.entries(groups)) {
-    const at = `groups.${id}`;
-    if (!ID.test(id)) err(at, 'a group id is lowercase letters, digits and dashes, up to 40');
-    if (!group || typeof group !== 'object' || !MEMBERS[group.kind]) {
-      err(`${at}.kind`, "is 'set', 'reveal' or 'slideshow'");
-      continue;
-    }
-    checkCard(group.card, at);
-    const members = Array.isArray(group.members) ? group.members : [];
-    const [least, most] = MEMBERS[group.kind];
-    if (members.length < least || members.length > most) err(`${at}.members`, group.kind === 'reveal' ? 'a reveal holds 1 or 2 (the lens or line over the live table, or over a second layer)' : `a ${group.kind} holds at least ${least}`);
-    members.forEach((member, n) => {
-      const here = `${at}.members[${n}]`;
-      if (!member || typeof member.ref !== 'string' || !known(member.ref)) return err(here, `'${member?.ref}' is neither a layer nor a group`);
-      if (group.kind === 'set' && groups[member.ref]) err(here, 'a set holds layers only');
-      if (group.kind === 'slideshow' && groups[member.ref]?.kind === 'slideshow') err(here, 'a slideshow cannot show another slideshow');
-      if (contains(manifest, member.ref, id)) err(here, `'${member.ref}' holds '${id}', so it cannot be inside it`);
-      const p = member.place;
-      if (!p) return;
-      if (p.opacity != null && !(isNum(p.opacity) && p.opacity >= 0 && p.opacity <= 1)) err(`${here}.place.opacity`, 'is 0 to 1');
-      if (p.seconds != null && !(isNum(p.seconds) && p.seconds > 0)) err(`${here}.place.seconds`, 'must be a positive number of seconds');
-      if (p.transition != null && !TRANSITIONS.includes(p.transition)) err(`${here}.place.transition`, "is 'cut', 'fade' or 'dip'");
-      if (p.transition_s != null && !(isNum(p.transition_s) && p.transition_s >= 0 && p.transition_s <= 10)) err(`${here}.place.transition_s`, 'must be 0 to 10 seconds');
-      if (p.volume != null && !(isNum(p.volume) && p.volume >= 0 && p.volume <= 1)) err(`${here}.place.volume`, 'is 0 to 1');
-      if (p.time?.hour != null && !(isNum(p.time.hour) && p.time.hour >= 0 && p.time.hour < 24)) err(`${here}.place.time.hour`, 'is 0 to 24');
-      if (p.time?.date != null && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.time.date))) err(`${here}.place.time.date`, 'is a date like 2026-06-21');
-      if (p.time && group.kind !== 'slideshow') err(`${here}.place.time`, 'only a slideshow sets the table time as a member comes in');
-      if (p.switchable && group.kind !== 'set') err(`${here}.place.switchable`, 'only a member of a set can be switched from the phones');
-    });
-    const settings = group.settings ?? {};
-    if (group.kind === 'reveal' && settings.top != null && !members.some((m) => m.ref === settings.top)) err(`${at}.settings.top`, `'${String(settings.top)}' is not one of its members`);
-    if (group.kind === 'slideshow' && settings.advance != null && !['tap', 'timer'].includes(String(settings.advance))) err(`${at}.settings.advance`, "is 'tap' or 'timer'");
-  }
-  for (const key of ['base', 'at_rest'] as const) {
-    (manifest[key] ?? []).forEach((member, n) => {
-      const here = `${key}[${n}]`;
-      if (!member || !layers[member.ref]) err(here, groups[member?.ref] ? `'${member.ref}' is a group; ${key === 'base' ? 'Base' : 'At rest'} holds layers` : `'${member?.ref}' is not a layer`);
-    });
-  }
-  const labels = new Set((manifest.labels ?? []).map((l) => l?.name));
-  (manifest.labels ?? []).forEach((label, n) => {
-    if (!label || typeof label.name !== 'string' || !label.name.trim() || label.name.length > 40) err(`labels[${n}].name`, 'a label is a name of 1 to 40 characters');
-  });
-  const onTop = new Set<string>();
-  (manifest.top ?? []).forEach((item, n) => {
-    const here = `top[${n}]`;
-    if (!item || !known(item.ref)) return err(here, `'${item?.ref}' is neither a layer nor a group`);
-    if (onTop.has(item.ref)) err(here, `'${item.ref}' is in the controller's list twice`);
-    onTop.add(item.ref);
-    for (const label of item.labels ?? []) if (!labels.has(label)) err(`${here}.labels`, `there is no label '${label}' in "labels"`);
-  });
+  for (const [id, group] of Object.entries(groups)) if (group && typeof group === 'object') checkCard(group.card, `groups.${id}`);
   // Ready to present? (#63): the same checks the editor's Checks button shows. Missing data is said above.
   {
     const ambient = new Set([...(manifest.base ?? []), ...(manifest.at_rest ?? [])].map((m) => m.ref));
@@ -670,10 +522,42 @@ export function validateManifest(manifest: SiteManifest, dir: string | null, cat
   }
   if (!Object.keys(layers).length) note('layers', 'the library has no layers yet; add one');
   else if (!(manifest.top ?? []).length) note('top', "the controller's list is empty; visitors have nothing to press");
-
-  // A check above that says more about the same key stands in for the bare shape error.
-  issues.unshift(...shape.filter((i) => !issues.some((j) => j.level === 'error' && j.path === i.path)));
   return issues;
+}
+
+/** A scratch folder for asking the app about a table that has no folder yet. */
+let scratch: string | undefined;
+
+/**
+ * Whether the app would open this table, in the app's words: its problems as errors. The shape
+ * (every key and type, generated from the app's own types, #537) is said first where it is the
+ * cause, because it names the key. Without the app on this computer, the shape and one note.
+ */
+function appProblems(manifest: SiteManifest, dir: string | null, catalog: Catalog): Issue[] {
+  const shape = catalog.siteJsonSchema ? checkSiteShape(manifest, catalog.siteJsonSchema) : [];
+  const verdict = appCheck(dir ?? (scratch ??= mkdtempSync(join(tmpdir(), 'mrs-mcp-check-'))), JSON.stringify(manifest, null, 2) + '\n', catalog);
+  if (!verdict.ran) return [...shape, { level: 'note', path: 'site.json', message: `Only the shape was checked: ${verdict.why}, so the app's own rules were not asked. Install or update MR Studio to check a table fully.` }];
+  // A table the app cannot read at all says so in one line; the shape says which key.
+  const unread = verdict.problems.length === 1 && shape.length > 0;
+  return [...shape, ...(unread ? [] : verdict.problems.map(appIssue))];
+}
+
+/**
+ * Everything to say about a table: the app's verdict (errors) and this server's advice. An error
+ * of this server's about the same thing as one of the app's stands in for it, as it says more.
+ */
+export function validateManifest(manifest: SiteManifest, dir: string | null, catalog: Catalog): Issue[] {
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return [{ level: 'error', path: '', message: 'site.json must be an object' }];
+  if (typeof manifest.format === 'number' && manifest.format < SITE_FORMAT) return [{ level: 'error', path: 'format', message: `this site is in the older site format ${manifest.format}; convert it once with MR Studio 0.88 (\`mrstudio convert <table folder>\`), the last version that converts, then try again` }];
+  const advice = advise(manifest, dir, catalog);
+  const said = advice.filter((i) => i.level === 'error').map((i) => i.path);
+  const app = appProblems(manifest, dir, catalog).filter((i) => i.level !== 'error' || !said.some((path) => path === i.path || path.startsWith(`${i.path}.`)));
+  return [...app, ...advice];
+}
+
+/** This server's own errors about a table (never the app's): what the dry run of a change is held to. */
+export function adviceErrors(manifest: SiteManifest, dir: string | null, catalog: Catalog): Issue[] {
+  return advise(manifest, dir, catalog).filter((i) => i.level === 'error');
 }
 
 /** Data the MCP can fetch for the table's area, and how (#858). */
