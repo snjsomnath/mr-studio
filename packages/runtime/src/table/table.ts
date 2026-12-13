@@ -120,6 +120,24 @@ export class TableView {
       const owned = this.owned.get(instance);
       if (owned) owned.splice(owned.indexOf(id) >>> 0, 1);
     };
+    // Sprites, pictures and strokes: marks a reveal cuts and the layer's intensity fades.
+    const mark = <O extends MapSpriteOverlay | MapPictureOverlay | MapStrokeOverlay>(overlay: O): O => {
+      const name = overlay.id;
+      add(name, overlay);
+      overlay.setGain(this.shown(instance, drawn));
+      overlay.setClip(this.clips.get(instance) ?? null);
+      drawn.cut.add(overlay);
+      drawn.overlays.add(overlay);
+      drawn.marks.add(overlay);
+      track(() => {
+        drawn.overlays.delete(overlay);
+        drawn.marks.delete(overlay);
+        drawn.cut.delete(overlay);
+        overlay.remove();
+        forget(name);
+      });
+      return overlay;
+    };
     return {
       addField: (name: string, style: FieldOverlayStyle & { colormap: Colormap }): FieldOverlay => {
         const id = `field:${instance}:${name}`;
@@ -137,93 +155,7 @@ export class TableView {
         });
         return overlay;
       },
-      addDrawing: (name: string, options = {}): DrawingOverlay => {
-        const id = `drawing:${instance}:${name}`;
-        const { width_m, height_m } = this.site.extent;
-        const element = document.createElement('canvas');
-        element.width = Math.round(options.resolution ?? CANVAS_WIDTH);
-        element.height = Math.max(1, Math.round((element.width * height_m) / width_m));
-        const scale = element.width / width_m;
-        const ctx = element.getContext('2d')!;
-        ctx.setTransform(scale, 0, 0, scale, 0, 0);
-        // An item of a revealing layer draws on its own canvas; what the map shows is that canvas
-        // clipped to the shape, made again on every commit and every change of the shape.
-        let shown = element;
-        if (this.clippable.has(instance)) {
-          shown = document.createElement('canvas');
-          shown.width = element.width;
-          shown.height = element.height;
-          const out = shown.getContext('2d')!;
-          const compose = () => {
-            const clip = this.clips.get(instance);
-            out.setTransform(1, 0, 0, 1, 0, 0);
-            out.clearRect(0, 0, shown.width, shown.height);
-            if (clip?.kind === 'none') return;
-            out.save();
-            if (clip) {
-              out.setTransform(scale, 0, 0, scale, 0, 0);
-              revealPath(out, clip, width_m, height_m);
-              out.clip();
-              out.setTransform(1, 0, 0, 1, 0, 0);
-            }
-            out.drawImage(element, 0, 0);
-            out.restore();
-          };
-          compose();
-          const reclip = () => {
-            compose();
-            const source = map.getSource(id) as maplibregl.CanvasSource | undefined;
-            source?.play();
-            source?.pause();
-            map.triggerRepaint();
-          };
-          drawn.reclip.add(reclip);
-          track(() => drawn.reclip.delete(reclip));
-          drawn.compose.set(id, compose);
-          track(() => drawn.compose.delete(id));
-        }
-        drawn.pictures.set(shown, scale);
-        track(() => drawn.pictures.delete(shown));
-        // The canvas is uploaded only on commit, so a static layer costs nothing per frame. Shown
-        // smaller than drawn, it is blended down rather than read every other pixel (#922).
-        map.addSource(id, { type: SMOOTH_CANVAS, canvas: shown, coordinates: this.site.corners, animate: false } as unknown as maplibregl.CanvasSourceSpecification);
-        // The layer's own opacity, which its intensity scales.
-        drawn.canvases.set(id, options.opacity ?? 1);
-        add(id, { id, type: 'raster', source: id, paint: { 'raster-opacity': canvasOpacity(options.opacity ?? 1, this.shown(instance, drawn)), 'raster-fade-duration': 0 } });
-        let removed = false;
-        const remove = () => {
-          if (removed) return;
-          removed = true;
-          drawn.canvases.delete(id);
-          if (map.getLayer(id)) map.removeLayer(id);
-          if (map.getSource(id)) map.removeSource(id);
-          forget(id);
-        };
-        track(remove);
-        return {
-          ctx,
-          width: width_m,
-          height: height_m,
-          scale,
-          clear: () => ctx.clearRect(0, 0, width_m, height_m),
-          commit: () => {
-            if (removed) return;
-            if (this.clippable.size) this.redrawWanted = true;
-            drawn.compose.get(id)?.();
-            const source = map.getSource(id) as maplibregl.CanvasSource | undefined;
-            // Playing and pausing makes the source read the canvas once.
-            source?.play();
-            source?.pause();
-            map.triggerRepaint();
-          },
-          setOpacity: (opacity) => {
-            if (removed) return;
-            drawn.canvases.set(id, opacity);
-            map.setPaintProperty(id, 'raster-opacity', canvasOpacity(opacity, this.shown(instance, drawn)));
-          },
-          remove,
-        };
-      },
+      addDrawing: (name: string, options = {}): DrawingOverlay => this.drawing(instance, name, options, { add, forget, track }),
       addCanvas: (id: string, style?: { opacity?: number; top?: boolean }): CanvasOverlay => {
         const overlay = new MapCanvasOverlay(this.map, this.container, `canvas:${instance}:${id}`, this.site, style);
         overlay.setGain(this.shown(instance, drawn));
@@ -260,60 +192,9 @@ export class TableView {
         });
         return overlay;
       },
-      addSprites: (id: string, images: SpriteImage[], style?: SpriteStyle): SpriteOverlay => {
-        const name = `sprites:${instance}:${id}`;
-        const overlay = new MapSpriteOverlay(this.map, name, this.site, images, style);
-        add(name, overlay);
-        overlay.setGain(this.shown(instance, drawn));
-        overlay.setClip(this.clips.get(instance) ?? null);
-        drawn.cut.add(overlay);
-        drawn.overlays.add(overlay);
-        drawn.marks.add(overlay);
-        track(() => {
-          drawn.overlays.delete(overlay);
-          drawn.marks.delete(overlay);
-          drawn.cut.delete(overlay);
-          overlay.remove();
-          forget(name);
-        });
-        return overlay;
-      },
-      addPictures: (id: string, style?: { opacity?: number }): PictureOverlay => {
-        const name = `pictures:${instance}:${id}`;
-        const overlay = new MapPictureOverlay(this.map, name, this.site, style);
-        add(name, overlay);
-        overlay.setGain(this.shown(instance, drawn));
-        overlay.setClip(this.clips.get(instance) ?? null);
-        drawn.cut.add(overlay);
-        drawn.overlays.add(overlay);
-        drawn.marks.add(overlay);
-        track(() => {
-          drawn.overlays.delete(overlay);
-          drawn.marks.delete(overlay);
-          drawn.cut.delete(overlay);
-          overlay.remove();
-          forget(name);
-        });
-        return overlay;
-      },
-      addStrokes: (id: string, style?: { opacity?: number }): StrokeOverlay => {
-        const name = `strokes:${instance}:${id}`;
-        const overlay = new MapStrokeOverlay(this.map, name, this.site, style);
-        add(name, overlay);
-        overlay.setGain(this.shown(instance, drawn));
-        overlay.setClip(this.clips.get(instance) ?? null);
-        drawn.cut.add(overlay);
-        drawn.overlays.add(overlay);
-        drawn.marks.add(overlay);
-        track(() => {
-          drawn.overlays.delete(overlay);
-          drawn.marks.delete(overlay);
-          drawn.cut.delete(overlay);
-          overlay.remove();
-          forget(name);
-        });
-        return overlay;
-      },
+      addSprites: (id: string, images: SpriteImage[], style?: SpriteStyle): SpriteOverlay => mark(new MapSpriteOverlay(this.map, `sprites:${instance}:${id}`, this.site, images, style)),
+      addPictures: (id: string, style?: { opacity?: number }): PictureOverlay => mark(new MapPictureOverlay(this.map, `pictures:${instance}:${id}`, this.site, style)),
+      addStrokes: (id: string, style?: { opacity?: number }): StrokeOverlay => mark(new MapStrokeOverlay(this.map, `strokes:${instance}:${id}`, this.site, style)),
       addPicture: (): TablePicture => {
         const picture = this.picture(instance);
         track(() => picture.remove());
@@ -340,6 +221,98 @@ export class TableView {
         return overlay;
       },
     };
+  }
+
+  /** A canvas in table metres, drawn in the layer's slot and uploaded only on commit. */
+  private drawing(instance: string, name: string, options: NonNullable<Parameters<MapHandle['addDrawing']>[1]>, kit: { add: (id: string, layer: maplibregl.AddLayerObject) => void; forget: (id: string) => void; track: (cleanup: () => void) => void }): DrawingOverlay {
+    const { add, forget, track } = kit;
+    const map = this.map;
+    const drawn = this.drawnBy(instance);
+      const id = `drawing:${instance}:${name}`;
+      const { width_m, height_m } = this.site.extent;
+      const element = document.createElement('canvas');
+      element.width = Math.round(options.resolution ?? CANVAS_WIDTH);
+      element.height = Math.max(1, Math.round((element.width * height_m) / width_m));
+      const scale = element.width / width_m;
+      const ctx = element.getContext('2d')!;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      // An item of a revealing layer draws on its own canvas; what the map shows is that canvas
+      // clipped to the shape, made again on every commit and every change of the shape.
+      let shown = element;
+      if (this.clippable.has(instance)) {
+        shown = document.createElement('canvas');
+        shown.width = element.width;
+        shown.height = element.height;
+        const out = shown.getContext('2d')!;
+        const compose = () => {
+          const clip = this.clips.get(instance);
+          out.setTransform(1, 0, 0, 1, 0, 0);
+          out.clearRect(0, 0, shown.width, shown.height);
+          if (clip?.kind === 'none') return;
+          out.save();
+          if (clip) {
+            out.setTransform(scale, 0, 0, scale, 0, 0);
+            revealPath(out, clip, width_m, height_m);
+            out.clip();
+            out.setTransform(1, 0, 0, 1, 0, 0);
+          }
+          out.drawImage(element, 0, 0);
+          out.restore();
+        };
+        compose();
+        const reclip = () => {
+          compose();
+          const source = map.getSource(id) as maplibregl.CanvasSource | undefined;
+          source?.play();
+          source?.pause();
+          map.triggerRepaint();
+        };
+        drawn.reclip.add(reclip);
+        track(() => drawn.reclip.delete(reclip));
+        drawn.compose.set(id, compose);
+        track(() => drawn.compose.delete(id));
+      }
+      drawn.pictures.set(shown, scale);
+      track(() => drawn.pictures.delete(shown));
+      // The canvas is uploaded only on commit, so a static layer costs nothing per frame. Shown
+      // smaller than drawn, it is blended down rather than read every other pixel (#922).
+      map.addSource(id, { type: SMOOTH_CANVAS, canvas: shown, coordinates: this.site.corners, animate: false } as unknown as maplibregl.CanvasSourceSpecification);
+      // The layer's own opacity, which its intensity scales.
+      drawn.canvases.set(id, options.opacity ?? 1);
+      add(id, { id, type: 'raster', source: id, paint: { 'raster-opacity': canvasOpacity(options.opacity ?? 1, this.shown(instance, drawn)), 'raster-fade-duration': 0 } });
+      let removed = false;
+      const remove = () => {
+        if (removed) return;
+        removed = true;
+        drawn.canvases.delete(id);
+        if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(id)) map.removeSource(id);
+        forget(id);
+      };
+      track(remove);
+      return {
+        ctx,
+        width: width_m,
+        height: height_m,
+        scale,
+        clear: () => ctx.clearRect(0, 0, width_m, height_m),
+        commit: () => {
+          if (removed) return;
+          if (this.clippable.size) this.redrawWanted = true;
+          drawn.compose.get(id)?.();
+          const source = map.getSource(id) as maplibregl.CanvasSource | undefined;
+          // Playing and pausing makes the source read the canvas once.
+          source?.play();
+          source?.pause();
+          map.triggerRepaint();
+        },
+        setOpacity: (opacity) => {
+          if (removed) return;
+          drawn.canvases.set(id, opacity);
+          map.setPaintProperty(id, 'raster-opacity', canvasOpacity(opacity, this.shown(instance, drawn)));
+        },
+        remove,
+      };
   }
 
   /** Points, lines and areas as one GeoJSON source, drawn in the layer's slot. */

@@ -221,7 +221,7 @@ export class Editor {
   /** The Help tab's list of guides, from help.json (#271); fetched the first time the tab opens. */
   helpPages: { id: string; kind: string; title: string; summary: string }[] | null = null;
   /** Screens and calibration (#382, was the Display tab): this computer's displays, in a dialog. */
-  readonly displayTab: DisplayTab;
+  displayTab!: DisplayTab;
   /** A Masterplan's frame on the map, to place its drawing by hand (#301). */
   readonly drawingFrame = new DrawingFrame({
     site: () => this.store.state.site,
@@ -243,9 +243,9 @@ export class Editor {
   readonly canvasHead = el('header', 'ed-canvas-head');
   readonly surfaces = el('div', 'ed-surfaces');
   /** Map, controller or both in the middle, the map's zoom and its outline (#60). */
-  readonly canvasTools: CanvasTools;
+  canvasTools!: CanvasTools;
   /** Scrubs a layer that runs on time through the day in the preview (#61). */
-  private readonly timeBar: TimeBar;
+  private timeBar!: TimeBar;
   readonly notice = el('div', 'ed-notice');
   /** The one thing this table still lacks, with the way to it. */
   private readonly next = el('div', 'ed-next');
@@ -340,7 +340,18 @@ export class Editor {
     this.saved.addEventListener('click', () => this.history.toggle(this.saved));
     this.handlers = commandHandlers(this);
 
-    const { shell, body } = this;
+    const left = this.buildLeft();
+    const centre = this.buildCentre();
+    this.mountShell(root, left, centre);
+    this.followStore();
+    this.followWindow();
+    this.reopenWhereLeft();
+    this.followHost();
+  }
+
+  /** The left side: the table's name over the tree of what is on it. */
+  private buildLeft(): HTMLElement {
+    const { store } = this;
     const left = el('aside', 'ed-left');
     const name = el('header', 'ed-left-head');
     // The table's name picks the table, as its row at the top of the tree does.
@@ -360,7 +371,12 @@ export class Editor {
     name.append(tableName);
     this.panel = new LeftPanel(this);
     left.append(name, this.panel.element);
+    return left;
+  }
 
+  /** The centre: the map and the controller side by side, the phone, the time bar and rehearsal. */
+  private buildCentre(): HTMLElement {
+    const { store, connection } = this;
     const centre = el('main', 'ed-centre');
     this.notice.hidden = true;
     // The two surfaces an author shapes, side by side and live: what the table shows, and what a visitor gets to press.
@@ -424,7 +440,12 @@ export class Editor {
         if (!on) this.render();
       },
     });
+    return centre;
+  }
 
+  /** Puts the window together: title bar, ribbon, the three columns and the status bar; takes dropped files. */
+  private mountShell(root: HTMLElement, left: HTMLElement, centre: HTMLElement): void {
+    const { connection, shell, body } = this;
     body.append(left, centre, inspectorResize(this), this.inspector);
     const invoke = desktop();
     this.displayTab = new DisplayTab(invoke, connection, this.canvas);
@@ -454,7 +475,11 @@ export class Editor {
       event.preventDefault();
       void addMedia(this, kinds).then(done);
     });
+  }
 
+  /** Draws once, then again whenever the table, its layers or the session change. */
+  private followStore(): void {
+    const { store } = this;
     this.setSaved();
     drawGuideButton(this);
     this.render();
@@ -493,7 +518,10 @@ export class Editor {
       this.timeBar.sync(id, state);
       follow(this, id, state);
     });
+  }
 
+  /** Back and Forward, the keyboard, tooltips, and the settings drawer of a narrow window. */
+  private followWindow(): void {
     // Back and Forward move between what was being edited (#47).
     window.addEventListener('popstate', () => {
       if (this.wizard) closeWizard(this);
@@ -509,7 +537,10 @@ export class Editor {
     this.drawerToggle.addEventListener('click', () => setDrawer(this, !this.shell.classList.contains('is-drawer-open')));
     this.surfaces.addEventListener('pointerdown', () => setDrawer(this, false));
     NARROW.addEventListener('change', () => setDrawer(this, false));
+  }
 
+  /** Opens the guide for a new table, or comes back to the tab and dialog a reload left. */
+  private reopenWhereLeft(): void {
     // A new table opens in the guide (#390). The guide only starts a table: an empty one shows Insert a layer instead.
     const query = new URLSearchParams(location.search);
     const created = query.has('welcome') || query.has('setup');
@@ -540,6 +571,11 @@ export class Editor {
       if (location.hash) this.goTo(location.hash);
       if (dialog === 'model') openDialog(this, dialog);
     }
+  }
+
+  /** Follows the host: the projector's calibration, and a table changed from elsewhere. */
+  private followHost(): void {
+    const { connection } = this;
     // The 2.0 calibration lives under `projector` in calibration.json, kept by the host (#657):
     // asked once and followed on every save, so the readiness warning clears without a reload.
     const projectorCalibrated = (p: { projector?: unknown } | null | undefined): void => {
