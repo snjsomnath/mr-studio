@@ -68,6 +68,104 @@ export interface ControllerMap {
 const TAP_MS = 500;
 const TAP_PX = 10;
 
+type PlacedSet = { spec: ControllerMapData; polygons: Placed<XY[][]>[]; lines: Placed<XY[]>[]; points: Placed<XY>[] };
+
+/** The table's own data under a controller map: areas, lines and dots, each set in its own colours or the theme's line colour. */
+function paintData(g: CanvasRenderingContext2D, layers: PlacedSet[], line: string, toScreen: (xy: XY) => [number, number]): void {
+  for (const { spec, polygons, lines, points: dots } of layers) {
+    g.lineWidth = spec.width ?? 1.5;
+    g.fillStyle = spec.fill ?? line;
+    g.strokeStyle = spec.stroke ?? line;
+    for (const { geometry } of polygons) {
+      g.beginPath();
+      for (const ring of geometry) ring.forEach((p, i) => (i ? g.lineTo(...toScreen(p)) : g.moveTo(...toScreen(p))));
+      g.fill('evenodd');
+    }
+    for (const { geometry } of lines) {
+      g.beginPath();
+      geometry.forEach((p, i) => (i ? g.lineTo(...toScreen(p)) : g.moveTo(...toScreen(p))));
+      g.stroke();
+    }
+    for (const { geometry } of dots) {
+      g.beginPath();
+      g.arc(...toScreen(geometry), spec.radius ?? 3, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+}
+
+/** What the gestures on a controller map may read and change of its view. */
+interface MapView {
+  zoomable: boolean;
+  zoom(): number;
+  panBy(dx: number, dy: number): void;
+  zoomAt(x: number, y: number, factor: number): void;
+  /** The view moved: tell the owner and draw again. */
+  changed(): void;
+  /** A tap that was no drag and no pinch, in canvas pixels. */
+  tap(x: number, y: number): void;
+}
+
+/** One finger taps or, zoomed in, drags; two pinch; the wheel zooms where the pointer is (#374). */
+function wireGestures(canvas: HTMLCanvasElement, view: MapView): void {
+  const touches = new Map<number, XY>();
+  let pinch: { distance: number; mid: XY } | null = null;
+  let press: { x: number; y: number; time: number } | null = null;
+  canvas.addEventListener('pointerdown', (event) => {
+    press = touches.size === 0 ? { x: event.offsetX, y: event.offsetY, time: performance.now() } : null;
+    if (!view.zoomable) return;
+    touches.set(event.pointerId, [event.offsetX, event.offsetY]);
+    canvas.setPointerCapture?.(event.pointerId);
+    if (touches.size === 2) {
+      const [a, b] = [...touches.values()] as [XY, XY];
+      pinch = { distance: Math.hypot(a[0] - b[0], a[1] - b[1]), mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+    }
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!view.zoomable || !touches.has(event.pointerId)) return;
+    const last = touches.get(event.pointerId)!;
+    touches.set(event.pointerId, [event.offsetX, event.offsetY]);
+    if (touches.size >= 2 && pinch) {
+      const [a, b] = [...touches.values()] as [XY, XY];
+      const distance = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const mid: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      view.panBy(mid[0] - pinch.mid[0], mid[1] - pinch.mid[1]);
+      if (pinch.distance > 0) view.zoomAt(mid[0], mid[1], distance / pinch.distance);
+      pinch = { distance, mid };
+      view.changed();
+      return;
+    }
+    // One finger drags once it has moved further than a tap, and only when zoomed in.
+    if (press && Math.hypot(event.offsetX - press.x, event.offsetY - press.y) <= TAP_PX) return;
+    if (view.zoom() === 1) return;
+    press = null;
+    view.panBy(event.offsetX - last[0], event.offsetY - last[1]);
+    view.changed();
+  });
+  const lift = (event: PointerEvent) => {
+    touches.delete(event.pointerId);
+    if (touches.size < 2) pinch = null;
+  };
+  canvas.addEventListener('pointercancel', lift);
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      if (!view.zoomable) return;
+      event.preventDefault();
+      view.zoomAt(event.offsetX, event.offsetY, Math.exp(-event.deltaY / 400));
+    },
+    { passive: false },
+  );
+  canvas.addEventListener('pointerup', (event) => {
+    const many = touches.size > 1;
+    lift(event);
+    const start = press;
+    press = null;
+    if (many || !start || performance.now() - start.time > TAP_MS || Math.hypot(event.offsetX - start.x, event.offsetY - start.y) > TAP_PX) return;
+    view.tap(event.offsetX, event.offsetY);
+  });
+}
+
 /**
  * A map of the site in `el`, filling it, for a layer's `stage` (or hero) on the controller. Released
  * with `ctx.onCleanup`. Taps reach the table through the layer: send them on with `ctx.sendTool`.
@@ -95,7 +193,7 @@ export function controllerMap(el: HTMLElement, ctx: Pick<PanelContext, 'site' | 
   let queued = false;
   let removed = false;
 
-  const layers: { spec: ControllerMapData; polygons: Placed<XY[][]>[]; lines: Placed<XY[]>[]; points: Placed<XY>[] }[] = [];
+  const layers: PlacedSet[] = [];
   const wanted = options.data ?? ['streets', 'buildings'].filter((name) => ctx.site.data?.[name]).map((name) => ({ name }));
   void Promise.all(
     wanted.map(async (spec) => {
@@ -146,26 +244,7 @@ export function controllerMap(el: HTMLElement, ctx: Pick<PanelContext, 'site' | 
     g.fillStyle = colours.card;
     g.fill();
     g.clip();
-    for (const { spec, polygons, lines, points: dots } of layers) {
-      g.lineWidth = spec.width ?? 1.5;
-      g.fillStyle = spec.fill ?? colours.line;
-      g.strokeStyle = spec.stroke ?? colours.line;
-      for (const { geometry } of polygons) {
-        g.beginPath();
-        for (const ring of geometry) ring.forEach((p, i) => (i ? g.lineTo(...toScreen(p)) : g.moveTo(...toScreen(p))));
-        g.fill('evenodd');
-      }
-      for (const { geometry } of lines) {
-        g.beginPath();
-        geometry.forEach((p, i) => (i ? g.lineTo(...toScreen(p)) : g.moveTo(...toScreen(p))));
-        g.stroke();
-      }
-      for (const { geometry } of dots) {
-        g.beginPath();
-        g.arc(...toScreen(geometry), spec.radius ?? 3, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
+    paintData(g, layers, colours.line, toScreen);
     try {
       options.draw?.(g, map);
     } catch (error) {
@@ -262,71 +341,28 @@ export function controllerMap(el: HTMLElement, ctx: Pick<PanelContext, 'site' | 
     setMoved();
     map.redraw();
   };
-  const touches = new Map<number, XY>();
-  let pinch: { distance: number; mid: XY } | null = null;
-  let press: { x: number; y: number; time: number } | null = null;
-  canvas.addEventListener('pointerdown', (event) => {
-    press = touches.size === 0 ? { x: event.offsetX, y: event.offsetY, time: performance.now() } : null;
-    if (!options.zoom) return;
-    touches.set(event.pointerId, [event.offsetX, event.offsetY]);
-    canvas.setPointerCapture?.(event.pointerId);
-    if (touches.size === 2) {
-      const [a, b] = [...touches.values()] as [XY, XY];
-      pinch = { distance: Math.hypot(a[0] - b[0], a[1] - b[1]), mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
-    }
-  });
-  canvas.addEventListener('pointermove', (event) => {
-    if (!options.zoom || !touches.has(event.pointerId)) return;
-    const last = touches.get(event.pointerId)!;
-    touches.set(event.pointerId, [event.offsetX, event.offsetY]);
-    if (touches.size >= 2 && pinch) {
-      const [a, b] = [...touches.values()] as [XY, XY];
-      const distance = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      const mid: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      pan = [pan[0] + mid[0] - pinch.mid[0], pan[1] + mid[1] - pinch.mid[1]];
-      if (pinch.distance > 0) zoomAt(mid[0], mid[1], distance / pinch.distance);
-      pinch = { distance, mid };
+  wireGestures(canvas, {
+    get zoomable() {
+      return Boolean(options.zoom);
+    },
+    zoom: () => zoomK,
+    panBy: (dx, dy) => (pan = [pan[0] + dx, pan[1] + dy]),
+    zoomAt,
+    changed: () => {
       setMoved();
       map.redraw();
-      return;
-    }
-    // One finger drags once it has moved further than a tap, and only when zoomed in.
-    if (press && Math.hypot(event.offsetX - press.x, event.offsetY - press.y) <= TAP_PX) return;
-    if (zoomK === 1) return;
-    press = null;
-    pan = [pan[0] + event.offsetX - last[0], pan[1] + event.offsetY - last[1]];
-    setMoved();
-    map.redraw();
-  });
-  const lift = (event: PointerEvent) => {
-    touches.delete(event.pointerId);
-    if (touches.size < 2) pinch = null;
-  };
-  canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener(
-    'wheel',
-    (event) => {
-      if (!options.zoom) return;
-      event.preventDefault();
-      zoomAt(event.offsetX, event.offsetY, Math.exp(-event.deltaY / 400));
     },
-    { passive: false },
-  );
-  canvas.addEventListener('pointerup', (event) => {
-    const many = touches.size > 1;
-    lift(event);
-    const start = press;
-    press = null;
-    if (many || !start || performance.now() - start.time > TAP_MS || Math.hypot(event.offsetX - start.x, event.offsetY - start.y) > TAP_PX) return;
-    const xy = fromScreen(event.offsetX, event.offsetY);
-    if (xy[0] < 0 || xy[1] < 0 || xy[0] > space.width || xy[1] > space.height) return;
-    const at = toLonLat(xy);
-    if (mode === 'pick') options.onPick?.(at, xy);
-    if (mode === 'line' || mode === 'polygon') {
-      drawing = [...drawing, at];
-      if (points !== undefined && drawing.length >= points) map.finish();
-      else map.redraw();
-    }
+    tap: (x, y) => {
+      const xy = fromScreen(x, y);
+      if (xy[0] < 0 || xy[1] < 0 || xy[0] > space.width || xy[1] > space.height) return;
+      const at = toLonLat(xy);
+      if (mode === 'pick') options.onPick?.(at, xy);
+      if (mode === 'line' || mode === 'polygon') {
+        drawing = [...drawing, at];
+        if (points !== undefined && drawing.length >= points) map.finish();
+        else map.redraw();
+      }
+    },
   });
 
   const observer = new ResizeObserver(() => map.redraw());

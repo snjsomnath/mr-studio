@@ -39,27 +39,20 @@ export default tseslint.config(
     },
   },
   // No new function over 200 lines of code (#1145): one that long holds several jobs and is where
-  // changes go wrong. The files below each still hold one from before the rule; take a file off
-  // the list when its long function is split, and never add one.
+  // changes go wrong. The four layers below each keep one from before the rule: their table()
+  // is one closure over thirty to forty values that every frame reads, and cutting it up would
+  // only move those into a state object. Take a file off the list if its function is split, and
+  // never add one.
   {
     files: ['packages/*/src/**/*.ts', 'packages/layers/*/src/**/*.ts', 'apps/studio/ui/**/*.js', 'apps/studio/src-tauri/src/**/*.js'],
     rules: { 'max-lines-per-function': ['error', { max: 200, skipBlankLines: true, skipComments: true }] },
   },
   {
     files: [
-      'packages/dashboard/src/widgets/chart.ts',
-      'packages/dashboard/src/widgets/map.ts',
-      'packages/layers/basemap/src/index.ts',
-      'packages/layers/cars/src/index.ts',
       'packages/layers/coolpaths/src/index.ts',
-      'packages/layers/fieldwalk/src/hero.ts',
-      'packages/layers/isovist/src/index.ts',
       'packages/layers/plan/src/index.ts',
-      'packages/layers/sunlight/src/hero.ts',
       'packages/layers/sunlight/src/index.ts',
       'packages/layers/transit/src/index.ts',
-      'packages/layers/wind/src/hero.ts',
-      'packages/sdk/src/draw/controller-map.ts',
     ],
     rules: { 'max-lines-per-function': 'off' },
   },

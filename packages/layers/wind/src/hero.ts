@@ -50,6 +50,46 @@ const STYLE = `
 .wind-hero-band svg { width: 100%; height: 100%; display: block; }
 `;
 
+type Dial = { cx: number; cy: number; r: number; radius: number };
+
+/** The compass dial as SVG: ticks, letters, the arrow the wind blows along and the knob it comes from. */
+function dialMarkup(g: Dial, direction: number, rotation: number, at: (angle: number, distance: number) => { x: number; y: number }): string {
+  const from = direction - rotation;
+  const knob = at(from, g.radius);
+  const tip = at(from + 180, g.radius * 0.62);
+  const tail = at(from, g.radius * 0.62);
+  const ticks = Array.from({ length: 72 }, (_, i) => {
+    const angle = i * 5 - rotation;
+    const long = i % 9 === 0;
+    const a = at(angle, g.radius - (long ? 1.1 : 0.55) * g.r);
+    const b = at(angle, g.radius - 0.15 * g.r);
+    return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="rgb(255 255 255 / ${long ? 0.7 : 0.28})" stroke-width="${long ? 2 : 1.25}"/>`;
+  }).join('');
+  const letters = (['N', 'E', 'S', 'W'] as const)
+    .map((letter, i) => {
+      const p = at(i * 90 - rotation, g.radius + 2.3 * g.r);
+      return `<text x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" dy="0.35em" text-anchor="middle" font-size="${1.05 * g.r}" font-weight="${letter === 'N' ? 700 : 500}" fill="rgb(255 255 255 / ${letter === 'N' ? 0.95 : 0.7})">${letter}</text>`;
+    })
+    .join('');
+  return `
+    <defs>
+      <radialGradient id="wind-hero-face"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></radialGradient>
+      <linearGradient id="wind-hero-arrow" x1="${tail.x}" y1="${tail.y}" x2="${tip.x}" y2="${tip.y}" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#9fd8ff" stop-opacity=".15"/><stop offset="1" stop-color="#e6f6ff"/>
+      </linearGradient>
+    </defs>
+    <g class="wind-hero-dial" role="slider" aria-label="Direction the wind comes from" tabindex="0"
+       aria-valuemin="0" aria-valuemax="355" aria-valuenow="${direction}" aria-valuetext="from the ${COMPASS[Math.round(direction / 45) % 8]}">
+      <circle cx="${g.cx}" cy="${g.cy}" r="${g.radius + 2.6 * g.r}" fill="transparent"/>
+      <circle cx="${g.cx}" cy="${g.cy}" r="${g.radius}" fill="url(#wind-hero-face)"/>
+      <circle class="wind-hero-ring" cx="${g.cx}" cy="${g.cy}" r="${g.radius}" fill="none" stroke="rgb(255 255 255 / .35)" stroke-width="1.5"/>
+      ${ticks}${letters}
+      <line x1="${tail.x}" y1="${tail.y}" x2="${tip.x}" y2="${tip.y}" stroke="url(#wind-hero-arrow)" stroke-width="${0.55 * g.r}" stroke-linecap="round"/>
+      <path d="M0 0 L${-1.1 * g.r} ${1.6 * g.r} L${1.1 * g.r} ${1.6 * g.r} Z" fill="#e6f6ff" transform="translate(${tip.x} ${tip.y}) rotate(${from + 180})"/>
+      <circle cx="${knob.x}" cy="${knob.y}" r="${1.15 * g.r}" fill="#fff" stroke="rgb(120 200 255 / .6)" stroke-width="${0.5 * g.r}"/>
+    </g>`;
+}
+
 export function windHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandlers {
   el.innerHTML = `<style>${STYLE}</style>`;
   const root = document.createElement('div');
@@ -100,43 +140,10 @@ export function windHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
     const g = geometry();
     if (g.w === 0 || g.h === 0) return;
     const { speed, direction } = now();
-    const from = direction - rotation();
-    const knob = at(from, g.radius, g);
-    const tip = at(from + 180, g.radius * 0.62, g);
-    const tail = at(from, g.radius * 0.62, g);
-    const ticks = Array.from({ length: 72 }, (_, i) => {
-      const angle = i * 5 - rotation();
-      const long = i % 9 === 0;
-      const a = at(angle, g.radius - (long ? 1.1 : 0.55) * g.r, g);
-      const b = at(angle, g.radius - 0.15 * g.r, g);
-      return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="rgb(255 255 255 / ${long ? 0.7 : 0.28})" stroke-width="${long ? 2 : 1.25}"/>`;
-    }).join('');
-    const letters = (['N', 'E', 'S', 'W'] as const)
-      .map((letter, i) => {
-        const p = at(i * 90 - rotation(), g.radius + 2.3 * g.r, g);
-        return `<text x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" dy="0.35em" text-anchor="middle" font-size="${1.05 * g.r}" font-weight="${letter === 'N' ? 700 : 500}" fill="rgb(255 255 255 / ${letter === 'N' ? 0.95 : 0.7})">${letter}</text>`;
-      })
-      .join('');
     // The dial is drawn anew each time: one that had the focus keeps it.
     const focused = document.activeElement instanceof SVGElement && document.activeElement.classList.contains('wind-hero-dial');
     art.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
-    art.innerHTML = `
-      <defs>
-        <radialGradient id="wind-hero-face"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></radialGradient>
-        <linearGradient id="wind-hero-arrow" x1="${tail.x}" y1="${tail.y}" x2="${tip.x}" y2="${tip.y}" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#9fd8ff" stop-opacity=".15"/><stop offset="1" stop-color="#e6f6ff"/>
-        </linearGradient>
-      </defs>
-      <g class="wind-hero-dial" role="slider" aria-label="Direction the wind comes from" tabindex="0"
-         aria-valuemin="0" aria-valuemax="355" aria-valuenow="${direction}" aria-valuetext="from the ${COMPASS[Math.round(direction / 45) % 8]}">
-        <circle cx="${g.cx}" cy="${g.cy}" r="${g.radius + 2.6 * g.r}" fill="transparent"/>
-        <circle cx="${g.cx}" cy="${g.cy}" r="${g.radius}" fill="url(#wind-hero-face)"/>
-        <circle class="wind-hero-ring" cx="${g.cx}" cy="${g.cy}" r="${g.radius}" fill="none" stroke="rgb(255 255 255 / .35)" stroke-width="1.5"/>
-        ${ticks}${letters}
-        <line x1="${tail.x}" y1="${tail.y}" x2="${tip.x}" y2="${tip.y}" stroke="url(#wind-hero-arrow)" stroke-width="${0.55 * g.r}" stroke-linecap="round"/>
-        <path d="M0 0 L${-1.1 * g.r} ${1.6 * g.r} L${1.1 * g.r} ${1.6 * g.r} Z" fill="#e6f6ff" transform="translate(${tip.x} ${tip.y}) rotate(${from + 180})"/>
-        <circle cx="${knob.x}" cy="${knob.y}" r="${1.15 * g.r}" fill="#fff" stroke="rgb(120 200 255 / .6)" stroke-width="${0.5 * g.r}"/>
-      </g>`;
+    art.innerHTML = dialMarkup(g, direction, rotation(), (angle, distance) => at(angle, distance, g));
     if (focused) art.querySelector<SVGGElement>('.wind-hero-dial')?.focus();
 
     // The speed band, on a line from MIN to MAX.

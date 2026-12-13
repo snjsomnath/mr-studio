@@ -62,6 +62,73 @@ const FRAME_S = 1 / 30;
 /** Pixels per metre in a vehicle's picture: sharp at a table's scale, small for the graphics card. */
 const LOOK_PX = 10;
 
+/** One vehicle, heading along +x, centred at the origin, in metres. */
+function paintVehicle(g: CanvasRenderingContext2D, kind: Kind, paint: string, headlights: boolean, flash: number) {
+  const { length, width } = SIZE_M[kind];
+  if (kind === 'emergency') {
+    // Red and blue halos taking turns, added to what is below so they light the street.
+    g.globalCompositeOperation = 'lighter';
+    for (const [colour, on, side] of [['255 40 40', flash === 0, -1], ['40 90 255', flash === 1, 1]] as const) {
+      // Beside the vehicle, one on each side.
+      const r = 14 * (on ? 1 : 0.6);
+      const cx = 0;
+      const cy = side * 2.5;
+      const halo = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      halo.addColorStop(0, `rgb(${colour} / ${on ? 0.75 : 0.18})`);
+      halo.addColorStop(0.4, `rgb(${colour} / ${on ? 0.25 : 0.05})`);
+      halo.addColorStop(1, `rgb(${colour} / 0)`);
+      g.fillStyle = halo;
+      g.beginPath();
+      g.arc(cx, cy, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+  if (headlights) {
+    // Two beams ahead, added to whatever is below so they read as light.
+    g.globalCompositeOperation = 'lighter';
+    const reach = kind === 'bus' ? 14 : 11;
+    const beam = g.createLinearGradient(length / 2, 0, length / 2 + reach, 0);
+    beam.addColorStop(0, 'rgb(255 244 214 / 0.45)');
+    beam.addColorStop(1, 'rgb(255 244 214 / 0)');
+    g.fillStyle = beam;
+    g.beginPath();
+    g.moveTo(length / 2, -width / 2);
+    g.lineTo(length / 2 + reach, -width * 1.2);
+    g.lineTo(length / 2 + reach, width * 1.2);
+    g.lineTo(length / 2, width / 2);
+    g.fill();
+    g.globalCompositeOperation = 'source-over';
+  }
+  g.fillStyle = paint;
+  g.beginPath();
+  g.roundRect(-length / 2, -width / 2, length, width, kind === 'bus' ? 0.5 : 0.6);
+  g.fill();
+  if (kind === 'bus') {
+    // The window band, seen from above as a dark roof strip.
+    g.fillStyle = 'rgb(26 26 46 / 0.85)';
+    g.fillRect(-length / 2 + 1, -width / 2 + 0.45, length - 2, width - 0.9);
+  } else if (kind === 'taxi') {
+    // The roof sign, green when free.
+    g.fillStyle = '#00ff88';
+    g.fillRect(-0.5, -0.45, 1, 0.9);
+  } else if (kind === 'emergency') {
+    // The light bar across the roof, half red, half blue.
+    g.fillStyle = flash === 0 ? '#ff3333' : '#802020';
+    g.fillRect(-0.35, -width / 2 + 0.2, 0.7, width / 2 - 0.2);
+    g.fillStyle = flash === 1 ? '#3a6cff' : '#203070';
+    g.fillRect(-0.35, 0, 0.7, width / 2 - 0.2);
+  }
+  g.fillStyle = 'rgb(255 60 50 / 0.95)';
+  g.fillRect(-length / 2 - 0.2, -width / 2, 0.6, 0.5);
+  g.fillRect(-length / 2 - 0.2, width / 2 - 0.5, 0.6, 0.5);
+  if (headlights) {
+    g.fillStyle = 'rgb(255 250 230)';
+    g.fillRect(length / 2 - 0.4, -width / 2, 0.6, 0.5);
+    g.fillRect(length / 2 - 0.4, width / 2 - 0.5, 0.6, 0.5);
+  }
+}
+
 export default defineLayer<Params>({
   manifest: manifest as LayerManifest,
 
@@ -161,73 +228,6 @@ export default defineLayer<Params>({
         if (ready) sprites.setImages(looks);
       }
       return found;
-    }
-
-    /** One vehicle, heading along +x, centred at the origin, in metres. */
-    function paintVehicle(g: CanvasRenderingContext2D, kind: Kind, paint: string, headlights: boolean, flash: number) {
-      const { length, width } = SIZE_M[kind];
-      if (kind === 'emergency') {
-        // Red and blue halos taking turns, added to what is below so they light the street.
-        g.globalCompositeOperation = 'lighter';
-        for (const [colour, on, side] of [['255 40 40', flash === 0, -1], ['40 90 255', flash === 1, 1]] as const) {
-          // Beside the vehicle, one on each side.
-          const r = 14 * (on ? 1 : 0.6);
-          const cx = 0;
-          const cy = side * 2.5;
-          const halo = g.createRadialGradient(cx, cy, 0, cx, cy, r);
-          halo.addColorStop(0, `rgb(${colour} / ${on ? 0.75 : 0.18})`);
-          halo.addColorStop(0.4, `rgb(${colour} / ${on ? 0.25 : 0.05})`);
-          halo.addColorStop(1, `rgb(${colour} / 0)`);
-          g.fillStyle = halo;
-          g.beginPath();
-          g.arc(cx, cy, r, 0, Math.PI * 2);
-          g.fill();
-        }
-        g.globalCompositeOperation = 'source-over';
-      }
-      if (headlights) {
-        // Two beams ahead, added to whatever is below so they read as light.
-        g.globalCompositeOperation = 'lighter';
-        const reach = kind === 'bus' ? 14 : 11;
-        const beam = g.createLinearGradient(length / 2, 0, length / 2 + reach, 0);
-        beam.addColorStop(0, 'rgb(255 244 214 / 0.45)');
-        beam.addColorStop(1, 'rgb(255 244 214 / 0)');
-        g.fillStyle = beam;
-        g.beginPath();
-        g.moveTo(length / 2, -width / 2);
-        g.lineTo(length / 2 + reach, -width * 1.2);
-        g.lineTo(length / 2 + reach, width * 1.2);
-        g.lineTo(length / 2, width / 2);
-        g.fill();
-        g.globalCompositeOperation = 'source-over';
-      }
-      g.fillStyle = paint;
-      g.beginPath();
-      g.roundRect(-length / 2, -width / 2, length, width, kind === 'bus' ? 0.5 : 0.6);
-      g.fill();
-      if (kind === 'bus') {
-        // The window band, seen from above as a dark roof strip.
-        g.fillStyle = 'rgb(26 26 46 / 0.85)';
-        g.fillRect(-length / 2 + 1, -width / 2 + 0.45, length - 2, width - 0.9);
-      } else if (kind === 'taxi') {
-        // The roof sign, green when free.
-        g.fillStyle = '#00ff88';
-        g.fillRect(-0.5, -0.45, 1, 0.9);
-      } else if (kind === 'emergency') {
-        // The light bar across the roof, half red, half blue.
-        g.fillStyle = flash === 0 ? '#ff3333' : '#802020';
-        g.fillRect(-0.35, -width / 2 + 0.2, 0.7, width / 2 - 0.2);
-        g.fillStyle = flash === 1 ? '#3a6cff' : '#203070';
-        g.fillRect(-0.35, 0, 0.7, width / 2 - 0.2);
-      }
-      g.fillStyle = 'rgb(255 60 50 / 0.95)';
-      g.fillRect(-length / 2 - 0.2, -width / 2, 0.6, 0.5);
-      g.fillRect(-length / 2 - 0.2, width / 2 - 0.5, 0.6, 0.5);
-      if (headlights) {
-        g.fillStyle = 'rgb(255 250 230)';
-        g.fillRect(length / 2 - 0.4, -width / 2, 0.6, 0.5);
-        g.fillRect(length / 2 - 0.4, width / 2 - 0.5, 0.6, 0.5);
-      }
     }
 
     // Every look up front, so the pictures go to the graphics card once.

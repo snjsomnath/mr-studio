@@ -146,6 +146,74 @@ export function entityAt(features: readonly EntityFeature[], at: Position, proje
   return best;
 }
 
+/** The features coloured by data (#374), with their labels. */
+function paintColoured(g: CanvasRenderingContext2D, m: ControllerMap, el: HTMLElement, coloured: Coloured[], fills: (string | undefined)[], strokes: (string | undefined)[], labels: unknown): void {
+  if (coloured.length === 0) return;
+  const muted = getComputedStyle(el).getPropertyValue('--mrs-muted').trim() || '#889';
+  g.save();
+  g.lineJoin = 'round';
+  coloured.forEach((f, i) => {
+    const fill = fills[i];
+    const stroke = strokes[i] ?? (fill ? undefined : muted);
+    g.fillStyle = fill ? `color-mix(in srgb, ${fill} 80%, transparent)` : 'transparent';
+    g.strokeStyle = stroke ?? fill ?? muted;
+    g.lineWidth = strokes[i] ? 3 : 1;
+    for (const { ring, closed } of paths(f.geometry)) {
+      g.beginPath();
+      ring.forEach((p, j) => (j ? g.lineTo(...m.project(p)) : g.moveTo(...m.project(p))));
+      if (closed) {
+        g.closePath();
+        if (fill) g.fill();
+      } else if (fill) {
+        g.strokeStyle = fill;
+        g.lineWidth = 3;
+      }
+      g.stroke();
+    }
+    for (const p of points(f.geometry)) {
+      g.beginPath();
+      g.arc(...m.project(p), 6, 0, Math.PI * 2);
+      g.fillStyle = fill ?? muted;
+      g.fill();
+      if (strokes[i]) g.stroke();
+    }
+  });
+  // Labels: the controller is where words live (#374); at most 60, so the map stays readable.
+  if (typeof labels === 'string' && labels) {
+    const text = getComputedStyle(el).getPropertyValue('--mrs-text').trim() || '#fff';
+    g.font = '600 13px Inter, system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = text;
+    for (const f of coloured.slice(0, 60)) {
+      const label = f.props[labels];
+      if (label === undefined || label === null || label === '') continue;
+      const all = [...points(f.geometry), ...paths(f.geometry).flatMap(({ ring }) => ring)];
+      if (all.length === 0) continue;
+      const [x, y] = all.reduce(([sx, sy], p) => { const [px, py] = m.project(p); return [sx + px / all.length, sy + py / all.length]; }, [0, 0]);
+      g.fillText(String(label), x, y);
+    }
+  }
+  g.restore();
+}
+
+/** The shapes a layer publishes: outlines and dots in the colours already set. */
+function paintShapes(g: CanvasRenderingContext2D, m: ControllerMap, shapes: Geo[]): void {
+  for (const geo of shapes) {
+    for (const { ring, closed } of paths(geo)) {
+      g.beginPath();
+      ring.forEach((p, i) => (i ? g.lineTo(...m.project(p)) : g.moveTo(...m.project(p))));
+      if (closed) g.closePath();
+      g.stroke();
+    }
+    for (const p of points(geo)) {
+      g.beginPath();
+      g.arc(...m.project(p), 5, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+}
+
 /**
  * The site's map as a panel (#355): its datasets in the theme's data colours, the table's outline, a
  * layer's published shapes on top, and taps that pick one of the layer's entities or send a point to
@@ -232,7 +300,7 @@ export const map = defineWidget({
         },
         draw: (g, m) => {
           const accent = getComputedStyle(el).getPropertyValue('--mrs-accent').trim() || '#ffc857';
-          paint(g, m);
+          paintColoured(g, m, el, coloured, fills, strokes, current.labels);
           const picked = layer.selection && layer.selection.set === current.entities ? layer.selection.id : null;
           g.lineJoin = 'round';
           for (const f of features) {
@@ -256,19 +324,7 @@ export const map = defineWidget({
           g.strokeStyle = accent;
           g.fillStyle = accent;
           g.lineWidth = 3;
-          for (const geo of shapes) {
-            for (const { ring, closed } of paths(geo)) {
-              g.beginPath();
-              ring.forEach((p, i) => (i ? g.lineTo(...m.project(p)) : g.moveTo(...m.project(p))));
-              if (closed) g.closePath();
-              g.stroke();
-            }
-            for (const p of points(geo)) {
-              g.beginPath();
-              g.arc(...m.project(p), 5, 0, Math.PI * 2);
-              g.fill();
-            }
-          }
+          paintShapes(g, m, shapes);
         },
       });
     };
@@ -340,55 +396,6 @@ export const map = defineWidget({
         const box = { x0: Math.min(...xy.map((p) => p[0])), y0: Math.min(...xy.map((p) => p[1])), x1: Math.max(...xy.map((p) => p[0])), y1: Math.max(...xy.map((p) => p[1])) };
         drawGlyph(g, glyph, glyphShares(glyph, f.id, f.values, set, layer.params, layer.shared), box, size, colours);
       }
-    };
-    const paint = (g: CanvasRenderingContext2D, m: ControllerMap) => {
-      if (coloured.length === 0) return;
-      const muted = getComputedStyle(el).getPropertyValue('--mrs-muted').trim() || '#889';
-      g.save();
-      g.lineJoin = 'round';
-      coloured.forEach((f, i) => {
-        const fill = fills[i];
-        const stroke = strokes[i] ?? (fill ? undefined : muted);
-        g.fillStyle = fill ? `color-mix(in srgb, ${fill} 80%, transparent)` : 'transparent';
-        g.strokeStyle = stroke ?? fill ?? muted;
-        g.lineWidth = strokes[i] ? 3 : 1;
-        for (const { ring, closed } of paths(f.geometry)) {
-          g.beginPath();
-          ring.forEach((p, j) => (j ? g.lineTo(...m.project(p)) : g.moveTo(...m.project(p))));
-          if (closed) {
-            g.closePath();
-            if (fill) g.fill();
-          } else if (fill) {
-            g.strokeStyle = fill;
-            g.lineWidth = 3;
-          }
-          g.stroke();
-        }
-        for (const p of points(f.geometry)) {
-          g.beginPath();
-          g.arc(...m.project(p), 6, 0, Math.PI * 2);
-          g.fillStyle = fill ?? muted;
-          g.fill();
-          if (strokes[i]) g.stroke();
-        }
-      });
-      // Labels: the controller is where words live (#374); at most 60, so the map stays readable.
-      if (typeof current.labels === 'string' && current.labels) {
-        const text = getComputedStyle(el).getPropertyValue('--mrs-text').trim() || '#fff';
-        g.font = '600 13px Inter, system-ui, sans-serif';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillStyle = text;
-        for (const f of coloured.slice(0, 60)) {
-          const label = f.props[current.labels];
-          if (label === undefined || label === null || label === '') continue;
-          const all = [...points(f.geometry), ...paths(f.geometry).flatMap(({ ring }) => ring)];
-          if (all.length === 0) continue;
-          const [x, y] = all.reduce(([sx, sy], p) => { const [px, py] = m.project(p); return [sx + px / all.length, sy + py / all.length]; }, [0, 0]);
-          g.fillText(String(label), x, y);
-        }
-      }
-      g.restore();
     };
 
     const loadEntities = (set: string | undefined) => {

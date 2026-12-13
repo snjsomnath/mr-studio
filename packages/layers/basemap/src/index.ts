@@ -42,6 +42,35 @@ function streetWidth(properties: Record<string, unknown>): number {
   return byClass ?? STREET_WIDTH_M;
 }
 
+/** What a tiled style draws from: a key-free service through the host's tile store, or a source. */
+async function serviceFor(style: TileStyle | 'source', id: string | undefined): Promise<{ template: string; credit: string; maxzoom: number; tone?: (r: number, g: number, b: number) => [number, number, number] } | null> {
+  if (style !== 'source') {
+    const service = TILE_STYLES[style];
+    return { template: tileTemplate(style), credit: service.credit, maxzoom: service.maxzoom, tone: service.tone };
+  }
+  if (!id) return null;
+  // The source's own name is its credit: "Mapbox", "CARTO", "Lantmäteriet", or what the author called it.
+  const list = await fetch('/api/sources', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : { sources: [] }))
+    .catch(() => ({ sources: [] }));
+  const found = ((list as { sources?: { id: string; name: string }[] }).sources ?? []).find((s) => s.id === id);
+  return { template: sourceTemplate(id), credit: found?.name ?? id, maxzoom: 20 };
+}
+
+/** Passes every pixel of the drawing through the tones, in order. */
+function recolour(g: CanvasRenderingContext2D, tones: ((r: number, g: number, b: number) => [number, number, number])[]): void {
+  // Tiles come from this computer's host, so the drawing can be read back and recoloured.
+  const element = g.canvas;
+  const pixels = g.getImageData(0, 0, element.width, element.height);
+  const d = pixels.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let rgb: [number, number, number] = [d[i]!, d[i + 1]!, d[i + 2]!];
+    for (const tone of tones) rgb = tone(...rgb);
+    [d[i], d[i + 1], d[i + 2]] = rgb;
+  }
+  g.putImageData(pixels, 0, 0);
+}
+
 export default defineLayer<Params>({
   manifest: manifest as LayerManifest,
 
@@ -123,26 +152,10 @@ export default defineLayer<Params>({
       } else stopSlices = inSlices(steps, then);
     }
 
-    /** What a tiled style draws from: a key-free service through the host's tile store, or a source. */
-    async function serviceFor(style: TileStyle | 'source'): Promise<{ template: string; credit: string; maxzoom: number; tone?: (r: number, g: number, b: number) => [number, number, number] } | null> {
-      if (style !== 'source') {
-        const service = TILE_STYLES[style];
-        return { template: tileTemplate(style), credit: service.credit, maxzoom: service.maxzoom, tone: service.tone };
-      }
-      const id = ctx.params.source;
-      if (!id) return null;
-      // The source's own name is its credit: "Mapbox", "CARTO", "Lantmäteriet", or what the author called it.
-      const list = await fetch('/api/sources', { cache: 'no-store' })
-        .then((r) => (r.ok ? r.json() : { sources: [] }))
-        .catch(() => ({ sources: [] }));
-      const found = ((list as { sources?: { id: string; name: string }[] }).sources ?? []).find((s) => s.id === id);
-      return { template: sourceTemplate(id), credit: found?.name ?? id, maxzoom: 20 };
-    }
-
     /** A tiled map laid on the table tile by tile. `over` draws on top once the tiles are in, such as the table's own buildings. */
     async function drawTiles(style: TileStyle | 'source', why = '', over?: () => Iterator<void>) {
       const mine = ++asked;
-      const service = await serviceFor(style);
+      const service = await serviceFor(style, ctx.params.source);
       if (mine !== asked) return;
       if (!service) {
         canvas.commit();
@@ -178,18 +191,7 @@ export default defineLayer<Params>({
       // the author chose: the stand-in under a table without streets keeps its night look.
       const own = over ? undefined : adjust(ctx.params.grey, ctx.params.brightness ?? 1);
       const tones = [service.tone, own].filter((t): t is NonNullable<typeof t> => Boolean(t));
-      if (tones.length > 0) {
-        // Tiles come from this computer's host, so the drawing can be read back and recoloured.
-        const element = g.canvas;
-        const pixels = g.getImageData(0, 0, element.width, element.height);
-        const d = pixels.data;
-        for (let i = 0; i < d.length; i += 4) {
-          let rgb: [number, number, number] = [d[i]!, d[i + 1]!, d[i + 2]!];
-          for (const tone of tones) rgb = tone(...rgb);
-          [d[i], d[i + 1], d[i + 2]] = rgb;
-        }
-        g.putImageData(pixels, 0, 0);
-      }
+      if (tones.length > 0) recolour(g, tones);
       const lost = failed === tiles.length && tiles.length > 0;
       const finish = () => {
         canvas.commit();
