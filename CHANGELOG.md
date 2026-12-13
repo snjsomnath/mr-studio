@@ -4,6 +4,20 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.95.4 (2026-12-13)
+
+### Fixes
+
+#### Claude says when the app is too old for a change (#1143)
+
+When the MR Studio app on the computer is older than Claude's tools and does not know a change yet, Claude now says so and asks you to update the app, instead of passing on an error about an unknown request. The guide's troubleshooting page says what to do when Claude reports that the app is needed or too old.
+
+### For developers
+
+#### Licence checks use sha2 0.11
+
+The licence file check (`crates/mrs-licence`) now builds on `sha2` 0.11.1 instead of 0.10.9 (Dependabot PR 1111, folded in). The hashes are the same, so licence files made before keep working.
+
 ## 0.95.3 (2026-12-13)
 
 ### Fixes
