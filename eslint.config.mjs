@@ -39,8 +39,10 @@ export default tseslint.config(
     },
   },
   // No new function over 200 lines of code (#1145): one that long holds several jobs and is where
-  // changes go wrong. The files below each still hold one from before the rule; take a file off
-  // the list when its long function is split, and never add one.
+  // changes go wrong. The four layers below each keep one from before the rule: their table()
+  // is one closure over thirty to forty values that every frame reads, and cutting it up would
+  // only move those into a state object. Take a file off the list if its function is split, and
+  // never add one.
   {
     files: ['packages/*/src/**/*.ts', 'packages/layers/*/src/**/*.ts', 'apps/studio/ui/**/*.js', 'apps/studio/src-tauri/src/**/*.js'],
     rules: { 'max-lines-per-function': ['error', { max: 200, skipBlankLines: true, skipComments: true }] },
