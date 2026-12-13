@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.97.0 (2026-12-13)
+
+### New
+
+#### Phones on eduroam: a network check and TURN over port 443 (#1187)
+
+A phone that can't reach the table now says what its network lets through, and `…/v1/?check` shows the same on any network without a table. Strict networks such as eduroam can block the usual relay port, so a new **Phone link through TURN** source in Settings, Sources and keys (a free Cloudflare TURN key) lets phones join over port 443 as well.
+
+![The join page's network check](docs/screenshots/1187-network-check.jpg)
+
 ## 0.96.1 (2026-12-13)
 
 ### Fixes
