@@ -48,7 +48,6 @@ export default tseslint.config(
   {
     files: [
       'packages/layers/coolpaths/src/index.ts',
-      'packages/layers/fieldwalk/src/hero.ts',
       'packages/layers/isovist/src/index.ts',
       'packages/layers/plan/src/index.ts',
       'packages/layers/sunlight/src/index.ts',

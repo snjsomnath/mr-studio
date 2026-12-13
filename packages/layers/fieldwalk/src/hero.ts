@@ -59,7 +59,8 @@ const STYLE = `
 const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" style="margin-left:0.25rem"><path d="M7 5l12 7-12 7z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
 
-export function fieldHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandlers {
+/** The hero's parts, with their fixed words. */
+function heroFrame(ctx: PanelContext<Params>, el: HTMLElement) {
   el.innerHTML = `<style>${STYLE}</style>`;
   const root = document.createElement('div');
   root.className = 'fw';
@@ -106,6 +107,86 @@ export function fieldHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHand
   remove.textContent = ctx.say('Remove this spot');
   clear.textContent = ctx.say('Clear the walk');
   save.textContent = ctx.say('Save the walk as data');
+  return { $, blur, photo, sound, wave, play, empty, prev, next, foot, who, name, line, count, strip, remove, save, said, mark, key, clear };
+}
+
+/** The strip under the picture: each walker's badge, their spots, and what is still on its way from a phone. */
+function stripTiles(ctx: PanelContext<Params>, strip: HTMLElement, walks: Track[], arriving: Arriving[], colourOf: (spot: Spot) => string, show: (id: string) => void): void {
+  strip.replaceChildren();
+  // Walkers whose first spot is still on its way get their place in the strip too.
+  const groups = [...walks];
+  for (const a of arriving) {
+    if (!groups.some((t) => t.walker.id === a.walker.id))
+      groups.push({
+        walker: a.walker,
+        colour: a.walker.colour ?? '#7fe7ff',
+        spots: [],
+      });
+  }
+  for (const track of groups) {
+    const badge = document.createElement('span');
+    badge.className = 'fw-strip-walker';
+    badge.style.background = track.colour;
+    badge.textContent = track.walker.avatar ?? '';
+    badge.title = track.walker.name ?? '';
+    strip.append(badge);
+    for (const spot of track.spots) {
+      const thumb = document.createElement('button');
+      thumb.type = 'button';
+      thumb.className = 'fw-thumb';
+      thumb.dataset.id = spot.id;
+      thumb.style.setProperty('--c', colourOf(spot));
+      thumb.setAttribute('role', 'option');
+      thumb.setAttribute('aria-label', `${track.walker.name ?? ''} ${clockTime(spot.at, ctx.language)}`);
+      if (spot.kind === 'photo') {
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.alt = '';
+        img.src = mediaUrl(spot);
+        thumb.append(img);
+      } else {
+        const icon = document.createElement('i');
+        icon.textContent = spot.kind === 'sound' ? '♪' : spot.feeling ? FEELINGS[spot.feeling - 1]! : '●';
+        thumb.append(icon);
+      }
+      thumb.onclick = () => show(spot.id);
+      strip.append(thumb);
+    }
+    // Still being sent from the phone: a dashed tile in the walker's colour.
+    for (const a of arriving.filter((x) => x.walker.id === track.walker.id)) {
+      const tile = document.createElement('div');
+      tile.className = 'fw-thumb fw-arriving';
+      tile.style.setProperty('--c', track.colour);
+      tile.title = ctx.say('Arriving from the phone');
+      const icon = document.createElement('i');
+      icon.textContent = a.kind === 'sound' ? '♪' : '⤓';
+      tile.append(icon);
+      strip.append(tile);
+    }
+  }
+}
+
+/** The waveform of a sound, with what has played lit. */
+function paintWave(wave: HTMLCanvasElement, audio: HTMLAudioElement, peaks: number[]): void {
+  const scale = devicePixelRatio || 1;
+  const w = Math.round(wave.clientWidth * scale);
+  const h = Math.round(wave.clientHeight * scale);
+  if (wave.width !== w || wave.height !== h) Object.assign(wave, { width: w, height: h });
+  const g = wave.getContext('2d')!;
+  g.clearRect(0, 0, w, h);
+  const bars = 72;
+  const gap = w / bars;
+  const played = audio.duration > 0 ? audio.currentTime / audio.duration : 0;
+  for (let i = 0; i < bars; i++) {
+    const p = peaks.length ? peaks[Math.floor((i / bars) * peaks.length)]! : 0.08 + 0.06 * Math.sin(i * 0.7 + performance.now() / 400);
+    const bh = Math.max(2 * scale, p * h);
+    g.fillStyle = i / bars < played ? '#ffffff' : 'rgb(255 255 255 / 0.35)';
+    g.fillRect(i * gap + gap * 0.2, (h - bh) / 2, gap * 0.6, bh);
+  }
+}
+
+export function fieldHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandlers {
+  const { $, blur, photo, sound, wave, play, empty, prev, next, foot, who, name, line, count, strip, remove, save, said, mark, key, clear } = heroFrame(ctx, el);
 
   const audio = new Audio();
   audio.preload = 'auto';
@@ -185,58 +266,7 @@ export function fieldHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHand
   }
 
   function buildStrip() {
-    strip.replaceChildren();
-    // Walkers whose first spot is still on its way get their place in the strip too.
-    const groups = [...walks];
-    for (const a of arriving) {
-      if (!groups.some((t) => t.walker.id === a.walker.id))
-        groups.push({
-          walker: a.walker,
-          colour: a.walker.colour ?? '#7fe7ff',
-          spots: [],
-        });
-    }
-    for (const track of groups) {
-      const badge = document.createElement('span');
-      badge.className = 'fw-strip-walker';
-      badge.style.background = track.colour;
-      badge.textContent = track.walker.avatar ?? '';
-      badge.title = track.walker.name ?? '';
-      strip.append(badge);
-      for (const spot of track.spots) {
-        const thumb = document.createElement('button');
-        thumb.type = 'button';
-        thumb.className = 'fw-thumb';
-        thumb.dataset.id = spot.id;
-        thumb.style.setProperty('--c', colourOf(spot));
-        thumb.setAttribute('role', 'option');
-        thumb.setAttribute('aria-label', `${track.walker.name ?? ''} ${clockTime(spot.at, ctx.language)}`);
-        if (spot.kind === 'photo') {
-          const img = document.createElement('img');
-          img.loading = 'lazy';
-          img.alt = '';
-          img.src = mediaUrl(spot);
-          thumb.append(img);
-        } else {
-          const icon = document.createElement('i');
-          icon.textContent = spot.kind === 'sound' ? '♪' : spot.feeling ? FEELINGS[spot.feeling - 1]! : '●';
-          thumb.append(icon);
-        }
-        thumb.onclick = () => show(spot.id);
-        strip.append(thumb);
-      }
-      // Still being sent from the phone: a dashed tile in the walker's colour.
-      for (const a of arriving.filter((x) => x.walker.id === track.walker.id)) {
-        const tile = document.createElement('div');
-        tile.className = 'fw-thumb fw-arriving';
-        tile.style.setProperty('--c', track.colour);
-        tile.title = ctx.say('Arriving from the phone');
-        const icon = document.createElement('i');
-        icon.textContent = a.kind === 'sound' ? '♪' : '⤓';
-        tile.append(icon);
-        strip.append(tile);
-      }
-    }
+    stripTiles(ctx, strip, walks, arriving, colourOf, show);
   }
 
   function render() {
@@ -329,21 +359,7 @@ export function fieldHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHand
   const drawWave = () => {
     raf = requestAnimationFrame(drawWave);
     if (sound.hidden) return;
-    const scale = devicePixelRatio || 1;
-    const w = Math.round(wave.clientWidth * scale);
-    const h = Math.round(wave.clientHeight * scale);
-    if (wave.width !== w || wave.height !== h) Object.assign(wave, { width: w, height: h });
-    const g = wave.getContext('2d')!;
-    g.clearRect(0, 0, w, h);
-    const bars = 72;
-    const gap = w / bars;
-    const played = audio.duration > 0 ? audio.currentTime / audio.duration : 0;
-    for (let i = 0; i < bars; i++) {
-      const p = peaks.length ? peaks[Math.floor((i / bars) * peaks.length)]! : 0.08 + 0.06 * Math.sin(i * 0.7 + performance.now() / 400);
-      const bh = Math.max(2 * scale, p * h);
-      g.fillStyle = i / bars < played ? '#ffffff' : 'rgb(255 255 255 / 0.35)';
-      g.fillRect(i * gap + gap * 0.2, (h - bh) / 2, gap * 0.6, bh);
-    }
+    paintWave(wave, audio, peaks);
   };
   drawWave();
 
