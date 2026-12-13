@@ -270,6 +270,227 @@ export function visibleControls(controls: readonly Control[] | undefined): Contr
   return (controls ?? []).filter((control) => control.tier !== 'state');
 }
 
+/** A slider with its readout; with `exact`, the number can be typed (the editor). */
+function rangeWidget(row: HTMLElement, label: HTMLLabelElement, id: string, control: Extract<Control, { type: 'range' }>, send: (value: unknown) => void, options: { exact?: boolean }): Widget['sync'] {
+  const input = el('input');
+  const readout = el('output', 'control-value');
+  Object.assign(input, { id, type: 'range', min: String(control.min), max: String(control.max), step: String(control.step ?? 'any') });
+  // While a finger is on the slider the host's echoes must not move it.
+  let held = false;
+  // Let go anywhere: the pointer may leave the slider mid-drag (#1139).
+  const release = () => (held = false);
+  input.addEventListener('pointerdown', () => {
+    held = true;
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { once: true });
+  });
+  input.addEventListener('blur', release);
+  // `shows`: what the layer publishes for this value reads better than the number (#338).
+  let shown = '';
+  input.addEventListener('input', () => {
+    if (!shown) readout.textContent = formatNumber(input.valueAsNumber, control);
+    send(input.valueAsNumber);
+  });
+  let saved: number | null = null;
+  let sync: Widget['sync'] = (value, _params, shared) => {
+    const published = control.shows ? shared?.[control.shows] : undefined;
+    shown = typeof published === 'string' || typeof published === 'number' ? String(published) : '';
+    if (shown) readout.textContent = shown;
+    if (held || typeof value !== 'number') return;
+    saved = value;
+    input.value = String(value);
+    if (!shown) readout.textContent = formatNumber(value, control);
+  };
+  const head = el('div', 'control-head');
+  head.append(label, readout);
+  row.append(head, input);
+  // A time strip behind the slider (#829): items per hour by group, night, and Next start.
+  if (control.bars) {
+    const strip = timeStrip(control, input, send);
+    row.classList.add('has-strip');
+    head.after(strip.element);
+    readout.before(strip.next);
+    const plain = sync;
+    sync = (value, params, shared) => {
+      plain(value, params, shared);
+      // Playing, the marker follows the play head the table publishes; held, the slider.
+      const playing = params?.time_play !== false && typeof shared?.time_share === 'number';
+      strip.sync(shared?.[control.bars!] as EventBars | null | undefined, held ? input.valueAsNumber : playing ? (shared!.time_share as number) : typeof value === 'number' ? value : input.valueAsNumber);
+    };
+    input.addEventListener('input', () => strip.sync(undefined, input.valueAsNumber));
+  }
+  if (options.exact) {
+    // The number is a field in disguise: click it, type a value, Enter keeps it, Escape does not.
+    readout.tabIndex = 0;
+    readout.classList.add('is-exact');
+    readout.setAttribute('role', 'button');
+    readout.title = control.unit === 'h' ? 'Click to type a time, such as 13:30' : isShare(control) ? `Click to type a percentage from ${typedValue(control.min, control)} to ${typedValue(control.max, control)}` : `Click to type a value from ${control.min} to ${control.max}${control.unit ? ` ${control.unit}` : ''}`;
+    const edit = (): void => {
+      if (head.querySelector('.control-exact')) return;
+      const field = el('input', 'control-exact');
+      Object.assign(field, { type: 'text', inputMode: control.unit === 'h' ? 'text' : 'decimal', value: saved === null ? '' : typedValue(saved, control) });
+      field.setAttribute('aria-label', `${control.label}${control.unit ? `, ${control.unit === 'h' ? 'time' : control.unit}` : ''}`);
+      readout.hidden = true;
+      readout.after(field);
+      let done = false;
+      const finish = (keep: boolean): void => {
+        if (done) return;
+        done = true;
+        const value = keep ? parseValue(field.value, control) : null;
+        field.remove();
+        readout.hidden = false;
+        if (value !== null && value !== saved) {
+          saved = value;
+          input.value = String(value);
+          readout.textContent = formatNumber(value, control);
+          send(value);
+        }
+      };
+      field.addEventListener('keydown', (event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter') finish(true);
+        else if (event.key === 'Escape') finish(false);
+        else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          // The arrows step the typed value, as on the slider.
+          event.preventDefault();
+          const now = parseValue(field.value, control) ?? saved ?? control.min;
+          const step = (control.step ?? (control.max - control.min) / 100) * (event.shiftKey ? 10 : 1);
+          const next = parseValue(typedValue(now + (event.key === 'ArrowUp' ? step : -step), control), control) ?? now;
+          field.value = typedValue(next, control);
+        }
+      });
+      field.addEventListener('blur', () => finish(true));
+      field.focus();
+      field.select();
+    };
+    readout.addEventListener('click', edit);
+    readout.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        edit();
+      }
+    });
+  }
+  return sync;
+}
+
+/** One button per option, one pressed. */
+function selectWidget(row: HTMLElement, control: Extract<Control, { type: 'select' }>, send: (value: unknown) => void): Widget['sync'] {
+  const group = el('div', 'segmented');
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-label', control.label);
+  const buttons = control.options.map((option) => {
+    const button = el('button', undefined, option.label);
+    button.type = 'button';
+    button.setAttribute('role', 'radio');
+    button.addEventListener('click', () => send(option.value));
+    group.append(button);
+    return [option.value, button] as const;
+  });
+  columns(group, buttons.length);
+  let checked: unknown = Symbol('none');
+  const sync: Widget['sync'] = (value) => {
+    if (value === checked) return;
+    checked = value;
+    for (const [option, button] of buttons) button.setAttribute('aria-checked', String(option === value));
+  };
+  row.append(el('div', 'control-label', control.label), group);
+  return sync;
+}
+
+/** A switch. */
+function toggleWidget(row: HTMLElement, label: HTMLLabelElement, id: string, control: Extract<Control, { type: 'toggle' }>, send: (value: unknown) => void): Widget['sync'] {
+  const input = el('input');
+  Object.assign(input, { id, type: 'checkbox', className: 'switch' });
+  // Updates sent before the host took the change still carry the old value: they must not flip the switch back.
+  let wanted: boolean | null = null;
+  let until = 0;
+  input.addEventListener('change', () => {
+    wanted = input.checked;
+    until = performance.now() + 2000;
+    send(input.checked);
+  });
+  const sync: Widget['sync'] = (value) => {
+    if (wanted !== null && (value === true) !== wanted && performance.now() < until) return;
+    wanted = null;
+    input.checked = value === true;
+  };
+  row.append(label, input);
+  return sync;
+}
+
+function datePresets(row: HTMLElement, id: string, control: Extract<Control, { type: 'date' }>, send: (value: unknown) => void): Widget['sync'] {
+  // Days as one tap each, and the full date beside them for any other day.
+  const group = el('div', 'segmented');
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-label', control.label);
+  const input = el('input');
+  Object.assign(input, { id, type: 'date', className: 'control-date-more' });
+  input.setAttribute('aria-label', t('Another {thing}', { thing: control.label.toLowerCase() }));
+  input.addEventListener('input', () => input.value && send(input.value));
+  let shown = '';
+  const dateOf = (preset: string) => {
+    if (preset === 'today') return new Date().toISOString().slice(0, 10);
+    const year = /^\d{4}/.exec(shown)?.[0] ?? String(new Date().getFullYear());
+    return `${year}-${preset}`;
+  };
+  const buttons = (control.presets ?? []).map((preset) => {
+    const button = el('button', undefined, preset.label);
+    button.type = 'button';
+    button.setAttribute('role', 'radio');
+    button.addEventListener('click', () => send(dateOf(preset.value)));
+    group.append(button);
+    return [preset.value, button] as const;
+  });
+  columns(group, buttons.length);
+  const sync: Widget['sync'] = (value) => {
+    if (typeof value !== 'string') return;
+    shown = value;
+    if (document.activeElement !== input) input.value = value;
+    // Today wins only when no named day is the same date.
+    const named = buttons.find(([preset]) => preset !== 'today' && dateOf(preset) === value);
+    for (const [preset, button] of buttons) button.setAttribute('aria-checked', String(named ? preset === named[0] : dateOf(preset) === value));
+  };
+  const line = el('div', 'control-presets');
+  line.append(group, input);
+  row.append(el('div', 'control-label', control.label), line);
+  return sync;
+}
+
+/** A plain field: a date, a colour or a line of text. */
+function plainField(row: HTMLElement, label: HTMLLabelElement, id: string, control: Extract<Control, { type: 'date' | 'color' | 'text' }>, send: (value: unknown) => void): Widget['sync'] {
+  const input = el('input');
+  Object.assign(input, { id, type: control.type });
+  input.addEventListener(control.type === 'text' ? 'change' : 'input', () => input.value && send(input.value));
+  const sync: Widget['sync'] = (value) => {
+    if (document.activeElement !== input && typeof value === 'string') input.value = value;
+  };
+  row.append(label, input);
+  return sync;
+}
+
+/** A button that does something, alone or with a few words. */
+function actionWidget(row: HTMLElement, control: Extract<Control, { type: 'action' }>, act: (words?: string) => void): void {
+  const button = el('button', 'action', control.label);
+  button.type = 'button';
+  if (control.words) {
+    // Pressed with a few words (#462): the field, then the button that sends them.
+    const words = wordsField(control.words);
+    const form = el('form', 'action-words');
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!words.value.trim()) return;
+      act(words.value);
+      words.value = '';
+    });
+    button.type = 'submit';
+    form.append(words, button);
+    row.append(form);
+  } else {
+    button.addEventListener('click', () => act());
+    row.append(button);
+  }
+}
+
 /**
  * One control. `exact` (the editor, #64) lets a range's value be typed: click the number,
  * type, press Enter.
@@ -285,187 +506,21 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
   let sync: (value: unknown, params?: Record<string, unknown>, shared?: Record<string, unknown>) => void = () => {};
 
   switch (control.type) {
-    case 'range': {
-      const input = el('input');
-      const readout = el('output', 'control-value');
-      Object.assign(input, { id, type: 'range', min: String(control.min), max: String(control.max), step: String(control.step ?? 'any') });
-      // While a finger is on the slider the host's echoes must not move it.
-      let held = false;
-      // Let go anywhere: the pointer may leave the slider mid-drag (#1139).
-      const release = () => (held = false);
-      input.addEventListener('pointerdown', () => {
-        held = true;
-        for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { once: true });
-      });
-      input.addEventListener('blur', release);
-      // `shows`: what the layer publishes for this value reads better than the number (#338).
-      let shown = '';
-      input.addEventListener('input', () => {
-        if (!shown) readout.textContent = formatNumber(input.valueAsNumber, control);
-        send(input.valueAsNumber);
-      });
-      let saved: number | null = null;
-      sync = (value, _params, shared) => {
-        const published = control.shows ? shared?.[control.shows] : undefined;
-        shown = typeof published === 'string' || typeof published === 'number' ? String(published) : '';
-        if (shown) readout.textContent = shown;
-        if (held || typeof value !== 'number') return;
-        saved = value;
-        input.value = String(value);
-        if (!shown) readout.textContent = formatNumber(value, control);
-      };
-      const head = el('div', 'control-head');
-      head.append(label, readout);
-      row.append(head, input);
-      // A time strip behind the slider (#829): items per hour by group, night, and Next start.
-      if (control.bars) {
-        const strip = timeStrip(control, input, send);
-        row.classList.add('has-strip');
-        head.after(strip.element);
-        readout.before(strip.next);
-        const plain = sync;
-        sync = (value, params, shared) => {
-          plain(value, params, shared);
-          // Playing, the marker follows the play head the table publishes; held, the slider.
-          const playing = params?.time_play !== false && typeof shared?.time_share === 'number';
-          strip.sync(shared?.[control.bars!] as EventBars | null | undefined, held ? input.valueAsNumber : playing ? (shared!.time_share as number) : typeof value === 'number' ? value : input.valueAsNumber);
-        };
-        input.addEventListener('input', () => strip.sync(undefined, input.valueAsNumber));
-      }
-      if (options.exact) {
-        // The number is a field in disguise: click it, type a value, Enter keeps it, Escape does not.
-        readout.tabIndex = 0;
-        readout.classList.add('is-exact');
-        readout.setAttribute('role', 'button');
-        readout.title = control.unit === 'h' ? 'Click to type a time, such as 13:30' : isShare(control) ? `Click to type a percentage from ${typedValue(control.min, control)} to ${typedValue(control.max, control)}` : `Click to type a value from ${control.min} to ${control.max}${control.unit ? ` ${control.unit}` : ''}`;
-        const edit = (): void => {
-          if (head.querySelector('.control-exact')) return;
-          const field = el('input', 'control-exact');
-          Object.assign(field, { type: 'text', inputMode: control.unit === 'h' ? 'text' : 'decimal', value: saved === null ? '' : typedValue(saved, control) });
-          field.setAttribute('aria-label', `${control.label}${control.unit ? `, ${control.unit === 'h' ? 'time' : control.unit}` : ''}`);
-          readout.hidden = true;
-          readout.after(field);
-          let done = false;
-          const finish = (keep: boolean): void => {
-            if (done) return;
-            done = true;
-            const value = keep ? parseValue(field.value, control) : null;
-            field.remove();
-            readout.hidden = false;
-            if (value !== null && value !== saved) {
-              saved = value;
-              input.value = String(value);
-              readout.textContent = formatNumber(value, control);
-              send(value);
-            }
-          };
-          field.addEventListener('keydown', (event) => {
-            event.stopPropagation();
-            if (event.key === 'Enter') finish(true);
-            else if (event.key === 'Escape') finish(false);
-            else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-              // The arrows step the typed value, as on the slider.
-              event.preventDefault();
-              const now = parseValue(field.value, control) ?? saved ?? control.min;
-              const step = (control.step ?? (control.max - control.min) / 100) * (event.shiftKey ? 10 : 1);
-              const next = parseValue(typedValue(now + (event.key === 'ArrowUp' ? step : -step), control), control) ?? now;
-              field.value = typedValue(next, control);
-            }
-          });
-          field.addEventListener('blur', () => finish(true));
-          field.focus();
-          field.select();
-        };
-        readout.addEventListener('click', edit);
-        readout.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            edit();
-          }
-        });
-      }
+    case 'range':
+      sync = rangeWidget(row, label, id, control, send, options);
       break;
-    }
-    case 'select': {
-      const group = el('div', 'segmented');
-      group.setAttribute('role', 'radiogroup');
-      group.setAttribute('aria-label', control.label);
-      const buttons = control.options.map((option) => {
-        const button = el('button', undefined, option.label);
-        button.type = 'button';
-        button.setAttribute('role', 'radio');
-        button.addEventListener('click', () => send(option.value));
-        group.append(button);
-        return [option.value, button] as const;
-      });
-      columns(group, buttons.length);
-      let checked: unknown = Symbol('none');
-      sync = (value) => {
-        if (value === checked) return;
-        checked = value;
-        for (const [option, button] of buttons) button.setAttribute('aria-checked', String(option === value));
-      };
-      row.append(el('div', 'control-label', control.label), group);
+    case 'select':
+      sync = selectWidget(row, control, send);
       break;
-    }
     case 'period':
       sync = periodWidget(row, id, control, send);
       break;
-    case 'toggle': {
-      const input = el('input');
-      Object.assign(input, { id, type: 'checkbox', className: 'switch' });
-      // Updates sent before the host took the change still carry the old value: they must not flip the switch back.
-      let wanted: boolean | null = null;
-      let until = 0;
-      input.addEventListener('change', () => {
-        wanted = input.checked;
-        until = performance.now() + 2000;
-        send(input.checked);
-      });
-      sync = (value) => {
-        if (wanted !== null && (value === true) !== wanted && performance.now() < until) return;
-        wanted = null;
-        input.checked = value === true;
-      };
-      row.append(label, input);
+    case 'toggle':
+      sync = toggleWidget(row, label, id, control, send);
       break;
-    }
     case 'date':
       if (control.presets?.length) {
-        // Days as one tap each, and the full date beside them for any other day.
-        const group = el('div', 'segmented');
-        group.setAttribute('role', 'radiogroup');
-        group.setAttribute('aria-label', control.label);
-        const input = el('input');
-        Object.assign(input, { id, type: 'date', className: 'control-date-more' });
-        input.setAttribute('aria-label', t('Another {thing}', { thing: control.label.toLowerCase() }));
-        input.addEventListener('input', () => input.value && send(input.value));
-        let shown = '';
-        const dateOf = (preset: string) => {
-          if (preset === 'today') return new Date().toISOString().slice(0, 10);
-          const year = /^\d{4}/.exec(shown)?.[0] ?? String(new Date().getFullYear());
-          return `${year}-${preset}`;
-        };
-        const buttons = control.presets.map((preset) => {
-          const button = el('button', undefined, preset.label);
-          button.type = 'button';
-          button.setAttribute('role', 'radio');
-          button.addEventListener('click', () => send(dateOf(preset.value)));
-          group.append(button);
-          return [preset.value, button] as const;
-        });
-        columns(group, buttons.length);
-        sync = (value) => {
-          if (typeof value !== 'string') return;
-          shown = value;
-          if (document.activeElement !== input) input.value = value;
-          // Today wins only when no named day is the same date.
-          const named = buttons.find(([preset]) => preset !== 'today' && dateOf(preset) === value);
-          for (const [preset, button] of buttons) button.setAttribute('aria-checked', String(named ? preset === named[0] : dateOf(preset) === value));
-        };
-        const line = el('div', 'control-presets');
-        line.append(group, input);
-        row.append(el('div', 'control-label', control.label), line);
+        sync = datePresets(row, id, control, send);
         break;
       }
     // falls through
@@ -480,37 +535,12 @@ export function widget(control: Control, send: (value: unknown) => void, act: (w
         sync = namePicker(row, label, id, control, send);
         break;
       }
-      const input = el('input');
-      Object.assign(input, { id, type: control.type });
-      input.addEventListener(control.type === 'text' ? 'change' : 'input', () => input.value && send(input.value));
-      sync = (value) => {
-        if (document.activeElement !== input && typeof value === 'string') input.value = value;
-      };
-      row.append(label, input);
+      sync = plainField(row, label, id, control, send);
       break;
     }
-    case 'action': {
-      const button = el('button', 'action', control.label);
-      button.type = 'button';
-      if (control.words) {
-        // Pressed with a few words (#462): the field, then the button that sends them.
-        const words = wordsField(control.words);
-        const form = el('form', 'action-words');
-        form.addEventListener('submit', (event) => {
-          event.preventDefault();
-          if (!words.value.trim()) return;
-          act(words.value);
-          words.value = '';
-        });
-        button.type = 'submit';
-        form.append(words, button);
-        row.append(form);
-      } else {
-        button.addEventListener('click', () => act());
-        row.append(button);
-      }
+    case 'action':
+      actionWidget(row, control, act);
       break;
-    }
   }
   return { control, row, sync: withAvailability(control, row, sync) };
 }

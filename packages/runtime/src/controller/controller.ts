@@ -389,109 +389,9 @@ export class Controller {
    */
   private button(id: string, manifest: LayerManifest): Card {
     const { store, connection } = this;
-    const card = el('div', 'layer-button-card');
-    const press = el('button', 'layer-button');
-    press.type = 'button';
-    const badge = el('span', 'layer-button-icon');
-    const name = el('span', 'layer-button-name');
-    // A layer that is on but not running (#259) says so under its name, never a dead button.
-    const note = el('span', 'layer-button-note', t('Not available right now'));
-    note.hidden = true;
-    press.append(badge, name, note);
-    // Hold the button (or Shift-click it) to add the layer to the open one (#473). A ring grows
-    // round the icon; letting go or leaving the button before it closes adds nothing.
-    let hold: { timer: number; started: number } | undefined;
-    let swallow = false;
-    const HOLD_SHOWS_MS = 180;
-    const HOLD_MS = 750;
-    const stopHold = (cancelled: boolean) => {
-      if (!hold) return;
-      clearTimeout(hold.timer);
-      if (cancelled && performance.now() - hold.started >= HOLD_SHOWS_MS) swallow = true;
-      hold = undefined;
-      press.classList.remove('is-holding');
-    };
-    press.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0 || !canJoin(store, id)) return;
-      swallow = false;
-      const started = performance.now();
-      const show = window.setTimeout(() => {
-        if (hold?.started === started) press.classList.add('is-holding');
-      }, HOLD_SHOWS_MS);
-      hold = {
-        started,
-        timer: window.setTimeout(() => {
-          clearTimeout(show);
-          hold = undefined;
-          press.classList.remove('is-holding');
-          swallow = true;
-          void joinLayer(store, connection, id).catch(() => {});
-        }, HOLD_MS),
-      };
-    });
-    for (const type of ['pointerup', 'pointerleave', 'pointercancel'] as const) press.addEventListener(type, () => stopHold(true));
-    // A long press on a touch screen would open the browser's menu.
-    press.addEventListener('contextmenu', (event) => event.preventDefault());
-    press.addEventListener('click', (event) => {
-      if (swallow) {
-        swallow = false;
-        return;
-      }
-      if (event.shiftKey && canJoin(store, id)) {
-        void joinLayer(store, connection, id).catch(() => {});
-        return;
-      }
-      const state = store.item(id);
-      // A layer a group is showing is opened from its own button: it leaves the group and stays.
-      if (state?.active && !state.by) void store.activate(connection, id, false).catch(() => {});
-      else void this.open(id);
-    });
-    card.append(press);
+    const { card, press, badge, name, note } = railButton(store, connection, id, () => void this.open(id));
 
-    const body = el('section', 'layer-card layer-open');
-    body.dataset.layer = id;
-    // A tool kept alongside the open layer (the phones' sketch) takes one line under it.
-    body.classList.toggle('is-alongside', Boolean(manifest.alongside));
-    const heading = el('h2', 'layer-open-name');
-    const about = el('p', 'layer-about');
-    // Who made what the layer shows (#659), small under its words.
-    const credit = el('p', 'layer-credit');
-    credit.hidden = true;
-    const words = el('header', 'layer-open-head');
-    const mark = el('span', 'layer-button-icon');
-    const text = el('div');
-    text.append(heading, about, credit);
-    // Close (#918): the open layer said nowhere how to leave it but its rail button.
-    const close = el('button', 'layer-close');
-    close.type = 'button';
-    close.append(icon('close', 20), el('span', undefined, t('Close')));
-    close.addEventListener('click', () => void store.activate(connection, id, false).catch(() => {}));
-    // How this works (#1021): the method, what the table shows and the work it is built on.
-    const how = el('button', 'layer-close layer-how-button');
-    how.type = 'button';
-    how.append(icon('info', 20), el('span', undefined, t('How this works')));
-    how.hidden = true;
-    how.addEventListener('click', () => {
-      const now = store.manifest(manifest.id) ?? manifest;
-      document.body.append(howSheet(heading.textContent ?? now.name, now, credit.textContent || undefined, store.item(id)?.button));
-    });
-    // With the table's "Show how it works" (#1023, on unless switched off) it sits under the
-    // controls as soon as the layer opens, and the button steps aside.
-    const inlineHow = howZone(store, id, manifest, 'section', false, () => how.click());
-    const syncHow = () => {
-      const state = store.item(id);
-      // A set's main layer shows inside the set's card, under the set's own "How this works" (#1058).
-      const set = setOf(store, id);
-      const can = hasHow(store.manifest(manifest.id) ?? manifest, state?.button) && !(set && hasHow(store.manifest(store.item(set)!.layer)!, store.item(set)?.button));
-      const inline = can && store.state.site.tv?.show_how !== false;
-      how.hidden = !can || inline;
-      inlineHow.sync(inline);
-    };
-    const stopHowTv = store.onTv(syncHow);
-    words.append(mark, text, how, close);
-    // While the layer is in trouble (#259) the centre says so above its controls.
-    const troubleLine = el('p', 'layer-trouble', t('Not available right now. It is starting again by itself.'));
-    troubleLine.hidden = true;
+    const { body, heading, about, credit, words, mark, troubleLine, inlineHow, syncHow, stopHowTv } = openHead(store, connection, id, manifest);
     const send = paramSender(connection, id, { store });
     const widgets = visibleControls(manifest.controls).map((control) =>
       widget(
@@ -500,68 +400,9 @@ export class Controller {
         (words) => void connection.request('layer.action', { layer: id, action: control.id, ...(words ? { words } : {}) }).catch(() => {}),
       ),
     );
-    // The layer's hero, its one large way in, sits under its name (#137).
-    const hero = el('div', 'layer-hero');
-    hero.hidden = true;
-    const heroCleanups: (() => void)[] = [];
-    let heroHandlers: PanelHandlers | void = undefined;
-    const module = layerModule(manifest.id);
-    // A layer drawn by blocks has no code; its hero is a small map of its data and its places (#342).
-    const heroOf =
-      module?.hero ??
-      (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe, () => store.state.layers[manifest.id]?.step?.index ?? 0) : undefined);
-    if (heroOf) {
-      const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, id)), {
-        panel: 'hero',
-        onCleanup: (cleanup: () => void) => heroCleanups.push(cleanup),
-      });
-      try {
-        heroHandlers = heroOf(ctx, hero);
-        hero.hidden = false;
-      } catch (error) {
-        console.error(`[${id}] hero`, error);
-      }
-    }
-    // The layer's own stage (#283): the centre under its name, for a map app of its own.
-    const stage = el('div', 'layer-stage');
-    stage.hidden = true;
-    const stageCleanups: (() => void)[] = [];
-    let stageHandlers: PanelHandlers | void = undefined;
-    // A layout of panels (#357): the centre built from widgets, with no code.
-    let stagePanels: { sync(): void; dispose(): void } | undefined;
-    const layout = typeof manifest.stage === 'object' && manifest.stage !== null ? manifest.stage : undefined;
-    if (layout) {
-      stage.classList.add('layer-stage-panels');
-      try {
-        stagePanels = mountStage(stage, store, connection, id, layout);
-        stageCleanups.push(() => stagePanels!.dispose());
-        stage.hidden = false;
-      } catch (error) {
-        console.error(`[${id}] stage`, error);
-      }
-    }
-    if (manifest.stage === 'custom' && module?.stage) {
-      const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, id)), {
-        panel: 'stage',
-        onCleanup: (cleanup: () => void) => stageCleanups.push(cleanup),
-      });
-      try {
-        stageHandlers = module.stage(ctx, stage);
-        stage.hidden = false;
-      } catch (error) {
-        console.error(`[${id}] stage`, error);
-      }
-    }
-    // Controls by tier: primary ones large and first, then the rest in a row, then "More settings", closed.
-    const tierOf = (w: Widget) => w.control.tier ?? 'secondary';
-    const primary = el('div', 'controls controls-primary');
-    const controls = el('div', 'controls');
-    const more = el('details', 'controls-more');
-    const moreRows = el('div', 'controls');
-    more.append(el('summary', undefined, t('More settings')), moreRows);
-    primary.append(...widgets.filter((w) => tierOf(w) === 'primary').map((w) => w.row));
-    controls.append(...widgets.filter((w) => tierOf(w) === 'secondary').map((w) => w.row));
-    moreRows.append(...widgets.filter((w) => tierOf(w) === 'more').map((w) => w.row));
+    const { hero, heroCleanups, heroHandlers } = layerHero(store, connection, id, manifest);
+    const { stage, stageCleanups, stageHandlers, stagePanels, layout } = layerStage(store, connection, id, manifest);
+    const { primary, controls, more, moreRows } = controlTiers(widgets);
     // A layer with steps (a slideshow, or a map revealed part by part) gets ◀ ▶, play and the info strip (#43, #76).
     const strip = stepStrip(id, store, connection);
     const legend = legendZone(id, store);
@@ -1232,6 +1073,193 @@ export class Controller {
       },
     };
   }
+}
+
+/** A layer's button on the rail: press to open or close, hold or Shift-click to add it to the open one. */
+function railButton(store: Store, connection: Connection, id: string, open: () => void) {
+  const card = el('div', 'layer-button-card');
+  const press = el('button', 'layer-button');
+  press.type = 'button';
+  const badge = el('span', 'layer-button-icon');
+  const name = el('span', 'layer-button-name');
+  // A layer that is on but not running (#259) says so under its name, never a dead button.
+  const note = el('span', 'layer-button-note', t('Not available right now'));
+  note.hidden = true;
+  press.append(badge, name, note);
+  // Hold the button (or Shift-click it) to add the layer to the open one (#473). A ring grows
+  // round the icon; letting go or leaving the button before it closes adds nothing.
+  let hold: { timer: number; started: number } | undefined;
+  let swallow = false;
+  const HOLD_SHOWS_MS = 180;
+  const HOLD_MS = 750;
+  const stopHold = (cancelled: boolean) => {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    if (cancelled && performance.now() - hold.started >= HOLD_SHOWS_MS) swallow = true;
+    hold = undefined;
+    press.classList.remove('is-holding');
+  };
+  press.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !canJoin(store, id)) return;
+    swallow = false;
+    const started = performance.now();
+    const show = window.setTimeout(() => {
+      if (hold?.started === started) press.classList.add('is-holding');
+    }, HOLD_SHOWS_MS);
+    hold = {
+      started,
+      timer: window.setTimeout(() => {
+        clearTimeout(show);
+        hold = undefined;
+        press.classList.remove('is-holding');
+        swallow = true;
+        void joinLayer(store, connection, id).catch(() => {});
+      }, HOLD_MS),
+    };
+  });
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel'] as const) press.addEventListener(type, () => stopHold(true));
+  // A long press on a touch screen would open the browser's menu.
+  press.addEventListener('contextmenu', (event) => event.preventDefault());
+  press.addEventListener('click', (event) => {
+    if (swallow) {
+      swallow = false;
+      return;
+    }
+    if (event.shiftKey && canJoin(store, id)) {
+      void joinLayer(store, connection, id).catch(() => {});
+      return;
+    }
+    const state = store.item(id);
+    // A layer a group is showing is opened from its own button: it leaves the group and stays.
+    if (state?.active && !state.by) void store.activate(connection, id, false).catch(() => {});
+    else open();
+  });
+  card.append(press);
+  return { card, press, badge, name, note };
+}
+
+/** The open layer's card in the centre: its name, words, credit, Close and "How this works". */
+function openHead(store: Store, connection: Connection, id: string, manifest: LayerManifest) {
+  const body = el('section', 'layer-card layer-open');
+  body.dataset.layer = id;
+  // A tool kept alongside the open layer (the phones' sketch) takes one line under it.
+  body.classList.toggle('is-alongside', Boolean(manifest.alongside));
+  const heading = el('h2', 'layer-open-name');
+  const about = el('p', 'layer-about');
+  // Who made what the layer shows (#659), small under its words.
+  const credit = el('p', 'layer-credit');
+  credit.hidden = true;
+  const words = el('header', 'layer-open-head');
+  const mark = el('span', 'layer-button-icon');
+  const text = el('div');
+  text.append(heading, about, credit);
+  // Close (#918): the open layer said nowhere how to leave it but its rail button.
+  const close = el('button', 'layer-close');
+  close.type = 'button';
+  close.append(icon('close', 20), el('span', undefined, t('Close')));
+  close.addEventListener('click', () => void store.activate(connection, id, false).catch(() => {}));
+  // How this works (#1021): the method, what the table shows and the work it is built on.
+  const how = el('button', 'layer-close layer-how-button');
+  how.type = 'button';
+  how.append(icon('info', 20), el('span', undefined, t('How this works')));
+  how.hidden = true;
+  how.addEventListener('click', () => {
+    const now = store.manifest(manifest.id) ?? manifest;
+    document.body.append(howSheet(heading.textContent ?? now.name, now, credit.textContent || undefined, store.item(id)?.button));
+  });
+  // With the table's "Show how it works" (#1023, on unless switched off) it sits under the
+  // controls as soon as the layer opens, and the button steps aside.
+  const inlineHow = howZone(store, id, manifest, 'section', false, () => how.click());
+  const syncHow = () => {
+    const state = store.item(id);
+    // A set's main layer shows inside the set's card, under the set's own "How this works" (#1058).
+    const set = setOf(store, id);
+    const can = hasHow(store.manifest(manifest.id) ?? manifest, state?.button) && !(set && hasHow(store.manifest(store.item(set)!.layer)!, store.item(set)?.button));
+    const inline = can && store.state.site.tv?.show_how !== false;
+    how.hidden = !can || inline;
+    inlineHow.sync(inline);
+  };
+  const stopHowTv = store.onTv(syncHow);
+  words.append(mark, text, how, close);
+  // While the layer is in trouble (#259) the centre says so above its controls.
+  const troubleLine = el('p', 'layer-trouble', t('Not available right now. It is starting again by itself.'));
+  troubleLine.hidden = true;
+  return { body, heading, about, credit, words, mark, troubleLine, inlineHow, syncHow, stopHowTv };
+}
+
+function layerHero(store: Store, connection: Connection, id: string, manifest: LayerManifest) {
+  // The layer's hero, its one large way in, sits under its name (#137).
+  const hero = el('div', 'layer-hero');
+  hero.hidden = true;
+  const heroCleanups: (() => void)[] = [];
+  let heroHandlers: PanelHandlers | void = undefined;
+  const module = layerModule(manifest.id);
+  // A layer drawn by blocks has no code; its hero is a small map of its data and its places (#342).
+  const heroOf =
+    module?.hero ??
+    (!module && hasRecipeHero(manifest.recipe) ? (ctx: PanelContext, place: HTMLElement) => recipeHero(ctx, place, () => store.manifest(manifest.id)?.recipe, () => store.state.layers[manifest.id]?.step?.index ?? 0) : undefined);
+  if (heroOf) {
+    const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, id)), {
+      panel: 'hero',
+      onCleanup: (cleanup: () => void) => heroCleanups.push(cleanup),
+    });
+    try {
+      heroHandlers = heroOf(ctx, hero);
+      hero.hidden = false;
+    } catch (error) {
+      console.error(`[${id}] hero`, error);
+    }
+  }
+  return { hero, heroCleanups, heroHandlers };
+}
+
+function layerStage(store: Store, connection: Connection, id: string, manifest: LayerManifest) {
+  const module = layerModule(manifest.id);
+  // The layer's own stage (#283): the centre under its name, for a map app of its own.
+  const stage = el('div', 'layer-stage');
+  stage.hidden = true;
+  const stageCleanups: (() => void)[] = [];
+  let stageHandlers: PanelHandlers | void = undefined;
+  // A layout of panels (#357): the centre built from widgets, with no code.
+  let stagePanels: { sync(): void; dispose(): void } | undefined;
+  const layout = typeof manifest.stage === 'object' && manifest.stage !== null ? manifest.stage : undefined;
+  if (layout) {
+    stage.classList.add('layer-stage-panels');
+    try {
+      stagePanels = mountStage(stage, store, connection, id, layout);
+      stageCleanups.push(() => stagePanels!.dispose());
+      stage.hidden = false;
+    } catch (error) {
+      console.error(`[${id}] stage`, error);
+    }
+  }
+  if (manifest.stage === 'custom' && module?.stage) {
+    const ctx: PanelContext = Object.assign(Object.create(baseContext(store, connection, id)), {
+      panel: 'stage',
+      onCleanup: (cleanup: () => void) => stageCleanups.push(cleanup),
+    });
+    try {
+      stageHandlers = module.stage(ctx, stage);
+      stage.hidden = false;
+    } catch (error) {
+      console.error(`[${id}] stage`, error);
+    }
+  }
+  return { stage, stageCleanups, stageHandlers, stagePanels, layout };
+}
+
+function controlTiers(widgets: Widget[]) {
+  // Controls by tier: primary ones large and first, then the rest in a row, then "More settings", closed.
+  const tierOf = (w: Widget) => w.control.tier ?? 'secondary';
+  const primary = el('div', 'controls controls-primary');
+  const controls = el('div', 'controls');
+  const more = el('details', 'controls-more');
+  const moreRows = el('div', 'controls');
+  more.append(el('summary', undefined, t('More settings')), moreRows);
+  primary.append(...widgets.filter((w) => tierOf(w) === 'primary').map((w) => w.row));
+  controls.append(...widgets.filter((w) => tierOf(w) === 'secondary').map((w) => w.row));
+  moreRows.append(...widgets.filter((w) => tierOf(w) === 'more').map((w) => w.row));
+  return { primary, controls, more, moreRows };
 }
 
 /** Closes the open layers and groups other than `id`, as opening one from its button does. Tools kept alongside, the map at rest and what a group shows (the host takes those off with it) stay. */
