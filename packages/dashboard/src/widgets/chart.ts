@@ -154,6 +154,48 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 
 const colourOf = (index: number, value?: string) => (value ? `var(--mrs-${value})` : `var(--mrs-data-${(index % CHART_SERIES) + 1})`);
 
+/** The scales every layer of a chart shares: x is bands when any layer's x is discrete, else a line. */
+function chartScales(cartesian: { layer: ReturnType<typeof chartLayers>[number]; rows: ReturnType<typeof chartRows> }[]) {
+  const xBands = cartesian.some((l) => discrete(l.layer.encoding.x, l.layer.mark));
+  const yBands = cartesian.some((l) => l.layer.mark === 'rect' && discrete(l.layer.encoding.y, 'rect'));
+  const bandsOf = (k: 'x' | 'y') => {
+    const out: string[] = [];
+    for (const l of cartesian) for (const r of l.rows) {
+      const f = l.layer.encoding[k]?.field;
+      if (f && !out.includes(String(r[f] ?? ''))) out.push(String(r[f] ?? ''));
+    }
+    return out;
+  };
+  const xs = xBands ? bandsOf('x') : [];
+  const ys = yBands ? bandsOf('y') : [];
+  const numbers = (k: 'x' | 'y') => cartesian.flatMap((l) => {
+    const f = l.layer.encoding[k]?.field;
+    if (!f) return [];
+    // Stacked bars reach the sum of their series.
+    if (k === 'y' && l.layer.mark === 'bar' && l.layer.encoding.color?.field) {
+      const sums = new Map<string, number>();
+      for (const r of l.rows) {
+        const key = String(r[l.layer.encoding.x?.field ?? ''] ?? '');
+        sums.set(key, (sums.get(key) ?? 0) + (continuous(r[f]) ?? 0));
+      }
+      return [...sums.values()];
+    }
+    return l.rows.map((r) => continuous(r[f])).filter((n): n is number => n !== null);
+  });
+  const yv = numbers('y');
+  const yLow = Math.min(0, ...yv);
+  const yHigh = Math.max(...yv, yLow + 1e-9);
+  const xv = xBands ? [] : numbers('x');
+  const xLow = xv.length ? Math.min(...xv) : 0;
+  const xHigh = xv.length ? Math.max(...xv, xLow + 1e-9) : 1;
+  // Points sit inside the plot, never half over its edge.
+  const inset = cartesian.some((l) => l.layer.mark === 'point') ? 4 : 0;
+  const X = (v: unknown) => (xBands ? ((xs.indexOf(String(v ?? '')) + 0.5) / Math.max(1, xs.length)) * 100 : inset + (((continuous(v) ?? xLow) - xLow) / (xHigh - xLow)) * (100 - 2 * inset));
+  const Y = (v: unknown) => (yBands ? ((ys.indexOf(String(v ?? '')) + 0.5) / Math.max(1, ys.length)) * 100 : 100 - (((continuous(v) ?? yLow) - yLow) / (yHigh - yLow)) * 100);
+  const band = 100 / Math.max(1, xs.length);
+  return { xBands, yBands, xs, ys, yLow, yHigh, xv, xLow, xHigh, X, Y, band };
+}
+
 /** A chart drawn from a JSON description of marks and encodings (#675). */
 export const chart = defineWidget({
   type: 'chart',
@@ -285,43 +327,7 @@ export const chart = defineWidget({
 
       // Scales shared by every layer: x is bands when any layer's x is discrete, else a line.
       const cartesian = layers.filter((l) => l.layer.mark !== 'arc');
-      const xBands = cartesian.some((l) => discrete(l.layer.encoding.x, l.layer.mark));
-      const yBands = cartesian.some((l) => l.layer.mark === 'rect' && discrete(l.layer.encoding.y, 'rect'));
-      const bandsOf = (k: 'x' | 'y') => {
-        const out: string[] = [];
-        for (const l of cartesian) for (const r of l.rows) {
-          const f = l.layer.encoding[k]?.field;
-          if (f && !out.includes(String(r[f] ?? ''))) out.push(String(r[f] ?? ''));
-        }
-        return out;
-      };
-      const xs = xBands ? bandsOf('x') : [];
-      const ys = yBands ? bandsOf('y') : [];
-      const numbers = (k: 'x' | 'y') => cartesian.flatMap((l) => {
-        const f = l.layer.encoding[k]?.field;
-        if (!f) return [];
-        // Stacked bars reach the sum of their series.
-        if (k === 'y' && l.layer.mark === 'bar' && l.layer.encoding.color?.field) {
-          const sums = new Map<string, number>();
-          for (const r of l.rows) {
-            const key = String(r[l.layer.encoding.x?.field ?? ''] ?? '');
-            sums.set(key, (sums.get(key) ?? 0) + (continuous(r[f]) ?? 0));
-          }
-          return [...sums.values()];
-        }
-        return l.rows.map((r) => continuous(r[f])).filter((n): n is number => n !== null);
-      });
-      const yv = numbers('y');
-      const yLow = Math.min(0, ...yv);
-      const yHigh = Math.max(...yv, yLow + 1e-9);
-      const xv = xBands ? [] : numbers('x');
-      const xLow = xv.length ? Math.min(...xv) : 0;
-      const xHigh = xv.length ? Math.max(...xv, xLow + 1e-9) : 1;
-      // Points sit inside the plot, never half over its edge.
-      const inset = cartesian.some((l) => l.layer.mark === 'point') ? 4 : 0;
-      const X = (v: unknown) => (xBands ? ((xs.indexOf(String(v ?? '')) + 0.5) / Math.max(1, xs.length)) * 100 : inset + (((continuous(v) ?? xLow) - xLow) / (xHigh - xLow)) * (100 - 2 * inset));
-      const Y = (v: unknown) => (yBands ? ((ys.indexOf(String(v ?? '')) + 0.5) / Math.max(1, ys.length)) * 100 : 100 - (((continuous(v) ?? yLow) - yLow) / (yHigh - yLow)) * 100);
-      const band = 100 / Math.max(1, xs.length);
+      const { xBands, yBands, xs, ys, yLow, yHigh, xv, xLow, xHigh, X, Y, band } = chartScales(cartesian);
 
       for (const { layer, rows: lrows } of cartesian) {
         const enc = layer.encoding;

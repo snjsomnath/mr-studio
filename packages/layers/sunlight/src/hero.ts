@@ -87,7 +87,8 @@ function strip(spot: SpotDay, x: (hour: number) => number, track: number, rem: n
     .join('');
 }
 
-export function sunlightHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandlers {
+/** The hero's parts, empty: the sky, the clock, the facts, and the band with its play and speed buttons. */
+function heroFrame(ctx: PanelContext<Params>, el: HTMLElement) {
   el.innerHTML = `<style>${STYLE}</style>`;
   const root = document.createElement('div');
   root.className = 'sun-hero';
@@ -130,6 +131,27 @@ export function sunlightHero(ctx: PanelContext<Params>, el: HTMLElement): PanelH
   speed.className = 'sun-hero-speed';
   root.append(clock, facts, band, play, speed);
   const scrub = node('svg', {}, band);
+  return { root, svg, clock, facts, spotFact, play, speed, scrub };
+}
+
+/** One line on the picked spot: what it is in now, or what its day is like. */
+function spotNote(ctx: PanelContext<Params>, spot: SpotDay, hour: number, instant: boolean): string {
+  const now = instant ? (spot.light[Math.min(spot.light.length - 1, Math.max(0, Math.round((hour - spot.start) / spot.step)))] ?? 0) : null;
+  return now !== null && spot.up[Math.round((hour - spot.start) / spot.step)]
+    ? now >= 0.5
+      ? ctx.say('in the sun now')
+      : now > 0
+        ? ctx.say('under trees now')
+        : ctx.say('in shade now')
+    : spot.treeHours >= 0.1
+      ? ctx.say('{hours} h lost to trees', { hours: spot.treeHours.toFixed(1) })
+      : spot.firstSun !== null && spot.lastSun !== null
+        ? ctx.say('sun {from} to {to}', { from: formatHour(spot.firstSun), to: formatHour(spot.lastSun) })
+        : ctx.say('no direct sun');
+}
+
+export function sunlightHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandlers {
+  const { root, svg, clock, facts, spotFact, play, speed, scrub } = heroFrame(ctx, el);
 
   let day: SunDay | null = null;
   let dayDate = '';
@@ -276,19 +298,7 @@ export function sunlightHero(ctx: PanelContext<Params>, el: HTMLElement): PanelH
     if (spot) {
       here.textContent = formatUnit(spot.sunHours, 'h', 1);
       const note = spotFact.querySelector<HTMLElement>(':scope > span')!;
-      const now = instant ? (spot.light[Math.min(spot.light.length - 1, Math.max(0, Math.round((hour - spot.start) / spot.step)))] ?? 0) : null;
-      note.textContent =
-        now !== null && spot.up[Math.round((hour - spot.start) / spot.step)]
-          ? now >= 0.5
-            ? ctx.say('in the sun now')
-            : now > 0
-              ? ctx.say('under trees now')
-              : ctx.say('in shade now')
-          : spot.treeHours >= 0.1
-            ? ctx.say('{hours} h lost to trees', { hours: spot.treeHours.toFixed(1) })
-            : spot.firstSun !== null && spot.lastSun !== null
-              ? ctx.say('sun {from} to {to}', { from: formatHour(spot.firstSun), to: formatHour(spot.lastSun) })
-              : ctx.say('no direct sun');
+      note.textContent = spotNote(ctx, spot, hour, instant);
     }
     height.textContent = now.altitude > 0 ? `${Math.round(now.altitude)}°` : ctx.say('Below');
     from.textContent = ctx.say(COMPASS[Math.round((((now.azimuth % 360) + 360) % 360) / 45) % 8]!);
