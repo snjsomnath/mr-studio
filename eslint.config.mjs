@@ -49,8 +49,6 @@ export default tseslint.config(
     files: [
       'packages/dashboard/src/widgets/chart.ts',
       'packages/dashboard/src/widgets/map.ts',
-      'packages/layers/basemap/src/index.ts',
-      'packages/layers/cars/src/index.ts',
       'packages/layers/coolpaths/src/index.ts',
       'packages/layers/fieldwalk/src/hero.ts',
       'packages/layers/isovist/src/index.ts',
@@ -58,7 +56,6 @@ export default tseslint.config(
       'packages/layers/sunlight/src/hero.ts',
       'packages/layers/sunlight/src/index.ts',
       'packages/layers/transit/src/index.ts',
-      'packages/layers/wind/src/hero.ts',
       'packages/sdk/src/draw/controller-map.ts',
     ],
     rules: { 'max-lines-per-function': 'off' },
