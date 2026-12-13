@@ -772,6 +772,9 @@ pub struct LegendItem {
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<String>,
+    /// A heading over this row and the ones after it with the same group (#622): which scale the rows belong to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// The effect behind a layer on the controller's attract loop (present.md, Button).

@@ -438,14 +438,8 @@ export interface StageLayout {
   controls?: boolean;
 }
 
-export interface LegendItem {
-  id: string;
-  label: string;
-  color?: string;
-  shape?: 'line' | 'fill' | 'point' | string;
-  /** A heading over this row and the ones after it with the same group (#622): which scale the rows belong to. */
-  group?: string;
-}
+/** One row of a layer's legend: the same shape a table saves (site-types.ts, from the schema). */
+export type LegendItem = SiteModel.LegendItem;
 
 /**
  * What the recipe player draws for a layer drawn by blocks: the host makes it from the layer (its

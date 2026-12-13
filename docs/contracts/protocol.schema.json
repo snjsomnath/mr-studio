@@ -2901,6 +2901,13 @@
             "string",
             "null"
           ]
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A heading over this row and the ones after it with the same group (#622): which scale the rows belong to."
         }
       },
       "required": [

@@ -690,7 +690,7 @@ export function builderTabs(host: BuilderHost, manifest: LayerManifest, body: HT
     let group: string | undefined;
     const rows = (recipe.legend ?? []).flatMap((item) => {
       const heading = item.group && item.group !== group ? el('div', 'lb-legend-group', item.group) : null;
-      group = item.group;
+      group = item.group ?? undefined;
       const row = el('div', 'lb-legend-row');
       const sw = el('span', `lb-legend-swatch is-${item.shape ?? 'fill'}`);
       sw.style.setProperty('--c', item.color ?? '#999');

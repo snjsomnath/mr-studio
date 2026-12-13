@@ -53,7 +53,8 @@ const STYLE = `
 type Dial = { cx: number; cy: number; r: number; radius: number };
 
 /** The compass dial as SVG: ticks, letters, the arrow the wind blows along and the knob it comes from. */
-function dialMarkup(g: Dial, direction: number, rotation: number, at: (angle: number, distance: number) => { x: number; y: number }): string {
+function dialMarkup(g: Dial, direction: number, rotation: number, at: (angle: number, distance: number) => { x: number; y: number }, say: PanelContext<Params>['say']): string {
+  const compass = say(COMPASS[Math.round(direction / 45) % 8]!);
   const from = direction - rotation;
   const knob = at(from, g.radius);
   const tip = at(from + 180, g.radius * 0.62);
@@ -78,8 +79,8 @@ function dialMarkup(g: Dial, direction: number, rotation: number, at: (angle: nu
         <stop offset="0" stop-color="#9fd8ff" stop-opacity=".15"/><stop offset="1" stop-color="#e6f6ff"/>
       </linearGradient>
     </defs>
-    <g class="wind-hero-dial" role="slider" aria-label="Direction the wind comes from" tabindex="0"
-       aria-valuemin="0" aria-valuemax="355" aria-valuenow="${direction}" aria-valuetext="from the ${COMPASS[Math.round(direction / 45) % 8]}">
+    <g class="wind-hero-dial" role="slider" aria-label="${say('Direction the wind comes from')}" tabindex="0"
+       aria-valuemin="0" aria-valuemax="355" aria-valuenow="${direction}" aria-valuetext="${say('from the {direction}', { direction: compass })}">
       <circle cx="${g.cx}" cy="${g.cy}" r="${g.radius + 2.6 * g.r}" fill="transparent"/>
       <circle cx="${g.cx}" cy="${g.cy}" r="${g.radius}" fill="url(#wind-hero-face)"/>
       <circle class="wind-hero-ring" cx="${g.cx}" cy="${g.cy}" r="${g.radius}" fill="none" stroke="rgb(255 255 255 / .35)" stroke-width="1.5"/>
@@ -143,7 +144,7 @@ export function windHero(ctx: PanelContext<Params>, el: HTMLElement): PanelHandl
     // The dial is drawn anew each time: one that had the focus keeps it.
     const focused = document.activeElement instanceof SVGElement && document.activeElement.classList.contains('wind-hero-dial');
     art.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
-    art.innerHTML = dialMarkup(g, direction, rotation(), (angle, distance) => at(angle, distance, g));
+    art.innerHTML = dialMarkup(g, direction, rotation(), (angle, distance) => at(angle, distance, g), ctx.say);
     if (focused) art.querySelector<SVGGElement>('.wind-hero-dial')?.focus();
 
     // The speed band, on a line from MIN to MAX.

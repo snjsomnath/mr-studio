@@ -249,7 +249,7 @@ function readGeo(file: string): GeoJsonCollection | null {
  * no look could be read (data missing, a WMS map, or no looks), or when a look is a raster:
  * the table works that legend out from the raster itself (#622).
  */
-export function legendFor(recipe: Recipe, dir: string, siteData: Record<string, unknown> = {}, palette?: Palette | null): { id: string; label: string; color?: string; shape?: string }[] | null {
+export function legendFor(recipe: Recipe, dir: string, siteData: Record<string, unknown> = {}, palette?: Palette | null): LegendItem[] | null {
   const data = Array.isArray(recipe.data) ? recipe.data : [];
   // Legend rows need only the values, not where they are: positions stay in lon/lat.
   const frame = { toTable: (c: [number, number]) => c } as TableFrame;

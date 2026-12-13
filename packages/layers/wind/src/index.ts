@@ -161,14 +161,16 @@ export default defineLayer<Params>({
   panel(ctx, el) {
     el.innerHTML = `
       <style>
-        .wind-panel { display: grid; gap: 12px; }
-        .wind-readout { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
-        .wind-speed { font-size: 2rem; font-weight: 600; }
-        .wind-from { opacity: 0.7; }
-        .wind-arrow { width: 44px; height: 44px; flex: none; transition: transform 0.2s; }
-        .wind-ramp { height: 10px; border-radius: 5px; }
-        .wind-ticks { display: flex; justify-content: space-between; font-size: 0.8rem; opacity: 0.7; margin-top: 4px; }
-        .wind-status { font-size: 0.85rem; opacity: 0.7; }
+        /* Sized by the dashboard's unit, as the SDK's widgets are, so it fits any panel (#1182). */
+        .wind-panel { display: grid; gap: calc(1.2 * var(--mrs-u, 8px)); min-width: 0; }
+        .wind-readout { display: flex; justify-content: space-between; align-items: center; gap: var(--mrs-gap, 12px); font-variant-numeric: tabular-nums; min-width: 0; }
+        .wind-readout > div { min-width: 0; }
+        .wind-speed { font-size: var(--mrs-type-number-s, 2rem); font-weight: 600; line-height: 1.1; white-space: nowrap; }
+        .wind-from { opacity: 0.7; font-size: var(--mrs-type-body, 1rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wind-arrow { width: calc(5.5 * var(--mrs-u, 8px)); height: calc(5.5 * var(--mrs-u, 8px)); flex: none; transition: transform 0.2s; }
+        .wind-ramp { height: calc(1.2 * var(--mrs-u, 8px)); border-radius: calc(0.6 * var(--mrs-u, 8px)); }
+        .wind-ticks { display: flex; justify-content: space-between; font-size: var(--mrs-type-label, 0.8rem); opacity: 0.7; margin-top: calc(0.5 * var(--mrs-u, 8px)); white-space: nowrap; }
+        .wind-status { font-size: var(--mrs-type-label, 0.85rem); opacity: 0.7; }
       </style>
       <div class="wind-panel">
         <div class="wind-readout">
