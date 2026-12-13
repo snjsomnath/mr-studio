@@ -19,7 +19,7 @@ import { brainstormPrompt, buildCodeLayerPrompt, buildControllerAppPrompt, build
 import { CORE_REPO } from './requests.ts';
 import { DATA_FORMATS } from '../../sdk/src/data/data-formats.ts';
 import { SLOT_WORDS, lookOf, sortFiles, targetsOf } from '../../sdk/src/data/sort-files.ts';
-import { type EditRequest, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, tableEdit, type Issue, type SiteManifest, validateManifest, validateSiteDir } from './site.ts';
+import { type EditRequest, adviceErrors, autosaveNote, autosaveOff, availableLayers, checkParams, createSite, dropNote, findCli, findLayer, installedAppVersion, layerFor, leaveNote, listVersions, olderThan, previewPlan, readSite, restoreVersion, runCli, runCliJson, SITE_FORMAT, tableEdit, type Issue, type SiteManifest, validateManifest, validateSiteDir } from './site.ts';
 import type { Data, Layer, Service } from '../../sdk/src/site-types.ts';
 import { dataUsers, freeId, groupsOf, ID, itemIds, itemName, layersOf, listAt, placesText, spotsOf, whereText, type Where } from './model.ts';
 import type { Control, SiteFeed } from '../../sdk/src/types.ts';
@@ -796,8 +796,8 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
     const wide = planned.requests.some((r) => r.method === 'table.set');
     const trial = await tableEdit(dir, planned.requests, catalog, planned.summary, true);
     if (!('why' in trial) && trial.ok && trial.site) {
-        const had = new Set(validateManifest(manifest, dir, catalog).filter((i) => i.level === 'error').map((i) => `${i.path}: ${i.message}`));
-        const errors = validateManifest(trial.site, dir, catalog).filter((i) => i.level === 'error' && (wide || /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path)) && !had.has(`${i.path}: ${i.message}`));
+        const had = new Set(adviceErrors(manifest, dir, catalog).map((i) => `${i.path}: ${i.message}`));
+        const errors = adviceErrors(trial.site, dir, catalog).filter((i) => (wide || /^(layers|groups|base|at_rest|top|labels|data)/.test(i.path)) && !had.has(`${i.path}: ${i.message}`));
         if (errors.length) return fail(`Not saved, nothing was written: the change would leave the table invalid. ${errors.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ')}.`, { saved: false, issues: errors }, { code: 'would_invalidate', next: ['Fix the issues listed and call the tool again; nothing was written.'] });
     }
     const done = 'why' in trial || !trial.ok ? trial : await tableEdit(dir, planned.requests, catalog, planned.summary);
@@ -807,6 +807,11 @@ export function createServer(options: ServerOptions = {}): { server: McpServer; 
       return fail(`Not saved, nothing was written: MR Studio's command line failed (${done.why}).`, { saved: false }, { code: 'needs_app', next: ['Try again; if it keeps failing, check the MR Studio app starts.'] });
     }
     if (!done.ok) {
+      // A request the app's command line does not know yet: the app is older than this server.
+      const unknown = done.problems.some((p) => /unknown method|unknown field|unknown variant/.test(p));
+      if (unknown && done.version && SERVER_VERSION !== '0.0.0-dev' && olderThan(done.version, SERVER_VERSION)) {
+        return fail(`Not saved, nothing was written: the MR Studio app on this computer (${done.version}) is older than this server (${SERVER_VERSION}) and does not know this change yet.`, { saved: false, app: done.version, server: SERVER_VERSION }, { code: 'needs_app', recoverable: false, next: ['Update MR Studio (in the app, Updates › Check now, or the latest installer), then try again.'] });
+      }
       const problems = done.problems.map((p) => ({ level: 'error' as const, path: 'site.json', message: p }));
       return fail(`Not saved, nothing was written: MR Studio would refuse it. ${done.problems.slice(0, 3).join('; ')}.`, { saved: false, issues: problems }, { code: 'app_would_refuse', next: ['Fix what it names and call the tool again; nothing was written.'] });
     }
