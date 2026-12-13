@@ -54,7 +54,6 @@ export default tseslint.config(
       'packages/layers/plan/src/index.ts',
       'packages/layers/sunlight/src/index.ts',
       'packages/layers/transit/src/index.ts',
-      'packages/sdk/src/draw/controller-map.ts',
     ],
     rules: { 'max-lines-per-function': 'off' },
   },
