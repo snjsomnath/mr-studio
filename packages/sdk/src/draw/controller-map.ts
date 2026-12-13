@@ -68,10 +68,10 @@ export interface ControllerMap {
 const TAP_MS = 500;
 const TAP_PX = 10;
 
-type MapData = { spec: ControllerMapData; polygons: Placed<XY[][]>[]; lines: Placed<XY[]>[]; points: Placed<XY>[] };
+type PlacedSet = { spec: ControllerMapData; polygons: Placed<XY[][]>[]; lines: Placed<XY[]>[]; points: Placed<XY>[] };
 
 /** The table's own data under a controller map: areas, lines and dots, each set in its own colours or the theme's line colour. */
-function paintData(g: CanvasRenderingContext2D, layers: MapData[], line: string, toScreen: (xy: XY) => [number, number]): void {
+function paintData(g: CanvasRenderingContext2D, layers: PlacedSet[], line: string, toScreen: (xy: XY) => [number, number]): void {
   for (const { spec, polygons, lines, points: dots } of layers) {
     g.lineWidth = spec.width ?? 1.5;
     g.fillStyle = spec.fill ?? line;
@@ -193,7 +193,7 @@ export function controllerMap(el: HTMLElement, ctx: Pick<PanelContext, 'site' | 
   let queued = false;
   let removed = false;
 
-  const layers: MapData[] = [];
+  const layers: PlacedSet[] = [];
   const wanted = options.data ?? ['streets', 'buildings'].filter((name) => ctx.site.data?.[name]).map((name) => ({ name }));
   void Promise.all(
     wanted.map(async (spec) => {
