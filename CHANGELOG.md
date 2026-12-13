@@ -4,6 +4,18 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.96.0 (2026-12-13)
+
+### New
+
+#### Apple Pencil on the phones' map, and a Spotlight to point with (#1016, #1018)
+
+On an iPad, an Apple Pencil now draws on the phones' map and fingers only move it, so a hand resting on the screen leaves no marks. Pressing harder draws a thicker line, on the tablet and on the table, and quick strokes stay smooth.
+
+The new **Spotlight** layer lets a visitor or the host say "look here": the table dims and one circle stays lit, over whatever layer is open. Phones drag it with **Point here**, the host drags it on a small map on the controller or with the mouse on the table, and it fades away when nobody moves it. When a phone moves it, the light shows that phone's colour and animal for a moment. Add it from Insert › New layer.
+
+![The Spotlight over the sun study](docs/screenshots/1018-spotlight.png)
+
 ## 0.95.4 (2026-12-13)
 
 ### Fixes
