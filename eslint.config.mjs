@@ -61,8 +61,6 @@ export default tseslint.config(
       'packages/layers/wind/src/hero.ts',
       'packages/runtime/src/controller/control-widgets.ts',
       'packages/runtime/src/controller/controller.ts',
-      'packages/runtime/src/editor/builder/builder-interaction.ts',
-      'packages/runtime/src/editor/builder/builder-look.ts',
       'packages/runtime/src/editor/editor.ts',
       'packages/runtime/src/editor/data/feed-dialog.ts',
       'packages/runtime/src/editor/builder/new-layer.ts',
