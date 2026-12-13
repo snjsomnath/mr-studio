@@ -30,6 +30,7 @@ import {
 } from '@mrstudio/sdk/src/link.ts';
 import type { HttpHead } from '@mrstudio/sdk/src/link.ts';
 
+import { describe, probe } from './probe.ts';
 import { say } from './words.ts';
 
 /** How long the first connection may take before the page says it cannot reach the table. */
@@ -295,7 +296,25 @@ function listen() {
   });
 }
 
+/** The link's PeerJS options (`s`), or the defaults. */
+function linkOptions(): PeerOptions {
+  try {
+    return JSON.parse(params.get('s') ?? '{}') as PeerOptions;
+  } catch {
+    // Bad options in the link: the defaults.
+    return {};
+  }
+}
+
 async function main() {
+  // `?check`: what this network lets through, with no table needed (#1187).
+  if (params.has('check')) {
+    show(say('Checking this network…'), '');
+    if (!window.RTCPeerConnection) return show(say('This browser can’t join'), say('Open the link in Safari or Chrome, or update the browser.'));
+    const result = await probe(linkOptions());
+    show(say('This network'), describe(result, say), say('Try again'));
+    return;
+  }
   if (!target) {
     show(say('Scan the table’s code'), say('Open this page from the QR code on the table’s screen.'));
     return;
@@ -305,19 +324,20 @@ async function main() {
     return;
   }
   show(say('Connecting to the table…'), '');
-  let options: PeerOptions = {};
-  try {
-    options = JSON.parse(params.get('s') ?? '{}') as PeerOptions;
-  } catch {
-    // Bad options in the link: the defaults.
-  }
+  const options = linkOptions();
   listen();
   await navigator.serviceWorker.register('./sw.js', { scope: './' });
   await navigator.serviceWorker.ready;
 
   link = new Link(target, options);
   const stuck = window.setTimeout(() => {
-    if (!link?.everConnected) show(say('Can’t reach the table'), say('The table may be closed, or this network blocks the connection. Try mobile data, or ask the staff.'), say('Try again'));
+    if (link?.everConnected) return;
+    const why = say('The table may be closed, or this network blocks the connection. Try mobile data, or ask the staff.');
+    show(say('Can’t reach the table'), why, say('Try again'));
+    // Say which way the network is shut, for whoever looks into it (#1187).
+    void probe(options).then((result) => {
+      if (!link?.everConnected) show(say('Can’t reach the table'), `${why} ${describe(result, say)}`, say('Try again'));
+    });
   }, FIRST_TRY_MS);
   link.onState = (state) => {
     if (state === 'old') return show(say('This table needs an older join page'), say('Ask the staff to update the table’s software.'));

@@ -97,6 +97,49 @@ pub fn join_base(page: &str, id: &str, options: Option<&Value>) -> String {
     base
 }
 
+/// PeerJS's own servers (1.5.5's `util.defaultConfig`). PeerJS uses them only when the options
+/// name no `config`, so they are written out beside any servers added here.
+fn peerjs_ice() -> Vec<Value> {
+    vec![
+        json!({ "urls": "stun:stun.l.google.com:19302" }),
+        json!({ "urls": ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], "username": "peerjs", "credential": "peerjsp" }),
+    ]
+}
+
+/// The addresses of a TURN entry a phone needs (#1187): UDP on 3478 where the network allows
+/// it, and TCP on 80 and TLS on 443 where only web ports are open. The rest are left out so
+/// the QR code, which carries them, stays easy to scan.
+fn wanted(url: &str) -> bool {
+    (url.starts_with("turns:") && url.contains(":443")) || url.ends_with(":3478?transport=udp") || url.ends_with(":80?transport=tcp")
+}
+
+/// PeerJS options with TURN servers added (#1187): the servers the options already name, or
+/// PeerJS's own, and then the TURN entries with the addresses a phone needs.
+pub fn with_turn(options: Option<Value>, turn: Option<Vec<Value>>) -> Option<Value> {
+    let turn: Vec<Value> = turn
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|server| server.get("username").is_some())
+        .map(|mut server| {
+            let urls: Vec<String> = crate::sources::urls_of(&server);
+            let kept: Vec<String> = urls.iter().filter(|u| wanted(u)).cloned().collect();
+            server["urls"] = json!(if kept.is_empty() { urls } else { kept });
+            server
+        })
+        .collect();
+    if turn.is_empty() {
+        return options;
+    }
+    let mut options = options.filter(Value::is_object).unwrap_or_else(|| json!({}));
+    let mut servers = options["config"]["iceServers"].as_array().cloned().unwrap_or_else(peerjs_ice);
+    servers.extend(turn);
+    if !options["config"].is_object() {
+        options["config"] = json!({});
+    }
+    options["config"]["iceServers"] = Value::Array(servers);
+    Some(options)
+}
+
 /// Percent-encodes everything but unreserved characters.
 fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -116,6 +159,8 @@ async fn bridge(socket: WebSocket, state: Arc<AppState>) {
         let _ = sink.send(Message::Text(json!({ "t": "off" }).to_string().into())).await;
         return;
     };
+    // A TURN source on this computer lets phones on strict networks (eduroam) in over 443 (#1187).
+    let options = with_turn(options, state.sources.turn_servers().await);
     if state.bridge.taken.swap(true, Ordering::SeqCst) {
         state.bridge.waiting.store(state.bridge.now(), Ordering::SeqCst);
         let _ = sink.send(Message::Text(json!({ "t": "busy" }).to_string().into())).await;
@@ -197,6 +242,39 @@ mod tests {
         assert_eq!(version, LINK_VERSION, "bump both, and keep the old join page published at /v{LINK_VERSION}/");
         let pages = include_str!("../../../.github/workflows/pages.yml");
         assert!(pages.contains(&format!("LINK_VERSION: {LINK_VERSION}")), "pages.yml publishes the join page for this link version");
+    }
+
+    #[test]
+    fn turn_servers_join_peerjs_own_and_keep_the_web_ports() {
+        let cloudflare = vec![
+            json!({ "urls": ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] }),
+            json!({ "urls": [
+                "turn:turn.cloudflare.com:3478?transport=udp", "turn:turn.cloudflare.com:3478?transport=tcp",
+                "turns:turn.cloudflare.com:5349?transport=tcp", "turn:turn.cloudflare.com:443?transport=udp",
+                "turn:turn.cloudflare.com:80?transport=tcp", "turns:turn.cloudflare.com:443?transport=tcp"
+            ], "username": "u", "credential": "c" }),
+        ];
+        let options = with_turn(None, Some(cloudflare.clone())).unwrap();
+        let servers = options["config"]["iceServers"].as_array().unwrap();
+        assert_eq!(servers.len(), 3, "PeerJS's STUN and TURN, then Cloudflare's TURN");
+        assert_eq!(servers[0]["urls"], "stun:stun.l.google.com:19302");
+        assert_eq!(
+            servers[2]["urls"],
+            json!([
+                "turn:turn.cloudflare.com:3478?transport=udp",
+                "turn:turn.cloudflare.com:80?transport=tcp",
+                "turns:turn.cloudflare.com:443?transport=tcp"
+            ])
+        );
+        assert_eq!(servers[2]["credential"], "c");
+        // Servers someone set themselves stay, and the TURN entry follows them; other options are kept.
+        let own = json!({ "host": "peer.example", "config": { "iceServers": [{ "urls": "stun:mine.example:3478" }] } });
+        let options = with_turn(Some(own), Some(cloudflare)).unwrap();
+        assert_eq!(options["host"], "peer.example");
+        assert_eq!(options["config"]["iceServers"].as_array().unwrap().len(), 2);
+        // Without TURN, nothing changes.
+        assert_eq!(with_turn(None, None), None);
+        assert_eq!(with_turn(Some(json!({ "debug": 1 })), Some(vec![])), Some(json!({ "debug": 1 })));
     }
 
     #[test]
