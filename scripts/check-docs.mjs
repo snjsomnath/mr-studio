@@ -11,7 +11,7 @@
 // - every engine kernel (crates/mrs-engine/src/kernels/*) is in docs/contracts/engine.md;
 // - every site.json setting (the SiteManifest, Table and Branding structs in mrs-site) is in docs/contracts/site.md;
 // - every site.json setting is on a feature card the MCP server suggests, or in NOT_SUGGESTED (packages/mcp/src/suggest.ts);
-// - every MCP tool (packages/mcp/src/server.ts) is in docs/MCP.md;
+// - every MCP tool (packages/mcp/src/tools/kit.ts) is in docs/MCP.md;
 // - every SDK module (packages/sdk/src/**/*.ts) is named in packages/mcp/src/blocks.ts or docs/blocks.md,
 //   so the MCP server can offer it as a building block.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -134,14 +134,14 @@ for (const [struct, prefix] of [['SiteManifest', ''], ['Table', 'table.'], ['Bra
 }
 
 // MCP tools
-const server = read('packages', 'mcp', 'src', 'server.ts');
+const server = read('packages', 'mcp', 'src', 'tools', 'kit.ts');
 const mcpDoc = read('docs', 'MCP.md');
 // The tools a client lists (#863): the task tools, the few listed as they are, and the developer set.
 const block = (start) => server.slice(server.indexOf(start), server.indexOf('};', server.indexOf(start)));
 const taskTools = [...block('export const TASK_ANNOTATIONS').matchAll(/^  ([a-z_]+): \{/gm)].map((m) => m[1]);
 const setOf = (name) => [...(new RegExp(`const ${name} = new Set\\(\\[([^\\]]*)\\]`).exec(server)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
 const listedTools = [...taskTools, ...setOf('LISTED')];
-if (taskTools.length < 5) problems.push('scripts/check-docs.mjs could not read TASK_ANNOTATIONS in packages/mcp/src/server.ts.');
+if (taskTools.length < 5) problems.push('scripts/check-docs.mjs could not read TASK_ANNOTATIONS in packages/mcp/src/tools/kit.ts.');
 for (const tool of [...listedTools, ...setOf('DEVELOPER_TOOLS')]) {
   if (!mentions(mcpDoc, `\`${tool}\``)) problems.push(`docs/MCP.md does not list the MCP tool "${tool}".`);
 }
