@@ -30,6 +30,8 @@ export * from './model.ts';
 export * from './projector.ts';
 export * from './blocks/index.ts';
 export * from './draw/palette.ts';
+export * from './draw/animals.ts';
+export * from './draw/pen.ts';
 export * from './draw/table-style.ts';
 export * from './recipe/look-presets.ts';
 export * from './recipe/recipe.ts';

@@ -6,7 +6,7 @@
 import { PATHS } from '@mrstudio/sdk/src/draw/icon-paths.ts';
 
 /** Icons an author can give a layer's button. */
-export const LAYER_ICONS = ['sun', 'wind', 'droplet', 'route', 'footprints', 'tram', 'car', 'tree', 'lightbulb', 'images', 'pencil', 'map', 'magnifier', 'swipe', 'blocks', 'layers', 'home', 'eye', 'play'];
+export const LAYER_ICONS = ['sun', 'wind', 'droplet', 'route', 'footprints', 'tram', 'car', 'tree', 'lightbulb', 'images', 'pencil', 'map', 'magnifier', 'spotlight', 'swipe', 'blocks', 'layers', 'home', 'eye', 'play'];
 
 const NS = 'http://www.w3.org/2000/svg';
 

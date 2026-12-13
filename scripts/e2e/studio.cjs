@@ -139,6 +139,11 @@ const SETUPS = {
     json.groups.compare = { kind: 'reveal', members: [{ ref: 'mobility' }, { ref: 'coolpaths' }], card: { name: 'Compare' } };
     json.top = [...json.top.filter((item) => !['mobility', 'coolpaths'].includes(item.ref)), { ref: 'compare' }];
   },
+  // The Spotlight beside the sample's layers (#1018), kept on at rest as the Sketch is.
+  spotlight(json) {
+    json.layers.spotlight = { package: 'spotlight' };
+    json.at_rest = [...(json.at_rest ?? []), { ref: 'spotlight' }];
+  },
   pages(json, site) {
     fs.cpSync(path.join(root, 'samples', 'map-stage-example', 'layers'), path.join(site, 'layers'), { recursive: true });
     json.data = { ...(json.data ?? {}), buildings: { source: 'file', path: 'data/buildings.geojson' } };

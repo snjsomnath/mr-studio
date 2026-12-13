@@ -1,4 +1,4 @@
-import { defineLayer, lonLatToTable, tableToLonLat } from '@mrstudio/sdk';
+import { defineLayer, lonLatToTable, penRuns, tableToLonLat } from '@mrstudio/sdk';
 import type { LayerManifest, Position, Shape, SiteInfo, ToolGeometry } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
@@ -15,6 +15,8 @@ interface Mark {
   words?: string;
   /** Who added them, for the controller: the phone's name, else its animal. */
   by?: string;
+  /** Where its words ring sits, when that is not the end of its first shape (a pressed pen line). */
+  end?: Position;
 }
 
 /** The last point of a mark's first shape, where its words ring sits. */
@@ -77,7 +79,7 @@ export default defineLayer<Params>({
       // A mark with words gets a small white ring at its end: the words themselves stay on the controller.
       const rings: Shape[] = marks
         .filter((mark) => mark.words)
-        .map((mark) => endOf(mark.shapes[0]))
+        .map((mark) => mark.end ?? endOf(mark.shapes[0]))
         .filter((at): at is Position => at !== null)
         .map((at) => ({ geometry: { type: 'Point', coordinates: at }, colour: '#ffffff' }));
       overlay.set([...marks.flatMap((mark) => mark.shapes), ...places.values(), ...rings]);
@@ -116,12 +118,15 @@ export default defineLayer<Params>({
         if (input.tool === 'place' && slot !== undefined) {
           places.set(slot, shape);
         } else {
-          const shapes = [shape];
-          if (input.tool === 'arrow' && input.geometry.type === 'LineString') {
-            const head = arrowHead(ctx.site, input.geometry.coordinates);
+          const line = input.geometry.type === 'LineString' ? input.geometry.coordinates : null;
+          // A pen pressed lightly or hard (#1016): the line in parts, thin to thick.
+          const runs = line && input.pressure ? penRuns(line, input.pressure) : [];
+          const shapes: Shape[] = runs.length > 0 ? runs.map((run) => ({ geometry: { type: 'LineString', coordinates: run.positions }, colour, weight: run.weight })) : [shape];
+          if (input.tool === 'arrow' && line) {
+            const head = arrowHead(ctx.site, line);
             if (head) shapes.push({ geometry: head, colour });
           }
-          marks = [...marks, { shapes, slot }].slice(-MOST);
+          marks = [...marks, { shapes, slot, end: runs.length > 0 ? line![line!.length - 1] : undefined }].slice(-MOST);
         }
         show();
       },

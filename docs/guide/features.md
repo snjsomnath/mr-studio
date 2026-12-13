@@ -186,7 +186,17 @@ Layer `wms`, media.
 
 Mark places, routes and areas on the table from a phone.
 
+On an iPad, an Apple Pencil draws and fingers move the map, so a resting hand leaves no marks; pressing harder draws a thicker line.
+
 Layer `sketch`.
+
+## Spotlight
+
+Point at one place for everyone: the table dims and one circle stays lit, over whatever layer is open. Visitors drag it from their phones, the host from the controller or with the mouse on the table; it fades away when nobody moves it.
+
+![Spotlight on the table](docs/screenshots/1018-spotlight.png)
+
+Layer `spotlight`.
 
 ## Your own layers
 

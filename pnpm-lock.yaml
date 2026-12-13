@@ -212,6 +212,19 @@ importers:
         specifier: ^5.9.0
         version: 5.9.3
 
+  packages/layers/spotlight:
+    dependencies:
+      '@mrstudio/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+
   packages/layers/stormwater:
     dependencies:
       '@mrstudio/sdk':

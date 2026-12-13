@@ -1,0 +1,29 @@
+{
+  "api": 1,
+  "id": "spotlight",
+  "name": "Spotlight",
+  "description": "A light people drag onto the table from a phone or the controller to say \"look here\", while any layer is open",
+  "about": {"purpose": "Lets a visitor or the host point at one place: the rest of the table dims and one circle stays lit, over whatever layer is open.", "questions": ["Where exactly do you mean?", "What should everyone look at now?"], "pairs_with": ["sketch", "lens"], "limits": ["One light for the whole table: the last person to move it has it", "Points only; it does not draw or keep marks (Sketch does)"], "seeing": "The table dims and one circle stays lit where someone is pointing. It fades away when nobody moves it."},
+  "icon": "spotlight",
+  "category": "analysis",
+  "alongside": true,
+  "controls": [
+    { "id": "size", "type": "range", "label": "Size of the light", "min": 5, "max": 50, "step": 1, "default": 16, "unit": "%", "phone": true, "tier": "more" },
+    { "id": "dim", "type": "range", "label": "How dark the rest goes", "min": 0.2, "max": 0.9, "step": 0.05, "default": 0.6, "tier": "more" },
+    {
+      "id": "edge", "type": "select", "label": "Edge of the light", "default": "soft", "tier": "more",
+      "options": [
+        { "value": "soft", "label": "Soft" },
+        { "value": "hard", "label": "Hard" }
+      ]
+    },
+    { "id": "fade", "type": "range", "label": "Fades out after", "min": 0, "max": 120, "step": 5, "default": 20, "unit": "s", "tier": "more", "help": "Seconds without a move before the light fades away. 0 keeps it on." },
+    { "id": "phones", "tab": "interaction", "type": "toggle", "label": "Phones can move the light", "default": true, "tier": "more", "help": "Off: only the controller and the mouse on the table move it." },
+    { "id": "follow", "tab": "interaction", "type": "toggle", "label": "The light follows the mouse on the table", "default": false, "tier": "more", "help": "Off: drag the light itself with the mouse to move it." },
+    { "id": "x", "type": "range", "label": "Across", "min": 0, "max": 1, "step": 0.001, "default": 0.5, "tier": "state" },
+    { "id": "y", "type": "range", "label": "Down", "min": 0, "max": 1, "step": 0.001, "default": 0.5, "tier": "state" }
+  ],
+  "tools": [
+    { "id": "point", "type": "point", "label": "Point here", "cue": false }
+  ]
+}

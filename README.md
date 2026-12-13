@@ -174,7 +174,8 @@ You can also build a table with an AI assistant: the app ships an MCP server for
 | Field walk | Spots visitors marked on a walk with their phones, each with a photo or a sound; the controller shows or plays it | `fieldwalk` |
 | Picture or video | A picture or video of the site over the whole table: a simulation, an old photo, a film of a sun study | `media` |
 | Web map (WMS) | A map from a WMS or ArcGIS service laid over the table | `wms` |
-| Sketch | Places, routes and areas marked from a phone | `sketch` |
+| Sketch | Places, routes and areas marked from a phone; an Apple Pencil draws thin or thick by pressure | `sketch` |
+| Spotlight | A light dragged over the table from a phone, the controller or the mouse to say "look here", over any open layer | `spotlight` |
 
 Layers drawn by blocks (data, look, motion and interaction blocks, such as a dataset coloured by a column that reveals one category per Next) are made in the editor and saved in the table itself, not as packages.
 

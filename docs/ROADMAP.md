@@ -136,5 +136,6 @@ The core layers in `packages/layers`, with the issue that made each one:
 | Field walk | `fieldwalk` | none | spots with photos and sounds from visitors' phones, walk by walker; shown or played on the controller (#445) |
 | Picture or video | `media` | none | a picture or video over the whole table; slides with transitions (#197) |
 | Web map (WMS) | `wms` | none | WMS and ArcGIS maps (#42) |
-| Sketch | `sketch` | none | phone tools: points, routes, areas |
+| Sketch | `sketch` | none | phone tools: points, routes, areas; pen pressure as line weight (#1016) |
+| Spotlight | `spotlight` | none | a light dragged from a phone, the controller or the mouse, alongside any layer (#1018) |
 
