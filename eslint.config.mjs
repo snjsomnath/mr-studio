@@ -62,7 +62,6 @@ export default tseslint.config(
       'packages/runtime/src/controller/control-widgets.ts',
       'packages/runtime/src/controller/controller.ts',
       'packages/runtime/src/editor/editor.ts',
-      'packages/runtime/src/editor/ribbon/ribbon-commands.ts',
       'packages/runtime/src/phone/field-phone.ts',
       'packages/runtime/src/present/playback.ts',
       'packages/runtime/src/table/table.ts',
