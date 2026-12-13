@@ -15,7 +15,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'apps/studio/src-tauri/icons');
 const preview = process.argv.includes('--preview');
 
-// The app icon's colours and the editor's accent (apps/studio/ui/home.css).
+// The app icon's colours and the editor's accent (apps/studio/ui/tokens.css).
 const C = { night: '#0b0f1a', ground: '#16203a', sun: '#ffc857', sunEdge: '#f3ad3d', accent: '#3557d4', paper: '#ffffff', paper2: '#e9edf5', edge: '#b9c3d4', fold: '#d5dcea' };
 
 /** The full drawing, for 48 px and up, on a 256 grid. */

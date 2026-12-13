@@ -22,7 +22,7 @@ const work = preview ? join(ROOT, 'target/installer-art') : mkdtempSync(join(tmp
 mkdirSync(work, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
-// The editor's tokens (apps/studio/ui/home.css).
+// The editor's tokens (apps/studio/ui/tokens.css).
 const T = {
   bg: '#f6f7f9', panel: '#ffffff', line: '#dfe3ea', text: '#1c2230', muted: '#667085',
   accent: '#3557d4', soft: '#eef2ff', amber: '#f3ad3d', canvas: '#0b0f1a',
