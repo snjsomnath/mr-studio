@@ -30,8 +30,10 @@ import { addData, bringIn, keptDialog, newLayer, quickAdd, refreshFeeds } from '
 import { targetFor } from '../data/importer.ts';
 import { openWizard, closeWizard } from '../setup/setup-guide.ts';
 
-/** What each command in commands-list.ts does and when it is greyed out. TypeScript checks none is missing. */
-export function commandHandlers(ed: Editor): CommandHandlers {
+/** What the commands share: shortcuts, the tree's verbs, menus under a ribbon button, and the handlers several commands are made from. */
+type CommandKit = ReturnType<typeof commandKit>;
+
+function commandKit(ed: Editor) {
   const k = (key: string, shift = false) => shortcut(key, shift);
   const none = 'Pick something in the Table tab first';
   const app = 'This needs the MR Studio app';
@@ -75,6 +77,12 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     },
     run: () => bringIn(ed, dataset),
   });
+  return { k, none, app, tree, verb, fromTree, menuAt, one, picking, basemap, view, style, table, known };
+}
+
+/** Layers and the tree: new, quick add, groups, places, labels and looks. */
+function layerCommands(ed: Editor, kit: CommandKit) {
+  const { k, tree, verb, fromTree, menuAt, one, picking } = kit;
   return {
     'layer.new': { run: () => newLayer(ed) },
     'quick.data': { run: () => menuAt('quick.data', quickAdd(ed, 'data'), 'Your data') },
@@ -185,6 +193,13 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       },
     },
     'commands.search': { keys: k('K'), run: () => menuAction(ed, 'commands') },
+  } satisfies Partial<CommandHandlers>;
+}
+
+/** The library and the table's own settings: data, known data, the map, sources, the starter tables, the buttons. */
+function tableCommands(ed: Editor, kit: CommandKit) {
+  const { k, app, basemap, style, table, known } = kit;
+  return {
     // The library (Data tab, #1031): bringing data in never makes a layer.
     'data.add': { run: () => addData(ed) },
     'data.feed': { run: () => addData(ed, { tab: 'web' }) },
@@ -237,6 +252,13 @@ export function commandHandlers(ed: Editor): CommandHandlers {
       pressed: () => ed.presenting,
       run: () => ed.presentButton.click(),
     },
+  } satisfies Partial<CommandHandlers>;
+}
+
+/** Presenting and the app around it: record, phones, calibrate, what the editor shows, edit, file, windows, help. */
+function appCommands(ed: Editor, kit: CommandKit) {
+  const { k, app, view } = kit;
+  return {
     // Record this session (#839): the form, the time, chapters and the wrap-up are in its dialog.
     'present.record': {
       label: () => (ed.store.state.session.recording ? 'Recording' : 'Record'),
@@ -337,7 +359,13 @@ export function commandHandlers(ed: Editor): CommandHandlers {
     'file.save': { keys: k('S'), run: () => fileAction(ed, 'save') },
     'file.autosave': { run: () => fileAction(ed, 'autosave') },
     'file.discard': { run: () => fileAction(ed, 'discard') },
-  };
+  } satisfies Partial<CommandHandlers>;
+}
+
+/** What each command in commands-list.ts does and when it is greyed out. TypeScript checks none is missing. */
+export function commandHandlers(ed: Editor): CommandHandlers {
+  const kit = commandKit(ed);
+  return { ...layerCommands(ed, kit), ...tableCommands(ed, kit), ...appCommands(ed, kit) };
 }
 
 /** Runs `act` on `target`, or on the selection. */
