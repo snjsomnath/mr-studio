@@ -59,7 +59,6 @@ export default tseslint.config(
       'packages/layers/sunlight/src/index.ts',
       'packages/layers/transit/src/index.ts',
       'packages/layers/wind/src/hero.ts',
-      'packages/mcp/src/server.ts',
       'packages/mcp/src/site.ts',
       'packages/runtime/src/controller/control-widgets.ts',
       'packages/runtime/src/controller/controller.ts',
