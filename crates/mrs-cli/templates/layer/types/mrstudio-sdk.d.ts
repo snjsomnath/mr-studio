@@ -2868,6 +2868,8 @@ declare module "@mrstudio/sdk/types" {
         from: number;
         /** Present when it came from a phone, with its animal (#423). */
         participant?: Sender;
+        /** A pen's pressure at each position of a line, 0 to 1 (#1016): an Apple Pencil or a stylus. Absent for a finger or a mouse. */
+        pressure?: number[];
     }
     /** The phone that sent a tool input or pressed an action. */
     export interface Sender {
@@ -3984,6 +3986,8 @@ declare module "@mrstudio/sdk/layer" {
         geometry: ToolGeometry;
         /** CSS colour. Default white. */
         colour?: string;
+        /** A line's width as a share of the usual width, 0.25 to 3 (#1016: a pen pressed harder). Default 1. */
+        weight?: number;
     }
     /** Vector shapes drawn on the table, above the fields. */
     export interface ShapeOverlay {
@@ -5925,6 +5929,27 @@ declare module "@mrstudio/sdk/blocks/index" {
     export * from "@mrstudio/sdk/blocks/story";
     export * from "@mrstudio/sdk/blocks/interaction";
     export * from "@mrstudio/sdk/blocks/network";
+}
+declare module "@mrstudio/sdk/draw/animals" {
+    /**
+     * The phones' animals (#339) as pictures, by the host's ids (AVATARS in mrs-host hub/mod.rs).
+     * One home for them: the runtime names them, and a layer can show who moved something (#1018).
+     */
+    export const ANIMAL_EMOJI: Readonly<Record<string, string>>;
+}
+declare module "@mrstudio/sdk/draw/pen" {
+    /** A line's weight (a share of the usual width) for a pen pressure from 0 to 1: 0.4 to 2. */
+    export function penWeight(pressure: number): number;
+    /** One part of a pressed stroke: its positions and the weight they are drawn at. */
+    export interface PenRun<P> {
+        positions: P[];
+        weight: number;
+    }
+    /**
+     * A pressed stroke as parts of nearly the same weight, each starting where the last ended so the
+     * line stays whole. A part ends when the weight moves more than `step` from where it began.
+     */
+    export function penRuns<P>(positions: P[], pressure: number[], step?: number): PenRun<P>[];
 }
 declare module "@mrstudio/sdk/analysis/isovist" {
     import type { Point } from "@mrstudio/sdk/blocks/geo";
@@ -8549,6 +8574,8 @@ declare module "@mrstudio/sdk" {
     export * from "@mrstudio/sdk/projector";
     export * from "@mrstudio/sdk/blocks/index";
     export * from "@mrstudio/sdk/draw/palette";
+    export * from "@mrstudio/sdk/draw/animals";
+    export * from "@mrstudio/sdk/draw/pen";
     export * from "@mrstudio/sdk/draw/table-style";
     export * from "@mrstudio/sdk/recipe/look-presets";
     export * from "@mrstudio/sdk/recipe/recipe";

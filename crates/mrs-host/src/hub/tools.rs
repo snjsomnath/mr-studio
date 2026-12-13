@@ -54,6 +54,24 @@ pub(super) fn clean_geometry(kind: ToolKind, geometry: &Value) -> Result<Value, 
     Ok(json!({ "type": name, "coordinates": cleaned }))
 }
 
+/// A pen's pressure along a line (#1016): one number from 0 to 1 per position, rounded to
+/// hundredths. Absent or null for a finger or a mouse; any other shape is refused.
+pub(super) fn clean_pressure(value: &Value, positions: usize) -> Result<Option<Value>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let list = value.as_array().ok_or("pressure must be a list of numbers")?;
+    if list.len() != positions {
+        return Err(format!("pressure needs one number per position ({positions})"));
+    }
+    let cleaned = list
+        .iter()
+        .map(|v| v.as_f64().filter(|p| p.is_finite()).map(|p| json!((p.clamp(0.0, 1.0) * 100.0).round() / 100.0)))
+        .collect::<Option<Vec<_>>>()
+        .ok_or("pressure must be a list of numbers")?;
+    Ok(Some(Value::Array(cleaned)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,5 +97,14 @@ mod tests {
         let open = json!({ "type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1]]] });
         assert!(clean_geometry(ToolKind::Polygon, &open).is_err());
         assert!(clean_geometry(ToolKind::Polygon, &json!({ "type": "Polygon", "coordinates": [] })).is_err());
+    }
+
+    #[test]
+    fn pen_pressure_is_one_number_per_position() {
+        assert_eq!(clean_pressure(&Value::Null, 3).unwrap(), None);
+        assert_eq!(clean_pressure(&json!([0.333, 2, -1]), 3).unwrap(), Some(json!([0.33, 1.0, 0.0])));
+        assert!(clean_pressure(&json!([0.5, 0.5]), 3).is_err());
+        assert!(clean_pressure(&json!(["a", 0.5, 0.5]), 3).is_err());
+        assert!(clean_pressure(&json!(0.5), 1).is_err());
     }
 }

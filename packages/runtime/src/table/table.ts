@@ -361,7 +361,7 @@ export class TableView {
       source,
       filter: ['!=', ['geometry-type'], 'Point'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': colour, 'line-width': 4 },
+      paint: { 'line-color': colour, 'line-width': ['*', 4, ['coalesce', ['get', 'weight'], 1]] as unknown as number },
     });
     add(`${source}:point`, {
       id: `${source}:point`,
@@ -387,7 +387,11 @@ export class TableView {
         if (removed) return;
         void (map.getSource(source) as maplibregl.GeoJSONSource).setData({
           type: 'FeatureCollection',
-          features: shapes.map((shape) => ({ type: 'Feature', geometry: shape.geometry, properties: shape.colour ? { colour: shape.colour } : {} })),
+          features: shapes.map((shape) => ({
+            type: 'Feature',
+            geometry: shape.geometry,
+            properties: { ...(shape.colour ? { colour: shape.colour } : {}), ...(shape.weight ? { weight: Math.min(3, Math.max(0.25, shape.weight)) } : {}) },
+          })),
         });
       },
       setOpacity: (value: number) => !removed && setOpacity(value),

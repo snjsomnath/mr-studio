@@ -1,0 +1,23 @@
+{
+  "Spotlight": "Strålkastare",
+  "A light people drag onto the table from a phone or the controller to say \"look here\", while any layer is open": "Ett ljus som besökare drar över bordet från en mobil eller kontrollen för att säga \"titta här\", medan vilket lager som helst är öppet",
+  "Size of the light": "Ljusets storlek",
+  "How dark the rest goes": "Hur mörkt resten blir",
+  "Edge of the light": "Ljusets kant",
+  "Soft": "Mjuk",
+  "Hard": "Skarp",
+  "Fades out after": "Tonas ut efter",
+  "Seconds without a move before the light fades away. 0 keeps it on.": "Sekunder utan rörelse innan ljuset tonas bort. 0 håller det tänt.",
+  "Phones can move the light": "Mobiler kan flytta ljuset",
+  "Off: only the controller and the mouse on the table move it.": "Av: bara kontrollen och musen på bordet flyttar det.",
+  "The light follows the mouse on the table": "Ljuset följer musen på bordet",
+  "Off: drag the light itself with the mouse to move it.": "Av: dra i själva ljuset med musen för att flytta det.",
+  "Across": "Tvärs",
+  "Down": "Ner",
+  "Point here": "Peka här",
+  "Move the spotlight": "Flytta strålkastaren",
+  "Drag to point at a place": "Dra för att peka på en plats",
+  "One light for the whole table: the last person to move it has it": "Ett ljus för hela bordet: den som flyttade det sist har det",
+  "Points only; it does not draw or keep marks (Sketch does)": "Pekar bara; den ritar inte och sparar inga markeringar (det gör Skiss)",
+  "The table dims and one circle stays lit where someone is pointing. It fades away when nobody moves it.": "Bordet mörknar och en cirkel förblir upplyst där någon pekar. Den tonas bort när ingen flyttar den."
+}

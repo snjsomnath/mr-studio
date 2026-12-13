@@ -558,6 +558,14 @@ impl Hub {
                     return Err(format!("layer '{layer}' is off"));
                 }
                 let mut event = json!({ "layer": layer, "tool": id, "geometry": geometry, "from": surface });
+                // A pen's pressure per position (#1016), for lines only.
+                let positions = geometry["coordinates"].as_array().map_or(0, Vec::len);
+                if let Some(pressure) = clean_pressure(&p["pressure"], positions)? {
+                    if tool.kind != ToolKind::Line {
+                        return Err("only a line carries a pen's pressure".into());
+                    }
+                    event["pressure"] = pressure;
+                }
                 if let Some(sender) = &sender {
                     event["participant"] = sender.clone();
                 }

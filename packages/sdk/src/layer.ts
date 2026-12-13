@@ -103,6 +103,8 @@ export interface Shape {
   geometry: ToolGeometry;
   /** CSS colour. Default white. */
   colour?: string;
+  /** A line's width as a share of the usual width, 0.25 to 3 (#1016: a pen pressed harder). Default 1. */
+  weight?: number;
 }
 
 /** Vector shapes drawn on the table, above the fields. */

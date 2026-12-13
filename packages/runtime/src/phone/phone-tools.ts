@@ -1,4 +1,4 @@
-import { lonLatToTable, tableToLonLat } from '@mrstudio/sdk';
+import { lonLatToTable, penRuns, tableToLonLat } from '@mrstudio/sdk';
 import type { Connection, LayerManifest, Position, SiteInfo, ToolGeometry, ToolSpec } from '@mrstudio/sdk';
 
 import { icon } from '../editor/icons.ts';
@@ -23,6 +23,14 @@ const HINT: Record<ToolSpec['type'], string> = {
 const LEAST: Record<ToolSpec['type'], number> = { point: 1, line: 2, polygon: 3 };
 /** The most corners the pad lets one drawing have. The host's own limit is higher. */
 const MOST = 60;
+/** A pen stroke keeps more, so its pressure reads along it (#1016). */
+const MOST_PEN = 120;
+
+/**
+ * Whether a pen (an Apple Pencil, a stylus) has drawn on this page (#1016). From then on the pen
+ * draws and fingers only move the map, so a palm resting on the screen leaves no marks.
+ */
+let penSeen = false;
 
 /** The field for an action's words (#462). */
 export function wordsField(words: { prompt?: string; max?: number }): HTMLInputElement {
@@ -113,12 +121,12 @@ function tileLat(y: number, z: number): number {
  * Thins a finger's stroke to at most `most` corners, keeping its ends (#335: the pen).
  * Corners closer than `gap` to the last one kept are dropped first.
  */
-export function thin(points: [number, number][], most: number, gap = 0): [number, number][] {
+export function thin<P extends readonly number[]>(points: P[], most: number, gap = 0): P[] {
   if (points.length <= 2) return points;
   let kept = [points[0]!];
   for (const point of points.slice(1, -1)) {
     const last = kept[kept.length - 1]!;
-    if (Math.hypot(point[0] - last[0], point[1] - last[1]) >= gap) kept.push(point);
+    if (Math.hypot(point[0]! - last[0]!, point[1]! - last[1]!) >= gap) kept.push(point);
   }
   kept.push(points[points.length - 1]!);
   if (kept.length > most) {
@@ -138,6 +146,10 @@ class ToolPad {
   readonly element: HTMLElement;
   private tool: ToolSpec;
   private corners: [number, number][] = [];
+  /** A pen's pressure at each corner of the stroke being drawn, or null for a finger (#1016). */
+  private pressure: number[] | null = null;
+  /** The pointer drawing now: a finger, the mouse or the pen. */
+  private drawer: number | null = null;
   private dragging = false;
   private lastSent = -Infinity;
   private trailing: number | undefined;
@@ -154,14 +166,14 @@ class ToolPad {
   private readonly actions: HTMLElement;
   private readonly site: SiteInfo;
   private readonly colour: () => string;
-  private readonly send: (tool: ToolSpec, geometry: ToolGeometry) => Promise<void>;
-  /** Fingers on the map, for two-finger pan and zoom. */
+  private readonly send: (tool: ToolSpec, geometry: ToolGeometry, pressure?: number[]) => Promise<void>;
+  /** Fingers on the map, for pan and zoom: two fingers, or one once a pen is in use. */
   private readonly fingers = new Map<number, [number, number]>();
-  private gesture: { view: ViewBox; mid: [number, number]; spread: number } | null = null;
+  private gesture: { view: ViewBox; mid: [number, number]; spread: number; count: number } | null = null;
   private tilesDue = 0;
   private shownTiles = '';
 
-  constructor(site: SiteInfo, tool: ToolSpec, colour: () => string, send: (tool: ToolSpec, geometry: ToolGeometry) => Promise<void>) {
+  constructor(site: SiteInfo, tool: ToolSpec, colour: () => string, send: (tool: ToolSpec, geometry: ToolGeometry, pressure?: number[]) => Promise<void>) {
     this.site = site;
     this.tool = tool;
     this.colour = colour;
@@ -254,53 +266,72 @@ class ToolPad {
     map.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       map.setPointerCapture(event.pointerId);
-      this.fingers.set(event.pointerId, [event.clientX, event.clientY]);
-      if (this.fingers.size === 2) {
+      if (event.pointerType === 'pen') penSeen = true;
+      if (penSeen && event.pointerType !== 'pen') {
+        // A pen is in use: fingers move the map, one to pan and two to zoom, and never draw (#1016).
+        this.fingers.set(event.pointerId, [event.clientX, event.clientY]);
+        this.startGesture();
+        return;
+      }
+      if (!penSeen) this.fingers.set(event.pointerId, [event.clientX, event.clientY]);
+      if (!penSeen && this.fingers.size === 2) {
         // A second finger: the map moves instead, and the corner the first finger placed goes.
         if (this.dragging && this.tool.type !== 'point') this.corners.pop();
         this.dragging = false;
+        this.drawer = null;
         this.startGesture();
         this.render();
         return;
       }
-      if (this.fingers.size > 2 || this.gesture) return;
+      if (this.fingers.size > 2 || this.gesture || this.drawer !== null) return;
       this.dragging = true;
+      this.drawer = event.pointerId;
+      const pen = event.pointerType === 'pen';
       if (this.tool.type === 'point') this.corners = [at(event)];
-      else if (this.tool.freehand) this.corners = [at(event)];
-      else if (this.corners.length < MOST) this.corners.push(at(event));
+      else if (this.tool.freehand) {
+        this.corners = [at(event)];
+        this.pressure = pen ? [event.pressure] : null;
+      } else if (this.corners.length < MOST) this.corners.push(at(event));
       this.render();
       if (this.tool.type === 'point') this.sendPoint();
     });
     map.addEventListener('pointermove', (event) => {
-      if (!this.fingers.has(event.pointerId)) return;
-      this.fingers.set(event.pointerId, [event.clientX, event.clientY]);
-      if (this.gesture) {
+      if (this.fingers.has(event.pointerId)) this.fingers.set(event.pointerId, [event.clientX, event.clientY]);
+      if (this.gesture && this.fingers.has(event.pointerId)) {
         this.moveGesture();
         return;
       }
-      if (!this.dragging || this.corners.length === 0) return;
-      const here = at(event);
+      if (event.pointerId !== this.drawer || !this.dragging || this.corners.length === 0) return;
       if (this.tool.freehand) {
-        // A pen stroke follows the finger, a corner every few screen pixels.
-        const last = this.corners[this.corners.length - 1]!;
+        // A pen stroke follows the finger or the pen, a corner every few screen pixels. The
+        // events the browser merged between frames are read too, so quick lines stay smooth.
         const gap = (this.view.w / this.width) * 0.008;
-        if (Math.hypot(here[0] - last[0], here[1] - last[1]) >= gap) this.corners.push(here);
+        const merged = event.getCoalescedEvents?.() ?? [];
+        for (const move of merged.length > 0 ? merged : [event]) {
+          const here = at(move);
+          const last = this.corners[this.corners.length - 1]!;
+          if (Math.hypot(here[0] - last[0], here[1] - last[1]) < gap) continue;
+          this.corners.push(here);
+          this.pressure?.push(move.pressure);
+        }
       } else {
         // Until the finger lifts, the corner just placed follows it.
-        this.corners[this.corners.length - 1] = here;
+        this.corners[this.corners.length - 1] = at(event);
       }
       this.render();
       if (this.tool.type === 'point') this.sendPoint();
     });
     const lift = (event: PointerEvent) => {
-      this.fingers.delete(event.pointerId);
-      if (this.gesture) {
-        // The map stays put until every finger is off, so the last one does not draw.
+      if (this.fingers.delete(event.pointerId) && this.gesture) {
+        // The map stays put until every finger is off, so the last one does not draw; one left pans.
         if (this.fingers.size === 0) this.gesture = null;
+        else this.startGesture();
         return;
       }
+      if (event.pointerId !== this.drawer) return;
       const drew = this.dragging && this.tool.freehand;
       this.dragging = false;
+      this.drawer = null;
       if (drew && event.type === 'pointerup') this.finish();
     };
     for (const type of ['pointerup', 'pointercancel'] as const) map.addEventListener(type, lift);
@@ -355,23 +386,32 @@ class ToolPad {
     this.look({ x: x - ((x - view.x) / view.w) * w, y: y - ((y - view.y) / view.h) * h, w, h });
   }
 
-  private startGesture(): void {
-    const [a, b] = [...this.fingers.values()] as [[number, number], [number, number]];
-    this.gesture = { view: { ...this.view }, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], spread: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])) };
+  /** The fingers' middle and, for two, their spread; one finger has none and only pans. */
+  private touchShape(): { mid: [number, number]; spread: number; count: number } {
+    const [a, b] = [...this.fingers.values()] as [[number, number], [number, number] | undefined];
+    if (!b) return { mid: a, spread: 0, count: 1 };
+    return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], spread: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), count: 2 };
   }
 
-  /** Two fingers: the place under their middle stays under it, and their spread zooms. */
+  private startGesture(): void {
+    if (this.fingers.size === 0) return;
+    this.gesture = { view: { ...this.view }, ...this.touchShape() };
+  }
+
+  /** The place under the fingers' middle stays under it, and two fingers' spread zooms. */
   private moveGesture(): void {
     const gesture = this.gesture;
-    if (!gesture || this.fingers.size < 2) return;
-    const [a, b] = [...this.fingers.values()] as [[number, number], [number, number]];
-    const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const spread = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]));
+    if (!gesture || this.fingers.size === 0) return;
+    const { mid, spread, count } = this.touchShape();
+    if (count !== gesture.count) {
+      this.startGesture();
+      return;
+    }
     const box = this.map.getBoundingClientRect();
     const start = gesture.view;
     // Metres per screen pixel when the gesture started (the map keeps its aspect ratio).
     const perPx = Math.max(start.w / box.width, start.h / box.height);
-    const scale = gesture.spread / spread;
+    const scale = count === 2 ? gesture.spread / spread : 1;
     const w = start.w * scale;
     const h = start.h * scale;
     // The map point under the first middle, then put under the new middle.
@@ -431,6 +471,7 @@ class ToolPad {
 
   private reset(): void {
     this.corners = [];
+    this.pressure = null;
     this.render();
   }
 
@@ -447,7 +488,16 @@ class ToolPad {
   }
 
   private finish(): void {
-    if (this.tool.freehand) this.corners = thin(this.corners, MOST);
+    let pressure: number[] | undefined;
+    if (this.tool.freehand && this.pressure) {
+      // The pen's pressure is thinned with its corners, so each corner keeps its own (#1016).
+      const kept = thin(
+        this.corners.map(([u, v], i) => [u, v, this.pressure![i] ?? 0.5] as const),
+        MOST_PEN,
+      );
+      this.corners = kept.map(([u, v]) => [u, v]);
+      pressure = kept.map(([, , p]) => Math.round(p * 100) / 100);
+    } else if (this.tool.freehand) this.corners = thin(this.corners, MOST);
     if (this.corners.length < LEAST[this.tool.type]) {
       this.reset();
       return;
@@ -455,7 +505,7 @@ class ToolPad {
     const { tool } = this;
     const geometry = toolGeometry(this.site, tool.type, this.corners);
     this.done.disabled = true;
-    this.send(tool, geometry).then(
+    this.send(tool, geometry, pressure).then(
       () => {
         this.reset();
         this.hint.textContent = t('Sent to the table.');
@@ -476,7 +526,13 @@ class ToolPad {
     const nodes: SVGElement[] = [];
     const path = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
     if (tool.type === 'polygon' && xy.length >= 3) nodes.push(svg('polygon', { points: path, fill: colour, 'fill-opacity': 0.25, stroke: 'none' }));
-    if (tool.type !== 'point' && xy.length >= 2) {
+    if (tool.freehand && this.pressure && xy.length >= 2) {
+      // A pressed pen line: thinner where it was pressed lightly, thicker where hard (#1016).
+      for (const run of penRuns([...xy], this.pressure)) {
+        const points = run.positions.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+        nodes.push(svg('polyline', { points, fill: 'none', stroke: colour, 'stroke-width': 2.5 * unit * run.weight, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+      }
+    } else if (tool.type !== 'point' && xy.length >= 2) {
       const closed = tool.type === 'polygon' && xy.length >= 3;
       nodes.push(svg(closed ? 'polygon' : 'polyline', { points: path, fill: 'none', stroke: colour, 'stroke-width': 2.5 * unit, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     }
@@ -493,7 +549,11 @@ class ToolPad {
     this.undo.disabled = this.clear.disabled = corners.length === 0;
     this.done.disabled = corners.length < LEAST[tool.type];
     this.done.textContent = t(`Send ${NOUN[tool.type].toLowerCase()}`);
-    this.hint.textContent = tool.freehand ? t('Draw with one finger; it goes to the table when you lift it. Two fingers move the map.') : t(HINT[tool.type]);
+    this.hint.textContent = tool.freehand
+      ? penSeen
+        ? t('Draw with the pen; it goes to the table when you lift it. Fingers move the map.')
+        : t('Draw with one finger; it goes to the table when you lift it. Two fingers move the map.')
+      : t(HINT[tool.type]);
   }
 }
 
@@ -502,7 +562,8 @@ export function toolSection(layer: string, manifest: LayerManifest, store: Store
   const tools = manifest.tools ?? [];
   const element = el('div', 'tools');
   const colour = () => store.me()?.colour ?? '#ffffff';
-  const send = (tool: ToolSpec, geometry: ToolGeometry) => connection.request<void>('tool.input', { layer, tool: tool.id, geometry });
+  const send = (tool: ToolSpec, geometry: ToolGeometry, pressure?: number[]) =>
+    connection.request<void>('tool.input', { layer, tool: tool.id, geometry, ...(pressure ? { pressure } : {}) });
   let pad: ToolPad | null = null;
   let current = tools[0]!;
 

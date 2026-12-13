@@ -1,23 +1,13 @@
 // Phones' animals and fun names (#339): every phone that joins is "Sunny Fox" or "Brave Owl",
 // on its colour, until the visitor gives it a name of their own.
+import { ANIMAL_EMOJI } from '@mrstudio/sdk';
 import type { Participant } from '@mrstudio/sdk';
 import { t } from '../shared/i18n.ts';
 
 /** The host's animals (AVATARS in mrs-host hub/mod.rs), each with its picture and its name. */
-export const ANIMALS: Record<string, { emoji: string; name: string }> = {
-  fox: { emoji: '🦊', name: 'Fox' },
-  octopus: { emoji: '🐙', name: 'Octopus' },
-  owl: { emoji: '🦉', name: 'Owl' },
-  frog: { emoji: '🐸', name: 'Frog' },
-  turtle: { emoji: '🐢', name: 'Turtle' },
-  penguin: { emoji: '🐧', name: 'Penguin' },
-  butterfly: { emoji: '🦋', name: 'Butterfly' },
-  unicorn: { emoji: '🦄', name: 'Unicorn' },
-  otter: { emoji: '🦦', name: 'Otter' },
-  hedgehog: { emoji: '🦔', name: 'Hedgehog' },
-  whale: { emoji: '🐳', name: 'Whale' },
-  bee: { emoji: '🐝', name: 'Bee' },
-};
+export const ANIMALS: Record<string, { emoji: string; name: string }> = Object.fromEntries(
+  Object.entries(ANIMAL_EMOJI).map(([id, emoji]) => [id, { emoji, name: id.replace(/^./, (c) => c.toUpperCase()) }]),
+);
 
 /** The host's moods (MOODS in mrs-host hub/mod.rs). */
 const MOODS: Record<string, string> = {

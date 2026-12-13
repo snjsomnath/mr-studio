@@ -961,6 +961,8 @@ export interface ToolInput {
   from: number;
   /** Present when it came from a phone, with its animal (#423). */
   participant?: Sender;
+  /** A pen's pressure at each position of a line, 0 to 1 (#1016): an Apple Pencil or a stylus. Absent for a finger or a mouse. */
+  pressure?: number[];
 }
 
 /** The phone that sent a tool input or pressed an action. */

@@ -18,4 +18,6 @@ Workshops and dialogue: "show us where you walk", "mark where it feels unsafe".
 
 ## Tips
 
+- On an iPad, an Apple Pencil draws and fingers only move the map, so a hand resting on the screen leaves no marks. Pressing harder draws a thicker line, on the phone and on the table.
+
 - Very old marks drop off after a while, so a long day stays readable.
