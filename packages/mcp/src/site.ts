@@ -203,6 +203,11 @@ export interface SiteVersion {
   keys: string[];
 }
 
+/** One stored version's fields: the app writes them flat next to `text` (serde flatten in mrs-site history.rs, #1189). */
+function storedRevision(stored: SiteVersion): SiteVersion {
+  return { rev: stored.rev, at: stored.at, by: stored.by, summary: stored.summary, keys: stored.keys ?? [] };
+}
+
 /** The versions of site.json the app keeps on this computer (#395), newest first; empty when it keeps none. */
 export function listVersions(dir: string): SiteVersion[] {
   const store = join(dir, '.mrstudio', 'history');
@@ -215,7 +220,7 @@ export function listVersions(dir: string): SiteVersion[] {
   const versions: SiteVersion[] = [];
   for (const file of files) {
     try {
-      const { revision } = JSON.parse(readFileSync(join(store, file), 'utf8')) as { revision: SiteVersion };
+      const revision = storedRevision(JSON.parse(readFileSync(join(store, file), 'utf8')));
       versions.push({ rev: revision.rev, at: revision.at, by: revision.by, summary: revision.summary, keys: revision.keys ?? [] });
     } catch {
       // A file being written: left out.
@@ -230,19 +235,20 @@ export function listVersions(dir: string): SiteVersion[] {
  */
 export function restoreVersion(dir: string, rev: number): SiteVersion {
   const file = join(dir, '.mrstudio', 'history', `r${String(rev).padStart(8, '0')}.json`);
-  let stored: { revision: SiteVersion; text: string };
+  let stored: SiteVersion & { text: string };
   try {
     stored = JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     throw new Error(`version ${rev} is not kept on this computer`);
   }
   JSON.parse(stored.text);
+  const revision = storedRevision(stored);
   mkdirSync(join(dir, '.mrstudio'), { recursive: true });
-  const note = { by: 'mcp', summary: `Went back to: ${stored.revision.summary}`.slice(0, 120), at: Math.floor(Date.now() / 1000) };
+  const note = { by: 'mcp', summary: `Went back to: ${revision.summary}`.slice(0, 120), at: Math.floor(Date.now() / 1000) };
   writeFileSync(join(dir, '.mrstudio', 'next-change.json'), JSON.stringify(note) + '\n');
   replaceFile(sitePath(dir), stored.text);
   lastRead.set(resolve(dir), stored.text);
-  return stored.revision;
+  return revision;
 }
 
 /** True when `path` stays inside `dir`. */
