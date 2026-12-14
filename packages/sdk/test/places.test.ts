@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ARRIVAL_S, EVENT_EFFECT_IDS, PLACE_MOTIONS, ambientGlow, eventEffectFor, PLACE_DATA_HELP, placeData, placeFit, placeMotion, placeSpacing, placeStepTitles, placeUnit, resolvePalette } from '../src/index.ts';
+import { ARRIVAL_S, EVENT_EFFECT_IDS, PLACE_MOTIONS, ambientGlow, eventEffectFor, PLACE_DATA_HELP, drawnPlaceMotion, placeData, placeFit, placeMotion, placeSpacing, placeStepTitles, placeUnit, resolvePalette } from '../src/index.ts';
 import type { Pen, Shapes, Spot, View } from '../src/index.ts';
 
 const spots: Spot[] = [
@@ -50,6 +50,10 @@ test('every place motion draws on a pen without throwing, and says what data it 
   assert.equal(PLACE_MOTIONS.length, 34, '19 place motions, the 8 cinematic ones (#1149) and the 7 event effects (#830)');
   assert.equal(new Set(PLACE_MOTIONS.map((m) => m.id)).size, 34);
   for (const gone of ['constellations', 'gravity-well', 'comets', 'orbiters']) assert.equal(placeMotion(gone), undefined, `${gone} is gone (#1149)`);
+  // A table that still names one keeps moving: each draws the motion that replaced it (#1190).
+  for (const gone of ['constellations', 'gravity-well', 'comets', 'orbiters']) assert.ok(drawnPlaceMotion(gone), `${gone} draws a stand-in`);
+  assert.equal(drawnPlaceMotion('gravity-well')?.id, 'cultural-gravity');
+  assert.equal(drawnPlaceMotion('no-such-motion'), undefined);
   for (const id of ['cultural-gravity', 'spotlight', 'shockwave', 'dusk', 'fog', 'long-exposure', 'focus', 'ink', 'heartbeat']) assert.ok(placeMotion(id), id);
   assert.deepEqual(Object.keys(PLACE_DATA_HELP), ['places', 'events'], 'no extra tables');
   for (const def of PLACE_MOTIONS) {
