@@ -4,6 +4,7 @@
 
 import type { Connection } from '@mrstudio/sdk';
 
+import { t } from '../shared/i18n.ts';
 import { isAtRest } from '../shared/layer-manager.ts';
 import type { Store } from '../shared/store.ts';
 
@@ -51,6 +52,21 @@ export function canJoin(store: Store, id: string): boolean {
   if (store.group(id)?.kind === 'slideshow' || Object.values(store.state.groups ?? {}).some((g) => g.kind === 'slideshow' && g.active)) return false;
   const others = chosenLayers(store).filter((other) => other !== id);
   return others.length > 0 && others.every((other) => store.manifest(store.item(other)!.layer)?.combine !== false);
+}
+
+/**
+ * Why `id` cannot join the open layer, said on its button when it is held (#1197): a hold that only
+ * opened it alone, closing the other, read as the hold not working. Undefined when it can join,
+ * or when nothing is open for it to join.
+ */
+export function whyAlone(store: Store, id: string): string | undefined {
+  const state = store.item(id);
+  if (!state || state.active || canJoin(store, id)) return undefined;
+  if (!chosenLayers(store).some((other) => other !== id)) return undefined;
+  if (store.state.site.tv?.two_layers === false) return t('This table shows one layer at a time');
+  if (store.group(id)?.kind === 'slideshow') return t('A slideshow shows on its own');
+  if (Object.values(store.state.groups ?? {}).some((g) => g.kind === 'slideshow' && g.active)) return t('A slideshow is open: it shows on its own');
+  return t('This layer shows on its own');
 }
 
 /**

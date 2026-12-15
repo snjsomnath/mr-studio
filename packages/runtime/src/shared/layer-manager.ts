@@ -422,6 +422,7 @@ export class LayerManager {
   /** A group opened, moved on or changed: a slideshow's slides fetch ahead, a reveal clips its members again. */
   private groupChanged(id: string, state: GroupState, previous: GroupState | undefined): void {
     if (state.kind === 'slideshow' && state.active && !previous?.active) this.prefetch(state);
+    if (state.kind === 'reveal' && JSON.stringify(state.members) !== JSON.stringify(previous?.members)) this.view.setRevealed(id, this.membersOf(id));
     if (state.kind === 'reveal' && JSON.stringify(state.settings?.top) !== JSON.stringify(previous?.settings?.top)) {
       for (const member of this.membersOf(id)) {
         const clip = this.clipOf(member, id);
@@ -610,6 +611,8 @@ export class LayerManager {
     this.view.setClippable(id, revealer !== null);
     const clip = revealer !== null ? this.clipOf(id, revealer) : undefined;
     if (clip !== undefined) this.view.setClip(id, clip);
+    // A reveal's drawing keeps its cover under the layers it reveals (#1196).
+    if (this.store.state.layers[id]?.shape_of === id) this.view.setRevealed(id, this.membersOf(id));
     // A layer drawn by blocks has no code: the recipe player draws it from its manifest, and restyles as it is saved again.
     const manifest = this.store.manifest(layer);
     const module = (layerModule(layer) as LayerModule | undefined) ??

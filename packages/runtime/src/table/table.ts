@@ -48,6 +48,10 @@ export class TableView {
   private clippable = new Set<string>();
   /** The shape each clipped layer shows through; absent shows everything. */
   private clips = new Map<string, RevealShape>();
+  /** The layers each revealing layer shows through its shape, by the revealing layer. */
+  private revealed = new Map<string, readonly string[]>();
+  /** Drawings a revealing layer puts under the layers it reveals (an X-ray's cover), by the revealing layer. */
+  private under = new Map<string, Set<string>>();
   /**
    * A shape moved, or a drawing changed while something is revealed, during this frame of the
    * layers (#915): the map draws now, in the same frame as the glass on its page canvas, so what
@@ -280,10 +284,16 @@ export class TableView {
       // The layer's own opacity, which its intensity scales.
       drawn.canvases.set(id, options.opacity ?? 1);
       add(id, { id, type: 'raster', source: id, paint: { 'raster-opacity': canvasOpacity(options.opacity ?? 1, this.shown(instance, drawn)), 'raster-fade-duration': 0 } });
+      if (options.under) {
+        const under = this.under.get(instance) ?? new Set();
+        this.under.set(instance, under.add(id));
+        this.placeUnder();
+      }
       let removed = false;
       const remove = () => {
         if (removed) return;
         removed = true;
+        this.under.get(instance)?.delete(id);
         drawn.canvases.delete(id);
         if (map.getLayer(id)) map.removeLayer(id);
         if (map.getSource(id)) map.removeSource(id);
@@ -675,6 +685,35 @@ export class TableView {
       this.ensureSlot(instance);
       for (const id of this.owned.get(instance)!) if (this.map.getLayer(id)) this.map.moveLayer(id);
       this.map.moveLayer(slot(instance));
+    }
+    this.placeUnder();
+  }
+
+  /** The layers `instance` reveals through its shape (a Magnifier's or a Reveal line's members), bottom first. */
+  setRevealed(instance: string, members: readonly string[]): void {
+    this.revealed.set(instance, [...members]);
+    this.placeUnder();
+  }
+
+  /**
+   * Puts the drawings a revealing layer keeps under what it reveals below the lowest map layer of
+   * its members. Through a projector calibration the members' canvases are draped into the map in
+   * their own places, under the revealing layer's, so its cover hid them and the X-ray was black (#1196).
+   */
+  private placeUnder(): void {
+    if (this.under.size === 0) return;
+    let order: string[] | undefined;
+    for (const [instance, ids] of this.under) {
+      const members = this.revealed.get(instance);
+      if (!ids.size || !members?.length) continue;
+      const theirs = new Set(members.flatMap((member) => [...(this.owned.get(member) ?? []), slot(member)]));
+      const before = (order ??= this.map.getLayersOrder()).find((id) => theirs.has(id));
+      if (!before) continue;
+      for (const id of ids) {
+        if (!this.map.getLayer(id)) continue;
+        this.map.moveLayer(id, before);
+        order = undefined;
+      }
     }
   }
 

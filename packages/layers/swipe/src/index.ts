@@ -36,7 +36,7 @@ export default defineLayer<Params>({
   table(ctx) {
     const frame = tableFrame(ctx.site);
     const { width, height } = frame;
-    const cover = ctx.map.addDrawing('cover', { resolution: 1024 });
+    const cover = ctx.map.addDrawing('cover', { resolution: 1024, under: true });
     const top = ctx.map.addCanvas('line');
     let at = ctx.params.at;
     let movedAt = -Infinity;

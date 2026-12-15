@@ -16,7 +16,7 @@ import { whatsOnSection } from './whats-on.ts';
 import { hasHow, howItWorks } from './layer-how.ts';
 import type { Store } from '../shared/store.ts';
 import { avatarOf, nameOf } from '../phone/avatars.ts';
-import { canJoin, chosenLayers, joinLayer } from './two-layers.ts';
+import { canJoin, chosenLayers, joinLayer, whyAlone } from './two-layers.ts';
 import { remoteCalibrationPanel } from '../model/calibration-panel.ts';
 import { calibrationCue } from '../model/calibration-cue.ts';
 import type { CalibrationPanel } from '../model/calibration-panel.ts';
@@ -1088,26 +1088,51 @@ function railButton(store: Store, connection: Connection, id: string, open: () =
   press.append(badge, name, note);
   // Hold the button (or Shift-click it) to add the layer to the open one (#473). A ring grows
   // round the icon; letting go or leaving the button before it closes adds nothing.
-  let hold: { timer: number; started: number } | undefined;
+  // `ring`: the ring shows, so letting go after it showed is a hold given up, not a press.
+  let hold: { timer: number; started: number; ring: boolean } | undefined;
   let swallow = false;
   const HOLD_SHOWS_MS = 180;
   const HOLD_MS = 750;
+  const ALONE_SHOWN_MS = 3000;
   const stopHold = (cancelled: boolean) => {
     if (!hold) return;
     clearTimeout(hold.timer);
-    if (cancelled && performance.now() - hold.started >= HOLD_SHOWS_MS) swallow = true;
+    if (cancelled && hold.ring && performance.now() - hold.started >= HOLD_SHOWS_MS) swallow = true;
     hold = undefined;
     press.classList.remove('is-holding');
   };
+  // A layer that cannot join says why when held, and stays shut: the other layer stays open.
+  const alone = el('span', 'layer-button-note layer-button-alone');
+  alone.hidden = true;
+  alone.setAttribute('role', 'status');
+  press.append(alone);
+  let aloneTimer = 0;
   press.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !canJoin(store, id)) return;
+    if (event.button !== 0) return;
     swallow = false;
     const started = performance.now();
+    if (!canJoin(store, id)) {
+      if (!whyAlone(store, id)) return;
+      hold = {
+        started,
+        ring: false,
+        timer: window.setTimeout(() => {
+          hold = undefined;
+          swallow = true;
+          alone.textContent = whyAlone(store, id) ?? '';
+          alone.hidden = !alone.textContent;
+          clearTimeout(aloneTimer);
+          aloneTimer = window.setTimeout(() => (alone.hidden = true), ALONE_SHOWN_MS);
+        }, HOLD_MS),
+      };
+      return;
+    }
     const show = window.setTimeout(() => {
       if (hold?.started === started) press.classList.add('is-holding');
     }, HOLD_SHOWS_MS);
     hold = {
       started,
+      ring: true,
       timer: window.setTimeout(() => {
         clearTimeout(show);
         hold = undefined;
