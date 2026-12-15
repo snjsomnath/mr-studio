@@ -474,7 +474,7 @@ interface MapHandle {
   addFlow(id: string, style: FlowOverlayStyle & { colormap: Colormap }): FlowOverlay;   // a vector field as moving tracers
   addCanvas(id: string, style?: { opacity?: number }): CanvasOverlay;      // a canvas above the scene, in CSS pixels, with a projection
   addShapes(id: string, style?: { opacity?: number }): ShapeOverlay;   // points, lines and areas
-  addDrawing(id: string, options?: { opacity?: number; resolution?: number }): DrawingOverlay;   // still pictures; not for things that move every frame
+  addDrawing(id: string, options?: { opacity?: number; resolution?: number; under?: boolean }): DrawingOverlay;   // still pictures; not for things that move every frame. `under`: a revealing layer's drawing under the layers it reveals (an X-ray's cover)
   addSprites(id: string, images: SpriteImage[], style?: SpriteStyle): SpriteOverlay;   // many small moving pictures, on the GPU (#609)
   addStrokes(id: string, style?: { opacity?: number }): StrokeOverlay;               // lines that change every frame, on the GPU (#609)
   addPictures(id: string, style?: { opacity?: number }): PictureOverlay;             // large still pictures moved and faded on the GPU (#1150)

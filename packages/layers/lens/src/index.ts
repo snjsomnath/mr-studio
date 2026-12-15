@@ -61,7 +61,7 @@ export default defineLayer<Params>({
     const { width, height } = frame;
     const front = (ctx.site.table?.front ?? 'bottom') as keyof typeof FRONT;
     // Under the items: the map hidden inside the glass, for an X-ray. Above everything: the glass itself.
-    const cover = ctx.map.addDrawing('cover', { resolution: 1024 });
+    const cover = ctx.map.addDrawing('cover', { resolution: 1024, under: true });
     const glass = ctx.map.addCanvas('glass', { top: true });
     const picture = ctx.map.addPicture();
     let centre: [number, number] = [ctx.params.x * width, ctx.params.y * height];
