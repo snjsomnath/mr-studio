@@ -422,13 +422,13 @@ async fn wait_for_slot(client: &reqwest::Client, url: &str, server: &str, plain:
     }
 }
 
-/// "in 3 min", "in 2 h".
+/// "3 min", "2 h".
 fn in_words(rest: Duration) -> String {
     let minutes = rest.as_secs().div_ceil(60);
-    if minutes >= 120 {
-        format!("in {} h", minutes.div_ceil(60))
+    if minutes >= 90 {
+        format!("{} h", (minutes + 30) / 60)
     } else {
-        format!("in {minutes} min")
+        format!("{minutes} min")
     }
 }
 
@@ -452,9 +452,7 @@ async fn ask_one(
         // Read afresh on every try: another program may have written since.
         let mut records = read_records(&servers.dir);
         let Some((index, resting, why)) = servers.next(&records) else {
-            return Err(Failure::Down(format!(
-                "every OpenStreetMap server had its {DAILY} queries from this computer today; try again tomorrow"
-            )));
+            return Err(Failure::Down(format!("every server had its {DAILY} queries from this computer today. Try again tomorrow")));
         };
         let url = servers.urls[index].clone();
         let server = server_name(&url);
@@ -464,7 +462,7 @@ async fn ask_one(
         if resting > WAIT_AT_MOST {
             let because = if why.is_empty() { last.clone() } else { why };
             return Err(Failure::Down(format!(
-                "every OpenStreetMap server asked us to wait; try again {} (last: {because})",
+                "every server asked this computer to wait. Try again in about {} (last: {because})",
                 in_words(resting)
             )));
         }
@@ -509,7 +507,7 @@ async fn ask_one(
             }
         };
         let rest = servers.note(&mut records, index, outcome, &words);
-        last = format!("{words}; left alone {}", in_words(rest).trim_start_matches("in "));
+        last = format!("{words}; left alone {}", in_words(rest));
         tracing::info!("OpenStreetMap try {} of {TRIES} failed: {last}", attempt + 1);
     }
     Err(Failure::Down(last))
@@ -665,7 +663,7 @@ mod tests {
         let (url, asked) = stand_in(FREE, 406, serde_json::json!({})).await;
         let started = std::time::Instant::now();
         let error = ask_servers(&dir, vec![url.clone()], &query_for, BOUNDS, &|_| {}).await.unwrap_err();
-        assert!(error.contains("try again in 24 h"), "{error}");
+        assert!(error.contains("Try again in about 24 h"), "{error}");
         assert_eq!(asked.load(SeqCst), 1, "406 is not asked again");
         let error = ask_servers(&dir, vec![url], &query_for, BOUNDS, &|_| {}).await.unwrap_err();
         assert!(error.contains("406"), "says why: {error}");

@@ -20,9 +20,9 @@ pub fn osm_offline(target: &Target, detail: String) -> Report {
     Report::refused(
         target,
         "osm.offline",
-        if detail.starts_with("every OpenStreetMap server") {
-            // Resting servers or the day's queries used up (#1192): asking sooner would not help.
-            format!("OpenStreetMap was not asked: {detail}.")
+        if detail.starts_with("every server") {
+            // Resting servers or the day's queries used up (#1192): asking anyway is what gets an address banned.
+            format!("OpenStreetMap was not asked, so this computer does not get banned: {detail}.")
         } else {
             format!("No OpenStreetMap server answered (last: {detail}). Check the internet connection and try again in a few minutes.")
         },
