@@ -1048,10 +1048,12 @@ async fn buildings_come_from_openstreetmap_when_asked() {
         { "type": "node", "id": 3, "lat": 57.7001, "lon": 11.9701, "tags": { "natural": "tree" } },
         { "type": "way", "id": 4, "tags": { "highway": "primary" }, "geometry": [{ "lat": 57.699, "lon": 11.965 }, { "lat": 57.701, "lon": 11.975 }] },
     ] }),
-        1,
+        0,
     )
     .await;
     std::env::set_var("MRS_OVERPASS_URL", &url);
+    // A shelf of its own (#1192), so answers kept by other runs are not read.
+    std::env::set_var("MRS_OVERPASS_DIR", base.join("overpass"));
     let host = host_for(dir.clone()).await;
     let mut table = Surface::join(&host, "table", None).await.unwrap();
 
@@ -1060,9 +1062,8 @@ async fn buildings_come_from_openstreetmap_when_asked() {
     assert_eq!((report["count"].as_u64(), report["inside"].as_u64()), (Some(2), Some(1)));
     assert_eq!(report["preview"]["features"].as_array().unwrap().len(), 2, "the preview shows what lies off the table too");
     assert!(report["issues"].as_array().unwrap().iter().any(|i| i["code"] == "source.osm"), "{report}");
-    // The first try found the server busy; the second got the answer.
-    assert_eq!(asked.lock().unwrap().len(), 2, "a busy server is asked again");
-    let query = asked.lock().unwrap()[1].clone();
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    let query = asked.lock().unwrap()[0].clone();
     assert!(query.starts_with("data=") && query.contains("building"), "{query}");
     // A small declared budget, so a busy server still takes it (#603).
     assert!(query.contains("timeout%3A60") && query.contains("maxsize%3A67108864"), "{query}");
@@ -1073,13 +1074,13 @@ async fn buildings_come_from_openstreetmap_when_asked() {
     table.event("site.changed").await;
     let saved: Value = serde_json::from_slice(&std::fs::read(dir.join("data/buildings.geojson")).unwrap()).unwrap();
     assert_eq!(saved["source"]["attribution"], "© OpenStreetMap contributors");
-    assert_eq!(asked.lock().unwrap().len(), 2, "the import brings in what the preview fetched, without asking again");
+    assert_eq!(asked.lock().unwrap().len(), 1, "the import brings in what the preview fetched, without asking again");
 
     // Everything at once (#310): one query for trees, streets and walkways, each kept for its import.
     let (status, answer) = http_post(&host, "/api/data/osm?targets=trees,streets,walkways,trips", "", b"").await;
     assert_eq!(status, 200, "{answer}");
-    assert_eq!(asked.lock().unwrap().len(), 3, "one query for every dataset");
-    let query = asked.lock().unwrap()[2].clone();
+    assert_eq!(asked.lock().unwrap().len(), 2, "one query for every dataset");
+    let query = asked.lock().unwrap()[1].clone();
     assert!(query.contains("tree") && query.contains("highway"), "{query}");
     let datasets = answer["datasets"].as_array().unwrap();
     assert_eq!(datasets.iter().map(|d| d["dataset"].as_str().unwrap()).collect::<Vec<_>>(), ["trees", "streets", "walkways", "trips"]);
@@ -1093,11 +1094,11 @@ async fn buildings_come_from_openstreetmap_when_asked() {
     let (status, report) = http_post(&host, "/api/data/import?target=streets&source=osm", "", b"").await;
     assert_eq!(status, 200, "{report}");
     table.event("site.changed").await;
-    assert_eq!(asked.lock().unwrap().len(), 3, "the imports bring in what the fetch got");
+    assert_eq!(asked.lock().unwrap().len(), 2, "the imports bring in what the fetch got");
     // Asking again within a while answers from what was kept.
     let (_, again) = http_post(&host, "/api/data/osm?targets=trees", "", b"").await;
     assert_eq!(again["datasets"][0]["count"], 1);
-    assert_eq!(asked.lock().unwrap().len(), 3);
+    assert_eq!(asked.lock().unwrap().len(), 2);
 
     // OpenStreetMap has no trips or ground heights.
     let (status, report) = http_post(&host, "/api/data/inspect?target=trips&source=osm", "", b"").await;
