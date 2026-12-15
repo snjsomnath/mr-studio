@@ -36,6 +36,7 @@ pub struct FeedLine {
 /// The addresses whose answers come from outside.
 pub fn is_feed(path: &str) -> bool {
     path == "/api/wms"
+        || path == "/api/wms/legend"
         || path.starts_with("/api/transit/")
         || (path.starts_with("/api/sources/") && (path.ends_with("/proxy") || path.contains("/tile/")))
         || path.starts_with("/api/services/") && path.contains("/call")

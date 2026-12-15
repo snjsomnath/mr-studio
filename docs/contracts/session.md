@@ -222,6 +222,7 @@ Reads a raster dataset of the site (`data` in site.json: a GeoTIFF, or a folder 
 GET /api/analyses
 GET /api/media
 GET /api/wms/layers?url=<address>[&service=wms|arcgis][&source=<id>]
+GET /api/wms/legend?url=<address>&layers=<names>[&styles=…]&bbox=<minLon,minLat,maxLon,maxLat>&width=<px>&height=<px>[&source=<id>]
 ```
 
 `/api/analyses` lists every analysis the app runs (`crates/mrs-site/analyses.json`) and whether the open table has the known data it needs (docs/authoring-model.md): `{ analyses: [{ kind, name, question, needs, uses, kernel?, ready, unmet: [{ known, column?, words, fixes }] }] }`. `needs` maps each kind of known data to the columns it must have (`{ "buildings": ["height"] }`); `uses` is the known data it reads when there is some. An unmet need names its kind, the missing column when the data itself is there (heights), the words the editor shows ("Needs building heights") and the ways to meet it. A 3D model of the site gives the buildings their heights. The New layer gallery greys out an analysis that is not ready.
@@ -235,6 +236,8 @@ GET /api/starter?features=table,tiles,buildings,streets,projection,glance&apps=q
 `/api/starter` makes a starter pack (#450, `mrs_site::starter`) from the table's folder as it is now, from this computer only. `as=zip` answers the pack (a zip named after the table); otherwise `{ svg, notes, table_cm, canvas, picture, projection, features }` for the editor's preview: the pack's layered SVG, things to know, the canvas as `[left, top, width, height]` in table cm, the picture size, where the projection area came from (`projector`, `table` or `estimate`) and how many shapes each feature has. Every parameter is optional; the defaults are the table outline, tiles, buildings and streets for all four programs on the table canvas at 20 px per cm.
 
 `/api/wms/layers` asks a WMS service for its GetCapabilities, or an ArcGIS map service for its `?f=json`, and answers `{ layers: [{ name, title }] }` (an ArcGIS layer's `name` is its id). `source` signs the request with a source of the Sources manager, and stands in for `url` when that is empty. From this computer only. A WMS layer's Layers setting picks from it.
+
+`/api/wms/legend` (#1194) takes the query of `/api/wms` and asks the service for each layer's legend as JSON (GetLegendGraphic, `FORMAT=application/json`, as GeoServer gives it), for that box, with `LEGEND_OPTIONS=hideEmptyRules:true` so a GeoServer that knows the option leaves out the rules nothing in the box matches. It answers `{ Legend: [ … ] }`, every layer's legend in one list in GeoServer's form (`layerName`, `title`, `rules` with `title` and `symbolizers`). Each legend is kept in `.cache/maps` beside the pictures and used as they are (fresh for a day, and when the service cannot be reached). A service that gives no JSON legend (not a GeoServer, or an ArcGIS service) answers 404. A Web map layer reads it to show the map's own legend on the controller, with only the rows drawn on the table.
 
 ## Bringing data into a site
 

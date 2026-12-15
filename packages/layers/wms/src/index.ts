@@ -2,6 +2,7 @@ import { defineLayer, tableSpace } from '@mrstudio/sdk';
 import type { LayerManifest } from '@mrstudio/sdk';
 
 import manifest from '../layer.json';
+import { candidates, tableInPicture, visible } from './legend.ts';
 import { resolve } from './presets.ts';
 import { request } from './request.ts';
 
@@ -28,6 +29,17 @@ function wanted(params: Params) {
   return wanted;
 }
 
+/** The picture's own pixels, as the service drew them (no smoothing), to tell which legend rows show. */
+function picturePixels(image: ImageBitmap): ImageData | null {
+  const canvas =
+    typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(image.width, image.height) : Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+  const g = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g) return null;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(image, 0, 0);
+  return g.getImageData(0, 0, image.width, image.height);
+}
+
 export default defineLayer<Params>({
   manifest: manifest as LayerManifest,
 
@@ -51,8 +63,12 @@ export default defineLayer<Params>({
         ctx.publish({ note: ctx.say('Choose a map, or give the service address (or a sign-in from Sources) and its layers') });
         return;
       }
-      const { href, bbox, width, height } = request(ctx.site, map);
+      const { href, legend: legendHref, bbox, width, height } = request(ctx.site, map);
       ctx.publish({ note: ctx.say('Loading the map…'), source: map.source });
+      ctx.legend.set([]);
+      // A photo has nothing to explain; any other map may have a legend (#1194), asked alongside.
+      const photo = (map.format ?? '').includes('jpeg');
+      const legend = photo || !legendHref ? Promise.resolve(null) : fetch(legendHref).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       try {
         const response = await fetch(href);
         if (!response.ok) throw new Error(await response.text());
@@ -72,10 +88,13 @@ export default defineLayer<Params>({
         g.transform((rx - ox) / image.width, (ry - oy) / image.width, (dx - ox) / image.height, (dy - oy) / image.height, ox, oy);
         g.drawImage(image, 0, 0);
         g.restore();
+        const pixels = photo ? null : picturePixels(image);
         // The decoded picture is on the canvas now; let go of it at once, not when the page tidies up (#1136).
         image.close();
         canvas.commit();
         ctx.publish({ note: '', source: map.source });
+        const rows = candidates(await legend);
+        if (mine === asked && pixels && rows.length > 0) ctx.legend.set(visible(rows, pixels, tableInPicture(ctx.site, bbox, pixels.width, pixels.height)));
       } catch (error) {
         if (mine === asked) ctx.publish({ note: ctx.say('The map could not be loaded: {reason}', { reason: (error as Error).message.slice(0, 200) }) });
       }
