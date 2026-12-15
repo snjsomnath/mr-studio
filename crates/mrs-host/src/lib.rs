@@ -18,6 +18,7 @@ pub mod kept;
 pub mod layers;
 mod model;
 mod osm_fetch;
+pub mod overpass;
 mod places;
 pub mod rasters;
 mod recording_pictures;
@@ -301,10 +302,10 @@ impl AppState {
         Ok(bytes)
     }
 
-    /// Asks Overpass in tiles (`data::ask_overpass`), keeping what it is doing for the status endpoint.
+    /// Asks Overpass in tiles (`overpass::ask`), keeping what it is doing for the status endpoint.
     async fn ask_overpass(&self, query_for: &(dyn Fn([f64; 4]) -> String + Sync), bounds: [f64; 4]) -> Result<Value, String> {
         let say = |words: String| *self.osm_status.lock() = words;
-        let answer = data::ask_overpass(query_for, bounds, &say).await;
+        let answer = overpass::ask(query_for, bounds, &say).await;
         self.osm_status.lock().clear();
         answer
     }

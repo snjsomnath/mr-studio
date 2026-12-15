@@ -929,7 +929,7 @@ describe('bringing data in through the mrstudio command line (#320)', () => {
 
   test('checks, then writes, buildings, a picture and a sound; refuses a broken file', { skip: existsSync(exe) ? false : 'build mrs-cli first (cargo build -p mrs-cli)' }, async () => {
     const work = mkdtempSync(join(tmpdir(), 'mrstudio-data-'));
-    const client = await connect(bundle, work, ['--project', work], { MRSTUDIO_CLI: exe, MRS_OVERPASS_URL: 'http://127.0.0.1:9' });
+    const client = await connect(bundle, work, ['--project', work], { MRSTUDIO_CLI: exe, MRS_OVERPASS_URL: 'http://127.0.0.1:9', MRS_OVERPASS_DIR: join(work, 'overpass') });
     try {
       assert.equal((await call(client, 'create_site', { dir: 'kit', name: 'Kit', lon: 11.97, lat: 57.7, width_m: 1000, height_m: 600, timezone: 'Europe/Stockholm' })).isError, false);
       const dry = await call(client, 'import_data', { site: 'kit', target: 'buildings', file: join(kit, 'buildings.geojson') });

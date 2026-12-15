@@ -226,7 +226,18 @@ export interface MapHandle {
    * media, glows that change only with the controls. Each `commit` sends the whole picture to the graphics
    * card, so draw anything that moves every frame with `addSprites` instead (#609).
    */
-  addDrawing(id: string, options?: { opacity?: number; /** Canvas width in pixels. Default 2048. */ resolution?: number }): DrawingOverlay;
+  addDrawing(
+    id: string,
+    options?: {
+      opacity?: number;
+      /** Canvas width in pixels. Default 2048. */ resolution?: number;
+      /**
+       * For a revealing layer: drawn under the layers it reveals rather than over them, as the X-ray's
+       * cover hides the map under the glass but not what shows through it.
+       */
+      under?: boolean;
+    },
+  ): DrawingOverlay;
   /**
    * A canvas above the scene, in CSS pixels, with a projection from WGS84. With `top` it stays
    * above the other canvases, the members of the reveal it draws included, as the Magnifier's glass must (#554).

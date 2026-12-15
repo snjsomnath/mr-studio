@@ -369,3 +369,8 @@ body[data-role='dev'] .controller > .cards {
   cursor: pointer;
   text-decoration: underline;
 }
+
+/* Held, a layer that cannot join says why under its name, and nothing changes (#1197). */
+.layer-button-alone {
+  color: var(--accent);
+}
