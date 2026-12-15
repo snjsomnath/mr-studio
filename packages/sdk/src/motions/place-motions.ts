@@ -899,6 +899,21 @@ export function placeMotion(id: string): PlaceMotionDef | undefined {
   return M.find((m) => m.id === id);
 }
 
+/**
+ * Motions deleted in #1149, and the current one that stands in for each, so a table that still
+ * names one (a saved prop, or a choice on its own control) keeps moving instead of going blank (#1190).
+ */
+export const RETIRED_PLACE_MOTIONS: Readonly<Record<string, string>> = {
+  'gravity-well': 'cultural-gravity',
+  orbiters: 'galaxy',
+  constellations: 'spokes',
+  comets: 'spokes',
+};
+/** The motion to draw for an id: itself, or what replaced it when it was retired. */
+export function drawnPlaceMotion(id: string): PlaceMotionDef | undefined {
+  return placeMotion(id) ?? placeMotion(RETIRED_PLACE_MOTIONS[id] ?? '');
+}
+
 /** Design units: metres per du on this table (1.25 table mm). */
 export function placeUnit(metresPerTableMm: number): number {
   return 1.25 * metresPerTableMm;

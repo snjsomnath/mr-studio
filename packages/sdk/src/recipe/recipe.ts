@@ -31,7 +31,7 @@ import { placeData } from '../motions/places.ts';
 import { SOUND_DEFAULTS, SoundStage, soundLabel, soundPath } from '../sound/audio.ts';
 import type { SoundProps } from '../sound/audio.ts';
 import type { PlaceExtras } from '../motions/places.ts';
-import { ARRIVAL_S, placeMotion, placeUnit } from '../motions/place-motions.ts';
+import { ARRIVAL_S, drawnPlaceMotion, placeUnit } from '../motions/place-motions.ts';
 import type { PlaceGlow, PlaceStage } from '../motions/place-motions.ts';
 import { hexRgba } from '../motions/place-paint.ts';
 import { NETWORK_DEFAULTS, networkData, networkLook, networkPosition } from '../data/networks.ts';
@@ -1134,7 +1134,7 @@ function streetCrowd(spots: readonly Spot[], paint: PaintScale, o: GravityProps,
 /** The site datasets a place motion block reads, by role, for whoever loads them. */
 export function placeFiles(props: Partial<PlaceProps>): { datasets: Partial<Record<'streets' | 'buildings', string>> } {
   const o = { ...PLACE_DEFAULTS, ...props };
-  const uses = placeMotion(o.motion)?.uses ?? [];
+  const uses = drawnPlaceMotion(o.motion)?.uses ?? [];
   const datasets: Partial<Record<'streets' | 'buildings', string>> = {};
   if (o.streets && uses.includes('streets')) datasets.streets = o.streets;
   if (o.buildings && uses.includes('buildings')) datasets.buildings = o.buildings;
@@ -1143,7 +1143,7 @@ export function placeFiles(props: Partial<PlaceProps>): { datasets: Partial<Reco
 
 function placeLook(shapes: Shapes, motion: NonNullable<LookMotion['place']>, palette: ResolvedPalette, mm: number, reveal: TimeReveal | null = null) {
   const o = { ...PLACE_DEFAULTS, ...motion };
-  const def = placeMotion(o.motion);
+  const def = drawnPlaceMotion(o.motion);
   if (!def || shapes.spots.length === 0) return null;
   // The table in metres; without it, the places' own extent.
   const frame = motion.frame ?? { width: Math.max(1, ...shapes.spots.map((s) => s.point[0])), height: Math.max(1, ...shapes.spots.map((s) => s.point[1])) };
