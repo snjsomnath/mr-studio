@@ -128,7 +128,7 @@ As of 2026-11-27 (0.53.0). What changed release by release is in [CHANGELOG.md](
 | Part | State |
 | --- | --- |
 | Engine: scene, jobs, kernels on GPU and CPU with parity tests: `sunlight`, `wind`, `stormwater`; point questions (`engine.probe`) | Working |
-| Site format 3, validation, migration, bake from footprints, meshes (STL), 3D models, terrain (raw or GeoTIFF) and trees; GeoJSON, CSV, zipped shapefiles, GeoPackages and rasters of values; OpenStreetMap fetches through three Overpass servers with kept parts; one-file `.mrstable` export; starter packs for QGIS, Illustrator, Photoshop and PowerPoint (`mrstudio starter-pack`) | Working |
+| Site format 3, validation, migration, bake from footprints, meshes (STL), 3D models, terrain (raw or GeoTIFF) and trees; GeoJSON, CSV, zipped shapefiles, GeoPackages and rasters of values; OpenStreetMap fetches through three Overpass servers, one query at a time per computer, answers kept on disk for a week; one-file `.mrstable` export; starter packs for QGIS, Illustrator, Photoshop and PowerPoint (`mrstudio starter-pack`) | Working |
 | Host: session state, roles, validated params, field streaming, revision history with undo and redo, one idle timer for the whole table, a shared play head (`layer.clock`) | Working |
 | Phones: QR join on the local network, through the join page on GitHub Pages over WebRTC (eduroam, mobile data; no server of our own), or through the relay, point, line and polygon tools, field walk spots with a photo or a sound, the guide's phone | Working; tested in desktop browsers, not yet on a real phone |
 | Controller: layer rails, stage with heroes and legends, attract loop and idle reset, map controls, credits, Swedish and English | Working |
