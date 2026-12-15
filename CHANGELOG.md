@@ -4,6 +4,30 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.98.0 (2026-12-15)
+
+### New
+
+#### Web maps show their own legend, only for what is on the table (#1194)
+
+A web map on the table (SGU's soils, Naturvårdsverket's land cover and road noise, SCB's areas, Stockholm's maps) now shows its legend on the controller, in the service's own colours and words. Only the rows for what is drawn inside the table are listed: the clay, sand and till under this campus, not every soil type in Sweden. The legend is kept with the map pictures, so it shows offline too. Aerial photos and ArcGIS maps have no legend.
+
+### Fixes
+
+#### OpenStreetMap is asked politely, one query at a time per computer (#1192)
+
+Overpass banned a Mac that used MR Studio. The app, the `mrstudio` command line and the MCP servers each asked on their own, sometimes at the same time, and busy or refusing servers were asked again after 3 s. Now every MR Studio program on a computer takes turns, one query at a time. Answers are kept on disk for a week, so reopening a table or trying again asks nothing new. A server that is busy or refuses is left alone for 30 s, doubling each time, and the computer remembers that across restarts. A wrong query or a block is never asked again, and when every server asks us to wait, the fetch stops and says when to try again.
+
+![Open data says when to try again instead of asking a server that asked us to wait](docs/screenshots/1192-overpass-wait.jpg)
+
+#### The X-ray and the Reveal line show what lies under them on a calibrated table (#1196, #1197)
+
+On a table with a projector calibration, the Magnifier's X-ray showed only a black circle and the Reveal line a black side: the dark cover that hides the map was drawn over the layers it reveals instead of under them. It now sits under them, so Under Chalmers' X-ray and Peel back the ground show the bedrock again.
+
+Holding a layer button that cannot join the open layer, such as a slideshow, now says why under its name and leaves the open layer as it is, instead of opening the slideshow alone.
+
+![The X-ray on a calibrated table, before and after](docs/screenshots/1196-xray-calibrated.png)
+
 ## 0.97.0 (2026-12-13)
 
 ### New
