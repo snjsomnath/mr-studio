@@ -116,7 +116,7 @@ exported files somewhere suitable. The Record form says so.
 ### `feeds.jsonl` and `feeds/`: what the outside answered (#523)
 
 While a session records, every answer the host passes on from outside is kept: public
-transport (`/api/transit/...`), WMS map pictures (`/api/wms`), a source's tiles and proxied
+transport (`/api/transit/...`), WMS map pictures and legends (`/api/wms`, `/api/wms/legend`), a source's tiles and proxied
 requests (`/api/sources/{id}/tile/...`, `/api/sources/{id}/proxy`) and a table's own services
 (`/api/services/{id}/call...`), for GET requests. `feeds.jsonl` has one line per answer,
 `{ t, url, status, type, file }` (`url` with its query), and `feeds/` holds each different

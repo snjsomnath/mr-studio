@@ -43,6 +43,21 @@ pub(crate) async fn wms_map(
     wms::get_map(&state.site.dir, &state.sources, query).await
 }
 
+/// `GET /api/wms/legend`, the query of `/api/wms`: the map's legend as JSON (#1194).
+pub(crate) async fn wms_legend(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<wms::WmsQuery>,
+) -> axum::response::Response {
+    if query.source.as_deref().is_some_and(|s| !s.is_empty()) {
+        if let Err(no) = local(&from, &headers) {
+            return *no;
+        }
+    }
+    wms::get_legend(&state.site.dir, &state.sources, query).await
+}
+
 /// `GET /api/wms/layers?url=…[&service=arcgis][&source=<id>]`: the layers a service offers, as
 /// `{ layers: [{ name, title }] }` (#306). From this computer only, since it reaches out to any address.
 pub(crate) async fn wms_layers(

@@ -967,6 +967,7 @@ fn router(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
         .route("/api/playback/picture/{file}", get(recording_pictures::played))
         .route("/api/wms", get(wms_map))
         .route("/api/wms/layers", get(wms_layers))
+        .route("/api/wms/legend", get(wms_legend))
         .route("/api/basemap/{service}/{z}/{x}/{y}", get(basemap_tile))
         .route("/api/sources", get(sources_page).post(save_source))
         .route("/api/feeds", get(feeds_page))

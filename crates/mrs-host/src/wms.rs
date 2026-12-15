@@ -293,6 +293,165 @@ async fn fetch(
     Ok((body.to_vec(), kind))
 }
 
+/// The GetLegendGraphic addresses for a map (#1194): one per layer, as JSON, for the box around
+/// the table. `hideEmptyRules` asks a GeoServer to leave out the rules nothing in the box matches;
+/// a server that does not know the option gives every rule, and the table sorts them by colour.
+pub fn legend_urls(q: &WmsQuery) -> Result<Vec<reqwest::Url>, String> {
+    let base = service_url(q, "WMS")?;
+    let [w, s, e, n] = checked_box(q)?;
+    let layers: Vec<&str> = q.layers.split(',').map(str::trim).filter(|l| !l.is_empty()).collect();
+    if layers.is_empty() {
+        return Err("name at least one of the service's layers".into());
+    }
+    let styles: Vec<&str> = q.styles.as_deref().unwrap_or("").split(',').map(str::trim).collect();
+    let keep: Vec<(String, String)> = base
+        .query_pairs()
+        .filter(|(k, _)| {
+            !matches!(
+                k.to_ascii_lowercase().as_str(),
+                "service"
+                    | "version"
+                    | "request"
+                    | "layer"
+                    | "layers"
+                    | "style"
+                    | "styles"
+                    | "format"
+                    | "srs"
+                    | "crs"
+                    | "bbox"
+                    | "width"
+                    | "height"
+                    | "srcwidth"
+                    | "srcheight"
+                    | "legend_options"
+            )
+        })
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    Ok(layers
+        .iter()
+        .enumerate()
+        .map(|(i, layer)| {
+            let mut url = base.clone();
+            url.query_pairs_mut()
+                .clear()
+                .extend_pairs(keep.iter().cloned())
+                .append_pair("SERVICE", "WMS")
+                .append_pair("VERSION", "1.1.1")
+                .append_pair("REQUEST", "GetLegendGraphic")
+                .append_pair("LAYER", layer)
+                .append_pair("STYLE", styles.get(i).copied().unwrap_or(""))
+                .append_pair("FORMAT", "application/json")
+                .append_pair("LEGEND_OPTIONS", "hideEmptyRules:true")
+                .append_pair("SRS", "EPSG:4326")
+                .append_pair("BBOX", &format!("{w},{s},{e},{n}"))
+                .append_pair("SRCWIDTH", &q.width.to_string())
+                .append_pair("SRCHEIGHT", &q.height.to_string());
+            url
+        })
+        .collect())
+}
+
+/// The layers' legends of one JSON GetLegendGraphic answer: GeoServer's `{ "Legend": [ … ] }`.
+fn legend_layers(body: &[u8]) -> Option<Vec<serde_json::Value>> {
+    let json: serde_json::Value = serde_json::from_slice(body).ok()?;
+    json.get("Legend")?.as_array().cloned()
+}
+
+/// `GET /api/wms/legend`: the legend of a map (#1194), with the same query as `/api/wms`, as
+/// `{ "Legend": [ … ] }` in GeoServer's JSON legend form, every layer's in one list. Kept beside
+/// the pictures, so a table offline shows its legend too. A service that cannot give a JSON
+/// legend (one that is not a GeoServer, an ArcGIS service) answers 404: the map has no legend.
+pub async fn get_legend(site: &Path, sources: &Sources, mut q: WmsQuery) -> Response {
+    let source = q.source.take().filter(|s| !s.trim().is_empty());
+    if let Some(id) = &source {
+        if q.url.trim().is_empty() {
+            match sources.connection(id) {
+                Some(c) => q.url = c.url,
+                None => return (StatusCode::NOT_FOUND, format!("there is no source called '{id}'")).into_response(),
+            }
+        }
+    }
+    if q.service.as_deref().map(str::trim).is_some_and(|s| !s.is_empty() && s != "wms") {
+        return (StatusCode::NOT_FOUND, "only a WMS map has a legend to read").into_response();
+    }
+    let urls = match legend_urls(&q) {
+        Ok(urls) => urls,
+        Err(e) => return (StatusCode::BAD_REQUEST, e).into_response(),
+    };
+    let mut all: Vec<serde_json::Value> = Vec::new();
+    let mut failure: Option<(StatusCode, String)> = None;
+    for url in urls {
+        let path = cache_path(site, &url, source.as_deref());
+        let kept = tokio::fs::read(&path).await.ok().and_then(|b| legend_layers(&b));
+        let fresh = tokio::fs::metadata(&path)
+            .await
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age < FRESH);
+        if let (Some(layers), true) = (&kept, fresh) {
+            all.extend(layers.iter().cloned());
+            continue;
+        }
+        match fetch_legend(sources, url, source.as_deref()).await {
+            Ok((bytes, layers)) => {
+                if let Some(dir) = path.parent() {
+                    if tokio::fs::create_dir_all(dir).await.is_ok() {
+                        if let Err(e) = tokio::fs::write(&path, &bytes).await {
+                            tracing::warn!("could not keep a map legend: {e}");
+                        }
+                    }
+                }
+                all.extend(layers);
+            }
+            Err(why) => match kept {
+                Some(layers) => all.extend(layers),
+                None => failure = Some(why),
+            },
+        }
+    }
+    if all.is_empty() {
+        let (status, why) = failure.unwrap_or((StatusCode::NOT_FOUND, "the map has no legend".into()));
+        return (status, why).into_response();
+    }
+    ([(header::CACHE_CONTROL, "max-age=300")], axum::Json(serde_json::json!({ "Legend": all }))).into_response()
+}
+
+/// Asks the service for one layer's JSON legend. Anything but a JSON legend (a picture, an XML
+/// exception from a server that has no JSON legends) means there is none.
+async fn fetch_legend(
+    sources: &Sources,
+    url: reqwest::Url,
+    source: Option<&str>,
+) -> Result<(Vec<u8>, Vec<serde_json::Value>), (StatusCode, String)> {
+    let request = match source {
+        Some(id) => sources
+            .request(id, url)
+            .await
+            .map_err(|refusal| (StatusCode::from_u16(refusal.status).unwrap_or(StatusCode::BAD_GATEWAY), refusal.message))?,
+        None => match reqwest::Client::builder().user_agent("MR Studio").timeout(Duration::from_secs(30)).build() {
+            Ok(client) => client.get(url),
+            Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+        },
+    };
+    let answer = request
+        .send()
+        .await
+        .map_err(|e| (StatusCode::BAD_GATEWAY, format!("the WMS service could not be reached: {}", e.without_url())))?;
+    let status = answer.status();
+    let body =
+        answer.bytes().await.map_err(|e| (StatusCode::BAD_GATEWAY, format!("the WMS service stopped answering: {}", e.without_url())))?;
+    if !status.is_success() {
+        return Err((StatusCode::BAD_GATEWAY, format!("the WMS service answered {status}")));
+    }
+    match legend_layers(&body) {
+        Some(layers) => Ok((body.to_vec(), layers)),
+        None => Err((StatusCode::NOT_FOUND, "the WMS service gives no legend as JSON".into())),
+    }
+}
+
 /// `GET /api/wms/layers?url=…[&service=arcgis][&source=<id>]`: the layers a service offers (#306),
 /// so the editor offers them in a list instead of having their names typed.
 #[derive(Debug, serde::Deserialize)]
@@ -539,6 +698,48 @@ mod tests {
         assert!(!url.query_pairs().any(|(k, _)| k == "layers"));
         assert!(map_url(&WmsQuery { service: Some("arcgis".into()), ..query("https://gis.example.org/arcgis/rest/services") }).is_err());
         assert!(map_url(&WmsQuery { service: Some("ftp".into()), ..query("https://a.org/wms") }).is_err());
+    }
+
+    #[test]
+    fn legend_asks_each_layer_as_json_for_the_box() {
+        let q = WmsQuery {
+            layers: "jord:soils, misc:depth".into(),
+            styles: Some(",depth-classes".into()),
+            ..query("https://maps.example.org/geoserver/ows?map=x&REQUEST=GetMap&legend_options=y")
+        };
+        let urls = legend_urls(&q).unwrap();
+        assert_eq!(urls.len(), 2);
+        let pairs =
+            |u: &reqwest::Url| -> Vec<(String, String)> { u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect() };
+        let first = pairs(&urls[0]);
+        assert_eq!(first[0], ("map".into(), "x".into()));
+        for want in [
+            ("REQUEST", "GetLegendGraphic"),
+            ("LAYER", "jord:soils"),
+            ("STYLE", ""),
+            ("FORMAT", "application/json"),
+            ("LEGEND_OPTIONS", "hideEmptyRules:true"),
+            ("SRS", "EPSG:4326"),
+            ("BBOX", "11.9,57.6,12,57.7"),
+            ("SRCWIDTH", "1024"),
+            ("SRCHEIGHT", "512"),
+        ] {
+            assert!(first.contains(&(want.0.into(), want.1.into())), "{want:?} in {first:?}");
+        }
+        assert!(!first.iter().any(|(k, _)| k == "legend_options"));
+        assert_eq!(first.iter().filter(|(k, _)| k.eq_ignore_ascii_case("request")).count(), 1);
+        let second = pairs(&urls[1]);
+        assert!(second.contains(&("LAYER".into(), "misc:depth".into())));
+        assert!(second.contains(&("STYLE".into(), "depth-classes".into())));
+        assert!(legend_urls(&WmsQuery { layers: " , ".into(), ..query("https://a.org/wms") }).is_err());
+        assert!(legend_urls(&query("ftp://a.org/wms")).is_err());
+    }
+
+    #[test]
+    fn only_a_json_legend_is_read() {
+        assert_eq!(legend_layers(br#"{"Legend":[{"layerName":"a","rules":[]}]}"#).map(|l| l.len()), Some(1));
+        assert!(legend_layers(b"<ServiceExceptionReport/>").is_none());
+        assert!(legend_layers(br#"{"error":"no"}"#).is_none());
     }
 
     #[test]

@@ -7,7 +7,7 @@ const SIDE = 2048;
 export function request(
   site: SiteInfo,
   params: { service?: string; url: string; layers: string; styles: string; signin?: string; format?: string },
-): { href: string; bbox: [number, number, number, number]; width: number; height: number } {
+): { href: string; legend: string | null; bbox: [number, number, number, number]; width: number; height: number } {
   const lons = site.corners.map((c) => c[0]);
   const lats = site.corners.map((c) => c[1]);
   const bbox: [number, number, number, number] = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
@@ -22,5 +22,7 @@ export function request(
   if (params.service === 'arcgis') query.set('service', 'arcgis');
   // A source from the Sources manager signs the request on the host; without an address of its own the source's is used.
   if (params.signin?.trim()) query.set('source', params.signin.trim());
-  return { href: `/api/wms?${query}`, bbox, width, height };
+  // The legend (#1194) is a WMS's, asked for the same box: an ArcGIS service has none to read.
+  const legend = params.service === 'arcgis' ? null : `/api/wms/legend?${query}`;
+  return { href: `/api/wms?${query}`, legend, bbox, width, height };
 }
