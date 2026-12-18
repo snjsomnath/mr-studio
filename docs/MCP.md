@@ -229,6 +229,20 @@ ChatGPT connects only to remote servers on the internet (Settings, Apps & Connec
 
 Any client that starts a stdio server works: command `npx`, arguments `["-y", "@mrstudio/mcp@latest"]`. Without npm, download `mrstudio-mcp.mjs` from the release and use command `node`, arguments `["/path/to/mrstudio-mcp.mjs"]`. On Windows, a client that cannot find `npx` needs command `cmd` and arguments `["/c", "npx", "-y", "@mrstudio/mcp@latest"]`.
 
+### Streamable HTTP
+
+For a client that requires a remote MCP URL, install Node.js 20 or newer and start the HTTP entry point on the computer that has the tables and MR Studio command line:
+
+```sh
+export MRSTUDIO_MCP_API_KEY="$(openssl rand -hex 32)"
+pnpm --filter @mrstudio/mcp build
+pnpm --filter @mrstudio/mcp start:http -- --project "$HOME/Documents/MR Studio/sites"
+```
+
+The endpoint is `http://127.0.0.1:3333/mcp`. It requires the `x-api-key` header on every request; configure Copilot Studio's API key authentication as a header named `x-api-key`, using the same secret. The server binds to loopback by default and confines tool paths to the configured project folder. To connect from Copilot Studio, expose it through a TLS tunnel or reverse proxy and enter that public HTTPS `/mcp` URL; do not expose the HTTP listener directly to the internet. The tunnel must forward to this local server, and the computer must remain on and connected.
+
+This runs the existing tools against the local project folder. It does not open a table in the MR Studio desktop app, and the API key is a single shared credential rather than per-user identity or project authorization. Use stdio for local clients when possible; use HTTP only for a trusted remote client.
+
 ### The MR Studio skill in other apps
 
 The skill is one file, [`plugins/mr-studio/skills/mr-studio/SKILL.md`](../plugins/mr-studio/skills/mr-studio/SKILL.md). In Claude Desktop and claude.ai, zip the `mr-studio` folder that holds it and upload the zip under Settings, Capabilities, Skills. Other apps can be given the same text as project instructions or rules (Cursor rules, Codex `AGENTS.md`). The server works without it. With it, Claude needs fewer tries and fewer questions. `scripts/check-docs.mjs` fails if the skill names a tool the server no longer has.

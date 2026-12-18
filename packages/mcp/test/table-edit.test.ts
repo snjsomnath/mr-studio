@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { loadLive } from '../src/core.ts';
 import type { Catalog } from '../src/core.ts';
 import { tableEdit } from '../src/site.ts';
+import { makeEditTable } from '../src/tools/table-edit.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const cli = join(root, 'target', process.env.MRSTUDIO_CLI_PROFILE ?? 'debug', process.platform === 'win32' ? 'mrstudio.exe' : 'mrstudio');
@@ -59,6 +61,35 @@ test('a change goes through the app: made as one, named for the history, or refu
       const after = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
       assert.equal(after.groups?.windy, undefined);
       assert.ok(after.layers.wind && after.layers.trees);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('concurrent MCP edits to one table are applied in sequence', { skip: existsSync(cli) || process.env.CI ? false : 'the mrstudio command line is not built (cargo build -p mrs-cli)' }, async () => {
+  const dir = table();
+  const catalog = loadLive(root);
+  const edit = makeEditTable(catalog, (path) => path);
+  try {
+    await withCli(cli, async () => {
+      const [duplicate, group] = await Promise.all([
+        edit(dir, () => ({
+          requests: [{ method: 'layer.duplicate', params: { layer: 'trees' } }],
+          summary: 'Duplicate trees',
+          message: () => 'Duplicated trees.',
+        })),
+        edit(dir, () => ({
+          requests: [{ method: 'group.make', params: { kind: 'set', members: ['wind', 'trees'], id: 'windy' } }],
+          summary: 'Group wind and trees',
+          message: () => 'Grouped wind and trees.',
+        })),
+      ]);
+      assert.equal((duplicate.structuredContent as { ok?: boolean }).ok, true);
+      assert.equal((group.structuredContent as { ok?: boolean }).ok, true);
+      const site = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
+      assert.ok(site.layers['trees-2']);
+      assert.ok(site.groups.windy);
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

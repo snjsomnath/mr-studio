@@ -1,5 +1,7 @@
 // Changing a table through the app's command line (#1143), and the pieces the layer tools share.
 
+import { resolve } from 'node:path';
+
 import { z } from 'zod';
 
 import { type Catalog } from '../core.ts';
@@ -7,6 +9,25 @@ import { didYouMeanLine } from '../capabilities.ts';
 import { type EditRequest, adviceErrors, autosaveNote, olderThan, readSite, SITE_FORMAT, tableEdit, type Issue, type SiteManifest, validateManifest } from '../site.ts';
 import { groupsOf, itemIds, layersOf, type Where } from '../model.ts';
 import { SERVER_VERSION, type Content, reply, fail, counts } from './result.ts';
+
+const editQueues = new Map<string, Promise<void>>();
+
+async function serializeEdit<T>(dir: string, run: () => Promise<T>): Promise<T> {
+  const key = resolve(dir);
+  const previous = editQueues.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((done) => {
+    release = done;
+  });
+  editQueues.set(key, current);
+  await previous;
+  try {
+    return await run();
+  } finally {
+    release();
+    if (editQueues.get(key) === current) editQueues.delete(key);
+  }
+}
 
 /** `to` and `from` of the placing tools: Base, At rest, the controller's list, or a group by id. */
 export const WHERE = z.string().describe('"top" (the controller\'s list), "at_rest", "base", or a group id');
@@ -44,7 +65,7 @@ export function makeEditTable(catalog: Catalog, at: (p: string) => string) {
    * this server holds no copy of either. `plan` reads the table and says which requests to make
    * and how to word the result (a string says what is wrong before anything is asked).
    */
-  async function editTable(site: string, plan: (manifest: SiteManifest) => string | TablePlan): Promise<Content> {
+  async function editTableNow(site: string, plan: (manifest: SiteManifest) => string | TablePlan): Promise<Content> {
     const dir = at(site);
     let manifest: SiteManifest;
     try {
@@ -93,7 +114,8 @@ export function makeEditTable(catalog: Catalog, at: (p: string) => string) {
     const made = planned.id?.(ids);
     return reply(`${planned.message(ids, after)} Site is ${counts(issues)}. MR Studio would open it.${autosaveNote(dir)}`, { ...(made ? { id: made } : {}), scene: sceneLines(after), issues: [...(planned.issues ?? []), ...issues.filter((i) => i.level !== 'note')] });
   }
-  return editTable;
+  return (site: string, plan: (manifest: SiteManifest) => string | TablePlan) =>
+    serializeEdit(at(site), () => editTableNow(site, plan));
 }
 
 /**

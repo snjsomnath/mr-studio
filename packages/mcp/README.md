@@ -21,3 +21,12 @@ Started from the home folder (as desktop apps do), it works in MR Studio's table
 Step-by-step setup with pictures for each app, the tools, and a sample conversation: [docs/MCP.md](https://github.com/snjsomnath/mr-studio/blob/main/docs/MCP.md).
 
 The version of this package is the MR Studio version it describes. Use the one that matches your app: `npx -y @mrstudio/mcp@<version>`, for example `@0.8.0`.
+
+For remote clients that require a URL, the package also includes a Streamable HTTP server:
+
+```sh
+export MRSTUDIO_MCP_API_KEY="$(openssl rand -hex 32)"
+npm exec --yes --package=@mrstudio/mcp@latest -- mrstudio-mcp-http --project "$HOME/Documents/MR Studio/sites"
+```
+
+It listens at `http://127.0.0.1:3333/mcp`, requires the `x-api-key` header, and confines paths to the project folder. Use a TLS tunnel or reverse proxy for remote access; do not expose the listener directly to the internet. See the [full setup and limitations](https://github.com/snjsomnath/mr-studio/blob/main/docs/MCP.md#streamable-http).

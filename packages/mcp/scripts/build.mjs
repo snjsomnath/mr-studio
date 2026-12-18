@@ -18,9 +18,7 @@ const catalog = loadLive(root);
 const snapshot = { ...catalog, root: null, source: 'snapshot' };
 
 mkdirSync(join(pkg, 'dist'), { recursive: true });
-await build({
-  entryPoints: [join(pkg, 'src', 'index.ts')],
-  outfile: join(pkg, 'dist', 'mrstudio-mcp.mjs'),
+const common = {
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -30,5 +28,9 @@ await build({
   minify: true,
   legalComments: 'none',
   logLevel: 'warning',
-});
-console.log(`built dist/mrstudio-mcp.mjs ${version}: core ${catalog.version}, ${catalog.layers.length} layers, ${Object.keys(catalog.docs).length} docs, ${catalog.blocks.filter((b) => b.status === 'built').length}/${catalog.blocks.length} blocks built`);
+};
+await Promise.all([
+  build({ ...common, entryPoints: [join(pkg, 'src', 'index.ts')], outfile: join(pkg, 'dist', 'mrstudio-mcp.mjs') }),
+  build({ ...common, entryPoints: [join(pkg, 'src', 'http.ts')], outfile: join(pkg, 'dist', 'mrstudio-mcp-http.mjs') }),
+]);
+console.log(`built stdio and Streamable HTTP MCP servers ${version}: core ${catalog.version}, ${catalog.layers.length} layers, ${Object.keys(catalog.docs).length} docs, ${catalog.blocks.filter((b) => b.status === 'built').length}/${catalog.blocks.length} blocks built`);

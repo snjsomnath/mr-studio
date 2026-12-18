@@ -25,6 +25,7 @@
   },
   "files": [
     "dist/mrstudio-mcp.mjs",
+    "dist/mrstudio-mcp-http.mjs",
     "README.md",
     "LICENSE"
   ],
@@ -34,11 +35,13 @@
   },
   "type": "module",
   "bin": {
-    "mrstudio-mcp": "dist/mrstudio-mcp.mjs"
+    "mrstudio-mcp": "dist/mrstudio-mcp.mjs",
+    "mrstudio-mcp-http": "dist/mrstudio-mcp-http.mjs"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "node dist/mrstudio-mcp.mjs",
+    "start:http": "node dist/mrstudio-mcp-http.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/site-types.mjs --check && node scripts/build.mjs && node --test --experimental-strip-types test/*.test.ts",
     "site-types": "node scripts/site-types.mjs",

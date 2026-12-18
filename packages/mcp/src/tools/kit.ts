@@ -1,7 +1,8 @@
 // The parts every tool family shares (#1145): one catalog, one server, the tool wrappers.
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { isAbsolute, resolve } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 
 import { loadCatalog, type CoreOptions } from '../core.ts';
@@ -17,6 +18,8 @@ import { makeEditTable } from './table-edit.ts';
 export interface ServerOptions extends CoreOptions {
   /** Folder that relative site paths are resolved against. */
   project?: string;
+  /** Refuse paths outside the project folder (used by the authenticated HTTP endpoint). */
+  restrictProjectPaths?: boolean;
   /** Also list the tools for code layers and services (#863): --developer or MRSTUDIO_DEVELOPER=1. */
   developer?: boolean;
 }
@@ -97,7 +100,29 @@ export type Kit = ReturnType<typeof createKit>;
 export function createKit(options: ServerOptions = {}) {
   const project = resolve(options.project ?? process.env.MRSTUDIO_PROJECT ?? process.cwd());
   const catalog = loadCatalog({ ...options, searchFrom: [...(options.searchFrom ?? []), project] });
-  const at = (p: string) => (isAbsolute(p) ? p : resolve(project, p));
+  const inside = (root: string, path: string) => {
+    const fromRoot = relative(root, path);
+    return fromRoot === '' || (fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot));
+  };
+  const canonical = (path: string): string => {
+    let existing = resolve(path);
+    const tail: string[] = [];
+    while (!existsSync(existing)) {
+      const parent = dirname(existing);
+      if (parent === existing) break;
+      tail.unshift(basename(existing));
+      existing = parent;
+    }
+    return resolve(realpathSync(existing), ...tail);
+  };
+  const realProject = options.restrictProjectPaths ? canonical(project) : project;
+  const at = (p: string) => {
+    const path = isAbsolute(p) ? resolve(p) : resolve(project, p);
+    if (options.restrictProjectPaths && (!inside(project, path) || !inside(realProject, canonical(path)))) {
+      throw new Error(`Path must stay inside the configured project folder: ${project}`);
+    }
+    return path;
+  };
 
   const server = new McpServer({ name: 'mrstudio', title: 'MR Studio', version: SERVER_VERSION }, { instructions: serverInstructions(catalog) });
 
