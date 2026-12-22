@@ -170,6 +170,6 @@ test('a pull request without a note of its own fails the check, and with one pas
   git('commit', '-qm', 'note');
   const withNote = repo.run('check', 'main');
   assert.equal(withNote.status, 0, withNote.stderr);
-  assert.match(withNote.stdout, /changes\/mine\.md \(minor\)\. Merging makes version 1\.3\.0\./);
+  assert.match(withNote.stdout, /changes\/mine\.md \(minor\)\. At the next release they make version 1\.3\.0\./);
   repo.done();
 });

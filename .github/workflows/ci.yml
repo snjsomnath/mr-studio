@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # Every pull request adds a note to changes/; merging it makes the next version (docs/RELEASING.md).
+      # Every pull request adds a note to changes/; the next release asked for makes a version from them (docs/RELEASING.md).
       - name: Release note
         if: github.event_name == 'pull_request'
         run: node scripts/release.mjs check "origin/${{ github.base_ref }}"

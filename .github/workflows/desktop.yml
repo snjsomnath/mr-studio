@@ -4,11 +4,13 @@ name: Desktop app
 # - Every pull request that changes what goes into the app: the installers are attached to the
 #   run as artifacts. Docs, release notes and the like build none (scripts/ci-scope.mjs).
 # - Every push to main: the checks run first (ci.yml, #505), unless the merged files are exactly a
-#   pull request head whose checks already passed (the "tested" job). Only when they pass do the release
-#   notes waiting in changes/ become a new version (scripts/release.mjs: Cargo.toml,
-#   CHANGELOG.md, a vX.Y.Z tag), which is then built and published as a GitHub release that
-#   installed apps show on Home. When they fail nothing is released: the notes wait in changes/
-#   and go out with the next merge whose checks pass. See docs/RELEASING.md.
+#   pull request head whose checks already passed (the "tested" job). Then main is built as a
+#   preview: the installers are attached to the run, nothing is released (#1221), and
+#   `scripts/install-latest-mac.sh --main` installs it. The release notes keep waiting in changes/.
+# - Run by hand with "release" ticked (Actions › Desktop app › Run workflow, on main): the checks,
+#   then the notes waiting in changes/ become a new version (scripts/release.mjs: Cargo.toml,
+#   CHANGELOG.md, a vX.Y.Z tag), which is built and published as a GitHub release that installed
+#   apps show on Home. When the checks fail nothing is released. See docs/RELEASING.md.
 # - A tag like v0.2.0 pushed by hand: checked, built and published the same way.
 on:
   push:
@@ -16,11 +18,17 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Make a release from the notes waiting in changes/
+        type: boolean
+        default: false
 
-# Releases run one after another and are never cancelled half way; pull request builds are.
+# Releases run one after another and are never cancelled half way; pull request builds and
+# previews of main are, by the next one.
 concurrency:
-  group: desktop-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: desktop-${{ github.event_name == 'pull_request' && github.ref || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'preview' || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 jobs:
   # A merge to main whose files are exactly those of a pull request head that already passed
@@ -84,7 +92,8 @@ jobs:
   version:
     name: New version from the release notes
     needs: [tested, checks]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.checks.result == 'success' || needs.tested.outputs.passed == 'true') }}
+    # Only when asked for (#1221): a run by hand on main with "release" ticked.
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main' && needs.checks.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -138,9 +147,10 @@ jobs:
   build:
     name: ${{ matrix.name }}
     needs: [scope, checks, version]
-    # Runs for pull requests and tags too, where the version job is skipped. Never after failed checks.
-    # A pull request that changes nothing in the app builds no installers.
-    if: ${{ !cancelled() && needs.checks.result != 'failure' && needs.version.result != 'failure' && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.version.outputs.tag != '') && (github.event_name != 'pull_request' || needs.scope.outputs.app == 'true') }}
+    # Runs for pull requests, previews of main and tags too, where the version job is skipped. Never
+    # after failed checks. A release asked for builds only once its version is made. A pull request
+    # that changes nothing in the app builds no installers.
+    if: ${{ !cancelled() && needs.checks.result != 'failure' && needs.version.result != 'failure' && (github.event_name != 'workflow_dispatch' || !inputs.release || needs.version.outputs.tag != '') && (github.event_name != 'pull_request' || needs.scope.outputs.app == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -319,7 +329,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           if [ "$CHECKS" = failure ]; then
-            message="The checks failed on this commit, so no version was made. The release notes stay in changes/ and go out with the next merge whose checks pass."
+            message="The checks failed on this commit, so nothing was built or released. The release notes stay in changes/ for the next release."
           elif [ -n "$TAG" ]; then
             message="$TAG was tagged but not published (version: $VERSION, build: $BUILD, release: $RELEASE). Run the failed jobs again; installed apps are not offered $TAG until the release exists."
           else

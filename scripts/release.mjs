@@ -225,7 +225,7 @@ See docs/RELEASING.md.`);
     process.exit(1);
   }
   const version = nextVersion(currentVersion(), notes);
-  console.log(`${ours.map((n) => `${n.file} (${n.bump})`).join(', ')}. Merging makes ${version ? `version ${version}` : 'no new version'}.`);
+  console.log(`${ours.map((n) => `${n.file} (${n.bump})`).join(', ')}. At the next release they make ${version ? `version ${version}` : 'no new version'}.`);
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

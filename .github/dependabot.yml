@@ -1,6 +1,6 @@
 # Dependency updates (#264): once a month, and grouped, so they arrive as at most two PRs per
 # kind (one with the minor and patch updates, one with the major ones), not one per package.
-# Every merge to main is a release, so Claude folds them into one PR with a release note
+# Claude folds them into one PR with a release note
 # (changes/dependency-updates-<date>.md) and closes the originals.
 version: 2
 updates:

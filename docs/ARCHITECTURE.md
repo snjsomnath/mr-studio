@@ -154,12 +154,12 @@ Versioning. The app, CLI and SDK share one semantic version. What that version p
 - Additions are not breaks, so `format` and `api` do not say which app a table needs. A table carries the version of the newest app that changed it (`mrstudio.version`) and a site layer the oldest app it runs in (`requires.app`). An older app that cannot read the table refuses it and says which version to install; one that can read it says so and offers to open it anyway (#509).
 - Kernel results are part of the promise: the parity and physics tests guard them, and a change in output beyond the stated tolerance is a breaking change.
 
-There is one release line: every merge to `main` whose checks pass becomes a numbered release ([RELEASING.md](RELEASING.md)). A venue keeps a version by not installing the next one; the app never updates itself. Channels (`stable`, `beta`) and pinning a version are not built.
+There is one release line: merges to `main` build previews, and a numbered release is made from what has collected when one is asked for (#1221) ([RELEASING.md](RELEASING.md)). A venue keeps a version by not installing the next one; the app never updates itself. Channels (`stable`, `beta`) and pinning a version are not built.
 
 A layer drawn by blocks that proves useful to more than one team moves into the core through a pull request, and from then on reaches everyone through an app update.
 When a site needs a layer, block, kernel or setting the core lacks, the team files a module request (an issue from `.github/ISSUE_TEMPLATE/module-request.yml`, which the MCP server drafts) rather than writing its own copy.
 
-Built so far: a release from every merge, the in-app update check with release notes and breaking changes, the site format migration pipeline, the site template repository (#86) and the MCP server on npm; see [RELEASING.md](RELEASING.md). In-place install from signed update files exists in code but is not set up, by decision (no updater key). Not built: channels and pinning, operating system code signing (#502) and npm publishing of the SDK (a layer package gets the SDK's types from the app instead, #508).
+Built so far: releases on request with a preview build of every merge, the in-app update check with release notes and breaking changes, the site format migration pipeline, the site template repository (#86) and the MCP server on npm; see [RELEASING.md](RELEASING.md). In-place install from signed update files exists in code but is not set up, by decision (no updater key). Not built: channels and pinning, operating system code signing (#502) and npm publishing of the SDK (a layer package gets the SDK's types from the app instead, #508).
 
 ## Work packages
 
