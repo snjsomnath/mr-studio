@@ -32,6 +32,8 @@ const WIDE: Pick<MediaQueryList, 'matches' | 'addEventListener' | 'removeEventLi
 
 export class Controller {
   private cards = new Map<string, Card>();
+  /** What each card was built from (its manifest's controls, entities, stage, tools), to tell when it must be built again (#1211). */
+  private builtFrom = new Map<string, string>();
   private backListened = false;
   /** The side each button was last placed on. */
   private sides = new Map<string, string>();
@@ -114,6 +116,24 @@ export class Controller {
     store.onRemoved((id) => {
       this.cards.get(id)?.dispose();
       this.cards.delete(id);
+      this.builtFrom.delete(id);
+    });
+    // A layer's controls changed in the editor (a Dig slider ticked under Interaction): its card is
+    // built again, so the new slider shows without reloading the controller (#1211).
+    store.onCatalog((layer) => {
+      if (!layer) return;
+      let rebuilt = false;
+      for (const id of [...this.cards.keys()]) {
+        const state = store.item(id) ?? store.state.layers[id];
+        if (!state || (state.layer !== layer && id !== layer)) continue;
+        const manifest = store.manifest(state.layer);
+        if (!manifest || this.builtFrom.get(id) === cardShape(manifest)) continue;
+        this.cards.get(id)?.dispose();
+        this.cards.delete(id);
+        this.builtFrom.delete(id);
+        rebuilt = true;
+      }
+      if (rebuilt) this.arrange();
     });
     store.onScene(() => this.arrange());
   }
@@ -212,6 +232,7 @@ export class Controller {
       if (!card) {
         card = this.right ? this.button(id, manifest) : this.card(id, manifest);
         this.cards.set(id, card);
+        this.builtFrom.set(id, cardShape(manifest));
         card.sync(state);
       }
       return card;
@@ -1384,4 +1405,9 @@ function howSheet(name: string, manifest: LayerManifest, credit: string | undefi
 /** Sets an element's words only when they differ, so a steady value costs the page nothing. */
 function setText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
+}
+
+/** The parts of a manifest a card is built from once: when they change, the card is built again (#1211). */
+function cardShape(manifest: LayerManifest): string {
+  return JSON.stringify([manifest.controls ?? [], manifest.entities ?? [], manifest.stage ?? null, manifest.tools ?? []]);
 }

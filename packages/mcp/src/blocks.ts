@@ -224,9 +224,9 @@ export const BLOCKS: BlockDef[] = [
     detect: 'export function drawGlyph',
   },
   {
-    id: 'raster-look', group: 'visual', name: 'Raster look with Dig',
+    id: 'raster-look', group: 'visual', name: 'Raster look with clip sliders',
     description: 'A GeoTIFF of values (soil depth, rock surface, noise) coloured by value on the table grid, with cut-offs a slider moves so the ground peels away, and a glow along the cut.',
-    usage: "a look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below",
+    usage: "a look block 'raster' on a data:<name> GeoTIFF; bind a range control to look.<id>.hide_below (Clip from lowest) or hide_above (Clip from highest)",
     detect: 'export function rasterPicture',
   },
   {

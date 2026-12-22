@@ -200,7 +200,7 @@ Layer `spotlight`.
 
 ## Your own layers
 
-A layer drawn from data (Insert › New layer, Show your data) combines data, look, motion and interaction, saved in the table: points, lines and zones coloured by your data, rasters of values (soil depth, rock surface) with a **Dig** slider that peels the ground away, a well's or borehole's log on the controller when one is tapped, place motions such as pulses and circular waves, event effects that follow when each event is on, with a What's on list on phones and the controller and an On now count on the TV (concert light, paint, snow and Santa, a crowd wave, festoon lights, tour travellers, one per kind of event), particles and flows along streets. Data comes from GeoJSON, CSV, zipped shapefiles, GeoPackages and GeoTIFFs (see **Bring in your own data**).
+A layer drawn from data (Insert › New layer, Show your data) combines data, look, motion and interaction, saved in the table: points, lines and zones coloured by your data, rasters of values (soil depth, rock surface) with **Clip from lowest** and **Clip from highest** sliders that peel the ground away or keep only the loudest places, a well's or borehole's log on the controller when one is tapped, place motions such as pulses and circular waves, event effects that follow when each event is on, with a What's on list on phones and the controller and an On now count on the TV (concert light, paint, snow and Santa, a crowd wave, festoon lights, tour travellers, one per kind of event), particles and flows along streets. Data comes from GeoJSON, CSV, zipped shapefiles, GeoPackages and GeoTIFFs (see **Bring in your own data**).
 
 ![Dig: a raster cut away with a glowing edge](docs/screenshots/601-dig.png)
 
