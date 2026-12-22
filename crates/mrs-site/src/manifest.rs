@@ -852,6 +852,19 @@ pub struct SiteManifest {
     /// and whether a file may travel with the table. See `data_licences.rs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub data_licences: Vec<crate::DataLicence>,
+    /// The table's pictures, video and sounds by their path (#1202): the name each is shown by
+    /// in the editor's Library, New layer and lists, when the author gave one. The file keeps
+    /// its name, so every layer and slide that shows it keeps working, and Undo takes it back.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub media: BTreeMap<String, MediaName>,
+}
+
+/// A `site.json` `media` entry (#1202).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MediaName {
+    /// The name it is shown by, such as "Aerial photo 1990".
+    pub name: String,
 }
 
 /// `calibration.json`: how the table window shows the site on the physical table.

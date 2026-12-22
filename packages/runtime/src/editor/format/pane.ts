@@ -113,11 +113,11 @@ export function renderInspector(ed: Editor, instances: { id: string; manifest: L
     nodes.push(head('layers', `${picked.length} picked`, picked.map((r) => r.name).join(', ')));
     const verbs = ed.panel.tree.verbs();
     const section = el('section', 'ed-section');
-    section.append(el('p', 'ed-hint', picked.length === 2 ? 'Two picked make a reveal: one shown through the other by a line or a glass.' : 'Several picked make a slideshow, one after another.'));
-    for (const key of ['arrange', 'set', 'reveal', 'slideshow'] as const) {
+    section.append(el('p', 'ed-hint', 'Group them in one step: a slideshow shows them one after another, a set together, a reveal one through the other.'));
+    // The same three, in the same order, as the right-click menu: no "Arrange" that guesses.
+    for (const [key, iconName] of [['slideshow', 'play'], ['set', 'layers'], ['reveal', 'contrast']] as const) {
       const verb = verbs[key]!;
-      if (key === 'reveal' && picked.length === 2) continue;
-      const go = button(key === 'arrange' ? 'ed-button is-primary' : 'ed-button', verb.label, 'layers');
+      const go = button(key === 'slideshow' ? 'ed-button is-primary' : 'ed-button', verb.label, iconName);
       go.disabled = Boolean(verb.why);
       go.title = verb.why || verb.hint || '';
       go.addEventListener('click', () => void ed.panel.tree.group(verb));

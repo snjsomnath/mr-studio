@@ -9,7 +9,7 @@ import { icon } from '../icons.ts';
 import { dataFormat } from '@mrstudio/sdk/src/data/data-formats.ts';
 import { duration, fetchOsm } from './osm-fetch.ts';
 import { Picker, type Choice } from '../../controller/picker.ts';
-import { ACCEPT, routeOf } from '../../shared/media.ts';
+import { ACCEPT, MEDIA_KINDS, kindOf, mediaChanged, routeOf } from '../../shared/media.ts';
 
 /** What a check can offer to change about the file, and the words on its button. */
 type ImportFix = 'crop' | 'swap' | 'flatten';
@@ -205,11 +205,25 @@ export interface ImporterHost {
    * in never makes a layer: New layer does, from the library.
    */
   added?(names: string[]): void;
-  /** Pictures, video and sounds chosen with the data (Add data takes every kind of file, #1031). */
-  media?(files: File[]): void;
+  /**
+   * Add data takes pictures, video and sounds too (#1031): each is checked and named in the same
+   * way as map data, one after another (#1200), and kept as it came.
+   */
+  media?: boolean;
 }
 
-type Source = { kind: 'file'; file: File } | { kind: 'osm' } | { kind: 'elevation' } | { kind: 'wfs'; map: WebMap };
+type Source = { kind: 'file'; file: File } | { kind: 'osm' } | { kind: 'elevation' } | { kind: 'wfs'; map: WebMap } | { kind: 'media'; file: File; route: 'media' | 'sound' };
+
+/** A file's name without its extension, as a name in the library: lowercase letters, digits and dashes. */
+export function nameFrom(file: string): string {
+  return (
+    file
+      .replace(/\.[^.]+$/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'data'
+  );
+}
 
 /** Turns lon/lat into metres on the table: x to the right, y up, from its centre. */
 export function tableMetres(site: SiteInfo): (lon: number, lat: number) => [number, number] {
@@ -387,6 +401,10 @@ export class Importer {
   private layer?: string;
   /** Files chosen together that come in after this one (#1027), and the names of those already in. */
   private queue: File[] = [];
+  /** A picture, video or sound's name in the library (#1200): its file's name to start with. */
+  private mediaName = '';
+  /** Its preview, while it is shown. */
+  private mediaUrl = '';
   private brought: string[] = [];
   /** For known data the table has already: bring it in as another version, by this name (`2035`). */
   private variant: string | null = null;
@@ -417,6 +435,15 @@ export class Importer {
    * author can still change it before it is brought in.
    */
   takeFile(file: File): void {
+    // The name typed before choosing is the first file's; each file after it starts from its own (#1200).
+    const typed = this.chosen === 'own' && !this.guess && this.brought.length === 0 && this.ownName.trim() ? this.ownName.trim() : '';
+    const route = routeOf(file.name);
+    if (!this.fixed && this.host.media && (route === 'media' || route === 'sound')) {
+      // A picture, video or sound is kept as it came, under the name the author gives it.
+      this.mediaName = typed ? nameFrom(typed) : nameFrom(file.name);
+      this.start({ kind: 'media', file, route });
+      return;
+    }
     if (!this.fixed && this.guess) {
       const stem = file.name.replace(/\.[^.]+$/, '').toLowerCase();
       const known = TARGETS.find((t) => t.dataset === stem || t.name.toLowerCase() === stem);
@@ -424,9 +451,9 @@ export class Importer {
       if (known && accepts) this.chosen = known.target;
       else {
         this.chosen = 'own';
-        this.ownName = stem.replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'data';
+        this.ownName = nameFrom(file.name);
       }
-    }
+    } else if (!this.fixed && this.chosen === 'own' && !typed) this.ownName = nameFrom(file.name);
     this.start({ kind: 'file', file });
   }
 
@@ -435,11 +462,6 @@ export class Importer {
    * once, after the last.
    */
   takeFiles(files: File[]): void {
-    const media = files.filter((f) => /^(media|sound)$/.test(routeOf(f.name) ?? ''));
-    if (media.length && this.host.media) {
-      this.host.media(media);
-      files = files.filter((f) => !media.includes(f));
-    }
     const [first, ...rest] = files;
     if (!first) return;
     this.queue = rest;
@@ -483,6 +505,10 @@ export class Importer {
     const item = this.item();
     const data = host.site().data ?? {};
     this.element.dataset.target = this.fixed ? this.chosen : '';
+    if (this.source?.kind === 'media') {
+      this.element.replaceChildren(this.mediaBox(this.source));
+      return;
+    }
     const nodes: HTMLElement[] = [];
 
     if (this.fixed && item) {
@@ -643,6 +669,8 @@ export class Importer {
   }
 
   private reset(): void {
+    if (this.mediaUrl) URL.revokeObjectURL(this.mediaUrl);
+    this.mediaUrl = '';
     this.source = null;
     this.variant = null;
     this.options.clear();
@@ -657,7 +685,9 @@ export class Importer {
   private start(source: Source): void {
     this.reset();
     this.source = source;
-    void this.check(false);
+    // A picture, video or sound is not read as data: it waits for its name (#1200).
+    if (source.kind === 'media') this.render();
+    else void this.check(false);
   }
 
   /** A spinner and a line that says what is happening and for how long, updated every second (#124). */
@@ -673,7 +703,8 @@ export class Importer {
     const say = () => {
       const seconds = Math.floor((Date.now() - this.busySince) / 1000);
       const time = seconds >= 2 ? ` ${seconds} s` : '';
-      if (this.writing) words.textContent = `Bringing it into the table and rebuilding what it shows…${time}`;
+      if (this.writing && this.source?.kind === 'media') words.textContent = `Adding it to the library…${time}`;
+      else if (this.writing) words.textContent = `Bringing it into the table and rebuilding what it shows…${time}`;
       else if (heights) words.textContent = seconds < 15 ? `Downloading free elevation…${time}` : `The elevation service is slow, so this can take a minute. It tries each piece again if it has to…${time}`;
       else if (!osm) words.textContent = `Reading ${what}…${time}`;
       else if (seconds < 15) words.textContent = `Asking OpenStreetMap…${time}`;
@@ -777,20 +808,103 @@ export class Importer {
     add.addEventListener('click', () => void this.check(true));
     const cancel = el('button', 'ed-button', this.queue.length ? 'Skip this file' : 'Cancel');
     cancel.type = 'button';
-    cancel.addEventListener('click', () => {
-      const next = this.queue.shift();
-      if (next) return this.takeFile(next);
-      this.reset();
-      if (this.brought.length) {
-        this.host.added?.(this.brought);
-        this.host.hold(false);
-      } else this.host.cancel?.();
-    });
+    cancel.addEventListener('click', () => this.skip());
     actions.append(...okCancel(add, cancel));
     report.append(actions);
     if (this.report?.issues.some((i) => i.code === 'source.osm')) report.append(el('p', 'im-credit', '© OpenStreetMap contributors. The credit is kept with the data and shown with the table.'));
     if (this.report && this.source?.kind === 'wfs') report.append(el('p', 'im-credit', `${this.source.map.credit} (${this.source.map.licence}). Name it as the source where the table shows this data.`));
     return report;
+  }
+
+  /** Skip this file: on to the next one chosen with it, or done. */
+  private skip(): void {
+    const next = this.queue.shift();
+    if (next) return this.takeFile(next);
+    this.reset();
+    if (this.brought.length) {
+      this.host.added?.(this.brought);
+      this.host.hold(false);
+    } else this.host.cancel?.();
+  }
+
+  /**
+   * A picture, video or sound in Add data (#1200): seen, named and added like any other file,
+   * one after another with the rest chosen with it. It is kept as it came.
+   */
+  private mediaBox(source: Extract<Source, { kind: 'media' }>): HTMLElement {
+    const box = el('div', 'wz-report im-media');
+    const total = this.brought.length + this.queue.length + 1;
+    if (total > 1) box.append(el('p', 'im-count', `File ${this.brought.length + 1} of ${total}: ${source.file.name}`));
+    const kind = kindOf(source.file.name);
+    const words = MEDIA_KINDS[kind]?.label ?? 'File';
+    if (!this.mediaUrl) this.mediaUrl = URL.createObjectURL(source.file);
+    if (kind === 'picture' || kind === 'video') {
+      const preview = kind === 'picture' ? el('img', 'im-media-preview') : el('video', 'im-media-preview');
+      preview.src = this.mediaUrl;
+      if (preview instanceof HTMLImageElement) preview.alt = source.file.name;
+      else preview.muted = true;
+      box.append(preview);
+    } else {
+      const player = el('audio', 'im-media-sound');
+      player.controls = true;
+      player.src = this.mediaUrl;
+      box.append(player);
+    }
+    const what =
+      kind === 'sound'
+        ? 'A sound, kept as it came. Layers that play sound and the slideshow find it by this name.'
+        : `${words === 'Video' ? 'A video' : 'A picture'}, kept as it came. New layer shows it on the table or as a slide, by this name.`;
+    box.append(el('p', 'wz-summary', what));
+    const name = el('input');
+    Object.assign(name, { type: 'text', value: this.mediaName, placeholder: nameFrom(source.file.name), ariaLabel: 'Its name in the library' });
+    name.addEventListener('input', () => (this.mediaName = name.value));
+    name.addEventListener('keydown', (event) => event.key === 'Enter' && void this.addMedia(source));
+    const field = el('label', 'wz-field');
+    field.append(el('span', undefined, 'Its name'), name);
+    box.append(field);
+    if (this.busy) box.append(this.progress(source.file.name));
+    else if (this.failed) box.append(el('p', 'wz-issue is-blocker', this.failed));
+    const actions = el('div', 'wz-report-actions');
+    const add = el('button', 'ed-button is-primary', this.queue.length ? `Add to the library, then the next file (${this.queue.length} more)` : 'Add to the library');
+    add.type = 'button';
+    add.disabled = this.busy;
+    add.addEventListener('click', () => void this.addMedia(source));
+    const cancel = el('button', 'ed-button', this.queue.length ? 'Skip this file' : 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => this.skip());
+    actions.append(...okCancel(add, cancel));
+    box.append(actions);
+    return box;
+  }
+
+  /** Keeps a picture, video or sound under the name given, then goes on to the next file. */
+  private async addMedia(source: Extract<Source, { kind: 'media' }>): Promise<void> {
+    if (this.busy) return;
+    const stem = nameFrom(this.mediaName.trim() || source.file.name);
+    const extension = /\.[^.]+$/.exec(source.file.name)?.[0]?.toLowerCase() ?? '';
+    this.busy = true;
+    this.busySince = Date.now();
+    this.writing = true;
+    this.failed = undefined;
+    this.render();
+    try {
+      const answer = await fetch(`/api/data/${source.route === 'sound' ? 'sounds' : 'media'}?name=${encodeURIComponent(stem + extension)}`, { method: 'POST', body: source.file });
+      const page = (await answer.json().catch(() => ({}))) as { path?: string; error?: string };
+      if (!answer.ok || !page.path) throw new Error(page.error ?? `${source.file.name} could not be added.`);
+      mediaChanged();
+      this.busy = false;
+      this.brought.push(page.path);
+      this.source = null;
+      const next = this.queue.shift();
+      if (next) return this.takeFile(next);
+      this.host.added?.(this.brought);
+      this.host.hold(false);
+      this.render();
+    } catch (error) {
+      this.busy = false;
+      this.failed = (error as Error).message;
+      this.render();
+    }
   }
 
   /**

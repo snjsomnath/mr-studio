@@ -423,3 +423,18 @@
 .lg-section[hidden] {
   display: none;
 }
+
+/* Data just brought in with Add data (#1203): ringed and tagged, so it is found at once. */
+.lg-card.is-fresh {
+  border-color: var(--ed-accent);
+  box-shadow: 0 0 0 2px var(--ed-accent-soft);
+}
+.lg-tag.is-fresh {
+  background: var(--ed-accent);
+  color: #fff;
+}
+
+/* Add N layers waits for a tick: hidden until one is ticked (the button style's display overrode it). */
+.lg-add-ticked[hidden] {
+  display: none;
+}

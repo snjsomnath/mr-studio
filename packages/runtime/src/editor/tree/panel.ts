@@ -629,9 +629,11 @@ export class TableTree {
     const parent = one ? this.parentOf(one) : null;
     const out: MenuItem[] = [];
     if (picked.length >= 2) {
-      out.push(item(verbs.arrange!, 'layers', () => void this.group(verbs.arrange!)));
+      // Every kind of group by its own name, in one step (#1199): a slideshow, a set or a reveal of
+      // what is picked, each greyed when it does not fit, rather than one "Arrange" that guesses.
+      out.push(item(verbs.slideshow!, 'play', () => void this.group(verbs.slideshow!)));
       out.push(item(verbs.set!, 'layers', () => void this.group(verbs.set!)));
-      if (picked.length !== 2) out.push(item(verbs.reveal!, 'contrast', () => void this.group(verbs.reveal!)));
+      out.push(item(verbs.reveal!, 'contrast', () => void this.group(verbs.reveal!)));
       out.push('line');
     }
     if (one && one.kind !== 'layer') {

@@ -141,6 +141,13 @@
       "items": {
         "$ref": "#/$defs/DataLicence"
       }
+    },
+    "media": {
+      "description": "The table's pictures, video and sounds by their path (#1202): the name each is shown by\nin the editor's Library, New layer and lists, when the author gave one. The file keeps\nits name, so every layer and slide that shows it keeps working, and Undo takes it back.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/MediaName"
+      }
     }
   },
   "additionalProperties": false,
@@ -2490,6 +2497,20 @@
           "type": "string",
           "const": "restricted"
         }
+      ]
+    },
+    "MediaName": {
+      "description": "A `site.json` `media` entry (#1202).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The name it is shown by, such as \"Aerial photo 1990\".",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
       ]
     }
   },

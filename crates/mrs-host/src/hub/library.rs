@@ -57,6 +57,20 @@ impl Hub {
                 self.emit("site.changed", json!({ "site": info }));
                 Ok(json!({}))
             }
+            // The name a picture, video or sound is shown by (#1202): its file keeps its own, so
+            // every layer that shows it keeps working, and Undo takes the name back.
+            "media.name" => {
+                let path = p["path"].as_str().filter(|n| !n.is_empty()).ok_or("missing path")?.to_string();
+                let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
+                let file = path.rsplit('/').next().unwrap_or(&path).to_string();
+                let summary = match &name {
+                    Some(name) => format!("Named {file} {name}"),
+                    None => format!("Took the name off {file}"),
+                };
+                let value = self.site.media_named(&path, name.as_deref())?;
+                self.saving(who, summary, || self.site.save_keys(&[("media", value)]))?;
+                Ok(json!({}))
+            }
             "palette.set" => {
                 let palette: Option<mrs_site::Palette> = match &p["palette"] {
                     Value::Null => None,
@@ -192,6 +206,23 @@ mod tests {
         let missing =
             json!({ "card": { "name": "Bad" }, "draws": ["nothing"], "look": [ { "id": "l", "block": "points", "data": "nothing" } ] });
         assert!(dev("layer.create", json!({ "id": "bad", "layer": missing })).is_err());
+    }
+
+    #[test]
+    fn a_picture_gets_a_name_of_its_own_and_keeps_its_file() {
+        let hub = scratch_hub("media-name");
+        let dev = |method: &str, p: Value| hub.request(Role::Dev, 0, method, &p);
+        let path = mrs_site::media::save(&hub.site.dir, "aerial-photo.png", &[0x89, b'P', b'N', b'G', 0, 0, 0, 0]).unwrap();
+        dev("media.name", json!({ "path": path, "name": "Aerial 1990" })).unwrap();
+        let site = Site::load(&hub.site.dir).unwrap();
+        assert_eq!(site.manifest.media[&path].name, "Aerial 1990");
+        let listed = mrs_site::library::list(&site);
+        assert_eq!(listed.iter().find(|i| i.path == path).unwrap().title.as_deref(), Some("Aerial 1990"));
+        assert!(hub.site.dir.join(&path).exists(), "the file keeps its name");
+        dev("media.name", json!({ "path": path, "name": "" })).unwrap();
+        assert!(Site::load(&hub.site.dir).unwrap().manifest.media.is_empty());
+        assert!(dev("media.name", json!({ "path": "data/media/none.png", "name": "x" })).unwrap_err().contains("no picture"));
+        assert!(hub.request(Role::Phone, 0, "media.name", &json!({ "path": path, "name": "x" })).is_err());
     }
 
     #[test]

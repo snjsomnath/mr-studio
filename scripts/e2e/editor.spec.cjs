@@ -564,6 +564,9 @@ test.describe('editor', () => {
     const files = page.waitForEvent('filechooser');
     await page.locator('dialog.is-add-data').getByRole('button', { name: 'Choose files' }).click();
     await (await files).setFiles(path.join(kit, 'overlay.png'));
+    // The picture waits with its name until it is added (#1200).
+    await page.getByLabel('Its name in the library').waitFor();
+    await page.locator('dialog.is-add-data').getByRole('button', { name: 'Add to the library' }).click();
     await page.waitForFunction(() => !document.querySelector('dialog.is-add-data'));
     assert.ok(!studio.savedLayers().some((l) => l.package === 'media'), 'adding a picture makes no layer');
     await page.locator('.ed-tab[data-tab="insert"]').click();

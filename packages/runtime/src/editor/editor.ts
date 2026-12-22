@@ -51,7 +51,7 @@ import { inspectorResize, statusBar, titleBar } from './chrome.ts';
 import { openDialog } from './dialogs.ts';
 import { listenForFile, listenForKeys, menuAction, setDrawer } from './ribbon/file-keys.ts';
 import { fixCheck, readyChecks, showChecks } from './ready-checks.ts';
-import { addData, addMedia, newLayer, takeMedia, takesDrops } from './data/adding.ts';
+import { addData, addMedia, newLayer, resumeAdded, takeMedia, takesDrops } from './data/adding.ts';
 import { closeWizard, drawGuideButton, openWizard, startTour } from './setup/setup-guide.ts';
 
 /**
@@ -570,6 +570,8 @@ export class Editor {
       // A reload comes back to what was being edited.
       if (location.hash) this.goTo(location.hash);
       if (dialog === 'model') openDialog(this, dialog);
+      // Data just brought in (#1203): back to New layer at it, or a notice with Show on the table.
+      resumeAdded(this);
     }
   }
 
@@ -602,6 +604,11 @@ export class Editor {
       }
       this.reload();
     });
+  }
+
+  /** Whether the page is waiting to reload for a change of site that came in while held. */
+  get reloadPending(): boolean {
+    return this.reloadWaiting;
   }
 
   /** Two changes that must land as one (move the table, then bring in a file) hold back the reload in between. */

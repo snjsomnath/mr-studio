@@ -77,7 +77,7 @@ impl Hub {
             }
             return self.set_display(p, Who::of(role, surface)).map(Some);
         }
-        if matches!(method, "palette.set" | "data.remove" | "feed.set" | "feed.venues") {
+        if matches!(method, "palette.set" | "data.remove" | "feed.set" | "feed.venues" | "media.name") {
             if !role.may_compose() {
                 return Err("this surface cannot edit the table".into());
             }

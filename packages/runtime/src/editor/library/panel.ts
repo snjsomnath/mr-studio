@@ -6,6 +6,9 @@
 
 import { el } from '../../controller/controls.ts';
 import { icon } from '../icons.ts';
+import { MEDIA_KINDS, titleOf } from '../../shared/media.ts';
+import type { MediaItem } from '../../shared/media.ts';
+import { renameInline } from '../tree/tree-tools.ts';
 import type { TableModel } from '../tree/model.ts';
 import { kindWord } from '../tree/model.ts';
 import type { DataRow } from './model.ts';
@@ -18,7 +21,15 @@ export interface LibraryHost {
   known(id: string): { name: string; icon?: string; order: number } | undefined;
   fallback(ref: string): { name: string; icon?: string };
   /** What can be done with a dataset, in a menu under its row. */
-  dataMenu(anchor: HTMLElement, id: string): void;
+  dataMenu(anchor: HTMLElement, id: string, rename: () => void): void;
+  /** A dataset's own name, else its id (#1202). */
+  dataLabel(id: string): string;
+  /** The table's pictures, video and sounds (#1202), as `/api/media` lists them. */
+  media(): MediaItem[];
+  /** What can be done with a picture, video or sound, in a menu under its row. */
+  mediaMenu(anchor: HTMLElement, item: MediaItem, rename: () => void): void;
+  /** Gives a dataset (by id) or a picture, video or sound (by path) a name; null takes it back to its own. */
+  rename(kind: 'data' | 'media', id: string, name: string | null): void;
   /** The analyses: data the table works out, by id, with its name, what it is and, when the
    * table lacks known data it needs, what is missing. */
   analyses(): { id: string; name: string; detail: string; icon?: string; missing?: string }[];
@@ -86,7 +97,13 @@ export class LibraryList {
     head.append(plus);
     nodes.push(head);
     if (!other.length) nodes.push(el('p', 'tt-empty', 'No other data yet.'));
-    for (const row of other) nodes.push(this.dataRow(row));
+    for (const row of other) nodes.push(this.dataRow({ ...row, label: this.host.dataLabel(row.id) }));
+    // Pictures, video and sounds brought in with Add data (#1202): in the library too, with what uses them.
+    const media = this.host.media();
+    if (media.length) {
+      nodes.push(el('div', 'tt-section', 'Pictures, video and sound'));
+      for (const item of media) nodes.push(this.mediaRow(item, dataUsers(model, item.path)));
+    }
     const rest = loose(model, (ref) => this.host.fallback(ref));
     if (rest.length) {
       nodes.push(el('div', 'tt-section', 'Not on the table'));
@@ -113,6 +130,39 @@ export class LibraryList {
     this.element.replaceChildren(...nodes);
   }
 
+  /** Renames a row in place, found again by `selector`: picking it may have drawn the list again. */
+  private renameRow(selector: string, current: string, commit: (name: string | null) => void): void {
+    const row = this.element.querySelector<HTMLElement>(selector);
+    if (row) renameInline(row, current, commit, undefined, 120);
+  }
+
+  private mediaRow(item: MediaItem, users: string[]): HTMLElement {
+    const kind = MEDIA_KINDS[item.kind];
+    const file = item.path.split('/').pop() ?? item.path;
+    const row = el('button', 'ed-row lib-data lib-media');
+    row.type = 'button';
+    row.dataset.media = item.path;
+    row.setAttribute('aria-haspopup', 'menu');
+    const iconBox = el('span', 'ed-row-icon');
+    iconBox.append(icon(kind?.icon ?? 'file'));
+    const text = el('span', 'ed-row-text');
+    text.append(el('span', 'ed-row-label', titleOf(item)), el('span', 'ed-row-detail', `${kind?.label ?? 'File'} · ${file}`));
+    const uses = el('span', `tt-badge lib-uses${users.length ? '' : ' is-unused'}`, String(users.length));
+    uses.title = usedWords(users);
+    row.append(iconBox, text, uses);
+    row.title = `${titleOf(item)}: ${usedWords(users).toLowerCase()}. Double-click or F2 to rename.`;
+    const rename = (): void => this.renameRow(`[data-media="${CSS.escape(item.path)}"]`, titleOf(item), (name) => this.host.rename('media', item.path, name));
+    const menu = (event: Event): void => {
+      event.preventDefault();
+      this.host.mediaMenu(row, item, rename);
+    };
+    row.addEventListener('click', menu);
+    row.addEventListener('contextmenu', menu);
+    row.addEventListener('dblclick', rename);
+    row.addEventListener('keydown', (event) => event.key === 'F2' && rename());
+    return row;
+  }
+
   private dataRow(data: DataRow, menu = true): HTMLElement {
     const row = el('button', 'ed-row lib-data');
     row.type = 'button';
@@ -128,12 +178,20 @@ export class LibraryList {
     row.append(iconBox, text, uses);
     row.title = `${data.label}: ${usedWords(data.users).toLowerCase()}`;
     row.addEventListener('click', () => this.host.pick(data.id));
-    if (menu)
+    if (menu) {
+      // A dataset is renamed in place (#1202): its id, which layers know it by, stays.
+      const rename = (): void => this.renameRow(`[data-dataset="${CSS.escape(data.id)}"]`, data.label, (name) => this.host.rename('data', data.id, name));
       row.addEventListener('contextmenu', (event) => {
         event.preventDefault();
+        // The menu is placed first: picking draws the list again.
+        this.host.dataMenu(row, data.id, rename);
         this.host.pick(data.id);
-        this.host.dataMenu(row, data.id);
       });
+      if (!data.known) {
+        row.addEventListener('dblclick', rename);
+        row.addEventListener('keydown', (event) => event.key === 'F2' && rename());
+      }
+    }
     return row;
   }
 }

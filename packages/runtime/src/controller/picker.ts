@@ -175,10 +175,35 @@ export class Picker {
     this.list.hidden = false;
     this.input.setAttribute('aria-expanded', 'true');
     if (waiting) this.list.replaceChildren(el('p', 'picker-empty', this.options.loading ?? 'Looking…'));
+    this.place();
     await this.ensure();
     if (!this.open) return;
     if (waiting && document.activeElement === this.input && !filter) this.draw();
     this.render(filter);
+  }
+
+  /**
+   * Inside a dialog the list is laid over the page, not in the dialog's own scrolling box, which
+   * cut it off after two choices (Add data's "The file holds"). It opens below the box, or above
+   * it when there is more room there, and is as tall as the room allows.
+   */
+  private place(): void {
+    const { list } = this;
+    if (!this.element.closest('dialog')) return;
+    const box = (this.element.querySelector('.picker-field') ?? this.input).getBoundingClientRect();
+    const below = window.innerHeight - box.bottom - 12;
+    const above = box.top - 12;
+    const up = below < 200 && above > below;
+    const room = Math.max(120, Math.min(288, up ? above : below));
+    Object.assign(list.style, {
+      position: 'fixed',
+      left: `${box.left}px`,
+      width: `${box.width}px`,
+      right: 'auto',
+      top: up ? 'auto' : `${box.bottom + 4}px`,
+      bottom: up ? `${window.innerHeight - box.top + 4}px` : 'auto',
+      maxHeight: `${room}px`,
+    });
   }
 
   private render(filter: string): void {
