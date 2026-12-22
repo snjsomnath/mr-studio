@@ -1,5 +1,5 @@
 /** The Look tab of the layer builder (#542, from builder.ts): a card per look, with its colour, size, shape and legend. */
-import { CATEGORY_SCHEMES, STYLED_PROPS, guessDataKind, looksFor, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, schemeFor, paintScale, rasterSample, rankColumns, namesRows } from '@mrstudio/sdk';
+import { CATEGORY_SCHEMES, STYLED_PROPS, guessDataKind, looksFor, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, keepAuthored, schemeFor, paintScale, rasterSample, rankColumns, namesRows } from '@mrstudio/sdk';
 import type { DataClues, GeometryKind, LookPreset, Paint, Recipe, RecipeBlock, Size } from '@mrstudio/sdk';
 import { el } from '../../controller/controls.ts';
 import { mediaItems } from '../../shared/media.ts';
@@ -14,8 +14,9 @@ import type { BuilderContext } from './builder.ts';
 function withLook(b: BuilderContext, target: Recipe, block: RecipeBlock, preset: LookPreset, columns: { name: string; kind: 'number' | 'category' }[]): void {
   const made = lookBlock(preset, block.id, block.data ?? '', columns);
   const own = target.look!.find((l) => l.id === block.id)!;
+  // The same geometry, another look: keep the author's unit, legend, cuts and (for a look of any data) ramp (#1210).
+  own.props = own.block === preset.block ? keepAuthored(preset, own.props, made.look.props as Record<string, unknown>) : made.look.props;
   own.block = preset.block;
-  own.props = made.look.props;
   target.motion = (target.motion ?? []).filter((m) => m.on !== block.id);
   if (made.motion) target.motion.push(made.motion);
 }
