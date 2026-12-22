@@ -7884,6 +7884,13 @@ declare module "@mrstudio/sdk/recipe/look-presets" {
             props: PresetProps;
         };
     };
+    /**
+     * A look picked over the one in use (#1210): the new look's props, keeping what the author set
+     * that the look does not decide. Its unit, legend heading and cuts stay. A look that fits any data
+     * (Smooth ramp, Bands) changes only how values are classed, so the ramp and middle the author
+     * chose stay too; a look for one kind of data (Signal, Soil depth) brings its own scale.
+     */
+    export function keepAuthored(preset: LookPreset, before: Readonly<Record<string, unknown>> | undefined, after: Record<string, unknown>): Record<string, unknown>;
     /** What can be read about a dataset to guess what it is. */
     export interface DataClues {
         /** The dataset's name, its file name or its title, in any language. */
