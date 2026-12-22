@@ -28,7 +28,7 @@ export interface PaintBy {
   classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
   /** How many classes, 2 to 7. Default 5. */
   count?: number;
-  /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
+  /** With `classes: custom`: the edges between classes, low to high, at most ten (#94, #1207). */
   stops?: number[];
   /**
    * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
@@ -41,7 +41,7 @@ export interface PaintBy {
 export function paintBreaks(paint: Pick<PaintBy, 'classes' | 'count' | 'stops'>, values: readonly number[]): number[] {
   const classes = paint.classes ?? 'continuous';
   if (classes === 'continuous') return [];
-  if (classes === 'custom') return [...new Set((paint.stops ?? []).filter(Number.isFinite))].sort((a, b) => a - b).slice(0, 6);
+  if (classes === 'custom') return [...new Set((paint.stops ?? []).filter(Number.isFinite))].sort((a, b) => a - b).slice(0, 10);
   return classBreaks(values, classes, paint.count ?? 5);
 }
 

@@ -762,7 +762,7 @@ export function builderTabs(host: BuilderHost, manifest: LayerManifest, body: HT
   const lookTab = () => buildLookTab(context());
   // How it comes onto the table heads Motion, kept in the recipe like the rest.
   const motionTab = () => {
-    const enter = segmented([['fade', 'Fade in'], ['cut', 'Appear']] as const, recipe.enter === 'cut' ? 'cut' : 'fade', (value) => {
+    const enter = segmented([['fade', 'Fades in'], ['cut', 'Appears at once']] as const, recipe.enter === 'cut' ? 'cut' : 'fade', (value) => {
       recipe.enter = value;
       save();
     }, 'How it comes on');

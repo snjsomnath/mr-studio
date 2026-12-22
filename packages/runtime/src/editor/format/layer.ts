@@ -335,11 +335,11 @@ export function layerPane(ed: Editor, id: string, manifest: LayerManifest): HTML
     const blocks = el('div', 'fp-blocks');
     builderTabs(ed.builderHost(), manifest, blocks).draw(tab);
     nodes.push(blocks);
-    if (tab === 'look') nodes.push(lookExtras(ed, id, def));
+    if (tab === 'look') nodes.push(lookExtras(ed, id, def, manifest));
   } else {
     if (tab === 'data') nodes.push(drawsSection(ed, def, manifest));
     nodes.push(form(tab));
-    if (tab === 'look') nodes.push(lookExtras(ed, id, def), toolsLine(ed, id, manifest, controls));
+    if (tab === 'look') nodes.push(lookExtras(ed, id, def, manifest), toolsLine(ed, id, manifest, controls));
     if (tab === 'motion') nodes.push(enterField(ed, id, def));
     if (!nodes.some(Boolean)) nodes.push(el('p', 'ed-empty', emptyWords(tab, manifest)));
   }
@@ -362,7 +362,7 @@ function emptyWords(tab: LayerTab, manifest: LayerManifest): string {
 }
 
 /** The parts of Look every layer has: its legend on the controller, and whether it covers the map. */
-function lookExtras(ed: Editor, id: string, def: LayerDef): HTMLElement {
+function lookExtras(ed: Editor, id: string, def: LayerDef, manifest: LayerManifest): HTMLElement {
   const section = el('section', 'ed-section fp-look');
   const legend = setting('layer.legend', 'format:layer', el('select'));
   for (const [value, label] of [
@@ -382,7 +382,11 @@ function lookExtras(ed: Editor, id: string, def: LayerDef): HTMLElement {
     if (hint) node.title = hint;
     return node;
   };
-  section.append(row('Legend on the controller', legend), row('Covers the map', covers, 'A picture, a video or an aerial photo that fills the table: Base hides under it'));
+  section.append(row('Legend on the controller', legend));
+  // A picture, a video or a web map already hides Base while it shows, so the switch did nothing there (#1219).
+  if (manifest.id !== 'media' && manifest.id !== 'wms') {
+    section.append(row('Hide Base while open', covers), el('p', 'ed-hint', 'Base is what stays on the table under an open layer (Table › Base). Turn this on when this layer fills the table, so Base doesn’t show through it.'));
+  }
   return section;
 }
 

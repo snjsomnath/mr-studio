@@ -180,10 +180,18 @@ export function keepAuthored(preset: LookPreset, before: Readonly<Record<string,
   }
   const was = before.color, now = kept.color;
   if (preset.fits.includes('any') && was && typeof was === 'object' && now && typeof now === 'object') {
-    const old = was as { kind?: string; ramp?: string; mid?: number; by?: string };
-    const next = now as { kind?: string; ramp?: string; mid?: number; by?: string };
+    type Num = { kind?: string; ramp?: string; mid?: number; by?: string; classes?: string; stops?: number[] };
+    const old = was as Num;
+    const next = now as Num;
     if (old.kind === 'number' && next.kind === 'number' && old.by === next.by) {
-      kept.color = { ...next, ...(old.ramp ? { ramp: old.ramp } : {}), ...(old.mid !== undefined ? { mid: old.mid } : {}) };
+      const color: Num = { ...next, ...(old.ramp ? { ramp: old.ramp } : {}), ...(old.mid !== undefined ? { mid: old.mid } : {}) };
+      // The author's own class edges stay (#1216): a look in bands keeps drawing them, and a smooth
+      // look keeps them aside, so going back to bands brings them back.
+      if (old.stops?.length) {
+        color.stops = old.stops;
+        if (old.classes === 'custom' && next.classes !== 'continuous') color.classes = 'custom';
+      }
+      kept.color = color;
     }
   }
   return kept;

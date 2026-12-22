@@ -29,6 +29,8 @@ export function hasRecipeHero(recipe: Recipe | undefined): boolean {
   // Things that start and end (#917) have What's on instead: a map of every event this week
   // looked busy while the table showed only what was on at the play head.
   if (recipe?.motion?.some((m) => m.block === 'timeline' && m.props?.end_column)) return false;
+  // A layer that is only rasters has no places to list, and its small map showed just the buildings (#1218).
+  if (recipe?.look?.length && recipe.look.every((l) => l.block === 'raster')) return false;
   return Boolean(recipe?.data?.some((d) => d.dataset || d.path));
 }
 

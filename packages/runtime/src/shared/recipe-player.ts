@@ -61,7 +61,7 @@ export function isRasterData(data: RecipeData, site: Pick<SiteInfo, 'data'>): bo
   return typeof path === 'string' && (/\.tiff?$/i.test(path) || !/\.[a-z0-9]+\/?$/i.test(path));
 }
 /** Seconds a layer takes to fade in when its recipe says `enter: fade` (M4). */
-const FADE_S = 0.8;
+const FADE_S = 1.2;
 
 /** Loaded files, by URL, so restyling and reopening do not fetch again. */
 const files = new Map<string, Promise<GeoJsonCollection>>();
@@ -173,8 +173,10 @@ function rasterLooks(ctx: TableContext, env: { recipe: () => Recipe; fields: () 
    * Each raster look's coloured field and the glow along its cut, by look id. A stack of frames
    * (#979) also has `next`, the frame it is fading into, and keeps each frame's picture once made.
    */
-  const rasters = new Map<string, { main: FieldOverlay; next: FieldOverlay; edge: StrokeOverlay; key: string; legend: LegendItem[]; pictures: Map<number, RasterPicture>; shown: [number, number]; props: ReturnType<typeof rasterProps>; data: string }>();
-  const fadeOf = () => (env.recipe().enter === 'fade' ? ease(env.time() / FADE_S) : 1);
+  const rasters = new Map<string, { main: FieldOverlay; next: FieldOverlay; edge: StrokeOverlay; key: string; legend: LegendItem[]; pictures: Map<number, RasterPicture>; shown: [number, number]; since: number | null; props: ReturnType<typeof rasterProps>; data: string }>();
+  // A raster fades in from when its picture is first drawn, not from when the layer came on: a large
+  // GeoTIFF often arrives after the layer's own fade is over, and then simply appeared (#1217).
+  const fadeOf = (overlay: { since: number | null }) => (env.recipe().enter === 'cut' ? 1 : ease((env.time() - (overlay.since ?? env.time())) / FADE_S));
   /** Draws the raster looks again: only when their props, the palette or the data changed. */
   const drawRasters = (overrides: Record<string, Record<string, unknown>>) => {
     const wanted = new Set<string>();
@@ -196,6 +198,7 @@ function rasterLooks(ctx: TableContext, env: { recipe: () => Recipe; fields: () 
           legend: [],
           pictures: new Map(),
           shown: [-1, -1],
+          since: null,
           props: rasterProps(block.props),
           data: block.data!,
         };
@@ -213,6 +216,7 @@ function rasterLooks(ctx: TableContext, env: { recipe: () => Recipe; fields: () 
       overlay.shown = [-1, -1];
       const picture = framePicture(overlay, 0);
       overlay.legend = picture.legend.map((row) => ({ ...row, id: `${block.id}-${row.id}` }));
+      overlay.since ??= env.time();
       showFrames(overlay, rasterFrame(block.id, stack.frames.length), true);
     }
     for (const [id, overlay] of rasters) {
@@ -245,7 +249,7 @@ function rasterLooks(ctx: TableContext, env: { recipe: () => Recipe; fields: () 
   };
   /** Shows frame `at.index` and fades the next one in over it by `at.blend`. */
   const showFrames = (overlay: NonNullable<ReturnType<typeof rasters.get>>, at: { index: number; blend: number }, restyle = false) => {
-    const alpha = fadeOf();
+    const alpha = fadeOf(overlay);
     const next = at.blend > 0.001 ? at.index + 1 : -1;
     if (restyle || overlay.shown[0] !== at.index) {
       const picture = framePicture(overlay, at.index);
@@ -264,12 +268,14 @@ function rasterLooks(ctx: TableContext, env: { recipe: () => Recipe; fields: () 
     overlay.shown = [at.index, next];
   };
   /** Rasters fade in with the rest; after that their style is left alone (#596). */
-  const fadeIn = (alpha: number, dt: number) => {
-    if (rasters.size && env.time() - dt < FADE_S + 0.1) {
+  const fadeIn = (dt: number) => {
+    const fading = [...rasters.values()].some((o) => o.since !== null && env.time() - dt - o.since < FADE_S + 0.1);
+    if (fading) {
       const overrides = boundOverrides(env.recipe(), ctx.params).look;
       for (const block of env.recipe().look ?? []) {
         const overlay = rasters.get(block.id);
-        if (!overlay) continue;
+        if (!overlay || overlay.since === null || env.time() - dt - overlay.since >= FADE_S + 0.1) continue;
+        const alpha = fadeOf(overlay);
         const props = rasterProps(block.props, overrides[block.id]);
         overlay.main.setStyle({ opacity: props.opacity * alpha });
         if (overlay.shown[1] < 0) overlay.next.setStyle({ opacity: 0 });
@@ -876,9 +882,10 @@ export function recipeModule(current: () => LayerManifest | undefined, watch: (c
         sounds.audible = hearsSound();
         ambience.audible = sounds.audible;
         const view = surface.begin(time);
-        const alpha = recipe.enter === 'fade' ? ease(time / FADE_S) : 1;
+        // Fade in unless the author chose Appear: the editor shows Fade in when nothing is set (#1217).
+        const alpha = recipe.enter === 'cut' ? 1 : ease(time / FADE_S);
         for (const look of looks) look.draw(view, time, alpha);
-        rasterKit.fadeIn(alpha, dt);
+        rasterKit.fadeIn(dt);
         soundCards.tick(dt);
       });
       return {
