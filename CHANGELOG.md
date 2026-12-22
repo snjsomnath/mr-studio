@@ -4,6 +4,16 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.99.0 (2026-12-22)
+
+### New
+
+#### Pictures are named as they come in, and a slideshow is one right-click away (#1199, #1200, #1201, #1202, #1203)
+
+Add data now waits for each picture, video or sound with a preview and a name to change, and adds it only when you press Add to the library, one file after another. When the dialog closes, a note offers Show on the table, which makes a layer for each picture and dataset just added. Add data opened from New layer goes back to New layer, with what was just added marked. With several layers picked, the right-click menu and the side pane offer Make a slideshow, Make a layer set and Make a reveal in one step. The Library lists pictures, video and sound too, and anything there can be renamed (double-click or F2). The list of kinds in Add data fits inside the dialog.
+
+![A picture waits in Add data with its name until it is added](docs/screenshots/1200-name-a-picture.jpg)
+
 ## 0.98.0 (2026-12-15)
 
 ### New
