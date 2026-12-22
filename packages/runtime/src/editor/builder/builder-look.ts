@@ -1,5 +1,5 @@
 /** The Look tab of the layer builder (#542, from builder.ts): a card per look, with its colour, size, shape and legend. */
-import { CATEGORY_SCHEMES, STYLED_PROPS, guessDataKind, looksFor, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, schemeFor, paintScale, rasterSample, rankColumns, namesRows } from '@mrstudio/sdk';
+import { CATEGORY_SCHEMES, STYLED_PROPS, guessDataKind, looksFor, profileColumns, ICONS, isIconFile, POINT_SHAPES, columnCategories, columnNumbers, paintBreaks, keepAuthored, schemeFor, paintScale, rasterSample, rankColumns, namesRows } from '@mrstudio/sdk';
 import type { DataClues, GeometryKind, LookPreset, Paint, Recipe, RecipeBlock, Size } from '@mrstudio/sdk';
 import { el } from '../../controller/controls.ts';
 import { mediaItems } from '../../shared/media.ts';
@@ -14,8 +14,9 @@ import type { BuilderContext } from './builder.ts';
 function withLook(b: BuilderContext, target: Recipe, block: RecipeBlock, preset: LookPreset, columns: { name: string; kind: 'number' | 'category' }[]): void {
   const made = lookBlock(preset, block.id, block.data ?? '', columns);
   const own = target.look!.find((l) => l.id === block.id)!;
+  // The same geometry, another look: keep the author's unit, legend, cuts and (for a look of any data) ramp (#1210).
+  own.props = own.block === preset.block ? keepAuthored(preset, own.props, made.look.props as Record<string, unknown>) : made.look.props;
   own.block = preset.block;
-  own.props = made.look.props;
   target.motion = (target.motion ?? []).filter((m) => m.on !== block.id);
   if (made.motion) target.motion.push(made.motion);
 }
@@ -253,7 +254,8 @@ function lookFields(b: BuilderContext, block: RecipeBlock, props: Record<string,
         field(label, toggle(on, (v) => {
           props[key] = v ? start : null;
           save();
-          draw();
+          // The glow settings come and go with the cut.
+          show('look');
         }, label)),
         detail,
       ];
@@ -262,10 +264,14 @@ function lookFields(b: BuilderContext, block: RecipeBlock, props: Record<string,
     Object.assign(unit, { type: 'text', maxLength: 8, value: props.unit ?? '', placeholder: 'm, dB, °C' });
     unit.addEventListener('change', () => set('unit', unit.value.trim()));
     nodes.push(field('Unit', unit));
-    nodes.push(...cut('hide_below', 'Hide what is below', lo), ...cut('hide_above', 'Hide what is above', hi));
-    nodes.push(field('Glow along the cut', slider(props.edge_glow ?? 0, 0, 1, 0.05, '', (v) => set('edge_glow', v))));
-    nodes.push(field('Glow colour', colourPicker(props.edge_color ?? '@focus', palette, (v) => set('edge_color', v ?? '@focus'), { label: 'Glow colour' })));
-    nodes.push(el('p', 'lb-hint', `Values on this table run from ${formatValue(lo)} to ${formatValue(hi)}${props.unit ? ` ${props.unit}` : ''}. Let visitors move a cut under Interaction, such as Dig on soil depth: the ground clears where it is shallower and the layers below show through.`));
+    nodes.push(...cut('hide_below', 'Clip from lowest', lo), ...cut('hide_above', 'Clip from highest', hi));
+    // The glow lights a cut, so it is offered only once there is one (#1213).
+    const clipped = (props.hide_below ?? null) !== null || (props.hide_above ?? null) !== null;
+    if (clipped) {
+      nodes.push(field('Glow along the cut', slider(props.edge_glow ?? 0, 0, 1, 0.05, '', (v) => set('edge_glow', v))));
+      nodes.push(field('Glow colour', colourPicker(props.edge_color ?? '@focus', palette, (v) => set('edge_color', v ?? '@focus'), { label: 'Glow colour' })));
+    }
+    nodes.push(el('p', 'lb-hint', `Values on this table run from ${formatValue(lo)} to ${formatValue(hi)}${props.unit ? ` ${props.unit}` : ''}. Under Interaction, Clip from lowest or Clip from highest gives visitors a slider: what lies past its value is left out, and the layers below show through.`));
   } else {
     nodes.push(field('Fill', segmented([['flat', 'Flat'], ['hatch', 'Hatched']] as const, props.hatch ? 'hatch' : 'flat', (v) => set('hatch', v === 'hatch'), 'Fill')));
     nodes.push(field('Outline', colourPicker(props.stroke ?? null, palette, (v) => set('stroke', v), { allowNone: true, label: 'Outline colour' })));

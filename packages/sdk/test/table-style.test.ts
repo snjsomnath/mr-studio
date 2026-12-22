@@ -1,7 +1,7 @@
 // The table style (Design › Table styles) and the looks by kind of data (look-presets.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOK_PRESETS, MOTION_DEFAULTS, PALETTE_SETS, STYLE_DEFAULTS, carriesMeaning, guessDataKind, lightness, looksFor, presetProps, resolvePalette, startingLook, styleLook, styleMotion } from '../src/index.ts';
+import { LOOK_PRESETS, MOTION_DEFAULTS, PALETTE_SETS, STYLE_DEFAULTS, carriesMeaning, guessDataKind, keepAuthored, lookPreset, lightness, looksFor, presetProps, resolvePalette, startingLook, styleLook, styleMotion } from '../src/index.ts';
 
 test('a style is a palette set with its variants; the table can change each within limits', () => {
   assert.deepEqual(resolvePalette().style, STYLE_DEFAULTS);
@@ -79,4 +79,20 @@ test('a look fills its columns from the data and says which look it is', () => {
   const antennas = presetProps(LOOK_PRESETS.find((p) => p.id === 'antennas')!, [{ name: 'azimuth', kind: 'number' }]);
   assert.equal(antennas.props.direction, 'azimuth');
   assert.equal(presetProps(LOOK_PRESETS.find((p) => p.id === 'waves')!).motion?.block, 'pulse');
+});
+
+test('another look keeps the author\'s unit, legend, cuts and, for a look of any data, the ramp (#1210)', () => {
+  const before = { color: { by: 'value', kind: 'number', ramp: 'diverging', classes: 'continuous', mid: 55 }, unit: 'dB', legend: 'Road noise', hide_below: 50, opacity: 0.8 };
+  const bands = lookPreset('bands')!;
+  const kept = keepAuthored(bands, before, presetProps(bands).props);
+  assert.deepEqual(kept.color, { by: 'value', kind: 'number', ramp: 'diverging', classes: 'natural', count: 5, mid: 55 });
+  assert.equal(kept.unit, 'dB');
+  assert.equal(kept.legend, 'Road noise');
+  assert.equal(kept.hide_below, 50);
+  assert.equal(kept.preset, 'bands');
+  // A look for one kind of data brings its own scale, and keeps the author's words.
+  const signal = lookPreset('signal')!;
+  const own = keepAuthored(signal, before, presetProps(signal).props);
+  assert.equal((own.color as { ramp: string }).ramp, 'signal');
+  assert.equal(own.unit, 'dB');
 });

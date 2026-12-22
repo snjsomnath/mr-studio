@@ -243,6 +243,15 @@ export function paintScale(paint: Paint | undefined, rows: readonly Props[], pal
   const colours = Array.from({ length: count }, (_, i) =>
     rampColour(ramp, mid !== undefined ? rampShare((bounds[i]! + bounds[i + 1]!) / 2, lo, hi, mid) : count === 1 ? 1 : i / (count - 1)),
   );
+  // The author's own edges leave the end classes open (#1208): "< 45" and "≥ 70", not the data's
+  // own lowest and highest values, which read as limits nobody chose.
+  const open = classes === 'custom' && breaks.length > 0;
+  const classLabel = (i: number): string => {
+    if (open && i === 0) return `< ${format(breaks[0]!)}`;
+    if (open && i === count - 1) return `≥ ${format(breaks.at(-1)!)}`;
+    // A class of one value (natural breaks can isolate an outlier) is labelled by that value alone.
+    return format(bounds[i]!) === format(bounds[i + 1]!) ? format(bounds[i]!) : `${format(bounds[i]!)} – ${format(bounds[i + 1]!)}`;
+  };
   return {
     colour: (p) => {
       const n = number(p);
@@ -251,8 +260,7 @@ export function paintScale(paint: Paint | undefined, rows: readonly Props[], pal
       while (i < breaks.length && n > breaks[i]!) i++;
       return colours[i]!;
     },
-    // A class of one value (natural breaks can isolate an outlier) is labelled by that value alone.
-    legend: colours.map((c, i) => ({ label: format(bounds[i]!) === format(bounds[i + 1]!) ? format(bounds[i]!) : `${format(bounds[i]!)} – ${format(bounds[i + 1]!)}`, color: hexOf(c) })),
+    legend: colours.map((c, i) => ({ label: classLabel(i), color: hexOf(c) })),
   };
 }
 

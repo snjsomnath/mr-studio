@@ -204,7 +204,7 @@ test('own class edges and a middle value (#94)', () => {
   const rows = [-40, -10, 0, 5, 30, 60].map((v) => ({ change: v }));
   assert.deepEqual(paintBreaks({ classes: 'custom', stops: [20, -20, 0, 20] }, []), [-20, 0, 20]);
   const own = paintScale({ by: 'change', kind: 'number', ramp: 'diverging', classes: 'custom', stops: [-20, 0, 20] }, rows, palette);
-  assert.deepEqual(own.legend.map((l) => l.label), ['-40 – -20', '-20 – 0', '0 – 20', '20 – 60']);
+  assert.deepEqual(own.legend.map((l) => l.label), ['< -20', '-20 – 0', '0 – 20', '≥ 20']);
   // A middle at 0 gives 0 the ramp's middle colour, however lopsided the data.
   assert.equal(rampShare(0, -40, 60, 0), 0.5);
   assert.equal(rampShare(60, -40, 60, 0), 1);

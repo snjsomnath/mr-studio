@@ -120,7 +120,7 @@ A zip of shapefiles, each with its `.shp`, `.dbf`, `.prj` and, if there is one, 
 
 ### Rasters of values (GeoTIFF)
 
-A GeoTIFF that holds a value in each cell rather than ground heights: soil depth, the height of the rock surface, noise. It comes in as data. In a layer of it (New layer, Show your data), its look is **Raster**: coloured by value with the palette's ramps (the **Dig away** style is a good start). **Hide what is below** cuts away what is under a value and **Edge glow** lights the cut. Give visitors the **Dig** slider on the controller and they peel the ground away, so the layers under it show through. A GeoTIFF that does not say where it is gets placed the way ground heights are.
+A GeoTIFF that holds a value in each cell rather than ground heights: soil depth, the height of the rock surface, noise. It comes in as data. In a layer of it (New layer, Show your data), its look is **Raster**: coloured by value with the palette's ramps (the **Dig away** style is a good start). **Clip from lowest** leaves out what is under a value, **Clip from highest** what is over one, and **Glow along the cut** lights the cut. Tick either under **Interaction** and visitors get it as a slider on the controller: on soil depth they peel the ground away, so the layers under it show through; on a noise map they keep only where it is louder than the level they choose. A GeoTIFF that does not say where it is gets placed the way ground heights are.
 
 ![Dig: the raster cut at 55 m with a glowing edge](docs/screenshots/601-dig.png)
 

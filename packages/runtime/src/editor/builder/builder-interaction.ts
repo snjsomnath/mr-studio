@@ -392,8 +392,8 @@ const LIVE: Record<GeometryKind, [string, string, number, number, number, string
   ],
   // Rasters (#601): the cut's range is the data's own, filled in from the raster below.
   raster: [
-    ['hide_below', 'Dig', 0, 0, 0, ''],
-    ['hide_above', 'Cut from above', 0, 0, 0, ''],
+    ['hide_below', 'Clip from lowest', 0, 0, 0, ''],
+    ['hide_above', 'Clip from highest', 0, 0, 0, ''],
     ['opacity', 'Strength', 0.05, 1, 0.05, ''],
   ],
 };
