@@ -172,8 +172,9 @@ export function createKit(options: ServerOptions = {}) {
     const facts = siteFacts(dir);
     return buildCapabilities(catalog, extra).map((c) => withSite(c, facts));
   };
+  // media (names of pictures, #1202) is set from the Library, not listed here: the tool list is at its budget.
   const editable = (catalog.siteSchema?.['']?.fields ?? ['name', 'origin', 'extent', 'timezone', 'table', 'scene', 'basemap', 'branding', 'tv']).filter(
-    (k) => !['format', 'id', 'layers', 'groups', 'base', 'at_rest', 'top'].includes(k),
+    (k) => !['format', 'id', 'layers', 'groups', 'base', 'at_rest', 'top', 'media'].includes(k),
   );
   const editTable = makeEditTable(catalog, at);
 
