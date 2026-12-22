@@ -365,7 +365,10 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
       // ranges under it and the unit once in the heading (#1223), as noise and flood maps print theirs.
       const scaleItem = (run: typeof look, scale: NumberScale) => {
         const item = el('li', 'legend-scale');
+        item.classList.toggle('is-smooth', scale.smooth);
         item.style.setProperty('--cells', String(run.length));
+        // A smooth ramp is one gradient through its colours, its values spread from end to end.
+        if (scale.smooth) item.style.setProperty('--ramp', `linear-gradient(to right, ${run.map(({ row }) => row.color).join(', ')})`);
         const bar = el('div', 'legend-scale-bar');
         const labels = el('div', 'legend-scale-labels');
         run.forEach(({ row, waiting, current: now }, i) => {

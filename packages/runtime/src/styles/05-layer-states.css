@@ -175,6 +175,20 @@
   transition: opacity 300ms ease;
 }
 
+.legend-scale.is-smooth .legend-scale-bar {
+  background: var(--ramp);
+}
+
+.legend-scale.is-smooth .legend-cell {
+  background: none;
+}
+
+/* Values sit at the gradient's stops: the first at its left end, the last at its right. */
+.legend-scale.is-smooth .legend-scale-labels {
+  display: flex;
+  justify-content: space-between;
+}
+
 .legend-cell.is-waiting,
 .legend-scale-label.is-waiting {
   opacity: 0.25;

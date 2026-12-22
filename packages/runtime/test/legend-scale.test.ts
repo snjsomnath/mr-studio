@@ -7,9 +7,10 @@ import { numberScale } from '../src/controller/legend-scale.ts';
 const rows = (labels: string[]) => labels.map((label, i) => ({ id: String(i), label, color: '#808080', shape: 'fill' }));
 
 test('number classes become one scale with the unit taken out of every label', () => {
-  assert.deepEqual(numberScale(rows(['< 35 dB', '35 – 40 dB', '40 – 45 dB', '≥ 80 dB'])), { labels: ['< 35', '35–40', '40–45', '≥ 80'], unit: 'dB' });
-  assert.deepEqual(numberScale(rows(['< -20', '-20 – 0', '0 – 20', '>= 20'])), { labels: ['< -20', '-20–0', '0–20', '≥ 20'], unit: '' });
-  assert.deepEqual(numberScale(rows(['1 200 kWh/m²', '2 400 kWh/m²', '3 600 kWh/m²']))?.unit, 'kWh/m²');
+  assert.deepEqual(numberScale(rows(['< 35 dB', '35 – 40 dB', '40 – 45 dB', '≥ 80 dB'])), { labels: ['< 35', '35–40', '40–45', '≥ 80'], unit: 'dB', smooth: false });
+  assert.deepEqual(numberScale(rows(['< -20', '-20 – 0', '0 – 20', '>= 20'])), { labels: ['< -20', '-20–0', '0–20', '≥ 20'], unit: '', smooth: false });
+  // Plain values are a smooth ramp: one gradient.
+  assert.deepEqual(numberScale(rows(['1 200 kWh/m²', '2 400 kWh/m²', '3 600 kWh/m²'])), { labels: ['1 200', '2 400', '3 600'], unit: 'kWh/m²', smooth: true });
 });
 
 test('categories, mixed units, lines and short legends stay a list', () => {

@@ -5,6 +5,8 @@ import type { LegendRow } from '@mrstudio/sdk';
 export interface NumberScale {
   labels: string[];
   unit: string;
+  /** Plain values, no ranges: a smooth ramp, drawn as one gradient with the values along it. */
+  smooth: boolean;
 }
 
 const NUMBER = String.raw`-?\d(?:[\d\s.,]*\d)?`;
@@ -25,5 +27,6 @@ export function numberScale(rows: readonly LegendRow[]): NumberScale | null {
     const words = to ? `${from!.trim()}–${to.trim()}` : from!.trim();
     return sign ? `${sign.replace('<=', '≤').replace('>=', '≥')} ${words}` : words;
   });
-  return { labels, unit };
+  const smooth = parts.every((part) => !part![1] && !part![3]);
+  return { labels, unit, smooth };
 }
