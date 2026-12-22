@@ -203,6 +203,16 @@ export interface SiteVersion {
   keys: string[];
 }
 
+/**
+ * A version as the app stores it (`mrs-site` history.rs): the revision's fields sit at the top
+ * level beside `text` (`#[serde(flatten)]`), not under a `revision` key (#1189).
+ */
+function keptVersion(stored: unknown): SiteVersion | null {
+  const s = stored as Partial<SiteVersion> & { text?: unknown };
+  if (!s || typeof s.rev !== 'number' || typeof s.text !== 'string') return null;
+  return { rev: s.rev, at: s.at ?? 0, by: s.by ?? '', summary: s.summary ?? '', keys: s.keys ?? [] };
+}
+
 /** The versions of site.json the app keeps on this computer (#395), newest first; empty when it keeps none. */
 export function listVersions(dir: string): SiteVersion[] {
   const store = join(dir, '.mrstudio', 'history');
@@ -215,8 +225,8 @@ export function listVersions(dir: string): SiteVersion[] {
   const versions: SiteVersion[] = [];
   for (const file of files) {
     try {
-      const { revision } = JSON.parse(readFileSync(join(store, file), 'utf8')) as { revision: SiteVersion };
-      versions.push({ rev: revision.rev, at: revision.at, by: revision.by, summary: revision.summary, keys: revision.keys ?? [] });
+      const v = keptVersion(JSON.parse(readFileSync(join(store, file), 'utf8')));
+      if (v) versions.push(v);
     } catch {
       // A file being written: left out.
     }
@@ -230,19 +240,22 @@ export function listVersions(dir: string): SiteVersion[] {
  */
 export function restoreVersion(dir: string, rev: number): SiteVersion {
   const file = join(dir, '.mrstudio', 'history', `r${String(rev).padStart(8, '0')}.json`);
-  let stored: { revision: SiteVersion; text: string };
+  let stored: Record<string, unknown>;
   try {
     stored = JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     throw new Error(`version ${rev} is not kept on this computer`);
   }
-  JSON.parse(stored.text);
+  const version = keptVersion(stored);
+  if (!version) throw new Error(`version ${rev} is not kept on this computer`);
+  const text = stored.text as string;
+  JSON.parse(text);
   mkdirSync(join(dir, '.mrstudio'), { recursive: true });
-  const note = { by: 'mcp', summary: `Went back to: ${stored.revision.summary}`.slice(0, 120), at: Math.floor(Date.now() / 1000) };
+  const note = { by: 'mcp', summary: `Went back to: ${version.summary}`.slice(0, 120), at: Math.floor(Date.now() / 1000) };
   writeFileSync(join(dir, '.mrstudio', 'next-change.json'), JSON.stringify(note) + '\n');
-  replaceFile(sitePath(dir), stored.text);
-  lastRead.set(resolve(dir), stored.text);
-  return stored.revision;
+  replaceFile(sitePath(dir), text);
+  lastRead.set(resolve(dir), text);
+  return version;
 }
 
 /** True when `path` stays inside `dir`. */
