@@ -385,7 +385,7 @@ function lookExtras(ed: Editor, id: string, def: LayerDef, manifest: LayerManife
   section.append(row('Legend on the controller', legend));
   // A picture, a video or a web map already hides Base while it shows, so the switch did nothing there (#1219).
   if (manifest.id !== 'media' && manifest.id !== 'wms') {
-    section.append(row('Hide Base while open', covers), el('p', 'ed-hint', 'Base is the layers that stay on the table when nothing is open. Turn this on when this layer fills the table, so they don’t show through it.'));
+    section.append(row('Hide Base while open', covers), el('p', 'ed-hint', 'Base is what stays on the table under an open layer (Table › Base). Turn this on when this layer fills the table, so Base doesn’t show through it.'));
   }
   return section;
 }

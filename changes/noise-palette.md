@@ -10,3 +10,4 @@ issues: 1207, 1216, 1217, 1218, 1219
 - Fade in now fades a raster in from when its picture is drawn, so a large GeoTIFF no longer pops in, and a layer with nothing set fades in as the editor says (#1217).
 - A layer drawn only by rasters has no small map at the top of its controller card (#1218).
 - Look › Covers the map is gone from picture, video and web map layers, which hide Base on their own. Elsewhere it reads **Hide Base while open**, with a line saying what Base is (#1219).
+- Motion › Comes on reads **Fades in** / **Appears at once** on every layer, as it already did for pictures and code layers.
