@@ -4,6 +4,18 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.99.1 (2026-12-22)
+
+### Fixes
+
+#### The MCP lists and restores a table's kept versions again (#1189)
+
+The `history` tool said no versions were kept for every table, and going back to one failed. It read each kept version in a shape the app never writes. It now reads the app's own files, so `history` lists the versions the editor's History panel shows and can put one back.
+
+#### Older tables keep moving when they name a retired place motion (#1190)
+
+Gravity well, Orbiters, Constellations and Comet arcs left the place motions in 0.92. A table that still names one, in a saved setting or a choice on its own control, drew nothing when it was picked. Each now draws the motion that replaced it: Gravity well plays Cultural gravity, Orbiters plays Spiral galaxy, and Constellations and Comet arcs play Spokes.
+
 ## 0.99.0 (2026-12-22)
 
 ### New
