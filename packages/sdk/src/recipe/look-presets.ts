@@ -36,7 +36,6 @@ export const DATA_KINDS = {
   faults: { label: 'Faults and fractures', family: 'Underground' },
   wells: { label: 'Wells and boreholes', family: 'Underground' },
   groundwater: { label: 'Groundwater', family: 'Underground' },
-  noise: { label: 'Noise', family: 'Sound and noise' },
   measure: { label: 'Measured values', family: 'Any data' },
 } as const;
 export type DataKind = keyof typeof DATA_KINDS;
@@ -139,7 +138,6 @@ export const LOOK_PRESETS: readonly LookPreset[] = [
   { id: 'signal-bands', name: 'Signal bands', block: 'raster', fits: ['signal'], about: 'Signal strength in five bands, easy to compare.', props: { color: { by: 'value', kind: 'number', ramp: 'signal', classes: 'equal', count: 5 }, opacity: 0.8, unit: 'dBm' } },
   { id: 'coverage', name: 'Coverage edge', block: 'raster', fits: ['signal'], about: 'Only where there is usable signal, with a glowing edge where it ends. Move the cut under Interaction.', props: { color: { by: 'value', kind: 'number', ramp: 'signal', classes: 'continuous' }, opacity: 0.7, unit: 'dBm', hide_below: -100, edge_glow: 0.8, edge_color: '@focus' } },
   { id: 'gain-loss', name: 'Gain and loss', block: 'raster', fits: ['signal-change'], about: 'Better in warm, worse in cool, no change clear in the middle.', props: { color: { by: 'value', kind: 'number', ramp: 'diverging', classes: 'continuous', mid: 0 }, opacity: 0.8, unit: 'dB' } },
-  { id: 'road-noise', name: 'Road noise', block: 'raster', fits: ['noise'], about: 'Noise in 5 dB bands on the scale noise maps use, < 35 to ≥ 80 dB. Keeps its scale with every style.', props: { color: { by: 'value', kind: 'number', ramp: 'noise', classes: 'custom', stops: [35, 40, 45, 50, 55, 60, 65, 70, 75, 80] }, opacity: 0.85, unit: 'dB' } },
   { id: 'groundwater', name: 'Groundwater', block: 'raster', fits: ['groundwater'], about: 'The water level on a cool ramp, in metres.', props: { color: { by: 'value', kind: 'number', ramp: 'ice', classes: 'continuous' }, opacity: 0.75, unit: 'm' } },
 ];
 
@@ -213,7 +211,6 @@ export interface DataClues {
 
 // Words in English, Swedish and German; a name matches when a word starts with one of these.
 const KIND_WORDS: [DataKind, readonly GeometryKind[], RegExp][] = [
-  ['noise', ['raster', 'fill', 'lines'], /noise|buller|lärm|laeq|lden|lnight|db\(?a\)?|decibel|ljudnivå/i],
   ['signal-change', ['raster'], /(change|diff|delta|gain|loss|förändr|skillnad|änderung).*(signal|rsrp|rssi|sinr|coverage|täckning|dbm?|radio|5g|lte)|(signal|rsrp|rssi|sinr|coverage|täckning|radio|5g|lte).*(change|diff|delta|gain|loss|förändr|skillnad|änderung)/i],
   ['signal', ['raster', 'fill'], /signal|rsrp|rssi|sinr|rsrq|dbm|coverage|täckning|fältstyrka|feldstärke|field.?strength|radio|5g|lte|wifi|wi-fi|mimo/i],
   ['antennas', ['points'], /antenn|mast|base.?station|basstation|cell.?site|sändare|transmitter|tower|router|access.?point|speaker|högtalare|source|källa/i],

@@ -7844,10 +7844,6 @@ declare module "@mrstudio/sdk/recipe/look-presets" {
             readonly label: "Groundwater";
             readonly family: "Underground";
         };
-        readonly noise: {
-            readonly label: "Noise";
-            readonly family: "Sound and noise";
-        };
         readonly measure: {
             readonly label: "Measured values";
             readonly family: "Any data";
