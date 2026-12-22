@@ -98,7 +98,7 @@ export const SETTINGS = {
   'analysis.settings': { label: 'An analysis’s settings (Sunlight’s day and what it shows, Wind’s speed and direction)', owner: 'data', home: 'format:data' },
   'layer.settings': { label: 'A layer’s own settings, in its Data, Look, Motion and Interaction tabs', owner: 'layer', home: 'format:layer' },
   'layer.enter': { label: 'How a layer comes onto the table', owner: 'layer', home: 'format:layer' },
-  'layer.covers_map': { label: 'A layer covers the map (Base hides under it)', owner: 'layer', home: 'format:layer' },
+  'layer.covers_map': { label: 'Hide Base while a layer is open', owner: 'layer', home: 'format:layer' },
   'layer.legend': { label: 'How a layer’s legend shows on the controller', owner: 'layer', home: 'format:layer' },
   'layer.look': { label: 'A layer’s look, from the Look gallery for its kind of data', owner: 'layer', home: 'format:layer' },
   'layer.sound': { label: 'What a layer plays, when and how loud', owner: 'layer', home: 'format:layer' },

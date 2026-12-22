@@ -1,7 +1,7 @@
 // The table style (Design › Table styles) and the looks by kind of data (look-presets.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOK_PRESETS, MOTION_DEFAULTS, PALETTE_SETS, STYLE_DEFAULTS, carriesMeaning, guessDataKind, keepAuthored, lookPreset, lightness, looksFor, presetProps, resolvePalette, startingLook, styleLook, styleMotion } from '../src/index.ts';
+import { LOOK_PRESETS, MOTION_DEFAULTS, PALETTE_SETS, STYLE_DEFAULTS, carriesMeaning, guessDataKind, keepAuthored, lookPreset, paintScale, lightness, looksFor, presetProps, resolvePalette, startingLook, styleLook, styleMotion } from '../src/index.ts';
 
 test('a style is a palette set with its variants; the table can change each within limits', () => {
   assert.deepEqual(resolvePalette().style, STYLE_DEFAULTS);
@@ -95,4 +95,22 @@ test('another look keeps the author\'s unit, legend, cuts and, for a look of any
   const own = keepAuthored(signal, before, presetProps(signal).props);
   assert.equal((own.color as { ramp: string }).ramp, 'signal');
   assert.equal(own.unit, 'dB');
+});
+
+test('own class edges survive a look of any data; a noise raster gets the noise scale (#1207, #1216)', () => {
+  const own = { color: { by: 'value', kind: 'number', ramp: 'diverging', classes: 'custom', stops: [45, 50, 55, 60, 65, 70], mid: 55 }, unit: 'dB' };
+  const bands = keepAuthored(lookPreset('bands')!, own, presetProps(lookPreset('bands')!).props);
+  assert.deepEqual(bands.color, { by: 'value', kind: 'number', ramp: 'diverging', classes: 'custom', count: 5, mid: 55, stops: [45, 50, 55, 60, 65, 70] });
+  const smooth = keepAuthored(lookPreset('smooth-ramp')!, own, presetProps(lookPreset('smooth-ramp')!).props);
+  assert.equal((smooth.color as { classes: string }).classes, 'continuous');
+  assert.deepEqual((smooth.color as { stops: number[] }).stops, [45, 50, 55, 60, 65, 70], 'kept aside for going back to bands');
+  assert.equal(guessDataKind({ name: 'noise-laeq24h', block: 'raster' }), 'noise');
+  assert.equal(looksFor('raster', 'noise').fits[0]!.id, 'road-noise');
+  // Each 5 dB band takes one of the noise scale's eleven colours exactly.
+  const palette = resolvePalette();
+  const scale = paintScale(presetProps(lookPreset('road-noise')!).props.color as never, [{ value: 30 }, { value: 85 }], palette);
+  assert.deepEqual(scale.legend.map((row) => row.color), [...palette.ramps.noise!]);
+  assert.equal(scale.legend[0]!.label, '< 35');
+  assert.equal(scale.legend.at(-1)!.label, '≥ 80');
+  assert.ok(carriesMeaning({ by: 'value', kind: 'number', ramp: 'noise' }));
 });

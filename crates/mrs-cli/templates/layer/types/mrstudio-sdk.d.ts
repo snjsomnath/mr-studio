@@ -274,7 +274,7 @@ declare module "@mrstudio/sdk/recipe/recipe-scales" {
         classes?: 'continuous' | 'equal' | 'quantile' | 'natural' | 'custom';
         /** How many classes, 2 to 7. Default 5. */
         count?: number;
-        /** With `classes: custom`: the edges between classes, low to high, at most six (#94). */
+        /** With `classes: custom`: the edges between classes, low to high, at most ten (#94, #1207). */
         stops?: number[];
         /**
          * The value the ramp's middle colour stands for (#94). With a diverging ramp it is the calm
@@ -7843,6 +7843,10 @@ declare module "@mrstudio/sdk/recipe/look-presets" {
         readonly groundwater: {
             readonly label: "Groundwater";
             readonly family: "Underground";
+        };
+        readonly noise: {
+            readonly label: "Noise";
+            readonly family: "Sound and noise";
         };
         readonly measure: {
             readonly label: "Measured values";

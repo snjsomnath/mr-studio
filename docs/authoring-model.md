@@ -68,7 +68,7 @@ Two groups are pinned at the top of the list:
 - **Base** stays under everything (the base map).
 - **At rest** plays when the table is idle and steps aside when any layer opens (traffic, lights, trees, street life).
 
-A layer that covers the whole table (a picture, a video, an aerial photo) is marked **Covers the map**, and Base hides under it.
+A layer that covers the whole table (a picture, a video, an aerial photo) hides Base while it is open: a picture, a video or a web map does so on its own, and any other layer that fills the table turns on **Hide Base while open** (Look) (#1219).
 
 ### Labels
 

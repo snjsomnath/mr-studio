@@ -11,7 +11,7 @@ export function stopsInput(stops: number[], onChange: (stops: number[]) => void)
   input.ariaLabel = 'Class edges';
   input.value = stops.join(', ');
   input.addEventListener('change', () => {
-    const next = [...new Set(input.value.split(/[,;\s]+/).map((v) => Number(v.replace(/\u2212/g, '-'))).filter((v) => Number.isFinite(v)))].sort((a, b) => a - b).slice(0, 6);
+    const next = [...new Set(input.value.split(/[,;\s]+/).map((v) => Number(v.replace(/\u2212/g, '-'))).filter((v) => Number.isFinite(v)))].sort((a, b) => a - b).slice(0, 10);
     input.value = next.join(', ');
     onChange(next);
   });

@@ -84,10 +84,14 @@ const RAMPS = {
   signal: ['#2a1a5e', '#3a3fa0', '#2a7fb8', '#25b39a', '#8fdc5a', '#f4fa9c'],
   // Ground and soil depth, shallow to deep reads dark to light so the deep places stand out.
   earth: ['#3a2416', '#6b4226', '#9c6b3c', '#c99b62', '#e8cd96', '#fbf1d8'],
+  // Road and rail noise in 5 dB bands (#1207): the scale noise maps use, < 35 to ≥ 80 dB(A), calm
+  // grey-blues through a pale middle to the reds and purples above the guideline levels. With
+  // class edges every 5 dB from 35 to 80, each band takes one of these colours exactly.
+  noise: ['#82a6ad', '#a0babf', '#b8d6d1', '#cee4cc', '#e2f2bf', '#f3c683', '#e87e4d', '#cd463e', '#a11a4d', '#75085c', '#430a4a'],
 } satisfies Record<string, Ramp>;
 
 /** Ramps that stand for a measured quantity: a look using one keeps it when the table style changes. */
-export const MEANING_RAMPS: readonly string[] = ['signal', 'earth', 'diverging'];
+export const MEANING_RAMPS: readonly string[] = ['signal', 'earth', 'diverging', 'noise'];
 
 /** The built-in sets. `night` is the default. */
 export const PALETTE_SETS: readonly PaletteSet[] = [
