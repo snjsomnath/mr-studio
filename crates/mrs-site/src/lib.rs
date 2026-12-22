@@ -585,6 +585,24 @@ impl Site {
         files::replace(&path, text).map_err(|source| SiteError::Io { path: path.clone(), source })
     }
 
+    /// site.json's `media` with the name of the picture, video or sound at `path` set, or taken
+    /// away with `None` or an empty name (#1202). Refused for a file the table does not have.
+    pub fn media_named(&self, path: &str, name: Option<&str>) -> Result<Option<serde_json::Value>, String> {
+        let path = path.trim_start_matches("./");
+        let known = media::list(&self.dir).into_iter().chain(sound::list(&self.dir)).any(|p| p == path);
+        if !known {
+            return Err(format!("this table has no picture, video or sound '{path}'"));
+        }
+        let document = self.read_document().map_err(|e| e.to_string())?;
+        let mut names: BTreeMap<String, MediaName> =
+            document.get("media").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("media: {e}"))?.unwrap_or_default();
+        match name.map(str::trim).filter(|n| !n.is_empty()) {
+            Some(name) => names.insert(path.to_string(), MediaName { name: name.chars().take(120).collect() }),
+            None => names.remove(path),
+        };
+        Ok((!names.is_empty()).then(|| serde_json::to_value(&names).expect("names")))
+    }
+
     /// Whether site.json would still load with these keys rewritten (#536), without writing
     /// it: the host checks a change at once and writes it a moment later.
     pub fn check_keys(&self, changes: &[(&str, Option<serde_json::Value>)]) -> Result<(), SiteError> {

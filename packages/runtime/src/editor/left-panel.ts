@@ -3,7 +3,9 @@
 // session's places and library, what each layer package is called, and what a pick opens.
 
 import { el, layerButton } from '../controller/controls.ts';
-import { addData, bringIn, takeMedia, takesDrops } from './data/adding.ts';
+import { addData, bringIn, showOnTable, takeMedia, takesDrops } from './data/adding.ts';
+import { mediaChanged, mediaItems, onMediaChanged } from '../shared/media.ts';
+import type { MediaItem } from '../shared/media.ts';
 import { layerFromDataset, vectorDatasets } from './builder/builder.ts';
 import { ask } from './dialogs.ts';
 import type { Editor } from './editor.ts';
@@ -38,6 +40,8 @@ export class LeftPanel {
   /** What each analysis lacks on this table (GET /api/analyses), asked again when the data changes. */
   private readiness = new Map<string, { name: string; missing?: string }>();
   private readinessFor: string | null = null;
+  /** The table's pictures, video and sounds, for the Library (#1202). */
+  private media: MediaItem[] = [];
 
   private readonly ed: Editor;
 
@@ -98,7 +102,17 @@ export class LeftPanel {
         return target && !target.target.startsWith('data:') ? { name: target.name, icon: target.icon, order: TARGETS.indexOf(target) } : undefined;
       },
       fallback,
-      dataMenu: (anchor, id) => dataMenu(ed, anchor, id),
+      dataMenu: (anchor, id, rename) => dataMenu(ed, anchor, id, rename),
+      dataLabel: (id) => dataName(ed, id, ed.store.state.library?.data?.[id]),
+      media: () => this.media,
+      mediaMenu: (anchor, item, rename) => mediaMenu(ed, anchor, item, rename),
+      rename: (kind, id, name) => {
+        const request = kind === 'data' ? ed.send('data.update', { data: id, patch: { name } }) : ed.connection.request('media.name', { path: id, name });
+        void request.then(
+          () => kind === 'media' && mediaChanged(),
+          (error: Error) => ask(ed, 'It could not be renamed', `${error.message.replace(/^./, (c) => c.toUpperCase())}.`, [{ id: 'ok', label: 'OK', primary: true }]),
+        );
+      },
       analyses: () =>
         Object.entries(ed.store.state.library?.data ?? {})
           .filter(([, d]) => d.source === 'analysis' && d.analysis)
@@ -126,6 +140,13 @@ export class LeftPanel {
     // Files dropped on the Library come into it: map data through Add data, pictures and sounds as they are (#1074).
     takesDrops(this.library.element, (files) => void takeMedia(ed, files).catch((error: Error) => ed.setSaved(error.message)));
     this.drawTabs();
+    const fetchMedia = (): void =>
+      void mediaItems().then((items) => {
+        this.media = items.filter((i) => i.kind === 'picture' || i.kind === 'video' || i.kind === 'sound');
+        if (this.tab === 'library') this.library.draw();
+      });
+    onMediaChanged(fetchMedia);
+    fetchMedia();
   }
 
   show(tab: Tab): void {
@@ -154,7 +175,8 @@ export class LeftPanel {
       .then((answer: { analyses?: { kind: string; name?: string; unmet?: { words: string }[] }[] } | null) => {
         this.readiness = new Map(
           (answer?.analyses ?? []).map((a) => {
-            const missing = (a.unmet ?? []).map((u) => u.words).join(' and ');
+            // The host words each as "Needs building footprints"; the row says "Needs" once.
+            const missing = (a.unmet ?? []).map((u) => u.words.replace(/^needs\s+/i, '')).join(' and ');
             return [a.kind, { name: a.name ?? a.kind, ...(missing ? { missing } : {}) }];
           }),
         );
@@ -184,8 +206,8 @@ export class LeftPanel {
   }
 }
 
-/** What can be done with one dataset, in a menu under its row: make a layer of it, replace it, or take it out. */
-function dataMenu(ed: Editor, anchor: HTMLElement, name: string): void {
+/** A menu under a Library row: `item` adds a command, `show` puts it on screen. */
+function menuUnder(ed: Editor, anchor: HTMLElement, name: string): { item: (label: string, iconName: string, run: () => void, disabled?: boolean, tip?: string) => void; show: () => void } {
   document.querySelector('.ed-data-menu')?.remove();
   const menu = el('div', 'ed-file-menu ed-data-menu');
   menu.setAttribute('role', 'menu');
@@ -208,12 +230,36 @@ function dataMenu(ed: Editor, anchor: HTMLElement, name: string): void {
     });
     menu.append(node);
   };
+  const show = (): void => {
+    const box = anchor.getBoundingClientRect();
+    menu.style.position = 'fixed';
+    menu.style.left = `${box.left + 24}px`;
+    menu.style.top = `${box.bottom + 2}px`;
+    ed.shell.append(menu);
+    if (box.bottom + 2 + menu.offsetHeight > window.innerHeight - 8) menu.style.top = `${Math.max(8, box.top - menu.offsetHeight - 2)}px`;
+    document.addEventListener('pointerdown', outside, true);
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        close();
+        anchor.focus();
+      }
+    });
+    menu.querySelector<HTMLButtonElement>('.ed-file-item:not(:disabled)')?.focus();
+  };
+  return { item, show };
+}
+
+/** What can be done with one dataset, in a menu under its row: make a layer of it, rename, replace it, or take it out. */
+function dataMenu(ed: Editor, anchor: HTMLElement, name: string, rename?: () => void): void {
+  const { item, show } = menuUnder(ed, anchor, name);
   const known = targetFor(name);
   const path = ed.store.state.site.data?.[name] ?? '';
   const vector = vectorDatasets(ed.store).some((d) => d.name === name);
   item('Show on the table', 'brush', () => void layerFromDataset(ed.builderHost(), name), !vector, vector ? 'A layer of this data, opened to style it' : 'Only places, shapes and tables with places can be drawn');
   // Known data is replaced where it was brought in.
   const yourPlace = known && !known.target.startsWith('data:');
+  // Known data is called by its kind; any other dataset can be given a name (#1202).
+  if (rename) item('Rename…', 'pencil', rename, Boolean(yourPlace), yourPlace ? 'Known data is called by its kind' : 'The name it is listed by; layers keep finding it by its id');
   item('Replace with another file…', 'reset', () => (yourPlace ? bringIn(ed, known.target) : addData(ed, { replace: name })));
   item(
     'Take out of the table',
@@ -225,20 +271,17 @@ function dataMenu(ed: Editor, anchor: HTMLElement, name: string): void {
     Boolean(yourPlace),
     yourPlace ? 'Known data: replace it instead' : `The file ${path} stays in the table folder`,
   );
-  const box = anchor.getBoundingClientRect();
-  menu.style.position = 'fixed';
-  menu.style.left = `${box.left + 24}px`;
-  menu.style.top = `${box.bottom + 2}px`;
-  ed.shell.append(menu);
-  if (box.bottom + 2 + menu.offsetHeight > window.innerHeight - 8) menu.style.top = `${Math.max(8, box.top - menu.offsetHeight - 2)}px`;
-  document.addEventListener('pointerdown', outside, true);
-  menu.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      close();
-      anchor.focus();
-    }
-  });
-  menu.querySelector<HTMLButtonElement>('.ed-file-item:not(:disabled)')?.focus();
+  show();
+}
+
+/** What can be done with a picture, video or sound (#1202): show it on the table, or rename it. */
+function mediaMenu(ed: Editor, anchor: HTMLElement, media: MediaItem, rename: () => void): void {
+  const { item, show } = menuUnder(ed, anchor, media.title ?? media.path);
+  const shows = media.kind === 'picture' || media.kind === 'video';
+  item('Show on the table', 'brush', () => void showOnTable(ed, [media.path]), !shows, shows ? `A layer that shows the ${media.kind} over the whole table` : 'Layers that play sound find it in their Sound settings');
+  item('Rename…', 'pencil', rename, false, 'The name it is listed by everywhere. The file keeps its own, so every layer that shows it keeps working.');
+  if (media.title) item('Use the file’s own name', 'reset', () => void ed.connection.request('media.name', { path: media.path, name: null }).then(() => mediaChanged()));
+  show();
 }
 
 /** The place a picked row is in, in words, for the Format pane's strip: "In this slideshow". */

@@ -218,6 +218,8 @@ interface CardOptions {
 interface NewLayerState {
   host: NewLayerHost;
   start?: NewLayerSection;
+  /** Data just added (#1203): dataset names and media paths, marked and shown first. */
+  fresh?: readonly string[];
   store: Store;
   dialog: HTMLDialogElement;
   head: HTMLElement;
@@ -247,8 +249,8 @@ interface NewLayerState {
 }
 
 /** Opens New layer. `start` picks the section it opens at; by default the first. */
-export function openNewLayer(host: NewLayerHost, start?: NewLayerSection): void {
-  const my = { host, start } as NewLayerState;
+export function openNewLayer(host: NewLayerHost, start?: NewLayerSection, fresh?: readonly string[]): void {
+  const my = { host, start, fresh } as NewLayerState;
   document.querySelector('.lg-gallery')?.remove();
   ({ store: my.store } = my.host);
   dialogFrame(my);
@@ -271,12 +273,16 @@ function card(my: NewLayerState, options: CardOptions): HTMLElement {
   const node = el('article', options.small ? 'lg-card is-small' : 'lg-card');
   if (options.layer) node.dataset.layer = options.layer;
   if (options.data) node.dataset.data = options.data;
+  // Just brought in with Add data (#1203): marked, and the first one is scrolled to when the dialog opens.
+  const fresh = Boolean(options.data && my.fresh?.includes(options.data));
+  if (fresh) node.classList.add('is-fresh');
   const pick = el('button', 'lg-pick');
   pick.type = 'button';
   pick.append(picture({ preview: options.preview, image: options.image, iconName: options.iconName, tone: options.section, drawing: options.drawing }));
   const words = el('span', 'lg-words');
   const name = el('strong', 'lg-name', options.title);
   if (options.tag) name.append(el('span', 'lg-tag', options.tag));
+  if (fresh) name.append(el('span', 'lg-tag is-fresh', 'Just added'));
   words.append(name, el('span', 'lg-about', options.about));
   pick.append(words);
   node.append(pick);
@@ -378,10 +384,10 @@ function fillLater(my: NewLayerState) {
           about: video ? 'A video over the whole table' : 'A picture over the whole table',
           image: video ? undefined : `/site/${item.path}`,
           iconName: kind.icon,
-          onPick: () => add('media', { file: item.path }, fileTitle(item.path)),
+          onPick: () => add('media', { file: item.path }, item.title ?? fileTitle(item.path)),
           also: video
             ? manifest('walkthrough')
-              ? { label: 'Play it as a video walk instead', run: () => add('walkthrough', { video: valueOf(item) }, fileTitle(item.path)) }
+              ? { label: 'Play it as a video walk instead', run: () => add('walkthrough', { video: valueOf(item) }, item.title ?? fileTitle(item.path)) }
               : undefined
             : { label: 'Place it by its side file (.json)…', run: () => my.host.placeBySideFile(item.path) },
         }),
@@ -686,5 +692,14 @@ function openDialog(my: NewLayerState): void {
   my.first = my.start ?? 'data';
   mark(my, my.first);
   if (my.start) my.sectionNodes.get(my.start)?.scrollIntoView({ block: 'start' });
+  showFresh(my);
   my.search.focus();
+}
+
+/** Scrolls to the first card of data just added, once it is drawn (pictures come a moment later). */
+function showFresh(my: NewLayerState, tries = 20): void {
+  if (!my.fresh?.length) return;
+  const first = my.dialog.querySelector<HTMLElement>('.lg-card.is-fresh');
+  if (first) first.scrollIntoView({ block: 'center' });
+  else if (my.dialog.isConnected && tries > 0) setTimeout(() => showFresh(my, tries - 1), 150);
 }

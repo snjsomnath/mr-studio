@@ -40,6 +40,10 @@ export interface SiteJson {
   /** Where the table's data came from and on what terms (#731): sources, licences, credits
    * and whether a file may travel with the table. See `data_licences.rs`. */
   data_licences?: DataLicence[];
+  /** The table's pictures, video and sounds by their path (#1202): the name each is shown by
+   * in the editor's Library, New layer and lists, when the author gave one. The file keeps
+   * its name, so every layer and slide that shows it keeps working, and Undo takes it back. */
+  media?: Record<string, MediaName>;
 }
 
 export interface LonLat {
@@ -708,3 +712,9 @@ export interface DataLicence {
 
 /** Whether a file may leave this computer with the table. */
 export type Share = 'open' | 'attribution' | 'restricted';
+
+/** A `site.json` `media` entry (#1202). */
+export interface MediaName {
+  /** The name it is shown by, such as "Aerial photo 1990". */
+  name: string;
+}

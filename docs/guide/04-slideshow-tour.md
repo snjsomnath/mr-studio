@@ -2,7 +2,7 @@
 
 *A sequence of layers, pictures and maps that Next moves through. With notes, a guide runs it from their phone.*
 
-1. Make the slides with **Insert › New layer**: bring pictures and video in first with **Data › Add data** (several at once); each then has a card named from its file. The aerial photos, historic photos, hillshade and property maps that come with MR Studio have a card each, made and named in one pick.
+1. Bring pictures and video in with **Data › Add data** (several at once), and press **Show on the table** on the notice that follows: one layer each. Pick them in the Table list (Shift-click), right-click and choose **Make a slideshow**. Slides can also be made one at a time with **Insert › New layer**, where each picture has a card named from its file. The aerial photos, historic photos, hillshade and property maps that come with MR Studio have a card each, made and named in one pick.
 2. Select the layers that will be the slides (click the first, Shift-click the last), right-click and choose **Slideshow**. A slide can be a layer, a set, a reveal, a picture or video, or a web map (WMS). The same layer can be a slide and keep its own button: drag it in with Alt to reuse it.
 3. Select the slideshow to set how it moves on (on a tap or a timer), whether it loops, and its transition.
 4. Select a slide to set its place: how long it stays, how it comes in, its volume, the table time it sets (a sun study at nine in the morning), and what **Next** does after the layer's own steps (a masterplan's phases play first).

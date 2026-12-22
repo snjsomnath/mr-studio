@@ -36,6 +36,9 @@ pub struct Item {
     /// It stays on this computer.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub local: bool,
+    /// The name the author gave a picture, video or sound (`site.json` `media`, #1202).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// What kind of thing a file is, by its name. A dataset's name helps for JSON that is not GeoJSON.
@@ -69,6 +72,7 @@ fn item(dir: &Path, kind: &'static str, name: Option<String>, path: String) -> I
         variant: None,
         in_use: false,
         local: false,
+        title: None,
     }
 }
 
@@ -115,6 +119,9 @@ pub fn list(site: &Site) -> Vec<Item> {
         }
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
+    for file in &mut files {
+        file.title = site.manifest.media.get(&file.path).map(|m| m.name.clone());
+    }
     out.extend(files);
     out
 }

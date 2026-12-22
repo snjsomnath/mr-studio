@@ -287,3 +287,19 @@
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* A picture, video or sound in Add data (#1200): seen and named before it is added. */
+.im-media-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  margin: 8px 0;
+  border: 1px solid #d5d9e0;
+  border-radius: 8px;
+  object-fit: contain;
+  background: #f2f3f6;
+}
+.im-media-sound {
+  width: 100%;
+  margin: 8px 0;
+}

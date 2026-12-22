@@ -22,6 +22,8 @@ export interface MediaItem {
   in_use?: boolean;
   /** It stays on this computer. */
   local?: boolean;
+  /** The name the author gave a picture, video or sound (`site.json` `media`, #1202). */
+  title?: string;
 }
 
 /** An online source as `/api/sources` lists it: never its key. */
@@ -99,7 +101,7 @@ export function valueOf(item: MediaItem, by: 'name' | 'path' = 'name'): string {
 
 /** What an item is called in lists: its dataset name, or its file name. */
 export function titleOf(item: MediaItem): string {
-  return item.name ?? item.path.split('/').pop() ?? item.path;
+  return item.title ?? item.name ?? item.path.split('/').pop() ?? item.path;
 }
 
 /** A layer's first name from its file: words, not the file name (satellite_current.png → Satellite current). */

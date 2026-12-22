@@ -164,7 +164,15 @@ export default defineLayer<Params>({
       }
       ctx.publish({ source: service.credit, note: ctx.say('Loading the map…') });
       const tiles = tilesFor(ctx.site, canvas.scale, service.template, service.maxzoom);
-      const g = canvas.ctx;
+      // The tiles are laid and recoloured on a canvas of their own, and only the finished map is
+      // copied onto the table's (#1204): a light street map half turned into the night map, read
+      // by the table mid-way (the window resizing as Present opens, a newer draw), never shows.
+      const shown = canvas.ctx.canvas;
+      const work = document.createElement('canvas');
+      work.width = shown.width;
+      work.height = shown.height;
+      const g = work.getContext('2d', { willReadFrequently: true })!;
+      g.setTransform(canvas.ctx.getTransform());
       let failed = 0;
       await Promise.all(
         tiles.map(async (tile) => {
@@ -192,6 +200,12 @@ export default defineLayer<Params>({
       const own = over ? undefined : adjust(ctx.params.grey, ctx.params.brightness ?? 1);
       const tones = [service.tone, own].filter((t): t is NonNullable<typeof t> => Boolean(t));
       if (tones.length > 0) recolour(g, tones);
+      // Onto the table's canvas in one go, over the ground already there.
+      const out = canvas.ctx;
+      out.save();
+      out.setTransform(1, 0, 0, 1, 0, 0);
+      out.drawImage(work, 0, 0);
+      out.restore();
       const lost = failed === tiles.length && tiles.length > 0;
       const finish = () => {
         canvas.commit();

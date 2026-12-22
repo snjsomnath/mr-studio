@@ -10,7 +10,7 @@ import { dataName } from '../format/data.ts';
 import type { MenuItem } from '../tree/tree-tools.ts';
 import { oneTrip, placeWords } from '../placing.ts';
 import type { NewLayerSection } from '../builder/new-layer.ts';
-import { ACCEPT, kindOf, mediaChanged, mediaItems, routeOf } from '../../shared/media.ts';
+import { ACCEPT, fileTitle, kindOf, mediaChanged, mediaItems, routeOf } from '../../shared/media.ts';
 import type { MediaItem } from '../../shared/media.ts';
 import { Importer } from './importer.ts';
 import { MODEL_ROW } from '../place/model-import.ts';
@@ -87,6 +87,71 @@ export interface AddDataOptions {
   /** One kind of known data (Data › Known data): its row, with the table's file if it has one. */
   known?: string;
   tab?: 'file' | 'web';
+  /** Opened from New layer: it comes back there when the data is in, at what was added (#1203). */
+  back?: boolean;
+}
+
+/** What was just added, kept over the reload a dataset causes, and whether New layer comes back. */
+const ADDED_KEY = 'mrs-added';
+interface Added {
+  /** Dataset names and the paths of pictures, video and sounds. */
+  names: string[];
+  back?: boolean;
+}
+
+/** A dataset's name, from an import's target (`data:aerial`, `buildings`), or a media path as it is. */
+function addedName(target: string): string {
+  return target.replace(/^data:/, '');
+}
+
+/**
+ * The way on from data just brought in (#1203): back to New layer at it when Add data came from
+ * there, else a notice with Show on the table. Bringing data in still never makes a layer by
+ * itself (#1031).
+ */
+export function resumeAdded(ed: Editor, added?: Added): void {
+  if (!added) {
+    try {
+      const kept = sessionStorage.getItem(ADDED_KEY);
+      sessionStorage.removeItem(ADDED_KEY);
+      added = kept ? (JSON.parse(kept) as Added) : undefined;
+    } catch {
+      added = undefined;
+    }
+  }
+  if (!added?.names.length) return;
+  const { names, back } = added;
+  if (back) return newLayer(ed, 'data', names);
+  const shown = names.filter((n) => !/^data\/sounds\//.test(n));
+  const what = names.length === 1 ? (/^data\//.test(names[0]!) ? fileTitle(names[0]!) : dataName(ed, names[0]!, ed.store.state.library?.data?.[names[0]!])) : `${names.length} files`;
+  if (!shown.length) {
+    ed.history.notify(`Added ${what} to the library`, 'Layers that play sound find it in their Sound settings.');
+    return;
+  }
+  ed.history.offer(
+    `Added ${what} to the library`,
+    shown.length === 1 ? 'Show it on the table as a layer, or make one later with New layer.' : `Show them on the table, one layer each. Then pick them and right-click › Make a slideshow.`,
+    'Show on the table',
+    () => void showOnTable(ed, shown),
+  );
+}
+
+/** One layer for each item just added, as its first card in New layer makes it. */
+export async function showOnTable(ed: Editor, names: readonly string[]): Promise<void> {
+  const host = ed.builderHost();
+  const media = ed.store.manifests.find((m) => m.id === 'media');
+  const listed = await mediaItems();
+  const runs = names.map((name) => async () => {
+    if (/^data\//.test(name)) {
+      const kind = kindOf(name);
+      const title = listed.find((i) => i.path === name)?.title ?? fileTitle(name);
+      if ((kind === 'picture' || kind === 'video') && media) await add(ed, media, undefined, { file: name }, title);
+      return;
+    }
+    const raster = rasterDatasets(ed.store).some((d) => d.name === name);
+    if (raster || vectorDatasets(ed.store).some((d) => d.name === name)) await layerFromDataset(host, name, raster ? 'raster' : undefined);
+  });
+  await oneTrip(runs);
 }
 
 
@@ -95,7 +160,10 @@ export interface AddDataOptions {
  * address. Bringing data in never makes a layer: New layer does, from the library.
  */
 export function addData(ed: Editor, options: AddDataOptions = {}): void {
-  const { files = [], replace, known, tab = 'file' } = options;
+  const { files = [], replace, known, tab = 'file', back = false } = options;
+  // A dataset reloads the page; held until the dialog closes, so what comes after it survives.
+  ed.hold(true);
+  let added: Added | null = null;
   const dialog = el('dialog', 'im-dialog is-add-data');
   dialog.ariaLabel = 'Add data';
   const head = el('header', 'im-dialog-head');
@@ -110,18 +178,11 @@ export function addData(ed: Editor, options: AddDataOptions = {}): void {
     hold: (on) => ed.hold(on),
     cancel: () => dialog.close(),
       added: (names) => {
-        const what = names.length === 1 ? names[0] : `${names.length} datasets`;
-        ed.history.notify(`Added ${what} to the library`, 'Make a layer from it with New layer, or find it in the Library.');
+        added = { names: names.filter(Boolean).map(addedName), back };
         dialog.close();
       },
-      // Pictures, video and sounds chosen with the data are kept as they came.
-      media: (chosen) => {
-        void takeMedia(ed, chosen).then(
-          // Data chosen with them is still being checked: the dialog stays for it.
-          () => !importer.pending && dialog.close(),
-          (error: Error) => ed.setSaved(error.message),
-        );
-      },
+      // Pictures, video and sounds chosen with the data are checked and named in turn (#1200).
+      media: true,
     },
     known,
   );
@@ -165,7 +226,22 @@ export function addData(ed: Editor, options: AddDataOptions = {}): void {
     show('file');
     importer.takeFiles(dropped);
   });
-  dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    // A dataset came in: the page reloads, and the way on comes after it. Pictures and sounds don't reload.
+    const reloading = ed.reloadPending;
+    if (added && reloading) {
+      try {
+        sessionStorage.setItem(ADDED_KEY, JSON.stringify(added));
+      } catch {
+        // No session storage: the Library still shows what came in.
+      }
+    }
+    ed.hold(false);
+    if (added && !reloading) resumeAdded(ed, added);
+    // Closed without adding, from New layer: back to it.
+    else if (!added && back) newLayer(ed, 'data');
+  });
   ed.shell.append(dialog);
   dialog.showModal();
 }
@@ -251,7 +327,7 @@ function placeBySideFile(ed: Editor, path: string): Promise<void> {
 }
 
 /** New layer (#1031): the one way to make a layer, from the library or from a question. */
-export function newLayer(ed: Editor, start?: NewLayerSection): void {
+export function newLayer(ed: Editor, start?: NewLayerSection, fresh?: readonly string[]): void {
   const host = ed.builderHost();
   openNewLayer(
     {
@@ -265,7 +341,7 @@ export function newLayer(ed: Editor, start?: NewLayerSection): void {
         const inside = ed.panel.tree.insideGroup;
         return inside ? { id: inside, name: ed.panel.tree.nameOf(inside) } : { name: 'the map at rest' };
       },
-      addData: (known) => (known ? bringIn(ed, known) : addData(ed)),
+      addData: (known) => (known ? bringIn(ed, known) : addData(ed, { back: true })),
       fromDataset: (name, raster) => layerFromDataset(host, name, raster ? 'raster' : undefined),
       fromFeed: (name, feed) => layerFromFeed(host, name, feed),
       fromPreset: (id) => layerFromPreset(host, id),
@@ -282,6 +358,7 @@ export function newLayer(ed: Editor, start?: NewLayerSection): void {
       trip: (runs) => oneTrip(runs),
     },
     start,
+    fresh,
   );
 }
 
