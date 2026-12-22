@@ -3,6 +3,12 @@
 #
 #   bash scripts/install-latest-mac.sh            # the latest release
 #   bash scripts/install-latest-mac.sh v0.15.0    # a given release
+#   bash scripts/install-latest-mac.sh --main     # the preview build of main, not released yet (#1221)
+#   bash scripts/install-latest-mac.sh --pr 1220  # the build of a pull request, to try it before merging
+#
+# A preview comes from the build that every merge to main and every pull request makes (the
+# "Desktop app" workflow keeps the dmg for a while). Downloading it needs the GitHub command line
+# signed in once: `brew install gh && gh auth login`.
 #
 # It downloads the macOS dmg from GitHub, quits a running MR Studio, replaces
 # "/Applications/MR Studio.app" and clears the download quarantine, so the app opens
@@ -18,11 +24,18 @@ REPO="snjsomnath/mr-studio"
 APP="/Applications/MR Studio.app"
 TAG=""
 LINK_CLI=1
-for arg in "$@"; do
-  case "$arg" in
+PREVIEW=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --no-cli) LINK_CLI=0 ;;
-    *) TAG="$arg" ;;
+    --main) PREVIEW="main" ;;
+    --pr)
+      shift
+      PREVIEW="pr:${1:-}"
+      ;;
+    *) TAG="$1" ;;
   esac
+  shift
 done
 CLI="$APP/Contents/MacOS/mrstudio"
 LINK="/usr/local/bin/mrstudio"
@@ -59,6 +72,54 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
+# The dmg of a preview build (#1221), downloaded from the build's run.
+preview_dmg() {
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "A preview build needs the GitHub command line: brew install gh && gh auth login" >&2
+    exit 1
+  fi
+  # main: its newest build. A pull request: the build of its newest commit only, since a branch
+  # name can come back for a later pull request.
+  local branch="main" want=".workflow_run.head_branch == \"main\""
+  if [ "${PREVIEW#pr:}" != "$PREVIEW" ]; then
+    local number="${PREVIEW#pr:}"
+    case "$number" in ''|*[!0-9]*) echo "Give the pull request's number: --pr 1220" >&2; exit 1 ;; esac
+    local head
+    head="$(gh api "repos/$REPO/pulls/$number" --jq .head.sha)" || exit 1
+    branch="pull request $number"
+    want=".workflow_run.head_sha == \"$head\""
+  fi
+  local found
+  found="$(gh api "repos/$REPO/actions/artifacts?name=mr-studio-macos&per_page=100" \
+    --jq "[.artifacts[] | select(.expired | not) | select($want)][0] | \"\\(.workflow_run.id) \\(.workflow_run.head_sha)\"")" || exit 1
+  if [ -z "$found" ] || [ "$found" = "null null" ]; then
+    echo "No macOS build of $branch is kept. Its build may still be running; try again in a few minutes." >&2
+    exit 1
+  fi
+  local run="${found%% *}" sha="${found#* }"
+  echo "Downloading the build of $branch at ${sha:0:7}…"
+  gh run download "$run" -R "$REPO" -n mr-studio-macos -D "$WORK/preview" || exit 1
+  DMG="$(find "$WORK/preview" -name '*.dmg' | head -n1)"
+  [ -n "$DMG" ] || { echo "That build has no dmg." >&2; exit 1; }
+  VERSION="preview of $branch (${sha:0:7})"
+}
+
+WORK="$(mktemp -d -t mrstudio-install)"
+MOUNT="$WORK/mount"
+cleanup() {
+  if [ -d "$MOUNT" ]; then hdiutil detach -quiet "$MOUNT" >/dev/null 2>&1 || true; fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+INSTALLED=""
+if [ -f "$APP/Contents/Info.plist" ]; then
+  INSTALLED="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null || true)"
+fi
+
+if [ -n "$PREVIEW" ]; then
+  preview_dmg
+else
 if [ -n "$TAG" ]; then
   API="https://api.github.com/repos/$REPO/releases/tags/$TAG"
 else
@@ -78,29 +139,19 @@ if [ -z "$URL" ]; then
   exit 1
 fi
 
-INSTALLED=""
-if [ -f "$APP/Contents/Info.plist" ]; then
-  INSTALLED="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null || true)"
-fi
 if [ -n "$INSTALLED" ] && [ "v$INSTALLED" = "$VERSION" ]; then
   echo "MR Studio $VERSION is already installed."
   link_cli
   exit 0
 fi
 
-WORK="$(mktemp -d -t mrstudio-install)"
-MOUNT="$WORK/mount"
-cleanup() {
-  if [ -d "$MOUNT" ]; then hdiutil detach -quiet "$MOUNT" >/dev/null 2>&1 || true; fi
-  rm -rf "$WORK"
-}
-trap cleanup EXIT
-
 echo "Downloading ${VERSION}…"
-curl -fL --progress-bar -o "$WORK/MR-Studio.dmg" "$URL"
+DMG="$WORK/MR-Studio.dmg"
+curl -fL --progress-bar -o "$DMG" "$URL"
+fi
 
 mkdir -p "$MOUNT"
-hdiutil attach -quiet -nobrowse -readonly -mountpoint "$MOUNT" "$WORK/MR-Studio.dmg"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$MOUNT" "$DMG"
 SOURCE="$(find "$MOUNT" -maxdepth 1 -name '*.app' | head -n1)"
 if [ -z "$SOURCE" ]; then
   echo "The dmg holds no app." >&2

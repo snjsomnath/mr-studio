@@ -27,8 +27,8 @@ Making a table for your own place needs none of this: start from the
   changed and why, names the issues it closes, and shows its screenshots inline.
 - **Every pull request adds `changes/<name>.md`**: a bump (`minor` for something new, `patch` for
   a fix, `none` for docs or CI only), the issues, a title, a sentence or two, and a picture unless
-  the bump is `none`. CI fails without it. Every merge to main becomes a numbered release from
-  these notes ([docs/RELEASING.md](docs/RELEASING.md)).
+  the bump is `none`. CI fails without it. The notes collect on main until a release is asked for, which makes
+  a numbered release from them ([docs/RELEASING.md](docs/RELEASING.md)).
 - **A contract change edits its file in [docs/contracts](docs/contracts) in the same pull
   request.** `node scripts/check-docs.mjs` says what else must follow: the README, the Help page,
   the MCP server.
