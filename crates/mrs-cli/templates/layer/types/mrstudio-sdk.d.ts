@@ -7085,6 +7085,13 @@ declare module "@mrstudio/sdk/motions/place-motions" {
     export const PLACE_MOTIONS: readonly PlaceMotionDef[];
     export const PLACE_MOTION_IDS: string[];
     export function placeMotion(id: string): PlaceMotionDef | undefined;
+    /**
+     * Motions deleted in #1149, and the current one that stands in for each, so a table that still
+     * names one (a saved prop, or a choice on its own control) keeps moving instead of going blank (#1190).
+     */
+    export const RETIRED_PLACE_MOTIONS: Readonly<Record<string, string>>;
+    /** The motion to draw for an id: itself, or what replaced it when it was retired. */
+    export function drawnPlaceMotion(id: string): PlaceMotionDef | undefined;
     /** Design units: metres per du on this table (1.25 table mm). */
     export function placeUnit(metresPerTableMm: number): number;
 }
