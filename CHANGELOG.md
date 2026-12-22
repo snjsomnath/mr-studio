@@ -4,6 +4,22 @@ Every merge to main that carries a release note becomes a version. The newest is
 The app shows these notes, with their pictures, on Home when a newer version is out.
 How notes are written: docs/RELEASING.md.
 
+## 0.99.2 (2026-12-22)
+
+### Fixes
+
+#### A raster's slider shows as soon as it is ticked, as Clip from lowest or highest (#1211)
+
+Ticking a slider for a layer under **Interaction** now shows it on the controller right away. Before, the controller kept the layer's card as it was first built, so a new slider only appeared after a restart, and the Chalmers road-noise layer looked as if Dig did nothing. Its two cuts are now called **Clip from lowest** and **Clip from highest**, in Look and in Interaction, so they read right for noise as well as for soil depth. **Glow along the cut** only shows once there is a cut.
+
+#### Picking another look keeps your unit, legend, Dig and ramp (#1210)
+
+In a layer's Look, moving from one look to another for the same data, such as **Smooth ramp** to **Bands** on a raster, started the look over: the ramp, **Middle**, **Unit**, **Legend name** and the clip went back to the look's own. They now stay. A look written for one kind of data (Signal, Soil depth, Groundwater) still brings its own colour scale, because that scale carries the meaning.
+
+#### Legends with your own class edges read "< 45" and "≥ 70" (#1208)
+
+With **Classes › My own**, the first and last rows of a legend showed the data's own lowest and highest values, such as `32.5 – 45 dB` and `70 – 72.5 dB` on a noise map, which read as limits nobody chose. They are now open-ended: `< 45 dB` … `≥ 70 dB`. Equal, quantile and natural classes still show the data's range, since their ends come from it.
+
 ## 0.99.1 (2026-12-22)
 
 ### Fixes

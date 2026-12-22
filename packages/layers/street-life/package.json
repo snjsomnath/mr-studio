@@ -1,6 +1,6 @@
 {
   "name": "@mrstudio/layer-street-life",
-  "version": "0.99.1",
+  "version": "0.99.2",
   "license": "SEE LICENSE IN ../../../LICENSE",
   "private": true,
   "type": "module",
