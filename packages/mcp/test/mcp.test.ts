@@ -1152,10 +1152,11 @@ describe('saved versions (#395)', () => {
       assert.deepEqual(listVersions(dir), []);
       mkdirSync(join(dir, '.mrstudio', 'history'), { recursive: true });
       const keep = (rev: number, name: string, summary: string) =>
-        writeFileSync(join(dir, '.mrstudio', 'history', `r${String(rev).padStart(8, '0')}.json`), JSON.stringify({ revision: { rev, at: 1700000000 + rev, by: 'editor', summary, keys: ['name'] }, text: `{"name":"${name}","layers":[]}\n` }));
+        writeFileSync(join(dir, '.mrstudio', 'history', `r${String(rev).padStart(8, '0')}.json`), JSON.stringify({ rev, at: 1700000000 + rev, by: 'editor', summary, keys: ['name'], text: `{"name":"${name}","layers":[]}\n` }));
       keep(1, 'Then', 'Opened');
       keep(2, 'Now', 'Renamed to Now');
       assert.deepEqual(listVersions(dir).map((v) => v.rev), [2, 1]);
+      assert.equal(listVersions(dir)[1]?.summary, 'Opened');
       restoreVersion(dir, 1);
       assert.equal(JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8')).name, 'Then');
       assert.equal(JSON.parse(readFileSync(join(dir, '.mrstudio', 'next-change.json'), 'utf8')).summary, 'Went back to: Opened');
