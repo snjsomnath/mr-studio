@@ -4,6 +4,8 @@
  */
 import { entityOverrides, entityValues, isVisible } from '@mrstudio/sdk';
 import type { Connection, Control, EntityComparison, EntityFeature, EntitySet, LayerManifest, LegendRow, LayerState, PanelContext, PanelHandlers, TvAbout } from '@mrstudio/sdk';
+import { numberScale } from './legend-scale.ts';
+import type { NumberScale } from './legend-scale.ts';
 import { icon } from '../editor/icons.ts';
 import { LANGUAGE_NAMES, say, t } from '../shared/i18n.ts';
 import type { Language } from '../shared/i18n.ts';
@@ -359,24 +361,52 @@ export function legendZone(id: string, store: Store): { element: HTMLElement; sy
         item.append(swatch, el('span', 'legend-label', say(row.label, manifest)));
         return item;
       };
+      // A run of number classes or a ramp reads as one bar of joined colours, low to high, with its
+      // ranges under it and the unit once in the heading (#1223), as noise and flood maps print theirs.
+      const scaleItem = (run: typeof look, scale: NumberScale) => {
+        const item = el('li', 'legend-scale');
+        item.classList.toggle('is-smooth', scale.smooth);
+        item.style.setProperty('--cells', String(run.length));
+        // A smooth ramp is one gradient through its colours, its values spread from end to end.
+        if (scale.smooth) item.style.setProperty('--ramp', `linear-gradient(to right, ${run.map(({ row }) => row.color).join(', ')})`);
+        const bar = el('div', 'legend-scale-bar');
+        const labels = el('div', 'legend-scale-labels');
+        run.forEach(({ row, waiting, current: now }, i) => {
+          const cell = el('i', 'legend-cell');
+          cell.style.setProperty('--swatch', row.color ?? 'var(--accent)');
+          cell.classList.toggle('is-waiting', waiting);
+          cell.classList.toggle('is-current', now);
+          bar.append(cell);
+          const label = el('span', 'legend-scale-label', scale.labels[i]!);
+          label.classList.toggle('is-waiting', waiting);
+          label.classList.toggle('is-current', now);
+          labels.append(label);
+        });
+        item.append(bar, labels);
+        return item;
+      };
       const children: HTMLElement[] = [];
-      type Box = { group: string; rows: HTMLElement };
-      let box = null as Box | null;
+      // Rows in runs of one group (or none), in their order.
+      const runs: (typeof look)[] = [];
       for (const entry of look) {
-        const group = entry.row.group;
-        if (!group) {
-          box = null;
-          children.push(rowItem(entry));
+        const last = runs[runs.length - 1];
+        if (last && (last[0]!.row.group ?? '') === (entry.row.group ?? '')) last.push(entry);
+        else runs.push([entry]);
+      }
+      for (const run of runs) {
+        const group = run[0]!.row.group;
+        const scale = numberScale(run.map((entry) => entry.row));
+        const heading = group ? say(group, manifest) : '';
+        const title = scale?.unit ? (heading ? `${heading} (${scale.unit})` : scale.unit) : heading;
+        if (!title) {
+          children.push(...(scale ? [scaleItem(run, scale)] : run.map(rowItem)));
           continue;
         }
-        if (box?.group !== group) {
-          const outer = el('li', 'legend-box');
-          const rows = el('ul', 'legend-box-rows');
-          outer.append(el('div', 'legend-group', say(group, manifest)), rows);
-          children.push(outer);
-          box = { group, rows };
-        }
-        box.rows.append(rowItem(entry));
+        const outer = el('li', 'legend-box');
+        const rows = el('ul', 'legend-box-rows');
+        rows.append(...(scale ? [scaleItem(run, scale)] : run.map(rowItem)));
+        outer.append(el('div', 'legend-group', title), rows);
+        children.push(outer);
       }
       zone.replaceChildren(...children);
       return follows;

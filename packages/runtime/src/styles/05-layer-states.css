@@ -134,6 +134,88 @@
   font-weight: 650;
 }
 
+/*
+ * Number classes and ramps (#1223): one bar of joined colours, low to high, with each class's
+ * range under its colour, the way printed noise and flood maps read. The unit is in the heading.
+ */
+.legend-scale {
+  flex: 1 1 100%;
+  max-width: 64rem;
+}
+
+.legend-scale-bar,
+.legend-scale-labels {
+  display: grid;
+  grid-template-columns: repeat(var(--cells), minmax(0, 1fr));
+}
+
+.legend-scale-bar {
+  height: 2.25rem;
+  overflow: hidden;
+  border-radius: 0.375rem;
+}
+
+.legend-cell {
+  --swatch: var(--accent);
+  background: var(--swatch);
+  transition: opacity 300ms ease;
+}
+
+.legend-scale-labels {
+  margin-top: 0.4375rem;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.legend-scale-label {
+  padding-inline: 0.125rem;
+  overflow-wrap: anywhere;
+  transition: opacity 300ms ease;
+}
+
+.legend-scale.is-smooth .legend-scale-bar {
+  background: var(--ramp);
+}
+
+.legend-scale.is-smooth .legend-cell {
+  background: none;
+}
+
+/* Values sit at the gradient's stops: the first at its left end, the last at its right. */
+.legend-scale.is-smooth .legend-scale-labels {
+  display: flex;
+  justify-content: space-between;
+}
+
+.legend-cell.is-waiting,
+.legend-scale-label.is-waiting {
+  opacity: 0.25;
+}
+
+.legend-cell.is-current {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.legend-scale-label.is-current {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.stage-legend.is-compact .legend-scale {
+  grid-column: 1 / -1;
+}
+
+.stage-legend.is-compact .legend-scale-bar {
+  height: 1.125rem;
+}
+
+.stage-legend.is-compact .legend-scale-labels {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+}
+
 /* A long legend, small (#660): in columns, so the centre fits without scrolling. */
 /* At the weight of a plain legend, so `[hidden]` and a set's card still hide it (#1126). */
 .stage-legend:where(.is-compact) {

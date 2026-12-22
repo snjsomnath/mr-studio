@@ -1461,10 +1461,15 @@ export function lookLegend(parts: readonly { block: RecipeBlock; rows: readonly 
   const shown = parts.filter((part) => part.rows.length > 0);
   const scales = shown.filter((part) => part.rows.length > 1).length;
   const rows = shown.flatMap(({ block, rows }) => {
-    const group = scales > 1 && rows.length > 1 ? legendHeading(block) : '';
+    // A scale's own Legend name heads it even when it is the only one (#1223).
+    const group = rows.length > 1 && (scales > 1 || ownHeading(block)) ? legendHeading(block) : '';
     return rows.map((row) => (group && !row.group ? { ...row, group } : { ...row }));
   });
   return scales > 1 ? [...rows.filter((row) => !row.group), ...rows.filter((row) => row.group)] : rows;
+}
+
+function ownHeading(block: RecipeBlock): boolean {
+  return typeof block.props?.legend === 'string' && block.props.legend.trim() !== '';
 }
 
 function legendHeading(block: RecipeBlock): string {

@@ -115,4 +115,6 @@ test('two scales in one layer read as two legends, each under its heading (#622)
   assert.ok(depth.length > 1 && rows.length === depth.length + rock.length + 1);
   // One scale alone needs no heading.
   assert.ok(lookLegend([{ block: { id: 'depth', block: 'raster' }, rows: depth }]).every((row) => row.group === undefined));
+  // Unless its author named it: the Legend name heads it (#1223).
+  assert.ok(lookLegend([{ block: { id: 'depth', block: 'raster', props: { legend: 'Soil depth' } }, rows: depth }]).every((row) => row.group === 'Soil depth'));
 });
