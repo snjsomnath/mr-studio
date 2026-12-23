@@ -8,7 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextVersion, notesFor, parseNote, section } from './release.mjs';
+import { missingPictures, nextVersion, notesFor, parseNote, section } from './release.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -168,8 +168,22 @@ test('a pull request without a note of its own fails the check, and with one pas
   repo.put('changes/mine.md', note('minor', 'Mine'));
   git('add', '-A');
   git('commit', '-qm', 'note');
+  const bare = repo.run('check', 'main');
+  assert.equal(bare.status, 1);
+  assert.match(bare.stderr, /changes\/mine\.md: "Mine"/);
+
+  repo.put('changes/mine.md', `${note('minor', 'Mine')}\n![Mine](https://example.com/mine.png)\n`);
+  git('add', '-A');
+  git('commit', '-qm', 'picture');
   const withNote = repo.run('check', 'main');
   assert.equal(withNote.status, 0, withNote.stderr);
   assert.match(withNote.stdout, /changes\/mine\.md \(minor\)\. At the next release they make version 1\.3\.0\./);
   repo.done();
+});
+
+test('every feature people see needs a picture for its What\'s new tile (#1229)', () => {
+  const two = parseNote('---\nbump: patch\n---\n### Has one\n\nText.\n\n![It](https://example.com/a.png)\n\n### Has none\n\nText.\n', 'changes/x.md');
+  assert.deepEqual(missingPictures(two), ['Has none']);
+  assert.deepEqual(missingPictures(parseNote('---\nbump: none\n---\nDocs only.\n', 'changes/d.md')), []);
+  assert.deepEqual(missingPictures(parseNote('---\nbump: minor\naudience: developers\n---\n### SDK types\n', 'changes/s.md')), []);
 });
