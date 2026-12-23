@@ -43,12 +43,21 @@
 
   function tile(feature, open) {
     const thumb = el('span', { className: 'thumb' });
+    // A feature without a picture, or one that cannot load, shows its version on the brand
+    // colours instead of an empty grey box (#1229).
+    const standIn = () => {
+      const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      mark.setAttribute('viewBox', '0 0 24 24');
+      mark.setAttribute('aria-hidden', 'true');
+      mark.innerHTML = '<path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z" /><path d="m3 12 9 4.5 9-4.5" /><path d="m3 16.5 9 4.5 9-4.5" />';
+      thumb.replaceChildren(el('span', { className: 'stand-in' }, mark, el('span', {}, `Version ${feature.release.version}`)));
+    };
     if (feature.picture) {
       // Loaded at once: lazy pictures in Home's sideways list stayed grey until scrolled to (#593).
       const img = el('img', { src: feature.picture, alt: '', draggable: false });
-      img.onerror = () => img.remove();
+      img.onerror = standIn;
       thumb.append(img);
-    }
+    } else standIn();
     const button = el('button', { type: 'button', title: feature.text }, thumb, el('b', {}, feature.title), el('small', {}, feature.text));
     button.onclick = () => open(feature);
     return el('li', {}, button);

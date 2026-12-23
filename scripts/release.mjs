@@ -67,6 +67,19 @@ export function parseNote(text, file = 'note') {
   return { file, bump, issues: issues.map(Number), breaking: head.breaking || '', audience, body };
 }
 
+/**
+ * The ### features of a note that have no picture. Home's What's new shows each one as a tile
+ * with its first picture, so a note people see needs one under every title (#1229).
+ */
+export function missingPictures(note) {
+  if (note.bump === 'none' || note.audience !== 'everyone') return [];
+  return note.body
+    .split(/^(?=###\s)/m)
+    .filter((part) => part.startsWith('###'))
+    .filter((part) => !/!\[[^\]]*\]\([^)\s]+/.test(part))
+    .map((part) => part.split(/\r?\n/)[0].replace(/^###\s+/, '').trim());
+}
+
 export function readNotes() {
   if (!existsSync(at(CHANGES))) return [];
   return readdirSync(at(CHANGES))
@@ -222,6 +235,16 @@ One or two sentences, and a screenshot:
 
 Use bump: patch for a fix only, and bump: none for a change nobody running a table notices (docs, CI).
 See docs/RELEASING.md.`);
+    process.exit(1);
+  }
+  const bare = ours.flatMap((n) => missingPictures(n).map((title) => `${n.file}: "${title}"`));
+  if (bare.length) {
+    console.error(`Give every feature in a release note a picture. Home's What's new shows each ### title as a tile with its first picture, and these have none:
+
+${bare.map((b) => `  ${b}`).join('\n')}
+
+Add a screenshot under each title, for example ![What it shows](docs/screenshots/123-new-thing.png).
+A note nobody running a table sees can use bump: none or audience: developers instead.`);
     process.exit(1);
   }
   const version = nextVersion(currentVersion(), notes);
