@@ -874,13 +874,38 @@ export class ModelView {
     };
   }
 
-  /** Where a point of the surface image meets the twin. `x` and `y` are fractions from the top left corner. */
-  pick(x: number, y: number): ModelHit | null {
+  /** The camera's ray through a point of the surface image. `x` and `y` are fractions from the top left corner. */
+  private ray(x: number, y: number): THREE.Ray {
     const ndcX = (this.mirrored ? 1 - x : x) * 2 - 1;
     const ndcY = 1 - y * 2;
     const unproject = (z: number) => new THREE.Vector3(ndcX, ndcY, z).applyMatrix4(this.camera.projectionMatrixInverse).applyMatrix4(this.camera.matrixWorld);
     const from = unproject(-1);
-    const raycaster = new THREE.Raycaster(from, unproject(1).sub(from).normalize());
+    return new THREE.Ray(from, unproject(1).sub(from).normalize());
+  }
+
+  /**
+   * The flat map's own CSS pixel that shows at a point of the surface, in CSS pixels from its top
+   * left corner: what a mouse or finger there points at. Through a projector calibration the
+   * picture is the map draped on the twin, so the camera's ray is followed onto the twin (or the
+   * table-top plane, off the model) and the drape's own transform gives the map pixel there. The
+   * same pixel without a calibration, where the surface is the map. Null when the ray meets
+   * neither, as above the horizon.
+   */
+  mapPixelAt(x: number, y: number): [number, number] | null {
+    if (!this.calibrated) return [x, y];
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    const ray = this.ray(x / width, y / height);
+    const hit = new THREE.Raycaster(ray.origin, ray.direction).intersectObject(this.base, false)[0]?.point ?? ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -this.twin.minZ), new THREE.Vector3());
+    if (!hit) return null;
+    const [a, b, c, d, e, f] = this.planAffine();
+    return [a * hit.x + b * hit.y + c, d * hit.x + e * hit.y + f];
+  }
+
+  /** Where a point of the surface image meets the twin. `x` and `y` are fractions from the top left corner. */
+  pick(x: number, y: number): ModelHit | null {
+    const ray = this.ray(x, y);
+    const raycaster = new THREE.Raycaster(ray.origin, ray.direction);
     const hit = raycaster.intersectObject(this.base, false)[0];
     if (!hit?.face) return null;
     const vertex = hit.face.a;
