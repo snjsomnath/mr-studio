@@ -1,4 +1,4 @@
-import { fitTable, revealPath, revealPolygon, sameReveal, tableFrame, tableMmPx, lonLatToTable } from '@mrstudio/sdk';
+import { revealPath, revealPolygon, sameReveal, tableFrame, tableMmPx, lonLatToTable } from '@mrstudio/sdk';
 import type { CanvasOverlay, DrawingOverlay, Colormap, FieldOverlay, FieldOverlayStyle, FlowOverlay, FlowOverlayStyle, MapHandle, ModelHandle, PictureOverlay, PixelRect, RevealShape, Shape, ShapeOverlay, SiteInfo, SpriteImage, SpriteOverlay, SpriteStyle, StrokeOverlay, TablePicture, TablePointer, DisplayQuality } from '@mrstudio/sdk';
 import maplibregl, { SMOOTH_CANVAS } from '../shared/maplibre';
 
@@ -402,7 +402,7 @@ export class TableView {
   }
 
   pointer(track: (cleanup: () => void) => void, instance?: string): TablePointer {
-    const pointer = tablePointer(this.container, this.site, track);
+    const pointer = tablePointer(this.container, (x, y) => this.locate(x, y), track);
     if (!instance) return pointer;
     return {
       on: (callback) => {
@@ -417,6 +417,21 @@ export class TableView {
     };
   }
 
+  /**
+   * What a point of the surface (CSS pixels from its top left corner) points at on the map: the
+   * map's own pixel there, table metres and WGS84. Read from the map, so it agrees with what
+   * layers drew through it at any zoom (the opening, a flat table calibration). Through a
+   * projector calibration the point is followed through the projector onto the model first
+   * (#1231): the projected picture is warped, so the surface pixel is not the map pixel.
+   */
+  locate(x: number, y: number): { px: [number, number]; point: [number, number]; lonLat: [number, number] } | null {
+    const px: [number, number] | null = this.model ? this.model.mapPixelAt(x, y) : [x, y];
+    if (!px || !Number.isFinite(px[0]) || !Number.isFinite(px[1])) return null;
+    const at = this.map.unproject(px);
+    const lonLat: [number, number] = [at.lng, at.lat];
+    return { px, point: tableFrame(this.site).toTable(lonLat), lonLat };
+  }
+
   /** Whether a layer reads mouse clicks on the map itself (CoolPaths' ends, Sunlight's spot), so a click there is its input. */
   listens(instance: string): boolean {
     return this.listening.has(instance);
@@ -429,12 +444,17 @@ export class TableView {
    */
   hits(clientX: number, clientY: number, slop = 4): string[] {
     const rect = this.container.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return [];
+    if (clientX < rect.left || clientY < rect.top || clientX > rect.right || clientY > rect.bottom) return [];
+    // What is under the point on the map: its pixel there (the layers' canvases and map
+    // features are in map pixels) and table metres, through the calibration when there is one.
+    const at = this.locate(clientX - rect.left, clientY - rect.top);
+    if (!at) return [];
+    const [x, y] = at.px;
+    const metres = at.point;
+    // Map pixels per table metre here, for the slop in metres.
     const frame = tableFrame(this.site);
-    const fit = fitTable(frame, rect.width, rect.height);
-    const metres: [number, number] = [(x - fit.x) / fit.scale, (y - fit.y) / fit.scale];
+    const step = this.map.project(frame.toLonLat([metres[0] + 1, metres[1]]));
+    const fit = { scale: Math.max(1e-6, Math.hypot(step.x - x, step.y - y)) };
     const out: string[] = [];
     const box: [maplibregl.PointLike, maplibregl.PointLike] = [
       [x - slop, y - slop],

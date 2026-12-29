@@ -2,7 +2,8 @@
 // the table, at a known spot, so the test can find each one where the projector calibration puts
 // it. It writes what it drew to window.__outputMarkers: each marker's colour, its corners as
 // [lon, lat], and where the flat map draws them (the unwarped place, which must stay empty); and
-// the site's origin and corners, flat and as [lon, lat], to window.__outputSite.
+// the site's origin and corners, flat and as [lon, lat], to window.__outputSite. The last pointer
+// sample it heard is in window.__outputPointer (#1231).
 
 /** Each marker: its drawing path, its colour, and its centre in table metres from the top left. */
 const MARKERS = [
@@ -72,13 +73,16 @@ export default {
     const publish = () => {
       window.__outputMarkers = MARKERS.map((m) => {
         const corners = square(m.at).map(lonLat);
-        return { path: m.path, colour: m.colour, corners, flat: corners.map((corner) => canvas.project(corner)) };
+        return { path: m.path, colour: m.colour, at: m.at, half: HALF, corners, flat: corners.map((corner) => canvas.project(corner)) };
       });
       window.__outputSite = { origin: ctx.site.origin, corners: ctx.site.corners, flat: ctx.site.corners.map((corner) => canvas.project(corner)) };
     };
     ctx.onFrame(() => {
       drawCanvas();
       publish();
+    });
+    ctx.pointer.on((sample) => {
+      window.__outputPointer = sample;
     });
     drawCanvas();
     publish();

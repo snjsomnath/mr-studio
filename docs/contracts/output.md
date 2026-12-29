@@ -38,7 +38,13 @@ table looks as it always did. The editor and `/dev` use the same stage.
   through each drawing path. Every marker pixel must be where the calibration can put it (between
   the twin's lowest and highest points) and none where the flat map draws it; the plan lane must put
   the model's corners where the projector puts them; every box that paints must be inside a lane;
-  and elements appended by hand to the surface, the frame and the page must not show.
+  and elements appended by hand to the surface, the frame and the page must not show. The mouse
+  over each marker must give a pointer sample inside that marker.
+- **Input goes back through it too (#1231).** A pointer on the projected table is at a projector
+  pixel, not a map pixel. `TableView.locate` follows the projector camera's ray onto the twin (or
+  the table-top plane off the model), takes the map pixel the drape shows there and reads table
+  metres from the map, so `ctx.pointer` samples and the editor's hit test (`hits`) land under the
+  pointer. Never turn a surface pixel into table metres with `fitTable`.
 
 ## Adding something to the table
 

@@ -142,6 +142,20 @@ test('everything the projected table shows goes through the calibration (#1042)'
     assert.equal(stray, null, `the ${marker.path} marker has a pixel at ${stray} that the calibration cannot put there`);
   }
 
+  // The mouse points at what the projector shows under it (#1231): over each marker, wherever the
+  // calibration put it, a pointer sample lands inside that marker, not where the flat map would be.
+  for (const [k, marker] of markers.entries()) {
+    const [mx, my] = found[k].reduce(([sx, sy], [x, y]) => [sx + x / found[k].length, sy + y / found[k].length], [0, 0]);
+    // The marker's own pixel nearest its middle, so a marker split by a roof edge is still under the mouse.
+    const [x, y] = found[k].reduce((best, p) => (Math.hypot(p[0] - mx, p[1] - my) < Math.hypot(best[0] - mx, best[1] - my) ? p : best));
+    await table.evaluate(() => (window.__outputPointer = null));
+    await table.mouse.move(x + 0.5, y + 0.5);
+    await table.waitForFunction(() => window.__outputPointer);
+    const sample = await table.evaluate(() => window.__outputPointer);
+    const [ex, ey] = [Math.abs(sample.point[0] - marker.at[0]), Math.abs(sample.point[1] - marker.at[1])];
+    assert.ok(ex <= marker.half + 3 && ey <= marker.half + 3, `the mouse over the ${marker.path} marker (at ${x}, ${y}) should point inside it at ${marker.at}, not at ${sample.point.map(Math.round)}`);
+  }
+
   // The plan lane carries plan pixels onto the table top: the model's flat corners land where the
   // projector puts the model's corners.
   const matrix = await table.locator('.table-plan').evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).toFloat64Array());
